@@ -1,0 +1,36 @@
+#!/bin/sh
+# O atalho do Delta-11 para o Kimi Code: abre o `kimi` como o ATLAS deste produto, com a casa do Delta-11 (~/.delta-11/kimi).
+# Escrito pelo instalador do motor (o --atualizar o troca); a trava do produto não deixa nenhum agente mexer nele.
+# Sem este atalho o Kimi abriria com a configuração pessoal do dono, sem os vigias do Delta-11 e com o terminal e os arquivos soltos.
+VERSAO_MINIMA="2.6.3"
+RAIZ=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd) || exit 1
+if [ ! -f "$RAIZ/.delta-11/motor/VERSAO" ]; then
+  echo "Este atalho precisa ficar na pasta de um produto do Delta-11 (não achei .delta-11/motor/VERSAO ao lado dele)." >&2
+  exit 1
+fi
+if ! command -v kimi >/dev/null 2>&1; then
+  echo "O Kimi Code (o comando kimi) não está instalado neste computador. Instale-o pelo site do Kimi Code e abra este atalho de novo." >&2
+  exit 1
+fi
+IFS=. read -r V1 V2 V3 <<EOF
+$(kimi --version 2>/dev/null | grep -Eo '[0-9]+\.[0-9]+\.[0-9]+' | head -n 1)
+EOF
+IFS=. read -r M1 M2 M3 <<EOF
+$VERSAO_MINIMA
+EOF
+ATUAL=$(( ${V1:-0} * 1000000 + ${V2:-0} * 1000 + ${V3:-0} ))
+MINIMA=$(( M1 * 1000000 + M2 * 1000 + M3 ))
+if [ "$ATUAL" -lt "$MINIMA" ]; then
+  echo "O Kimi Code deste computador é antigo demais para o Delta-11 (precisa da versão $VERSAO_MINIMA ou mais nova; este é a ${V1:-?}.${V2:-?}.${V3:-?})." >&2
+  echo "Atualize-o rodando: kimi upgrade   (e abra este atalho de novo)." >&2
+  exit 1
+fi
+KIMI_CODE_HOME="$HOME/.delta-11/kimi"
+export KIMI_CODE_HOME
+if [ ! -f "$KIMI_CODE_HOME/vigia.py" ] || [ ! -f "$KIMI_CODE_HOME/config.toml" ]; then
+  echo "A casa do Delta-11 para o Kimi ($KIMI_CODE_HOME) não está pronta: falta o vigia ou o config.toml. Sem eles o Kimi abriria sem trava." >&2
+  echo "Quem mantém o Delta-11 roda de novo o instalador (instalar.py --atualizar) nesta pasta." >&2
+  exit 1
+fi
+cd "$RAIZ" || exit 1
+exec kimi --agent atlas "$@"

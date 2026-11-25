@@ -74,13 +74,14 @@
     "excludedCommands": [
       "sh esteira *",
       "python3 -I -B .claude/hooks/delta-11/caixa-do-produto.py *",
-      "python3 -I -B .claude/hooks/delta-11/tela-do-app.py *"
+      "python3 -I -B .claude/hooks/delta-11/tela-do-app.py *",
+      "python3 -I -B .claude/hooks/delta-11/portas-do-atlas.py *"
     ]
   },
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "Write|Edit|NotebookEdit|Read|Grep|Glob|Bash|Agent|SendMessage|TaskStop|WebSearch|WebFetch|mcp__.*",
+        "matcher": "Write|Edit|NotebookEdit|Read|Grep|Glob|Bash|PowerShell|Agent|SendMessage|TaskStop|WebSearch|WebFetch|mcp__.*",
         "hooks": [
           {
             "type": "command",
@@ -161,6 +162,7 @@
       "Agent",
       "Bash(python3 -I -B .claude/hooks/delta-11/caixa-do-produto.py *)",
       "Bash(python3 -I -B .claude/hooks/delta-11/tela-do-app.py *)",
+      "Bash(python3 -I -B .claude/hooks/delta-11/portas-do-atlas.py *)",
       "Bash(sh esteira *)",
       "CronCreate",
       "CronDelete",

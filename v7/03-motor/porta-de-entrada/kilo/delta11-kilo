@@ -1,0 +1,42 @@
+#!/bin/sh
+# O atalho do Delta-11 para o Kilo Code: abre o `kilo` como o ATLAS deste produto, com a trava ligada.
+# Escrito pelo instalador do motor (o --atualizar o troca); a trava do produto não deixa nenhum agente mexer nele.
+# Sem este atalho o Kilo abriria sem as duas variáveis abaixo: o prompt levaria as instruções pessoais do dono (~/.claude/CLAUDE.md) e o ATLAS não poderia ligar o CRONOS
+# em segundo plano (o Kilo só o aceita com a segunda).
+VERSAO_MINIMA="7.8.27"
+RAIZ=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd) || exit 1
+if [ ! -f "$RAIZ/.delta-11/motor/VERSAO" ]; then
+  echo "Este atalho precisa ficar na pasta de um produto do Delta-11 (não achei .delta-11/motor/VERSAO ao lado dele)." >&2
+  exit 1
+fi
+if ! command -v kilo >/dev/null 2>&1; then
+  echo "O Kilo Code (o comando kilo) não está instalado neste computador. Instale-o pelo site do Kilo Code e abra este atalho de novo." >&2
+  exit 1
+fi
+IFS=. read -r V1 V2 V3 <<EOF
+$(kilo --version 2>/dev/null | grep -Eo '[0-9]+\.[0-9]+\.[0-9]+' | head -n 1)
+EOF
+IFS=. read -r M1 M2 M3 <<EOF
+$VERSAO_MINIMA
+EOF
+ATUAL=$(( ${V1:-0} * 1000000 + ${V2:-0} * 1000 + ${V3:-0} ))
+MINIMA=$(( M1 * 1000000 + M2 * 1000 + M3 ))
+if [ "$ATUAL" -lt "$MINIMA" ]; then
+  echo "O Kilo Code deste computador é antigo demais para o Delta-11 (precisa da versão $VERSAO_MINIMA ou mais nova; este é a ${V1:-?}.${V2:-?}.${V3:-?})." >&2
+  echo "Atualize-o rodando: kilo upgrade   (e abra este atalho de novo)." >&2
+  exit 1
+fi
+for NECESSARIO in ".kilo/kilo.jsonc" ".kilo/plugins/delta11-trava.js" ".claude/hooks/delta-11/trava.py" ".claude/hooks/delta-11/servidor-mcp.py"; do
+  if [ ! -f "$RAIZ/$NECESSARIO" ]; then
+    echo "Falta $NECESSARIO nesta pasta: sem ele o Kilo abriria sem trava." >&2
+    echo "Quem mantém o Delta-11 roda de novo o instalador (instalar.py --atualizar) nesta pasta." >&2
+    exit 1
+  fi
+done
+# O que o dono pode ter no ambiente e desfaria a configuração do produto: o modo sem plugins, e configuração extra que viria depois da do produto.
+unset KILO_PURE KILO_CONFIG KILO_CONFIG_CONTENT KILO_CONFIG_DIR KILO_DISABLE_PROJECT_CONFIG
+KILO_DISABLE_CLAUDE_CODE=true
+KILO_EXPERIMENTAL_BACKGROUND_SUBAGENTS=true
+export KILO_DISABLE_CLAUDE_CODE KILO_EXPERIMENTAL_BACKGROUND_SUBAGENTS
+cd "$RAIZ" || exit 1
+exec kilo --agent atlas "$@"

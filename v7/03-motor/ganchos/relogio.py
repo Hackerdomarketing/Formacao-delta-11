@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Relógio do motor (gancho depois de cada ferramenta): dá a hora a quem não tem terminal (ATLAS, ARQUITETO, CRONOS,
-Documentador), para medir as esperas das regras e anotar o tempo no quadro. Ao ATLAS, diz também o que o motor sabe
+"""Relógio do motor (gancho depois de cada ferramenta): dá a hora a quem não tem terminal (ARQUITETO, Documentador) e a quem conduz
+(ATLAS, CRONOS, com o terminal vigiado só para olhar), para medir as esperas das regras e anotar o tempo no quadro. Ao ATLAS, diz também o que o motor sabe
 de cada CRONOS desta conversa: com sinal (a conversa dele, ou a dos agentes que ele chamou, mudou há menos de
 `silencio_max`) ou sem sinal, e travado (a linha de um agente dele parada há mais de `travado_max`); é por isso, e não
 pelo quadro, que o vigia decide se um CRONOS caiu. Ao CRONOS e ao ATLAS, diz o trabalho do time em cada quadro aberto
@@ -24,7 +24,29 @@ try:
     papel = pedido["papel"]
     import registro_de_cronos as reg
     reg.anotar_sono()
-    if agentes.get(papel, {}).get("terminal") == "—":
+    try:
+        reg.registrar_resultado_codex(pedido)
+    except Exception:
+        pass  # falha de conciliação não apaga o relógio nem confirma uma ação desconhecida
+    try:
+        import cua_repl
+        cua_repl.registrar_resultado(pedido, (motor.raiz(obrigatoria=False) or Path(".")).resolve(), AQUI)
+    except Exception:
+        pass  # retorno desconhecido não confirma aliases e não impede os demais avisos
+    digital = None
+    notas_da_digital: list[str] = []
+    avisos_da_digital: list[str] = []  # a impressão digital do produto (só com a porta do Codex): grava as escritas liberadas e compara com a foto
+    try:
+        import impressao_digital as digital  # noqa: F811
+        raiz_do_produto = (motor.raiz(obrigatoria=False) or digital.raiz_pela_foto(pedido["pasta"]) or Path(".")).resolve()  # sem `.delta-11` (renomeada de fora), a foto acha a pasta
+        if digital.ativa(raiz_do_produto):
+            import trava
+            avisos_da_digital = digital.registrar_escritas(raiz_do_produto, pedido, trava.conferir)
+            notas_da_digital = digital.aprovar_pelo_time(raiz_do_produto)  # a nota de aprovação que esta ferramenta escreveu já vale aqui
+            avisos_da_digital += digital.comparar(raiz_do_produto)
+    except Exception as erro:
+        avisos_da_digital = [f"não deu para conferir a impressão digital do produto ({type(erro).__name__}: {erro})"]
+    if agentes.get(papel, {}).get("terminal") == "—" or papel in ("atlas", "cronos"):  # o ATLAS e o CRONOS têm o terminal vigiado (2026-11-21), mas o relógio é o que lhes diz o estado dos CRONOS e o aviso da impressão digital
         texto = "Hora agora (motor do Delta-11): " + time.strftime("%Y-%m-%d %H:%M %z")
         raiz = (motor.raiz(obrigatoria=False) or Path(".")).resolve()
         if papel == "documentador" and pedido["ferramenta"] in ("Write", "Edit"):
@@ -64,7 +86,7 @@ try:
                             "agente; não pare o CRONOS (pará-lo para os agentes vivos dele)")
                 return f"trabalhando, TRAVADO (linha parada há mais de travado_max: {', '.join(parados)}): caiu" if parados else "trabalhando, com sinal"
             estados = [f"{r.get('quadro')} (agentId {r.get('agente')}): " + estado(r)
-                       for r in reg.registros() if r.get("sessao") == sessao and r.get("agente") and r.get("trabalhando") and reg.roda(r.get("pid", 0))]
+                       for r in reg.registros() if r.get("sessao") == sessao and r.get("agente") and r.get("trabalhando") and reg.roda(r.get("pid", 0), r.get("motor", ""), r.get("sessao", ""))]
             if estados:
                 texto += ". CRONOS desta conversa, pelo motor: " + "; ".join(estados) + "."
             abertos = [q for q in reg.quadros_com_trabalho() if reg.quadro_aberto(raiz, q)]
@@ -81,6 +103,10 @@ try:
                 avisado.write_text(str(acordou), encoding="utf-8")
                 texto += (f". O Mac dormiu {int(dormiu // 60)} min, até {time.strftime('%H:%M', time.localtime(acordou))}: o sono não conta como "
                           "silêncio, linha parada nem trabalho do time; confira agora o vigia (CronList) e, se ele não aparece, agende-o de novo.")
+        if notas_da_digital:
+            texto += ". Impressão digital: " + "; ".join(notas_da_digital)
+        if avisos_da_digital:
+            texto += ". " + (digital.frase_do_aviso(avisos_da_digital) if digital else "IMPRESSÃO DIGITAL DO PRODUTO MUDOU: " + "; ".join(avisos_da_digital) + ". Pare o trabalho nisso e avise o dono.")
         motor.avisar(texto)  # no Claude Code, o additionalContext do gancho depois da ferramenta
 except Exception:
     pass

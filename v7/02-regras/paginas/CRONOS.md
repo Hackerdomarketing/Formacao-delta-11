@@ -29,7 +29,7 @@
 - *O dono pausou:* pare os briefs, marque o quadro pausado e encerre; a volta do dono te acorda.
 - *Um aviso de ação sem volta, ou o dono recusou algo (chamada 2):* leve ao ARQUITETO, que decide o que vem disso.
 - *Um aviso pede o aval de um teste:* chame o SHIELD (produto pequeno: o Revisor).
-- *Pedem a tela do Mac, ou falta espaço no disco:* chamada 2 (`PRECISO DO DONO:`; a tela, com o tempo do passo, que você propõe); liberada, chame de novo quem pediu.
+- *Pedem a tela do computador (no Mac), ou falta espaço no disco:* chamada 2 (`PRECISO DO DONO:`; a tela, com o tempo do passo, que você propõe); liberada, chame de novo quem pediu.
 - *Pedido pequeno ou do modo de funcionamento:* o critério é o pedido do dono, copiado no quadro; um brief por território tocado; a esteira confere e publica, sem Destruidor, Revisor nem Selador.
 
 ---
@@ -74,7 +74,7 @@ Palavras proibidas: "lacuna", "dívida", "ressalva", "pendência", "pendente", "
 Única saída: o **decidido não fazer**. Só o ARQUITETO decide, só para o que **não** está no critério; o Selador confere.
 
 ## Quem fala com quem
-Só o **ATLAS** fala com o dono; pedido do dono que chegar a outro papel vai a ele. Falta o que só o dono dá (conta, credencial, gasto, ambiente, espaço livre, a tela do Mac dele ou conteúdo dele): é a chamada 2, pelo ATLAS. O canal de avisos do produto é uma lei, não um papel. Relatório longo vai para o registro do projeto.
+Só o **ATLAS** fala com o dono; pedido do dono que chegar a outro papel vai a ele. Falta o que só o dono dá (conta, credencial, gasto, ambiente, espaço livre, a tela do computador dele (no Mac) ou conteúdo dele): é a chamada 2, pelo ATLAS. O canal de avisos do produto é uma lei, não um papel. Relatório longo vai para o registro do projeto.
 
 ## Antes de afirmar
 Releia o texto da Luz, da regra ou do brief; nunca cite de memória. Brief e critério se escrevem em verbos concretos, nunca vagos (explorar, pensar, estudar). Quem pesquisa pergunta em que condições algo vale e quando não vale.

@@ -33,6 +33,15 @@ import sys
 import tempfile
 from pathlib import Path
 
+if os.name == "nt":  # o `python -I` ignora o PYTHONUTF8: sem isto a saída iria na página de códigos do Windows e um `\ufffd` derrubaria o pulso
+    for _fluxo in (sys.stdout, sys.stderr):
+        _fluxo.reconfigure(encoding="utf-8", errors="replace")
+
+# Um gancho do git (o de commit ou o de envio) roda este pulso com `GIT_DIR` e `GIT_INDEX_FILE` no ambiente. Os produtos de mentira daqui têm o git deles: sem tirar essas variáveis, o
+# `git -C <produto>` olharia o repositório de quem está commitando, e o aviso de abertura contaria as "mudanças do repositório remoto" dele (por exemplo, depois de um `rebase`).
+for _variavel in [k for k in os.environ if k.startswith("GIT_")]:
+    del os.environ[_variavel]
+
 MOTOR = Path(__file__).resolve().parent.parent
 FERRAMENTAS = MOTOR / "ferramentas"
 ESPELHO = FERRAMENTAS / "amostras" / "espelho-da-trava.json"
@@ -130,6 +139,14 @@ def resumo(chamada: dict) -> str:
     return f"{chamada['gancho']}: {e.get('agent_type', '')} {e.get('tool_name', '') or e.get('hook_event_name', '') or e.get('source', '')} {json.dumps(e.get('tool_input', ''), ensure_ascii=False)[:90]}"
 
 
+def trecho_da_diferenca(antes: str, depois: str) -> tuple[str, str]:
+    """O pedaço de cada texto onde eles começam a diferir (antes, só os 300 primeiros caracteres apareciam, e uma diferença mais adiante ficava invisível)."""
+    quantos = len(antes) if len(depois) < len(antes) else len(depois)
+    onde = next((i for i in range(quantos) if antes[i:i + 1] != depois[i:i + 1]), 0)
+    inicio = max(0, onde - 80)
+    return repr(f"(a partir do caractere {inicio}) " + antes[inicio:onde + 220]), repr(f"(a partir do caractere {inicio}) " + depois[inicio:onde + 220])
+
+
 def comparar(gravadas: list[dict], agora: list[dict], qual: str) -> list[str]:
     falhas = []
     for i, (antes, depois) in enumerate(zip(gravadas, agora), 1):
@@ -138,7 +155,8 @@ def comparar(gravadas: list[dict], agora: list[dict], qual: str) -> list[str]:
                              "Se o pulso ou a trava mudaram de propósito, grave o espelho de novo (--gravar-espelho) e confira a diferença."]
         for campo, nome in (("codigo", "o código"), ("erro", "a frase"), ("saida", "a saída")):
             if antes[campo] != depois[campo]:
-                falhas.append(f"{qual}: chamada {i} ({resumo(depois)}): {nome} era {str(antes[campo])[:300]!r}, agora {str(depois[campo])[:300]!r}")
+                era, agora_e = trecho_da_diferenca(str(antes[campo]), str(depois[campo]))
+                falhas.append(f"{qual}: chamada {i} ({resumo(depois)}): {nome} era {era}, agora {agora_e}")
     if len(gravadas) != len(agora):
         falhas.append(f"{qual}: o pulso da trava chamou os ganchos {len(agora)} vezes; o espelho tem {len(gravadas)}. "
                       "Se o pulso ganhou casos de propósito, grave o espelho de novo (--gravar-espelho).")
@@ -154,6 +172,8 @@ def motor_de_referencia(pasta: Path, destino: Path) -> Path:
     if not (destino / "ganchos" / "motor.py").is_file():
         shutil.copy2(MOTOR / "ganchos" / "motor.py", destino / "ganchos" / "motor.py")
         shutil.copytree(MOTOR / "ganchos" / "motores", destino / "ganchos" / "motores", ignore=shutil.ignore_patterns("__pycache__"))
+    if not (destino / "sistemas").is_dir():  # a gaveta do sistema (a de antes das gavetas não a tem): vai a atual
+        shutil.copytree(pasta / "sistemas" if (pasta / "sistemas").is_dir() else MOTOR / "sistemas", destino / "sistemas", ignore=shutil.ignore_patterns("__pycache__"))
     return destino
 
 
@@ -164,7 +184,7 @@ def gravar_espelho(referencia: Path, de_onde: str) -> int:
         print("O pulso da trava não passou com essa trava: o espelho não foi gravado.")
         return 1
     if not de_onde:
-        commit = subprocess.run(["git", "-C", str(referencia), "rev-parse", "--short", "HEAD"], capture_output=True, text=True).stdout.strip()
+        commit = subprocess.run(["git", "-C", str(referencia), "rev-parse", "--short", "HEAD"], capture_output=True, text=True, encoding="utf-8").stdout.strip()
         de_onde = "a trava do motor" + (f" do commit {commit}" if commit else "") + ", pelo tradutor do Claude Code"
     ESPELHO.parent.mkdir(parents=True, exist_ok=True)
     ESPELHO.write_text(json.dumps({
@@ -185,10 +205,11 @@ def produto_pequeno(p: Path) -> Path:
         shutil.copy2(MOTOR / "ganchos" / gancho, ganchos / gancho)
     shutil.copytree(MOTOR / "ganchos" / "motores", ganchos / "motores", ignore=shutil.ignore_patterns("__pycache__"))
     shutil.copy2(MOTOR / "agentes" / "lugares.json", ganchos / "lugares.json")
+    shutil.copytree(MOTOR / "sistemas", ganchos / "sistemas", ignore=shutil.ignore_patterns("__pycache__"))  # a gaveta do sistema: o tradutor e o registro de CRONOS a carregam
     for pasta in ("src/telas", "banco", ".delta-11/quadro/camada-3/linhas", ".delta-11/regras", ".git"):
         (p / pasta).mkdir(parents=True, exist_ok=True)
-    (p / ".git" / "config").write_text("x\n")
-    (p / ".delta-11/quadro/camada-3/abertura.md").write_text("# Abertura\n")
+    (p / ".git" / "config").write_text("x\n", encoding="utf-8")
+    (p / ".delta-11/quadro/camada-3/abertura.md").write_text("# Abertura\n", encoding="utf-8")
     return ganchos
 
 
@@ -204,19 +225,22 @@ def main() -> int:
 
     gravado = json.loads(ESPELHO.read_text(encoding="utf-8")) if ESPELHO.is_file() else {"chamadas": []}
     conferir("o espelho do Claude Code está gravado", bool(gravado["chamadas"]), f"falta {ESPELHO.relative_to(MOTOR)}: grave com --gravar-espelho")
-    # (a) O espelho: o pulso da trava inteiro, pelo tradutor do Claude Code.
-    codigo, chamadas, impresso = rodar_o_pulso_da_trava(MOTOR, com_campos_reais=False)
-    erradas = comparar(gravado["chamadas"], chamadas, "espelho")
-    travas = sum(1 for c in chamadas if c["gancho"] == "trava.py")
-    certo = codigo == 0 and not erradas
-    conferir(f"(a) espelho: o pulso da trava passa pelo tradutor, e as {len(chamadas)} chamadas aos ganchos ({travas} à trava) dão o mesmo código "
-             f"e a mesma frase inteira que {gravado.get('gravado_de', 'o espelho')}", certo, "" if certo else guardar_a_falha("a", codigo, impresso, erradas))
-    # (b) Com todos os campos do Claude Code de verdade.
-    codigo, chamadas, impresso = rodar_o_pulso_da_trava(MOTOR, com_campos_reais=True)
-    erradas = comparar(gravado["chamadas"], chamadas, "campos reais")
-    certo = codigo == 0 and not erradas
-    conferir("(b) com todos os campos que o Claude Code de verdade manda (permission_mode, prompt_id, effort, tool_use_id, scratchpad_dir, "
-             "model...), cada chamada dá o mesmo espelho", certo, "" if certo else guardar_a_falha("b", codigo, impresso, erradas))
+    if os.name == "nt":
+        print("  pulado — (a) e (b) o espelho da trava foi gravado no Mac (caminhos, frases e a trava do Mac): no Windows o mesmo pulso da trava roda por inteiro em testar-trava.py; o Mac é provado no Mac")
+    else:
+        # (a) O espelho: o pulso da trava inteiro, pelo tradutor do Claude Code.
+        codigo, chamadas, impresso = rodar_o_pulso_da_trava(MOTOR, com_campos_reais=False)
+        erradas = comparar(gravado["chamadas"], chamadas, "espelho")
+        travas = sum(1 for c in chamadas if c["gancho"] == "trava.py")
+        certo = codigo == 0 and not erradas
+        conferir(f"(a) espelho: o pulso da trava passa pelo tradutor, e as {len(chamadas)} chamadas aos ganchos ({travas} à trava) dão o mesmo código "
+                 f"e a mesma frase inteira que {gravado.get('gravado_de', 'o espelho')}", certo, "" if certo else guardar_a_falha("a", codigo, impresso, erradas))
+        # (b) Com todos os campos do Claude Code de verdade.
+        codigo, chamadas, impresso = rodar_o_pulso_da_trava(MOTOR, com_campos_reais=True)
+        erradas = comparar(gravado["chamadas"], chamadas, "campos reais")
+        certo = codigo == 0 and not erradas
+        conferir("(b) com todos os campos que o Claude Code de verdade manda (permission_mode, prompt_id, effort, tool_use_id, scratchpad_dir, "
+                 "model...), cada chamada dá o mesmo espelho", certo, "" if certo else guardar_a_falha("b", codigo, impresso, erradas))
     motor = carregar(MOTOR / "ganchos" / "motor.py", "motor_do_pulso")
     comum = {"session_id": "abc123", "prompt_id": "550e8400-e29b-41d4-a716-446655440000", "transcript_path": "/u/.claude/projects/-p/abc123.jsonl",
              "cwd": "/u/produto", "scratchpad_dir": "/tmp/claude-501/-p/abc123/scratchpad", "permission_mode": "default", "effort": {"level": "high"}}
@@ -253,21 +277,21 @@ def main() -> int:
 
         def gancho(nome: str, evento: dict, *programa: str, ambiente_do_gancho: dict | None = None) -> subprocess.CompletedProcess:
             return subprocess.run([sys.executable, "-B", str(ganchos / nome), *programa], input=json.dumps(evento), capture_output=True,
-                                  text=True, env=ambiente_do_gancho or ambiente)
+                                  text=True, env=ambiente_do_gancho or ambiente, encoding="utf-8")
         luz = {"agent_type": "atlas", "tool_name": "Write", "tool_input": {"file_path": str(p / ".delta-11/luz.md"), "content": "x"},
                "cwd": str(p), "session_id": "s1", "hook_event_name": "PreToolUse", "permission_mode": "default"}
         # (c) Sem o programa dito, a trava barra.
         com = gancho("trava.py", luz, PROGRAMA)
         sem = gancho("trava.py", luz)
-        outro = gancho("trava.py", luz, "codex")
+        outro = gancho("trava.py", luz, "programa-que-o-motor-nao-traduz")
         maiusculo = gancho("trava.py", luz, "Claude-Code")
         conferir("(c) sem o programa dito no comando, a trava barra (o mesmo pedido, com claude-code, passa)",
                  com.returncode == 0 and sem.returncode == 2 and "TRAVA DO DELTA-11: o comando deste gancho não diz qual programa de agentes" in sem.stderr
                  and "recebeu 'nenhum'" in sem.stderr, f"{com.returncode} {com.stderr[:150]} / {sem.returncode} {sem.stderr[:200]}")
-        conferir("(c) com um programa que o motor ainda não traduz (codex) ou escrito de outro jeito (Claude-Code), a trava barra",
-                 outro.returncode == 2 and "recebeu 'codex'" in outro.stderr and maiusculo.returncode == 2 and "recebeu 'Claude-Code'" in maiusculo.stderr,
+        conferir("(c) com um programa que o motor não traduz ou escrito de outro jeito (Claude-Code), a trava barra",
+                 outro.returncode == 2 and "recebeu 'programa-que-o-motor-nao-traduz'" in outro.stderr and maiusculo.returncode == 2 and "recebeu 'Claude-Code'" in maiusculo.stderr,
                  f"{outro.returncode} {outro.stderr[:150]} / {maiusculo.returncode}")
-        quebrado = subprocess.run([sys.executable, "-B", str(ganchos / "trava.py")], input="isto não é json", capture_output=True, text=True, env=ambiente)
+        quebrado = subprocess.run([sys.executable, "-B", str(ganchos / "trava.py")], input="isto não é json", capture_output=True, text=True, env=ambiente, encoding="utf-8")
         conferir("(c) sem o programa dito, nem o pedido é lido: barra antes", quebrado.returncode == 2 and "não diz qual programa" in quebrado.stderr)
         relogio = gancho("relogio.py", {"agent_type": "atlas", "session_id": "s1", "tool_name": "Read"})
         abertura_sem = gancho("situacao.py", {"source": "startup", "session_id": "s1"})
@@ -287,14 +311,14 @@ def main() -> int:
                  aviso.get("hookEventName") == "PostToolUse" and aviso.get("additionalContext", "").startswith("Hora agora (motor do Delta-11): "),
                  com_relogio.stdout[:200])
         # O registro do Documentador sem o programa dito: não guarda nada.
-        git = lambda *a: subprocess.run(["git", "-C", str(p), *a], capture_output=True, text=True, env=sem_git)
+        git = lambda *a: subprocess.run(["git", "-C", str(p), *a], capture_output=True, text=True, env=sem_git, encoding="utf-8")
         shutil.rmtree(p / ".git")
         git("init", "-q"); git("config", "user.email", "teste@exemplo"); git("config", "user.name", "teste")
         git("add", "-A"); git("-c", "core.hooksPath=/dev/null", "commit", "-qm", "base")
-        (p / ".delta-11" / "estado.md").write_text("estado\n")
-        subprocess.run([sys.executable, "-B", str(ganchos / "guardar-registro.py")], input="{}", capture_output=True, text=True, env=ambiente)
+        (p / ".delta-11" / "estado.md").write_text("estado\n", encoding="utf-8")
+        subprocess.run([sys.executable, "-B", str(ganchos / "guardar-registro.py")], input="{}", capture_output=True, text=True, env=ambiente, encoding="utf-8")
         sem_guardar = git("log", "--format=%s").stdout.split("\n")[0]
-        subprocess.run([sys.executable, "-B", str(ganchos / "guardar-registro.py"), PROGRAMA], input="{}", capture_output=True, text=True, env=ambiente)
+        subprocess.run([sys.executable, "-B", str(ganchos / "guardar-registro.py"), PROGRAMA], input="{}", capture_output=True, text=True, env=ambiente, encoding="utf-8")
         guardou = git("log", "--format=%s").stdout.split("\n")[0]
         conferir("(c) sem o programa dito, o registro do Documentador não guarda nada; com ele, guarda", sem_guardar == "base" and guardou == "registro do Delta-11",
                  f"{sem_guardar!r} {guardou!r}")
@@ -316,7 +340,7 @@ def main() -> int:
             evento = {"agent_type": papel, "tool_name": "Edit", "cwd": str(p), "session_id": "s1", "hook_event_name": "PreToolUse",
                       "permission_mode": "auto", "tool_input": {"file_path": str(p / primeiro), "old_string": "a", "new_string": "b"}}
             return subprocess.run([sys.executable, "-B", "-c", dois, str(ganchos), str(ganchos / "trava.py"), json.dumps([str(p / m) for m in mais]), PROGRAMA],
-                                  input=json.dumps(evento), capture_output=True, text=True, env=ambiente)
+                                  input=json.dumps(evento), capture_output=True, text=True, env=ambiente, encoding="utf-8")
         for nome, papel, arquivos, motivo in [
                 ("(d) dois arquivos, o segundo proibido (.git/), barra", "front", ("src/telas/a.js", ".git/config"), "não escreve em `.git/`"),
                 ("(d) dois arquivos, o primeiro proibido, barra", "front", (".git/config", "src/telas/a.js"), "não escreve em `.git/`"),
@@ -330,9 +354,9 @@ def main() -> int:
                 ("(d) na pausa, a própria linha e um arquivo do código, barra", "front", (".delta-11/quadro/camada-3/linhas/front-1.md", "src/telas/a.js"), "o dono pausou"),
                 ("(d) na pausa, o código e depois a própria linha, barra", "front", ("src/telas/a.js", ".delta-11/quadro/camada-3/linhas/front-1.md"), "o dono pausou")]:
             if "território" in nome:
-                (p / ".delta-11/regras/enderecos.txt").write_text("front src/telas/\nvault banco/\n")
+                (p / ".delta-11/regras/enderecos.txt").write_text("front src/telas/\nvault banco/\n", encoding="utf-8")
             if "pausa" in nome:
-                (p / ".delta-11/pausa.md").write_text("Situação: pausado\n")
+                (p / ".delta-11/pausa.md").write_text("Situação: pausado\n", encoding="utf-8")
             feito = escrever(papel, arquivos[0], *arquivos[1:])
             (p / ".delta-11/regras/enderecos.txt").unlink(missing_ok=True)
             (p / ".delta-11/pausa.md").unlink(missing_ok=True)

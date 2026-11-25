@@ -17,7 +17,7 @@
 - `correcoes_producao_max`: 3 vezes — tentativas de corrigir o mesmo erro em produção.
 - `cronos_nascer_max`: 60 segundos — um pedido de CRONOS que não começou nesse tempo não começa mais (motor).
 - `espaco_livre_min`: 5 GB — espaço livre no disco para a esteira montar (motor).
-- `tela_liberada_max`: 4 horas — o mais longe que vai uma hora liberada da tela do Mac do dono (motor).
+- `tela_liberada_max`: 4 horas — o mais longe que vai uma hora liberada da tela do computador do dono (no Mac) (motor).
 - `silencio_max`: 30 minutos — um agente sem dar sinal no quadro.
 - `travado_max`: 90 minutos — um agente dando sinal sem avançar.
 - `peso_altas_seguidas`: 2 vezes — subidas seguidas do peso da camada.

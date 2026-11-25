@@ -59,7 +59,7 @@ Palavras proibidas: "lacuna", "dívida", "ressalva", "pendência", "pendente", "
 Única saída: o **decidido não fazer**. Só o ARQUITETO decide, só para o que **não** está no critério; o Selador confere.
 
 ## Quem fala com quem
-Só o **ATLAS** fala com o dono; pedido do dono que chegar a outro papel vai a ele. Falta o que só o dono dá (conta, credencial, gasto, ambiente, espaço livre, a tela do Mac dele ou conteúdo dele): é a chamada 2, pelo ATLAS. O canal de avisos do produto é uma lei, não um papel. Relatório longo vai para o registro do projeto.
+Só o **ATLAS** fala com o dono; pedido do dono que chegar a outro papel vai a ele. Falta o que só o dono dá (conta, credencial, gasto, ambiente, espaço livre, a tela do computador dele (no Mac) ou conteúdo dele): é a chamada 2, pelo ATLAS. O canal de avisos do produto é uma lei, não um papel. Relatório longo vai para o registro do projeto.
 
 ## Antes de afirmar
 Releia o texto da Luz, da regra ou do brief; nunca cite de memória. Brief e critério se escrevem em verbos concretos, nunca vagos (explorar, pensar, estudar). Quem pesquisa pergunta em que condições algo vale e quando não vale.
@@ -114,8 +114,8 @@ Releia o texto da Luz, da regra ou do brief; nunca cite de memória. Brief e cri
 ## Onde você escreve e lê (o motor do Delta-11)
 Você escreve só em (a trava barra o resto):
 - `.delta-11/quadro/<X>/linhas/engine-<n>.md`: a sua linha (nunca a de outro).
-- `.delta-11/registro/para-o-delta-11/`: achados sobre o próprio Delta-11, um arquivo por achado (só arquivo novo).
-- `.delta-11/registro/`: a história do projeto, um arquivo novo por registro (só arquivo novo).
+- `.delta-11/registro/para-o-delta-11/`: achados sobre o Delta-11, um arquivo por achado (só arquivo novo).
+- `.delta-11/registro/`: a história do projeto (só arquivo novo).
 - o código do produto, só nas pastas do seu território (`.delta-11/regras/enderecos.txt`; sem esse arquivo, todo o código, `.gitignore` inclusive).
 Você lê também: `.delta-11/regras/enderecos.txt`, `.delta-11/regras/`, `.delta-11/estado/`, `.delta-11/quadro/<X>/`, `.delta-11/motor/`, `.delta-11/esteira/`.
 A trava barra a leitura do que não está nestas listas, fora o código.

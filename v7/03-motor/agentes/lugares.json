@@ -11,7 +11,7 @@
  ],
  "agentes": {
   "atlas": {
-   "terminal": "—",
+   "terminal": "vigiado",
    "so_le_em": ""
   },
   "arquiteto": {
@@ -19,7 +19,7 @@
    "so_le_em": ""
   },
   "cronos": {
-   "terminal": "—",
+   "terminal": "vigiado",
    "so_le_em": ""
   },
   "vault": {
@@ -321,6 +321,19 @@
    }
   },
   {
+   "lugar": "`.delta-11/registro/impressao-aprovada/`",
+   "regex": "^\\.delta\\-11/registro/impressao\\-aprovada/.*$",
+   "fixo": ".delta-11/registro/impressao-aprovada/",
+   "escreve": [
+    "atlas",
+    "cronos"
+   ],
+   "le": {
+    "todos": true,
+    "menos": []
+   }
+  },
+  {
    "lugar": "`.delta-11/registro/para-o-delta-11/`",
    "regex": "^\\.delta\\-11/registro/para\\-o\\-delta\\-11/.*$",
    "fixo": ".delta-11/registro/para-o-delta-11/",
@@ -342,7 +355,8 @@
    "le": {
     "todos": false,
     "so": [
-     "documentador"
+     "documentador",
+     "atlas"
     ]
    }
   },
@@ -464,6 +478,66 @@
    "lugar": "`.claude/`",
    "regex": "^\\.claude/.*$",
    "fixo": ".claude/",
+   "escreve": [
+    "ninguém"
+   ],
+   "le": {
+    "todos": true,
+    "menos": []
+   }
+  },
+  {
+   "lugar": "`.codex/`",
+   "regex": "^\\.codex/.*$",
+   "fixo": ".codex/",
+   "escreve": [
+    "ninguém"
+   ],
+   "le": {
+    "todos": true,
+    "menos": []
+   }
+  },
+  {
+   "lugar": "`.kimi-code/`",
+   "regex": "^\\.kimi\\-code/.*$",
+   "fixo": ".kimi-code/",
+   "escreve": [
+    "ninguém"
+   ],
+   "le": {
+    "todos": true,
+    "menos": []
+   }
+  },
+  {
+   "lugar": "`.kilo/`",
+   "regex": "^\\.kilo/.*$",
+   "fixo": ".kilo/",
+   "escreve": [
+    "ninguém"
+   ],
+   "le": {
+    "todos": true,
+    "menos": []
+   }
+  },
+  {
+   "lugar": "`delta11-kimi`",
+   "regex": "^delta11\\-kimi$",
+   "fixo": "delta11-kimi",
+   "escreve": [
+    "ninguém"
+   ],
+   "le": {
+    "todos": true,
+    "menos": []
+   }
+  },
+  {
+   "lugar": "`delta11-kimi.cmd`",
+   "regex": "^delta11\\-kimi\\.cmd$",
+   "fixo": "delta11-kimi.cmd",
    "escreve": [
     "ninguém"
    ],
@@ -771,8 +845,17 @@
   ".worktreeinclude",
   ".claude/rules",
   ".claude/CLAUDE.md",
+  ".codex",
+  ".kimi-code",
+  ".kilo",
+  "delta11-kimi",
+  "delta11-kimi.cmd",
   ".claude/worktrees/*/.claude",
-  ".claude/worktrees/*/.delta-11"
+  ".claude/worktrees/*/.delta-11",
+  "delta11-kilo",
+  "delta11-kilo.cmd",
+  "delta11-minimax",
+  "delta11-minimax.cmd"
  ],
  "silencio_max_minutos": 30,
  "travado_max_minutos": 90,
@@ -789,12 +872,23 @@
   "~/.gnupg",
   "~/.netrc",
   "~/.docker/config.json",
-  "~/.secretctl"
+  "~/.secretctl",
+  "~/.codex",
+  "~/.kimi-code",
+  "~/.delta-11",
+  "~/.local/share/kilo",
+  "~/.config/kilo",
+  "~/.kilocode",
+  "~/.kilo"
  ],
  "caixa_do_produto": "python3 -I -B .claude/hooks/delta-11/caixa-do-produto.py",
  "tela_do_app": "python3 -I -B .claude/hooks/delta-11/tela-do-app.py",
  "usam_a_tela": [
   "revisor"
+ ],
+ "portas_do_atlas": "python3 -I -B .claude/hooks/delta-11/portas-do-atlas.py",
+ "usam_as_portas": [
+  "atlas"
  ],
  "ferramentas_de_fora": {
   "servidores": {
@@ -802,6 +896,9 @@
     "atlas"
    ],
    "computer-use": [
+    "atlas"
+   ],
+   "cua_repl": [
     "atlas"
    ]
   },

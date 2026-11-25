@@ -11,6 +11,7 @@ O disco do Mac não diferencia maiúsculas: a trava também não.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 from datetime import datetime
@@ -44,9 +45,10 @@ ESTEIRA_SOZINHA = re.compile(r"sh esteira" + r"(?: " + ARGUMENTO + r")+")  # cam
 # Rodar um programa: no começo de um comando da linha (depois de variáveis e de env, exec, nohup...). Ler, mudar a
 # permissão ou procurar o arquivo (cat esteira, chmod +x esteira, git diff esteira) não é rodar.
 COMECO_DE_COMANDO = r"(?:^|[;&|(\n]\s*|(?:sh|bash|zsh|dash)\s+-\w*c\w*\s+)(?:\w+=\S*\s+)*(?:(?:env|exec|nohup|time|command|builtin|nice|sudo)\s+(?:-\w+\s+)*)*"
-CHAMA_A_ESTEIRA = re.compile(COMECO_DE_COMANDO + r"(?:(?:sh|bash|zsh|dash)\s+(?:-\w+\s+)*)?(?:\S*/)?esteira(?=\s|$)")
+CHAMA_A_ESTEIRA = re.compile(COMECO_DE_COMANDO + r"(?:(?:sh|bash|zsh|dash|python3?|py)\s+(?:-\w+\s+)*)?(?:\S*/)?esteira(?:\.py)?(?=\s|$)")  # o esteira.py do motor, chamado direto, também é "rodar a esteira"
 CHAMA_A_CAIXA = re.compile(COMECO_DE_COMANDO + r"(?:python3?(?:\.\d+)?\s+(?:-\w+\s+)*)?\S*caixa-do-produto\.py(?=\s|$)")
 CHAMA_A_TELA = re.compile(COMECO_DE_COMANDO + r"(?:python3?(?:\.\d+)?\s+(?:-\w+\s+)*)?\S*tela-do-app\.py(?=\s|$)")
+CHAMA_AS_PORTAS = re.compile(COMECO_DE_COMANDO + r"(?:python3?(?:\.\d+)?\s+(?:-\w+\s+)*)?\S*portas-do-atlas\.py(?=\s|$)")
 BUSCA = re.compile(r"\b(grep|egrep|rg|ag|ack|find|ls)\b([^|;&]*)")
 CAMINHO_AMPLO = {".", "./", "/", "~", "~/", "..", "../", "*", "./*", "**"}
 
@@ -94,8 +96,17 @@ def sem_aspas(comando: str) -> str:
     return re.sub(r"'[^']*'|\"(?:[^\"\\]|\\.)*\"", trocar, comando)
 
 
+class Recusa(Exception):
+    """A trava recusou o pedido. O texto é a frase inteira que o vigia diz ao agente."""
+
+
+def frase_da_recusa(motivo: str) -> str:
+    return f"TRAVA DO DELTA-11: {motivo} Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide."
+
+
 def barrar(motivo: str) -> None:
-    motor.barrar(f"TRAVA DO DELTA-11: {motivo} Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.")
+    """Recusa o pedido (levanta Recusa). Quem encerra o processo é o vigia (main); o servidor do Delta-11 devolve a frase."""
+    raise Recusa(frase_da_recusa(motivo))
 
 
 def minusculo(p: Path) -> str:
@@ -153,19 +164,61 @@ def raiz_da_regra(raiz: Path, alvo: Path) -> tuple[Path, str] | None:
     return None
 
 
-def conferir_escrita(mapa: dict, papel: str, base: Path, alvo: Path, raiz: Path) -> None:
+AUTORES_DAS_NOTAS = AQUI / "vivos" / "autores-das-notas"  # uma ficha por nota do registro (o papel que a criou); `.claude/` ninguém grava pelo terminal
+
+
+def ficha_da_nota(rel: str) -> Path:
+    return AUTORES_DAS_NOTAS / hashlib.sha256(rel.lower().encode("utf-8")).hexdigest()[:32]
+
+
+def anotar_autor_da_nota(rel: str, papel: str) -> None:
+    try:
+        AUTORES_DAS_NOTAS.mkdir(parents=True, exist_ok=True)
+        ficha_da_nota(rel).write_text(papel + "\n", encoding="utf-8")
+    except OSError:
+        pass  # sem a ficha, a nota fica sem autor conhecido: ninguém a edita (o lado seguro)
+
+
+def autor_da_nota(rel: str) -> str:
+    try:
+        return ficha_da_nota(rel).read_text(encoding="utf-8").strip()
+    except OSError:
+        return ""
+
+
+def selada(base: Path, rel: str) -> bool:
+    """A nota já foi para o histórico do git do produto? Na dúvida (o git não respondeu, ou a pasta não é um repositório), sim: fica só arquivo novo."""
+    try:
+        sem_git = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        conhecida = subprocess.run(["git", "-C", str(base), "ls-files", "--error-unmatch", "--", rel], capture_output=True, timeout=15, env=sem_git)
+    except (OSError, subprocess.SubprocessError):
+        return True
+    return conhecida.returncode != 1  # 1: o git não a tem (não selada); 0: já está lá; outro código: o git falhou
+
+
+def conferir_escrita(mapa: dict, papel: str, base: Path, alvo: Path, raiz: Path, recem_criados: frozenset = frozenset()) -> None:
     if alvo.exists() and alvo.is_file() and os.stat(alvo).st_nlink > 1:
         barrar(f"o arquivo {alvo} tem mais de um nome (link): escrita barrada.")
     if not dentro(alvo, base):
         barrar(f"o papel {papel} não escreve fora da pasta em que trabalha ({alvo}).")
     rel = relativo(alvo, base)
+    if rel.lower() == ".git":  # Cópias pela esteira (Codex e Kimi): na cópia de uma candidata o `.git` é um ARQUIVO (o elo dela com o histórico); o lugar `.git/` só pegava a pasta
+        barrar(f"o papel {papel} não escreve em `.git/` ({rel}).")
     lugar = lugar_de(mapa, rel)
     quem = lugar["escreve"]
     if "todos" in quem or papel in quem:
         return
     if "todos_novo" in quem:
-        if alvo.exists():
-            barrar(f"em {lugar['lugar']} só se cria arquivo novo; {rel} já existe.")
+        # `recem_criados`: só a conta de DEPOIS da ferramenta (a impressão digital) o passa, com os arquivos que a própria escrita acabou de criar;
+        # nela o arquivo novo já existe, e sem isto todo arquivo novo do registro viraria "já existe". O vigia de antes nunca o recebe.
+        if alvo.exists() and alvo not in recem_criados:
+            # O selo é a ida para o histórico do git (o `guardar-registro.py`, no fim do Documentador e do CRONOS). Antes dele, a nota que o próprio ATLAS criou
+            # é trabalho do dia: ele a corrige. Depois dele é história, e de quem quer que seja: só arquivo novo.
+            if papel == "atlas" and autor_da_nota(rel) == "atlas" and not selada(base, rel):
+                return
+            barrar(f"em {lugar['lugar']} só se cria arquivo novo; {rel} já existe."
+                   + (" (O ATLAS só edita a nota que ele mesmo criou e que ainda não foi guardada no histórico do git.)" if papel == "atlas" else ""))
+        anotar_autor_da_nota(rel, papel)  # quem cria a nota fica anotado (fora do alcance dos agentes), para a regra acima
         return
     if "o dono da linha" in quem:
         m = re.match(lugar["regex"], rel, re.IGNORECASE)
@@ -228,6 +281,8 @@ def conferir_leitura(mapa: dict, papel: str, raiz: Path, alvo: Path, pasta: bool
             if lugar["le"]["todos"] or (lugar["fixo"].rstrip("/") in mapa["lugares_que_o_terminal_nao_le"] and (glob or not ignora(lugar["fixo"]))):
                 barrar(f"o papel {papel} não busca em {rel or 'na raiz'}: ali dentro há {lugar['lugar']}, que não é dele. Busque numa pasta mais funda (do código, ou `.delta-11/quadro/`, por exemplo).")
         rel = rel + "/" if rel else rel
+    elif glob and rel:
+        rel += "/"  # listar o que está direto numa pasta: o lugar é o da pasta, não o de cima (`registro/impressao-aprovada/*`)
     lugar = lugar_de(mapa, rel)
     if re.fullmatch(r"\.delta-11/quadro/[a-z0-9-]+/linhas/" + re.escape(papel) + r"-\d+\.md", rel.lower()):
         return  # a própria linha, cada um lê
@@ -237,6 +292,9 @@ def conferir_leitura(mapa: dict, papel: str, raiz: Path, alvo: Path, pasta: bool
 
 def conferir_esteira(mapa: dict, papel: str, comando: str, cwd: Path, raiz: Path) -> None:
     """A esteira roda fora da caixa de areia: só a de verdade (na raiz), só por quem constrói, só com o próprio nome."""
+    if "--nova-copia" in comando:  # Cópias pela esteira (Codex e Kimi): o pedido de uma cópia é outro comando, com a própria regra, e nunca cai na entrega
+        conferir_nova_copia(mapa, papel, comando, cwd, raiz)
+        return
     if not ESTEIRA_SOZINHA.fullmatch(comando):
         barrar("rode a esteira sozinha na linha, exatamente `sh esteira <nome> <arquivos>` (sem `&&`, `;`, `cd`, redirecionamento nem `$(...)`; caminho com parênteses ou $ vai entre aspas simples): só assim ela roda fora da caixa de areia e consegue juntar.")
     if mapa["agentes"][papel]["terminal"] != "livre":
@@ -260,6 +318,30 @@ def conferir_esteira(mapa: dict, papel: str, comando: str, cwd: Path, raiz: Path
                         break
                     if not re.fullmatch(r"\.claude/worktrees/[^/\s]+/?", alvo.strip("'\"")):
                         barrar(f"{opcao} só aceita a cópia de uma candidata, `.claude/worktrees/<cópia>` ({alvo} não é).")
+
+
+# Cópias pela esteira (Codex e Kimi): o Claude Code cria sozinho a cópia de cada candidata; no Codex e no Kimi Code quem a pede é o CRONOS, pela esteira.
+NOVA_COPIA = re.compile(r"sh esteira ([a-z]+) --nova-copia ([A-Za-z0-9][A-Za-z0-9-]{0,62})")
+
+
+def conferir_nova_copia(mapa: dict, papel: str, comando: str, cwd: Path, raiz: Path) -> None:
+    """`sh esteira <papel> --nova-copia <nome>`: só com essa forma exata (nenhum outro argumento nem comando junto), só na raiz, só por quem as rotas dizem que chama
+    candidatas numa cópia isolada (hoje o CRONOS), com o próprio nome, e só com a Camada 3 aberta (a mesma regra da cópia isolada do Claude Code)."""
+    achado = NOVA_COPIA.fullmatch(comando)
+    if not achado:
+        barrar("a cópia de uma candidata se pede exatamente assim: `sh esteira <seu-nome> --nova-copia <nome>` (o nome só com letras, números e hífen; sem outros argumentos, "
+               "`&&`, `;`, `cd`, redirecionamento nem `$(...)`).")
+    criam = sorted({r["quem"] for r in mapa["rotas"] if r["jeito"] == "cópia isolada"})
+    if papel not in criam:
+        barrar(f"o {papel} não cria cópias de candidata: quem as chama é {', '.join(criam) or 'ninguém'} (rotas do motor).")
+    if achado.group(1) != papel:
+        barrar(f"o {papel} pede a cópia com o próprio nome: `sh esteira {papel} --nova-copia <nome>`.")
+    if minusculo(cwd) != minusculo(raiz):
+        barrar("a cópia de uma candidata só se pede na raiz da pasta do produto.")
+    quadros = raiz / ".delta-11" / "quadro"
+    terceira = [p.name for p in quadros.iterdir() if p.is_dir() and re.fullmatch(r"camada-3(-r\d+)?", p.name)] if quadros.is_dir() else []
+    if not any(camada_aberta(raiz, q) for q in terceira):
+        barrar("cópia de candidata só para as candidatas do coração, com a Camada 3 aberta.")
 
 
 def conferir_caixa(mapa: dict, comando: str, cwd: Path, base: Path) -> None:
@@ -309,6 +391,21 @@ def conferir_tela(mapa: dict, papel: str, comando: str, cwd: Path, base: Path) -
         barrar("esta cópia da tela do app não é a do motor (foi mudada): use a da pasta principal, que ninguém altera.")
 
 
+def conferir_portas(mapa: dict, papel: str, comando: str, cwd: Path, raiz: Path) -> None:
+    """As portas do ATLAS (o disco e o GitHub, que a caixa não alcança) rodam fora da caixa de areia: só pelo ATLAS, sozinhas na linha, na raiz
+    do produto (nunca numa cópia de candidata) e só a do motor."""
+    if papel not in mapa["usam_as_portas"]:
+        barrar(f"o {papel} não usa as portas do ATLAS (o disco e o GitHub): peça ao ATLAS, pelo quadro ou por mensagem.")
+    if not re.fullmatch(re.escape(mapa["portas_do_atlas"]) + r"(?: " + ARGUMENTO + r")+", comando) or "$(" in comando or "`" in comando:
+        barrar(f"rode as portas sozinhas na linha, exatamente `{mapa['portas_do_atlas']} <ação> [...]` (sem `&&`, `;`, `|`, `cd`, redirecionamento nem `$(...)`): "
+               "só assim elas rodam fora da caixa de areia.")
+    if minusculo(cwd) != minusculo(raiz):
+        barrar("as portas do ATLAS rodam na raiz da pasta do produto.")
+    chamada = cwd / ".claude" / "hooks" / "delta-11" / "portas-do-atlas.py"
+    if not chamada.is_file() or chamada.resolve() != chamada.absolute() or chamada.read_bytes() != (AQUI / "portas-do-atlas.py").read_bytes():
+        barrar("esta cópia das portas do ATLAS não é a do motor (foi mudada): use a da pasta principal, que ninguém altera.")
+
+
 def textos_de(dados) -> list[str]:
     """Todo texto que um pedido traz, em qualquer campo (nome de programa, lista de programas...)."""
     if isinstance(dados, str):
@@ -320,7 +417,7 @@ def textos_de(dados) -> list[str]:
     return []
 
 
-def conferir_ferramenta_de_fora(mapa: dict, papel: str, ferramenta: str, dados: dict, raiz: Path) -> None:
+def conferir_ferramenta_de_fora(mapa: dict, papel: str, ferramenta: str, dados: dict, raiz: Path, pedido: dict | None = None) -> None:
     """O navegador do dono (Claude in Chrome) e os programas do computador (computer use): só quem tem o servidor na lista
     de ferramentas (agentes.md); ver vale sempre, mexer só no Dia 1 ou na hora que o dono liberou; terminal e editor de
     código, nunca. Qualquer outra ferramenta de fora é barrada."""
@@ -332,6 +429,13 @@ def conferir_ferramenta_de_fora(mapa: dict, papel: str, ferramenta: str, dados: 
                "e os programas do computador (computer use), e só para quem os tem.")
     if papel not in de_fora["servidores"][servidor]:
         barrar(f"o {papel} não usa {ferramenta}: a tela, o navegador e os programas são do dono, e só quem conversa com ele os usa.")
+    if servidor == "cua_repl":
+        import cua_repl
+        try:
+            cua_repl.conferir(nome, dados, pedido, raiz, AQUI / "vivos" / "cua-repl", de_fora["programas_proibidos"], reg.pode_mexer)
+        except cua_repl.Recusa as erro:
+            barrar(str(erro))
+        return
     if nome in ("request_access", "open_application"):
         proibido = re.compile(r"(?<![a-z0-9])(" + "|".join(re.escape(n.lower()) for n in de_fora["programas_proibidos"]) + r")(?![a-z0-9])")
         for texto in textos_de(dados):
@@ -368,6 +472,10 @@ def conferir_terminal(mapa: dict, papel: str, comando: str, cwd: Path, raiz: Pat
         barrar(f"rode a tela do app sozinha na linha, exatamente `{mapa['tela_do_app']} <ação>`, nunca pela caixa do produto (lá dentro o macOS não deixa ver a janela).")
     if pela_tela:
         conferir_tela(mapa, papel, comando.strip(), cwd, base)
+    pelas_portas = bool(CHAMA_AS_PORTAS.search(cru))
+    if pelas_portas:
+        conferir_portas(mapa, papel, comando.strip(), cwd, raiz)
+        return  # conferida inteira acima: o resto do que o terminal confere (gravar, ler) é para comandos que rodam dentro da caixa
     no_temporario = re.search(r"\bgit\b\s+(?:-C\s+|init\s+(?:-\w+\s+)*)[\"']?(?:/tmp/|/private/tmp/|/private/var/folders/|\$\{?TMPDIR)", cru) \
         or re.match(r"\s*cd\s+[\"']?(?:/tmp/|/private/tmp/|/private/var/folders/|\$\{?TMPDIR)[^;&|]*&&\s*git\b", cru)  # repositório de ensaio no temporário
     if terminal == "livre":
@@ -383,6 +491,11 @@ def conferir_terminal(mapa: dict, papel: str, comando: str, cwd: Path, raiz: Pat
     gravaria = REDIRECIONA.search(conferido) or GRAVA_PELO_TERMINAL.search(conferido) or (em_linha and PROGRAMA_QUE_GRAVA.search(comando))
     if mudanca or (gravaria and not pela_caixa and not pela_tela):  # pela caixa com olhar, a caixa do Mac não deixa mudar o que existe
         barrar(f"o terminal do {papel} é vigiado: não grava arquivo, não copia, não apaga e não mexe no git.")
+    # Os segredos do produto (`.env`, `.env.local`): a caixa de areia deixa o terminal lê-los (os testes precisam), então quem tem o terminal vigiado e não os lê
+    # pela tabela (o CRONOS, o Selador...) também não os lê pelo terminal.
+    for segredo in (l for l in mapa["lugares"] if l["fixo"] in (".env", ".env.local") and not pode_ler(papel, l)):
+        if re.search(r"(?<![\w.-])" + re.escape(segredo["fixo"]) + r"(?![\w.-])", cru):
+            barrar(f"o {papel} não lê {segredo['fixo']} (os segredos do produto), nem pelo terminal.")
     if papel in ("revisor", "destruidor"):
         aspas_neutras = re.sub(r"'[^']*'|\"(?:[^\"\\]|\\.)*\"", " TEXTO ", comando)  # o que se procura não esconde a pasta
         sem_o_que_e_dele = re.sub(r"\b[a-z][a-z0-9+.-]*://\S+", " ", cru, flags=re.IGNORECASE)  # endereço na rede: o site publicado, não a pasta
@@ -413,10 +526,11 @@ def conferir_chamada(mapa: dict, papel: str, dados: dict, pedido: dict, raiz: Pa
     terceira = [p.name for p in quadros.iterdir() if p.is_dir() and re.fullmatch(r"camada-3(-r\d+)?", p.name)] if quadros.is_dir() else []
     if isolamento and not any(camada_aberta(raiz, q) for q in terceira):
         barrar("cópia isolada só para as candidatas do coração, com a Camada 3 aberta.")
-    if "segundo plano" in jeitos and dados.get("run_in_background") is not True:
-        barrar(f"o {chamado} é ligado em segundo plano (run_in_background), para a conversa do dono seguir livre.")
-    if "segundo plano" not in jeitos and dados.get("run_in_background") is not False:
-        barrar(f"o {chamado} é chamado em primeiro plano: diga run_in_background: false (sem isso o Claude Code o põe em segundo plano).")
+    if not pedido.get("chamada_assincrona"):  # o Codex só chama em segundo plano (quem espera é o wait_agent): não há run_in_background para conferir
+        if "segundo plano" in jeitos and dados.get("run_in_background") is not True:
+            barrar(f"o {chamado} é ligado em segundo plano (run_in_background), para a conversa do dono seguir livre.")
+        if "segundo plano" not in jeitos and dados.get("run_in_background") is not False:
+            barrar(f"o {chamado} é chamado em primeiro plano: diga run_in_background: false (sem isso o Claude Code o põe em segundo plano).")
     if chamado == "cronos":
         conferir_um_cronos(dados, pedido)
     if chamado == "arquiteto":
@@ -457,10 +571,22 @@ def barrar_na_medicao(raiz: Path, quadro: str, texto: str) -> None:
 
 def conferir_um_cronos(dados: dict, pedido: dict) -> None:
     """Um CRONOS por camada: com um trabalhando agora, o recado vai por mensagem (nesta conversa) ou espera (noutra)."""
-    achado = reg.QUADRO_NA_MENSAGEM.search(dados.get("prompt") or "")
-    if not achado:
-        barrar("a mensagem que liga o CRONOS diz a pasta do quadro: 'Conduza .delta-11/quadro/<X>/'.")
-    quadro, sessao = achado.group(1).lower(), pedido["sessao"] or "sem-sessao"
+    quadros_no_texto = reg.QUADRO_NA_MENSAGEM.findall(dados.get("prompt") or "")
+    declarado = dados.get("quadro_declarado") or ""
+    if declarado:
+        # O tradutor resolve o nome explícito contra uma única pasta real. A mensagem V2
+        # chega cifrada ao gancho: não inventar texto nem inferir a camada mais recente.
+        if pedido.get("motor") != "codex" or dados.get("quadro_declarado_origem") != "task_name":
+            barrar("a declaração do quadro precisa vir do nome de tarefa conferido pelo Codex.")
+        if any(q.lower() != declarado.lower() for q in quadros_no_texto):
+            barrar("o quadro declarado em task_name diverge da pasta na mensagem do CRONOS.")
+        quadro = declarado
+    elif quadros_no_texto:
+        quadro = quadros_no_texto[0].lower()
+    else:
+        complemento = " No Codex com mensagem cifrada, declare também task_name='quadro_<pasta_com_sublinhados>__<identificador>'." if pedido.get("motor") == "codex" else ""
+        barrar("a mensagem que liga o CRONOS diz a pasta do quadro: 'Conduza .delta-11/quadro/<X>/'." + complemento)
+    sessao = pedido["sessao"] or "sem-sessao"
     for vivo in reg.trabalhando_em(quadro):
         if vivo.get("sessao") == sessao:
             barrar(f"o CRONOS de {quadro} está trabalhando nesta conversa: mande o recado por mensagem (SendMessage para {vivo.get('agente')}).")
@@ -475,14 +601,19 @@ def conferir_um_cronos(dados: dict, pedido: dict) -> None:
             barrar(f"há uma camada aberta ({', '.join(sorted(abertas))}): o pedido vai ao CRONOS dela, como brief (mensagem); sem CRONOS vivo, ligue um CRONOS novo dela com o pedido.")
     if reg.pedidos_recentes(sessao):
         barrar("um CRONOS acabou de ser ligado nesta conversa e ainda não começou: ligue um por vez.")
-    reg.anotar_pedido(quadro, sessao)
+    reg.anotar_pedido(quadro, sessao, dados.get("task_name") or "")  # o Codex chama o agente pelo nome da tarefa, não só pelo agentId
+
+
+def a_que_se_refere(registro: dict, alvo: str) -> bool:
+    """O ID ou o nome exato comprovado: caminhos de tarefas diferentes não são aliases."""
+    return reg.refere_ao_agente(registro, alvo.strip())
 
 
 def conferir_mensagem(mapa: dict, papel: str, dados: dict, pedido: dict) -> None:
-    para = (dados.get("to") or "").lower()
+    para = dados.get("to") or ""
     sessao = pedido["sessao"] or "sem-sessao"
     if papel == "atlas" and "mensagem" in rotas_de(mapa, "atlas", "cronos"):
-        alvo = next((r for r in reg.registros() if r.get("agente", "").lower() == para and r.get("sessao") == sessao), None)
+        alvo = next((r for r in reg.registros() if a_que_se_refere(r, para) and r.get("agente") and r.get("sessao") == sessao), None)
         if alvo:
             quadro = alvo.get("quadro", "")
             if any(v.get("sessao") != sessao for v in reg.trabalhando_em(quadro)):
@@ -520,25 +651,136 @@ def conferir_pausa(raiz: Path, papel: str, ferramenta: str, arquivos: list[str],
     barrar("o dono pausou o projeto (.delta-11/pausa.md): nada roda até ele voltar; encerre deixando a sua linha em dia.")
 
 
-def main() -> None:
+def conferir(pedido: dict, raiz: Path, recem_criados: frozenset = frozenset()) -> str | None:
+    """Confere um pedido (o pedido comum do tradutor) e DEVOLVE a frase da recusa, ou None quando libera. Não encerra o
+    processo: é o que o servidor do Delta-11 usa. Um defeito inesperado também recusa (falha fechada). O vigia (main)
+    encerra com a mesma frase."""
     try:
-        pedido = motor.ler()  # pelo tradutor do programa dito no comando; sem programa dito, barra
-    except motor.SemPrograma as erro:
-        barrar(str(erro))
-    except (ValueError, OSError):
-        barrar("a trava não conseguiu ler o pedido.")
+        decidir(pedido, raiz, recem_criados)
+    except Recusa as recusa:
+        return str(recusa)
+    except Exception as erro:  # qualquer defeito barra: a trava nunca falha aberta
+        return frase_da_recusa(f"defeito na trava ({type(erro).__name__}: {erro}).")
+    return None
+
+
+# ----- Etapa 3W — Windows direto: o que só existe no Windows (o Mac não passa por nada daqui) -----
+# O terminal do Windows é o PowerShell, e a trava o lê com o leitor oficial dele (a gaveta, `ler_powershell`) em vez de adivinhar pelo texto.
+# Os nomes alternativos (`:fluxo`, `\\?\`, o curto 8.3, o ponto no fim, `\\.\pipe\`) só existem no Windows e a trava os recusa antes de o
+# comando chegar ao cercado.
+LEITOR_DO_POWERSHELL = None  # os pulsos põem aqui um leitor de mentira; sem ele, o da gaveta do Windows
+OUTROS_INTERPRETADORES = {"cmd", "powershell", "pwsh", "wsl", "bash", "sh", "mshta", "wscript", "cscript", "rundll32", "regsvr32", "msiexec",
+                          "icacls", "takeown", "cacls", "mklink", "subst", "schtasks", "reg", "net", "net1", "netsh", "bitsadmin", "certutil"}
+ARQUIVO_DE_SAIDA_QUE_NAO_GRAVA = {"$null", "nul", "/dev/null"}
+
+
+def e_windows() -> bool:
+    return os.name == "nt"
+
+
+def gaveta_do_windows():
+    """A gaveta do Windows (sistemas/windows.py, ao lado dos ganchos na pasta instalada, ou em 03-motor na fonte), carregada pelo caminho."""
+    import importlib.util
+    for pasta in (AQUI / "sistemas", AQUI.parent / "sistemas"):
+        if (pasta / "windows.py").is_file():
+            especificacao = importlib.util.spec_from_file_location("sistemas_windows_da_trava", pasta / "windows.py")
+            modulo = importlib.util.module_from_spec(especificacao)
+            especificacao.loader.exec_module(modulo)
+            return modulo
+    raise FileNotFoundError("falta a gaveta do Windows (sistemas/windows.py) ao lado dos ganchos")
+
+
+def caminhos_do_pedido(pedido: dict) -> list[str]:
+    """Os caminhos que um pedido de arquivo traz (as ferramentas de ler, buscar e escrever)."""
+    dados = pedido["dados"] if isinstance(pedido["dados"], dict) else {}
+    achados = list(pedido["arquivos"])
+    for campo in ("file_path", "path", "notebook_path"):
+        if isinstance(dados.get(campo), str):
+            achados.append(dados[campo])
+    if pedido["ferramenta"] == "Glob" and isinstance(dados.get("pattern"), str):
+        achados.append(dados["pattern"])
+    return achados
+
+
+def conferir_nomes_alternativos(pedido: dict) -> None:
+    """Só no Windows: recusa o caminho que é outro nome para o mesmo arquivo (`#837`, `#559`). Vale para as ferramentas de arquivo."""
+    win = gaveta_do_windows()
+    for caminho in caminhos_do_pedido(pedido):
+        motivo = win.nome_alternativo(caminho)
+        if motivo:
+            barrar(f"o caminho {caminho} é {motivo}. Use o caminho comum, com o nome inteiro.")
+
+
+def conferir_powershell(mapa: dict, papel: str, comando: str, cwd: Path, raiz: Path, base: Path) -> None:
+    """O terminal do Windows (PowerShell): as conferências de texto do terminal de sempre (git, esteira, terminal vigiado) e, por cima, a lista
+    de comandos e caminhos que o leitor oficial do PowerShell devolve: nome de programa montado na hora, outro interpretador, redirecionamento,
+    mudar o que fica nas pastas protegidas (gravar, renomear, mover, apagar) e os nomes alternativos."""
+    conferir_terminal(mapa, papel, comando, cwd, raiz, base)
+    if CHAMA_A_ESTEIRA.search(sem_marcas_de_aspas(comando)) or CHAMA_A_CAIXA.search(sem_marcas_de_aspas(comando)):
+        return  # a esteira e a caixa do produto só passam sozinhas na linha, e o terminal acabou de conferir
+    win = gaveta_do_windows()
     try:
-        raiz = motor.raiz().resolve()
-    except motor.SemRaiz as erro:
-        barrar(str(erro))
-    try:
-        reg.anotar_sono()  # antes da ferramenta: o primeiro gancho depois de o Mac acordar guarda o sono
-    except OSError:
-        pass
+        lido = (LEITOR_DO_POWERSHELL or win.ler_powershell)(comando)
+    except Exception as erro:
+        barrar(f"o leitor do PowerShell não respondeu ({type(erro).__name__}): sem ler o comando a trava não o confere, e ele não roda.")
+    if lido["erros"]:
+        barrar(f"o PowerShell não entende este comando ({lido['erros'][0]}): feche as aspas e os parênteses e escreva um comando só por vez.")
+    if lido["dinamicos"]:
+        barrar("o comando monta o nome do programa na hora de rodar (`& $nome`, `& (...)`): escreva o nome do programa inteiro.")
+    terminal = mapa["agentes"][papel]["terminal"]
+    protegidos = [raiz / lugar for lugar in [".git", ".claude", *mapa["lugares_que_o_terminal_nao_grava"]] if "*" not in lugar]
+    protegidos += [base / lugar for lugar in [".git", ".claude", ".delta-11"]]
+
+    def resolver(caminho: str) -> Path:
+        pasta = Path(caminho.strip().strip("'\"")).expanduser()
+        return (pasta if pasta.is_absolute() else cwd / pasta).resolve()
+
+    def toca_o_protegido(caminho: str) -> bool:
+        alvo = resolver(caminho)
+        return any(dentro(alvo, p) or dentro(p, alvo) for p in protegidos)
+
+    for comando_lido in lido["comandos"]:
+        nome = win.cmdlet_de(comando_lido["nome"])
+        programa = Path(nome).name.lower().removesuffix(".exe")
+        if programa in OUTROS_INTERPRETADORES or nome in win.CMDLETS_QUE_ABREM_O_QUE_QUISER:
+            barrar(f"`{comando_lido['nome']}` abre outro interpretador de comandos ou roda texto montado na hora, e por ele se passaria por cima da trava: escreva o comando direto, um programa por vez.")
+        caminhos = win.caminhos_do_comando(comando_lido)
+        for caminho in caminhos:
+            motivo = win.nome_alternativo(caminho)
+            if motivo:
+                barrar(f"o caminho {caminho} é {motivo}. Use o caminho comum, com o nome inteiro.")
+        if nome in win.CMDLETS_QUE_GRAVAM:
+            if terminal == "vigiado":
+                barrar(f"o terminal do {papel} é vigiado: não grava arquivo, não copia, não apaga e não mexe no git.")
+            for caminho in caminhos:
+                if re.search(r"[*?\[]", caminho):
+                    barrar(f"`{comando_lido['nome']}` com coringa (`*`, `?`) no caminho ({caminho}): diga o nome inteiro, para a trava conferir onde grava.")
+                if toca_o_protegido(caminho):
+                    verbo = "renomeia, move nem apaga" if nome in ("rename-item", "move-item", "remove-item") else "grava em"
+                    barrar(f"o terminal não {verbo} {caminho}: ali ficam o histórico do git, as regras e as portas do Delta-11, e só o instalador e a esteira mexem nelas.")
+    for redireciona in lido["redirecionamentos"]:
+        if not redireciona["constante"]:
+            barrar("o redirecionamento (`>`) manda para um caminho montado na hora: escreva o caminho inteiro.")
+        caminho = redireciona["caminho"]
+        motivo = win.nome_alternativo(caminho)
+        if motivo:
+            barrar(f"o caminho {caminho} é {motivo}. Use o caminho comum, com o nome inteiro.")
+        if caminho.lower() in ARQUIVO_DE_SAIDA_QUE_NAO_GRAVA:
+            continue
+        if terminal == "vigiado":
+            barrar(f"o terminal do {papel} é vigiado: não grava arquivo, não copia, não apaga e não mexe no git.")
+        if toca_o_protegido(caminho):
+            barrar(f"o terminal não grava em {caminho}: ali ficam o histórico do git, as regras e as portas do Delta-11, e só o instalador e a esteira mexem nelas.")
+
+
+def decidir(pedido: dict, raiz: Path, recem_criados: frozenset = frozenset()) -> None:
+    """Levanta Recusa quando a trava barra; volta sem nada quando libera."""
     mapa = json.loads((AQUI / "lugares.json").read_text(encoding="utf-8"))
     papel = pedido["papel"]
     if papel not in mapa["agentes"]:
         barrar(f"papel desconhecido ('{papel or 'conversa sem papel'}'): nesta pasta só trabalham os agentes do Delta-11.")
+    if e_windows():
+        conferir_nomes_alternativos(pedido)  # Etapa 3W: só vale para o que só existe no Windows
     cwd = Path(pedido["pasta"] or raiz).resolve()
     copias = raiz / ".claude" / "worktrees"
     base = raiz
@@ -555,7 +797,7 @@ def main() -> None:
         if not arquivos:
             barrar("pedido de escrita sem arquivo.")
         for caminho in arquivos:  # todo arquivo que a ação escreve (no Claude Code, um só): um proibido barra a ação inteira
-            conferir_escrita(mapa, papel, base, resolver(caminho), raiz)
+            conferir_escrita(mapa, papel, base, resolver(caminho), raiz, recem_criados)
         for caminho in arquivos:
             quadro_escrito = re.match(r"\.delta-11/quadro/([A-Za-z0-9-]+)/", relativo(resolver(caminho), raiz))
             if papel == "cronos" and quadro_escrito and pedido["agente_id"]:
@@ -567,7 +809,7 @@ def main() -> None:
         padrao = dados.get("pattern", "") if ferramenta == "Glob" else ""
         if padrao and not re.search(r"[*?\[{]", padrao):
             conferir_leitura(mapa, papel, raiz, resolver(str(pasta / padrao)), pasta=False)  # caminho exato: é um arquivo
-            sys.exit(0)
+            return
         fixo = re.split(r"[*?\[{]", padrao)[0]
         if fixo and "/" in fixo:
             pasta = resolver(str(pasta / fixo.rsplit("/", 1)[0]))
@@ -576,18 +818,57 @@ def main() -> None:
         conferir_leitura(mapa, papel, raiz, pasta, pasta=(pasta.is_dir() or not pasta.exists()) and funda, glob=ferramenta == "Glob")  # a listagem não respeita o .gitignore
     elif ferramenta == "Bash":
         conferir_terminal(mapa, papel, dados.get("command", ""), cwd, raiz, base)
+    elif ferramenta == "PowerShell" and e_windows():  # o terminal do Windows (Etapa 3W): conferido pelo leitor oficial do PowerShell
+        conferir_powershell(mapa, papel, dados.get("command", ""), cwd, raiz, base)
+    elif ferramenta == "PowerShell":  # fora do Windows ele não existe: não passa sem conferir
+        barrar("o terminal PowerShell ainda não é conferido pela trava do Delta-11 neste sistema: use o terminal que ela confere.")
     elif ferramenta == "Agent":
         conferir_chamada(mapa, papel, dados, pedido, raiz)
     elif ferramenta == "SendMessage":
         conferir_mensagem(mapa, papel, dados, pedido)
     elif ferramenta.startswith("mcp__"):
-        conferir_ferramenta_de_fora(mapa, papel, ferramenta, dados if isinstance(dados, dict) else {}, raiz)
+        conferir_ferramenta_de_fora(mapa, papel, ferramenta, dados if isinstance(dados, dict) else {}, raiz, pedido)
     elif ferramenta == "TaskStop" and papel == "atlas":
-        alvo = next((r for r in reg.registros() if r.get("agente") and r.get("agente") == str(dados.get("task_id") or "")), None)
-        if alvo and alvo.get("trabalhando") and reg.roda(alvo.get("pid", 0)) and reg.quadro_se_mexe(alvo, raiz):
+        alvo = next((r for r in reg.registros() if r.get("agente") and r.get("sessao") == pedido.get("sessao")
+                     and a_que_se_refere(r, str(dados.get("task_id") or ""))), None)
+        if pedido.get("motor") == "codex" and not alvo:
+            barrar("o ATLAS só para um CRONOS desta conversa, pelo identificador confirmado da chamada.")
+        if alvo and alvo.get("trabalhando") and reg.roda(alvo.get("pid", 0), alvo.get("motor", ""), alvo.get("sessao", "")) and reg.quadro_se_mexe(alvo, raiz):
             barrar("este CRONOS tem agentes trabalhando (o quadro dele se mexe): pará-lo para todos eles. Mande-lhe mensagem para trocar só o "
                    "agente parado; se tudo parar, o próximo vigia o dá como caído.")
-        reg.parado(str(dados.get("task_id") or ""))  # o CRONOS parado deixa de contar: o substituto pode nascer
+        if not pedido.get("confirmar_depois"):
+            reg.parado(alvo["agente"] if alvo else str(dados.get("task_id") or ""))  # Codex confirma no PostToolUse; os demais mantêm o fluxo existente.
+
+
+def barrar_o_processo(motivo: str) -> None:
+    """O vigia: a frase da trava na saída de erros e o código 2."""
+    motor.barrar(frase_da_recusa(motivo))
+
+
+def main() -> None:
+    try:
+        pedido = motor.ler()  # pelo tradutor do programa dito no comando; sem programa dito, barra
+    except motor.SemPrograma as erro:
+        barrar_o_processo(str(erro))
+    except (ValueError, OSError) as erro:
+        barrar_o_processo(str(erro) if getattr(erro, "mostrar", False) else "a trava não conseguiu ler o pedido.")  # o tradutor do Codex diz o que não entendeu
+    try:
+        raiz = motor.raiz().resolve()
+    except motor.SemRaiz as erro:
+        barrar_o_processo(str(erro))
+    try:
+        reg.anotar_sono()  # antes da ferramenta: o primeiro gancho depois de o Mac acordar guarda o sono
+    except OSError:
+        pass
+    frase = conferir(pedido, raiz)
+    if frase:
+        motor.barrar(frase)
+    try:
+        liberacao = motor.liberar(pedido, raiz)  # o carimbo do Codex nas ferramentas do servidor do Delta-11; os outros programas não têm o que dizer
+    except Exception as erro:  # sem o carimbo o servidor recusaria de qualquer jeito: a trava diz o motivo
+        barrar_o_processo(str(erro) if getattr(erro, "mostrar", False) else f"defeito ao carimbar o pedido ({type(erro).__name__}: {erro}).")
+    if liberacao:
+        print(liberacao)
     sys.exit(0)
 
 
@@ -597,4 +878,4 @@ if __name__ == "__main__":
     except SystemExit:
         raise
     except Exception as erro:  # qualquer defeito barra: a trava nunca falha aberta
-        barrar(f"defeito na trava ({type(erro).__name__}: {erro}).")
+        barrar_o_processo(f"defeito na trava ({type(erro).__name__}: {erro}).")

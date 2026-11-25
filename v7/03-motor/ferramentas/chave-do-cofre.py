@@ -1,33 +1,38 @@
 #!/usr/bin/env python3
-"""Tira uma chave do cofre do dono (secretctl) na hora de usar: é o comando que o `apiKeyHelper` do Claude Code roda.
+"""Entrega a chave de uma IA na hora de usar: é o comando que o `apiKeyHelper` do Claude Code roda (perfis de IA: agentes/perfis-de-ia.json).
+
+Onde a chave mora, nesta ordem (a primeira que tiver a entrada vale):
+  1. O arquivo de chaves do Delta-11, `~/.delta-11/chaves-das-ias.env`, igual no Mac e no Windows: uma linha por chave, `NOME=chave`
+     (como um `.env`), fora de qualquer produto. A pasta `~/.delta-11` está em "o terminal não lê" (agentes/lugares.json): a caixa do Mac
+     e o cercado do Windows não deixam o terminal dos agentes lê-la, como já fazem com as chaves do carimbo (`~/.delta-11/chaves/`).
+     O aluno põe a chave abrindo o arquivo e colando a linha, ou com `--guardar`.
+  2. No Windows, o Gerenciador de Credenciais (o nome `delta-11-<ENTRADA>`), que vem com o Windows, para quem já guardou a chave lá.
+Nada além disso: o Delta-11 não depende de programa de senhas nenhum do computador (decisão do Rafa, 2026-11-22: tem de servir a qualquer aluno).
 
 Uso: python3 chave-do-cofre.py <ENTRADA>            imprime SÓ a chave (nada mais) e sai com 0; se não der, não imprime nada na saída e sai com erro
-     python3 chave-do-cofre.py --existe <ENTRADA>   não imprime nada; sai com 0 (a entrada existe), 1 (não existe) ou 3 (o cofre não abriu)
+     python3 chave-do-cofre.py --existe <ENTRADA>   não imprime nada; sai com 0 (a entrada existe), 1 (não existe) ou 3 (o Gerenciador de Credenciais do Windows não abriu)
      python3 chave-do-cofre.py --listar             imprime só os NOMES das entradas (nunca valores)
+     python3 chave-do-cofre.py --guardar <ENTRADA>  pergunta a chave SEM mostrar o que se digita (`getpass`) e a grava no arquivo de chaves (permissão 600)
 
-O secretctl só pergunta a senha mestra num terminal, então este programa abre um terminal de mentira, entrega a senha que está no
-Chaveiro do Mac (o mesmo lugar de onde o servidor do cofre a tira) e lê a resposta. A senha e a chave nunca vão para arquivo, nem
-para a linha de comando; a chave só passa pela saída deste programa, direto para o Claude Code.
-Para os pulsos: com DELTA11_SECRETCTL apontando um `secretctl` de mentira, ele é chamado direto, sem Chaveiro nem terminal.
+A chave só passa pela saída deste programa, direto para o Claude Code; nunca vai para arquivo de produto nem para a linha de comando.
+Para os pulsos: com DELTA11_PULSO_CASA (e a marca `.pulso-de-mentira`), o arquivo de chaves é o da casa de mentira.
 """
 from __future__ import annotations
 
+import getpass
+import importlib.util
 import os
-import pty
 import re
-import select
-import shutil
-import signal
-import subprocess
 import sys
-import time
 from pathlib import Path
 
-CONTA_DO_CHAVEIRO = "secretctl"
-SERVICO_DO_CHAVEIRO = "secretctl-mcp"
-PEDIDO_DA_SENHA = b"master password:"
-LIMITE_EM_SEGUNDOS = 30
 SAIDA_NAO_EXISTE, SAIDA_COFRE_FECHADO = 1, 3
+NOME_DO_ARQUIVO_DE_CHAVES = "chaves-das-ias.env"
+MARCA_DA_CASA_DE_MENTIRA = ".pulso-de-mentira"  # a mesma de ganchos/carimbo.py
+NOME_DE_ENTRADA = re.compile(r"[A-Za-z0-9_.\-]+")
+CABECALHO_DO_ARQUIVO = ("# As chaves das IAs do Delta-11, uma por linha: NOME=chave (por exemplo, ASSINATURA_MINIMAX=sk-cp-...).\n"
+                        "# Este arquivo fica fora dos produtos, na pasta do Delta-11 deste computador: o terminal dos agentes não lê esta pasta.\n"
+                        "# Nunca mande este arquivo a ninguém nem o ponha num repositório.\n")
 
 
 def falhar(motivo: str, codigo: int = SAIDA_COFRE_FECHADO) -> None:
@@ -35,87 +40,142 @@ def falhar(motivo: str, codigo: int = SAIDA_COFRE_FECHADO) -> None:
     sys.exit(codigo)
 
 
-def localizar_secretctl() -> str:
-    dito = os.environ.get("DELTA11_SECRETCTL")
-    if dito:
-        return dito
-    achado = shutil.which("secretctl") or str(Path.home() / "bin" / "secretctl")
-    if not Path(achado).exists():
-        falhar("não achei o programa secretctl (esperado em ~/bin/secretctl)")
-    return achado
+def casa() -> Path:
+    """A pasta pessoal onde fica `.delta-11/` (a de mentira dos pulsos só vale com a marca, como em ganchos/carimbo.py)."""
+    falsa = os.environ.get("DELTA11_PULSO_CASA")
+    if falsa and (Path(falsa) / MARCA_DA_CASA_DE_MENTIRA).is_file():
+        return Path(falsa)
+    return Path.home()
 
 
-def senha_do_chaveiro() -> str:
-    feito = subprocess.run(["security", "find-generic-password", "-a", CONTA_DO_CHAVEIRO, "-s", SERVICO_DO_CHAVEIRO, "-w"],
-                           capture_output=True, text=True)
-    senha = feito.stdout.strip() if feito.returncode == 0 else ""
-    if not senha:
-        falhar(f"a senha do cofre não está no Chaveiro do Mac (conta {CONTA_DO_CHAVEIRO}, serviço {SERVICO_DO_CHAVEIRO})")
-    return senha
+def arquivo_de_chaves() -> Path:
+    return casa() / ".delta-11" / NOME_DO_ARQUIVO_DE_CHAVES
 
 
-def rodar_com_senha(programa: str, argumentos: list[str], senha: str) -> tuple[int, str]:
-    """Roda o secretctl num terminal de mentira, entrega a senha quando ele a pede e devolve (código de saída, o que ele escreveu depois do pedido)."""
-    pid, terminal = pty.fork()
-    if pid == 0:  # o filho vira o secretctl
-        os.execv(programa, [programa, *argumentos])
-    recebido, enviada, prazo = b"", False, time.monotonic() + LIMITE_EM_SEGUNDOS
-    while time.monotonic() < prazo:
-        if not select.select([terminal], [], [], 0.2)[0]:
+def linha_da_entrada(linha: str) -> tuple[str, str]:
+    """(nome, valor) de uma linha `NOME=valor` do arquivo (aceita `export ` na frente e o valor entre aspas); ("", "") para o resto."""
+    crua = linha.strip()
+    if not crua or crua.startswith("#") or "=" not in crua:
+        return "", ""
+    if crua.startswith("export "):
+        crua = crua[len("export "):].lstrip()
+    nome, valor = (parte.strip() for parte in crua.split("=", 1))
+    if len(valor) >= 2 and valor[0] == valor[-1] and valor[0] in "\"'":
+        valor = valor[1:-1]
+    return (nome, valor) if NOME_DE_ENTRADA.fullmatch(nome) else ("", "")
+
+
+def chaves_do_arquivo() -> dict[str, str]:
+    """As entradas do arquivo de chaves (vazio se ele não existe). O valor só sai daqui para a saída, nunca para outro arquivo."""
+    arquivo = arquivo_de_chaves()
+    try:
+        texto = arquivo.read_text(encoding="utf-8-sig")
+    except FileNotFoundError:
+        return {}
+    except OSError as erro:
+        falhar(f"não consegui ler o arquivo de chaves {arquivo} ({erro})")
+    return {nome: valor for nome, valor in map(linha_da_entrada, texto.splitlines()) if nome and valor}
+
+
+def guardar_no_arquivo(entrada: str, chave: str) -> Path:
+    """Grava `ENTRADA=chave` no arquivo de chaves (troca a linha se a entrada já existe), com permissão 600 e troca atômica."""
+    arquivo = arquivo_de_chaves()
+    arquivo.parent.mkdir(parents=True, exist_ok=True)
+    linhas = arquivo.read_text(encoding="utf-8-sig").splitlines() if arquivo.is_file() else CABECALHO_DO_ARQUIVO.splitlines()
+    saida, trocou = [], False
+    for linha in linhas:
+        if linha_da_entrada(linha)[0] == entrada:
+            if not trocou:
+                saida.append(f"{entrada}={chave}")
+                trocou = True
             continue
-        try:
-            pedaco = os.read(terminal, 4096)
-        except OSError:  # o filho fechou o terminal: acabou
-            break
-        if not pedaco:
-            break
-        recebido += pedaco
-        if not enviada and PEDIDO_DA_SENHA in recebido:
-            os.write(terminal, senha.encode() + b"\n")
-            enviada = True
-    else:
-        os.kill(pid, signal.SIGKILL)
-        os.waitpid(pid, 0)
-        falhar(f"o cofre não respondeu em {LIMITE_EM_SEGUNDOS} segundos")
-    _, estado = os.waitpid(pid, 0)
-    texto = recebido.decode("utf-8", errors="replace").replace("\r\n", "\n").replace("\r", "")
-    if senha in texto:  # o terminal repetiu a senha de volta: nada disso pode sair
-        falhar("o terminal do cofre repetiu a senha; recusei a resposta")
-    depois = texto.rsplit("master password:", 1)[-1] if "master password:" in texto else texto
-    return os.waitstatus_to_exitcode(estado), depois.lstrip("\n")
+        saida.append(linha)
+    if not trocou:
+        saida.append(f"{entrada}={chave}")
+    provisorio = arquivo.with_name(f".{arquivo.name}.{os.getpid()}.tmp")
+    descritor = os.open(provisorio, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(descritor, "w", encoding="utf-8", newline="\n") as escrita:
+        escrita.write("\n".join(saida) + "\n")
+    os.replace(provisorio, arquivo)
+    try:
+        os.chmod(arquivo, 0o600)
+    except OSError:
+        pass
+    return arquivo
 
 
-def rodar_secretctl(argumentos: list[str]) -> tuple[int, str]:
-    programa = localizar_secretctl()
-    if os.environ.get("DELTA11_SECRETCTL"):  # o secretctl de mentira dos pulsos: sem senha, sem terminal
-        feito = subprocess.run([programa, *argumentos], capture_output=True, text=True)
-        return feito.returncode, feito.stdout
-    return rodar_com_senha(programa, argumentos, senha_do_chaveiro())
+def so_no_gerenciador_de_credenciais() -> bool:
+    """No Windows, a chave que não está no arquivo pode estar no Gerenciador de Credenciais."""
+    return os.name == "nt"
 
 
-def nomes_das_entradas() -> set[str]:
-    codigo, saida = rodar_secretctl(["list"])
-    if codigo != 0:
-        falhar("o cofre não abriu (a senha do Chaveiro pode estar velha)")
-    return set(re.findall(r"[A-Za-z0-9_.\-/]+", saida))
+def chave_do_gerenciador(gaveta, entrada: str) -> str:
+    """A chave da entrada, no Gerenciador de Credenciais (vazio se não está lá). `gaveta` é a do sistema (os pulsos passam uma de mentira)."""
+    try:
+        return gaveta.ler_chave_da_ia(entrada).strip()
+    except OSError as erro:
+        falhar(f"o Gerenciador de Credenciais não abriu ({erro})")
+    return ""
+
+
+def guardar_no_gerenciador(gaveta, entrada: str, chave: str) -> None:
+    try:
+        gaveta.guardar_chave_da_ia(entrada, chave)
+    except (OSError, ValueError) as erro:
+        falhar(f"não consegui guardar a chave no Gerenciador de Credenciais ({erro})")
+
+
+def guardar_a_chave(entrada: str, gaveta=None, perguntar=getpass.getpass) -> int:
+    """`--guardar`: pergunta a chave sem mostrar o que se digita e a grava no arquivo de chaves do Delta-11 (igual no Mac e no Windows).
+    Com uma `gaveta` dita (a prova do Windows), grava no Gerenciador de Credenciais dela, que continua valendo como lugar de leitura.
+    Nada vai para a linha de comando, para arquivo de produto nem para a saída."""
+    if not NOME_DE_ENTRADA.fullmatch(entrada):
+        print("chave-do-cofre: o nome da entrada tem só letras, números, ponto, hífen e sublinhado.", file=sys.stderr)
+        return 2
+    chave = perguntar(f"Cole a chave da entrada {entrada} (nada aparece enquanto você digita) e aperte Enter: ").strip()
+    if not chave or "\n" in chave:
+        print("chave-do-cofre: a chave veio vazia; nada foi guardado.", file=sys.stderr)
+        return 2
+    if gaveta is not None:
+        guardar_no_gerenciador(gaveta, entrada, chave)
+        print(f"A chave da entrada {entrada} foi guardada no Gerenciador de Credenciais do Windows (nome delta-11-{entrada}).")
+        return 0
+    arquivo = guardar_no_arquivo(entrada, chave)
+    print(f"A chave da entrada {entrada} foi guardada em {arquivo} (fora dos produtos; o terminal dos agentes não lê essa pasta).")
+    return 0
 
 
 def main() -> int:
     argumentos = sys.argv[1:]
-    if argumentos == ["--listar"]:
-        print("\n".join(sorted(nomes_das_entradas())))
+    if len(argumentos) == 2 and argumentos[0] == "--guardar":
+        return guardar_a_chave(argumentos[1])
+    do_arquivo = chaves_do_arquivo()
+    no_windows = so_no_gerenciador_de_credenciais()
+    if argumentos == ["--listar"]:  # o Gerenciador de Credenciais não lista: só os nomes do arquivo
+        print("\n".join(sorted(do_arquivo)))
         return 0
     if len(argumentos) == 2 and argumentos[0] == "--existe":
-        return 0 if argumentos[1] in nomes_das_entradas() else SAIDA_NAO_EXISTE
+        entrada = argumentos[1]
+        if entrada in do_arquivo:
+            return 0
+        if no_windows:
+            return 0 if chave_do_gerenciador(sistema_de_agora(), entrada) else SAIDA_NAO_EXISTE
+        return SAIDA_NAO_EXISTE
     if len(argumentos) != 1 or argumentos[0].startswith("-"):
         print(__doc__, file=sys.stderr)
         return 2
-    codigo, saida = rodar_secretctl(["get", argumentos[0]])
-    chave = saida.strip()
-    if codigo != 0 or not chave or "\n" in chave:  # com erro, ou sem nada, ou com mais de uma linha (um aviso junto): nunca imprime
-        falhar(f"não consegui ler a entrada {argumentos[0]} do cofre", SAIDA_NAO_EXISTE)
-    print(chave)
-    return 0
+    entrada = argumentos[0]
+    if entrada in do_arquivo:
+        print(do_arquivo[entrada])
+        return 0
+    if no_windows:
+        chave = chave_do_gerenciador(sistema_de_agora(), entrada)
+        if not chave or "\n" in chave:
+            falhar(f"não achei a chave da entrada {entrada} em {arquivo_de_chaves()} nem no Gerenciador de Credenciais (guarde-a com --guardar {entrada})", SAIDA_NAO_EXISTE)
+        print(chave)
+        return 0
+    falhar(f"não achei a chave da entrada {entrada} em {arquivo_de_chaves()} (guarde-a com --guardar {entrada})", SAIDA_NAO_EXISTE)
+    return 1
 
 
 if __name__ == "__main__":

@@ -28,5 +28,5 @@
 - *O dono pausou:* pare os briefs, marque o quadro pausado e encerre; a volta do dono te acorda.
 - *Um aviso de ação sem volta, ou o dono recusou algo (chamada 2):* leve ao ARQUITETO, que decide o que vem disso.
 - *Um aviso pede o aval de um teste:* chame o SHIELD (produto pequeno: o Revisor).
-- *Pedem a tela do Mac, ou falta espaço no disco:* chamada 2 (`PRECISO DO DONO:`; a tela, com o tempo do passo, que você propõe); liberada, chame de novo quem pediu.
+- *Pedem a tela do computador (no Mac), ou falta espaço no disco:* chamada 2 (`PRECISO DO DONO:`; a tela, com o tempo do passo, que você propõe); liberada, chame de novo quem pediu.
 - *Pedido pequeno ou do modo de funcionamento:* o critério é o pedido do dono, copiado no quadro; um brief por território tocado; a esteira confere e publica, sem Destruidor, Revisor nem Selador.

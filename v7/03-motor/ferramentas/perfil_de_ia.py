@@ -42,21 +42,41 @@ def carregar_perfis() -> dict:
         raise RecusaDePerfil(f"não consegui ler os perfis de IA ({caminho_dos_perfis()}): {erro}") from erro
     if not isinstance(perfis, dict) or PERFIL_PADRAO not in perfis:
         raise RecusaDePerfil(f"o arquivo de perfis de IA ({caminho_dos_perfis()}) está fora do formato.")
+    # Os nomes antigos (`minimax`, `kimi`, `glm`, `deepseek`), que ficam na VERSAO dos produtos instalados antes de 2026-11-20, apontam
+    # para os nomes novos, que dizem quem paga (`marca-assinatura` ou `marca-api`): o mesmo perfil, por dois nomes.
+    apelidos = perfis.pop("_apelidos", {})
+    for antigo, novo in (apelidos.items() if isinstance(apelidos, dict) else []):
+        if not antigo.startswith("_") and novo in perfis and antigo not in perfis:
+            perfis[antigo] = perfis[novo]
     return perfis
+
+
+def nomes_dos_perfis(perfis: dict) -> list[str]:
+    """Os nomes de perfil para mostrar ao dono: só os atuais, sem os apelidos antigos."""
+    vistos, nomes = set(), []
+    for nome, dados in perfis.items():
+        if id(dados) not in vistos:
+            vistos.add(id(dados))
+            nomes.append(nome)
+    return nomes
 
 
 def comando_da_chave(entrada_do_cofre: str) -> str:
     """O comando que o Claude Code roda para ter a chave: só o caminho do ajudante e o NOME da entrada do cofre, nunca o valor."""
+    if os.name == "nt":  # Windows: aspas duplas e barras normais (o shell do Claude Code lá é o Git Bash; shlex.quote usa aspas simples, que o `cmd` não entende)
+        return " ".join(f'"{Path(parte).as_posix()}"' if i < 2 else parte for i, parte in enumerate((sys.executable, str(AJUDANTE_DO_COFRE), entrada_do_cofre)))
     return " ".join(shlex.quote(parte) for parte in (sys.executable, str(AJUDANTE_DO_COFRE), entrada_do_cofre))
 
 
 def conferir_chave_no_cofre(nome_do_fornecedor: str, entrada_do_cofre: str) -> None:
     """Confere só se a entrada existe (a lista de nomes do cofre); o valor nunca é lido aqui."""
-    feito = subprocess.run([sys.executable, "-B", str(AJUDANTE_DO_COFRE), "--existe", entrada_do_cofre], capture_output=True, text=True)
+    feito = subprocess.run([sys.executable, "-B", str(AJUDANTE_DO_COFRE), "--existe", entrada_do_cofre], capture_output=True, text=True, encoding="utf-8")
     if feito.returncode == 0:
         return
     if feito.returncode == 1:
-        raise RecusaDePerfil(f"não achei a chave do {nome_do_fornecedor} no cofre (entrada {entrada_do_cofre}); guarde-a no cofre e rode de novo")
+        raise RecusaDePerfil(f"não achei a chave do {nome_do_fornecedor} (entrada {entrada_do_cofre}); guarde-a no arquivo de chaves do Delta-11 "
+                             f"(~/.delta-11/chaves-das-ias.env, a linha {entrada_do_cofre}=<a chave>, ou o comando "
+                             f"chave-do-cofre.py --guardar {entrada_do_cofre}) e rode de novo")
     motivo = feito.stderr.strip().replace("chave-do-cofre: ", "") or "sem resposta"
     raise RecusaDePerfil(f"não consegui abrir o cofre para conferir a chave do {nome_do_fornecedor} (entrada {entrada_do_cofre}): {motivo}")
 
@@ -71,7 +91,7 @@ def preparar_perfil(perfil: str, endereco: str = "", modelo_forte: str = "", mod
     Nada é escrito aqui: serve também ao instalador, que confere antes de mexer na pasta."""
     perfis = carregar_perfis()
     if perfil not in perfis:
-        raise RecusaDePerfil(f"não conheço o perfil de IA '{perfil}'; os perfis são: {', '.join(perfis)}.")
+        raise RecusaDePerfil(f"não conheço o perfil de IA '{perfil}'; os perfis são: {', '.join(nomes_dos_perfis(perfis))}.")
     dados = perfis[perfil]
     avisos = []
     if dados.get("conferido") is False:

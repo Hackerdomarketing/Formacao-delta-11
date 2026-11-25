@@ -43,19 +43,10 @@ from pathlib import Path
 
 AQUI = Path(__file__).resolve().parent
 DENTRO = "DELTA11_DENTRO_DA_CAIXA_DO_PRODUTO"
-COMANDOS = "esteira-comandos.txt"
-# O ambiente do dono (um app de Mac instalado e os dados dele): (prefixo, só um arquivo .plist direto nele, vale no modo de olhar).
-AMBIENTE_DO_DONO = (
-    ("Applications", False, False),
-    ("Library/Application Support", False, True),
-    ("Library/Caches", False, True),
-    ("Library/Logs", False, True),
-    ("Library/Preferences", True, True),
-    ("Library/LaunchAgents", True, False),
-)
-ENSINA_O_AMBIENTE = ("vale, uma linha por lugar, um caminho dentro (nunca a pasta inteira) de ~/Applications/ (o app: <App>.app), "
-                     "~/Library/Application Support/, Caches/ ou Logs/ (<id>), ou ~/Library/Preferences/ ou LaunchAgents/ (<id>.plist, "
-                     "para ligar com o Mac)")
+# A frase de quando este programa já roda dentro de outra caixa (a de areia do Claude Code): o servidor do Delta-11 recusa com a mesma.
+PRESO = ("rodou dentro da caixa de areia do Claude Code, onde ela não abre. Rode sozinha na linha, exatamente "
+         "`python3 -I -B .claude/hooks/delta-11/caixa-do-produto.py <comando>` (sem `&&`, `;`, `|`, `cd`, redirecionamento "
+         "nem `$(...)`; para encadear, passe `sh -c '<comandos>'` como o comando, sem opção com hífen logo antes do `sh`).")
 
 
 def sair(motivo: str) -> None:
@@ -63,10 +54,51 @@ def sair(motivo: str) -> None:
     sys.exit(2)
 
 
+def carregar_sistemas():
+    """A gaveta do sistema (sistemas/__init__.py), pelo caminho: ao lado deste programa (na pasta instalada) ou no motor (na fonte)."""
+    for pasta in (AQUI / "sistemas", AQUI.parent / "sistemas"):
+        if (pasta / "__init__.py").is_file():
+            especificacao = importlib.util.spec_from_file_location("sistemas", pasta / "__init__.py")
+            modulo = importlib.util.module_from_spec(especificacao)
+            especificacao.loader.exec_module(modulo)
+            return modulo
+    sair("falta a gaveta do sistema (sistemas/) ao lado deste programa: o motor do Delta-11 não está instalado por inteiro "
+         "(quem mantém o Delta-11 roda `instalar.py --atualizar <pasta do produto>`).")
+
+
+SISTEMAS = carregar_sistemas()
+# A caixa do produto é a do Mac (o sandbox-exec); a gaveta do Mac guarda o perfil e a conferência "já estou preso numa caixa".
+MAC = SISTEMAS.carregar("mac")
+
+
+def automacao_da_pasta(principal: Path) -> bool:
+    """O dono instalou esta pasta em modo de automação (`instalar.py --automacao`: `automacao: sim` na VERSAO)? Só a VERSAO diz; nenhuma variável de ambiente."""
+    try:
+        return json.loads((principal / ".delta-11" / "motor" / "VERSAO").read_text(encoding="utf-8")).get("automacao") == "sim"
+    except (OSError, ValueError, AttributeError):
+        return False
+
+
+def conferir_o_sistema_da_pasta(principal: Path) -> None:
+    """A pasta diz em que sistema foi instalada (`sistema:` em .delta-11/motor/VERSAO). Se não é o deste computador (a pasta foi copiada
+    de um Mac para um Linux, por exemplo), recusa: falha fechada. Pasta sem o campo (instalada antes dele) não tem o que comparar.
+    A única passagem livre é o modo de automação, dito pelo dono na instalação (`instalar.py --automacao` grava `automacao: sim` na VERSAO), num computador
+    sem `sandbox-exec`: assim a automação do repositório roda um produto instalado no Mac. Nenhuma variável de ambiente o liga."""
+    try:
+        gravado = json.loads((principal / ".delta-11" / "motor" / "VERSAO").read_text(encoding="utf-8")).get("sistema")
+    except (OSError, ValueError, AttributeError):
+        return
+    if not isinstance(gravado, str) or not gravado or gravado == SISTEMAS.qual():
+        return
+    if automacao_da_pasta(principal) and not MAC.tem_sandbox_exec():
+        return
+    sair(f"esta pasta foi instalada em outro sistema ({gravado}); rode o instalador com --atualizar (a automação do repositório pede `--automacao` na instalação)")
+
+
 def pasta_principal(raiz_do_programa: Path) -> tuple[Path, Path | None]:
     """A pasta principal do produto e o .git dela (numa cópia de candidata, o .git é o da pasta principal)."""
     comum = subprocess.run(["git", "-C", str(raiz_do_programa), "rev-parse", "--path-format=absolute", "--git-common-dir"],
-                           capture_output=True, text=True, env={k: v for k, v in os.environ.items() if not k.startswith("GIT_")})
+                           capture_output=True, text=True, encoding="utf-8", env={k: v for k, v in os.environ.items() if not k.startswith("GIT_")})
     if comum.returncode != 0 or not comum.stdout.strip():
         return raiz_do_programa, None
     git = Path(comum.stdout.strip()).resolve()
@@ -76,76 +108,6 @@ def pasta_principal(raiz_do_programa: Path) -> tuple[Path, Path | None]:
 def temporarios() -> list[Path]:
     pastas = {Path(tempfile.gettempdir()).resolve(), Path("/private/tmp"), Path("/private/var/folders")}
     return sorted(p for p in pastas if p.exists())
-
-
-def texto(p: Path | str) -> str:
-    """O caminho entre aspas, como ele é (acentos inclusive): a caixa do Mac não entende o \\u00e7 do json."""
-    return '"' + str(p).replace("\\", "\\\\").replace('"', '\\"') + '"'
-
-
-def em_regex(caminho: Path | str) -> str:
-    """O caminho como texto literal numa expressão da caixa do Mac."""
-    return re.sub(r"([.^$*+?()\[\]{}|\\])", r"\\\1", str(caminho))
-
-
-def ignorados(raiz: Path) -> tuple[list[str], list[str]]:
-    """Onde o modo de olhar grava: o que as linhas simples do .gitignore nomeiam (já existindo ou não) e o arquivo
-    temporário que a configuração da montagem cria ao lado dela. Devolve também o que volta a ser proibido dentro disso:
-    as linhas com `!`, os .env e os arquivos que estão no git."""
-    proibidos = (".env", ".git", ".delta-11", ".claude")
-    livres, de_volta = [f"^{em_regex(raiz)}/(.*/)?[^/]*\\.timestamp-[^/]*\\.mjs$"], [f"^{em_regex(raiz)}/(.*/)?\\.env[^/]*$"]
-    sem_git = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
-    listados = subprocess.run(["git", "-C", str(raiz), "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
-                              capture_output=True, text=True, env=sem_git).stdout.split("\0")
-    arquivos_de_ignorar = sorted({raiz / ".gitignore", *(raiz / a for a in listados if a == ".gitignore" or a.endswith("/.gitignore"))})
-    for arquivo, linha in ((f, l) for f in arquivos_de_ignorar if f.is_file() for l in f.read_text(encoding="utf-8").splitlines()):
-        base = arquivo.parent  # o .gitignore de uma subpasta vale a partir dela
-        molde = linha.strip()
-        negado = molde.startswith("!")
-        molde = molde.lstrip("!")
-        partes = [x.lstrip("*") for x in molde.strip("/").split("/")]
-        if not molde or molde.startswith("#") or "[" in molde or (not negado and any(x.startswith(proibidos) for x in partes)):
-            continue
-        if molde.startswith("**/"):
-            molde = molde[3:]  # "**/x" vale também na raiz
-        ancorado = molde.startswith("/") or "/" in molde.strip("/")
-        corpo = em_regex(molde.strip("/")).replace("\\*\\*", ".*").replace("\\*", "[^/]*").replace("\\?", "[^/]")
-        (de_volta if negado else livres).append(f"^{em_regex(base)}/{'' if ancorado else '(.*/)?'}{corpo}(/.*)?$")
-    do_git = subprocess.run(["git", "-C", str(raiz), "ls-files", "-z"], capture_output=True, text=True, env=sem_git).stdout.split("\0")
-    ja_no_git = [str(raiz / a) for a in do_git if a and any(re.search(e, str(raiz / a)) for e in livres)]
-    return livres, de_volta + [f"^{em_regex(a)}$" for a in ja_no_git]
-
-
-def ambiente_do_dono(raiz: Path, olhar: bool, criar: bool = True) -> list[Path]:
-    """Os lugares do ambiente do dono que esteira-comandos.txt da pasta declara (`ambiente: <caminho>`). Um caminho fora de
-    AMBIENTE_DO_DONO recusa a caixa inteira, ensinando. No modo de olhar, só os dados do app."""
-    arquivo = raiz / COMANDOS
-    if not arquivo.is_file():
-        return []
-    casa = Path.home()
-    achados = []
-    for linha in arquivo.read_text(encoding="utf-8", errors="replace").splitlines():
-        declarado = re.match(r"\s*ambiente\s*:(.*)$", linha)
-        if not declarado:
-            continue
-        pedido = declarado.group(1).strip().strip("'\"")
-        caminho = Path(os.path.expanduser(pedido)) if pedido.startswith("~/") else Path(pedido)
-        lugar = None
-        if caminho.is_absolute() and ".." not in caminho.parts:
-            for prefixo, so_plist, no_olhar in AMBIENTE_DO_DONO:
-                base = casa / prefixo
-                dentro = (caminho.parent == base and caminho.suffix == ".plist") if so_plist else base in caminho.parents
-                if dentro and Path(os.path.realpath(base)) in Path(os.path.realpath(caminho)).parents:  # um atalho não leva para fora
-                    lugar = (base, no_olhar)
-                    break
-        if lugar is None:
-            sair(f"`ambiente: {pedido}` ({COMANDOS}) fica fora do ambiente do dono; {ENSINA_O_AMBIENTE}.")
-        if olhar and not lugar[1]:
-            continue
-        if criar:  # só quando vai gravar: conferir não deixa pasta vazia na pasta pessoal do dono
-            caminho.parent.mkdir(parents=True, exist_ok=True)  # ~/Applications pode ainda não existir; a caixa a cria, fora da caixa do Mac
-        achados.append(caminho)
-    return achados
 
 
 FORA_DA_COPIA_DE_ATAQUE = (".delta-11/quadro", ".delta-11/registro", ".delta-11/licoes.md", ".delta-11/estado", ".delta-11/teste-guardado",
@@ -198,10 +160,6 @@ def relato_da_copia(nome: str) -> None:
     print(relatos[-1].read_text(encoding="utf-8", errors="replace")[-20000:])
 
 
-def dentro_de(caminho: Path, pastas: set[Path]) -> bool:
-    return any(caminho == p or p in caminho.parents for p in pastas)
-
-
 def caches_liberados(principal: Path) -> list[Path]:
     """As pastas de cache das ferramentas (npm, pip...) em que o comando grava: quem diz é o tradutor do programa de agentes
     da instalação (o motor.py da pasta principal, que ninguém altera; nunca o de uma cópia de candidata). Sem o tradutor
@@ -216,47 +174,15 @@ def caches_liberados(principal: Path) -> list[Path]:
 
 
 def perfil(raiz: Path, principal: Path, git: Path | None, olhar: bool, sem_ambiente: bool = False) -> str:
-    """Na caixa do Mac vale a última regra que bate: libera, depois proíbe a pasta principal (quando roda noutra pasta),
-    libera de novo a pasta em que roda, e por fim proíbe os lugares de controle das duas (e, no modo de olhar, o que já existe)."""
+    """O perfil da caixa do Mac (o `sandbox-exec`), montado pela gaveta do Mac com o que não é do Mac: o mapa da trava, os caches
+    das ferramentas, os temporários e se a pasta é uma cópia de ataque."""
     mapa = json.loads((principal / ".claude" / "hooks" / "delta-11" / "lugares.json").read_text(encoding="utf-8"))
     caches = caches_liberados(principal)
-    controle = {git} if git else set()
-    for base in {raiz, principal}:
-        controle |= {base / ".git", base / ".delta-11"} | {base / lugar for lugar in mapa["lugares_que_o_terminal_nao_grava"] if "*" not in lugar}
-    controle |= {principal / ".claude"} if raiz == principal else {raiz / ".claude"}
-    ataque = e_copia_de_ataque(raiz)
-    if ataque:  # descartável: a cópia inteira é dela, o .git e o .delta-11 dela também; a pasta principal segue proibida
-        controle = {c for c in controle if raiz not in c.parents and c != raiz}
-    nao_le = set()
-    for lugar in mapa["lugares_que_o_terminal_nao_le"]:
-        nao_le |= {Path(lugar).expanduser()} if lugar.startswith("~") else {raiz / lugar, principal / lugar}
-    regras = lambda acao, pastas: f"({acao} file-write* " + " ".join(f"(subpath {texto(p)})" for p in sorted(pastas)) + ")"
-    # A tela, o teclado e os programas são do dono: pela caixa, nada abre app, manda ordem a outro programa nem simula tecla
-    # (isso só pela tela do app, na hora que ele libera).
-    linhas = ["(version 1)", "(allow default)", "(deny lsopen)", "(deny appleevent-send)", "(deny hid-control)",
-              '(deny mach-lookup (global-name "com.apple.windowserver.active"))',  # sem sessão de tela: nenhuma janela, nenhum evento
-              '(deny process-exec (literal "/bin/launchctl") (literal "/usr/bin/open") (literal "/usr/bin/osascript"))',
-              "(deny file-write*)", regras("allow", [*temporarios(), *caches, Path("/dev")])]
-    ambiente = ambiente_do_dono(raiz, olhar, criar=not (ataque or sem_ambiente))  # confere o `ambiente:` sempre (o errado recusa, ensinando)
-    if ataque or sem_ambiente:
-        ambiente = []  # da cópia de ataque, e fora do publicar, nada no ambiente do dono
-    if ambiente:
-        linhas.append(regras("allow", ambiente))
-    if raiz != principal:
-        linhas.append(regras("deny", [principal]))  # a pasta principal, e as cópias das outras candidatas
-    linhas.append(regras("allow", [raiz]))
-    if olhar and not ataque:  # a pasta só para ler; de volta, só o que o git ignora (a cópia de ataque é toda dele)
-        livres, de_volta = ignorados(raiz)
-        linhas += [regras("deny", [raiz]), "(allow file-write* " + " ".join(f'(regex #"{e}")' for e in livres) + ")",
-                   "(deny file-write* " + " ".join(f'(regex #"{e}")' for e in de_volta) + ")"]
-    linhas.append(regras("deny", controle))
-    pessoais = sorted(p for p in nao_le if not dentro_de(p, {raiz, principal}))
-    if pessoais:
-        linhas.append("(deny file-read* " + " ".join(f"(subpath {texto(p)})" for p in pessoais) + ")")
-    # Os segredos da pasta: o conteúdo dos arquivos, não a pasta (quem varre a raiz, como uma ferramenta de teste, passa por ela).
-    for pasta in sorted(set(nao_le) - set(pessoais)):
-        linhas.append(f'(deny file-read-data (require-all (regex #"^{em_regex(pasta)}/") (vnode-type REGULAR-FILE)))')
-    return "\n".join(linhas) + "\n"
+    try:
+        return MAC.perfil_do_sandbox_exec(raiz, principal, git, olhar, sem_ambiente, mapa=mapa, caches=caches, temporarios=temporarios(),
+                                          ataque=e_copia_de_ataque(raiz))
+    except MAC.Recusa as recusa:
+        sair(str(recusa))
 
 
 def main() -> None:
@@ -273,14 +199,14 @@ def main() -> None:
         raiz_pedida, args = Path(args[1]).resolve(), args[2:]
     if not args:
         sair("falta o comando. Uso: python3 -I -B .claude/hooks/delta-11/caixa-do-produto.py <comando> [argumentos...]")
-    preso = shutil.which("sandbox-exec") and subprocess.run(["sandbox-exec", "-p", "(version 1)(allow default)", "/usr/bin/true"],
-                                                            capture_output=True).returncode != 0
+    preso = MAC.preso_em_outra_caixa()
     if os.environ.get(DENTRO) == "1" and preso:
         if raiz_pedida:
             os.chdir(raiz_pedida)
-        os.execvp(args[0], args)  # já dentro da caixa (a marca e a prova de estar preso): ela continua prendendo este comando
+        SISTEMAS.gaveta().substituir_processo(args)  # já dentro da caixa (a marca e a prova de estar preso): ela continua prendendo este comando
     raiz_do_programa = AQUI.parent.parent.parent
     principal, git = pasta_principal(raiz_do_programa)
+    conferir_o_sistema_da_pasta(principal)
     copias = principal / ".claude" / "worktrees"
     if raiz_do_programa != principal and raiz_do_programa.parent != copias:
         sair("esta caixa não está na pasta do produto nem numa cópia de candidata dele.")
@@ -305,15 +231,13 @@ def main() -> None:
         if not (no_temporario or (raiz_pedida.parent == copias and raiz_pedida.is_dir())):
             sair(f"--raiz só aceita a cópia de uma candidata (`.claude/worktrees/<cópia>`) ou uma cópia no temporário (a da esteira); recebeu {raiz_pedida}.")
         raiz = raiz_pedida
-    if not shutil.which("sandbox-exec"):
+    if not MAC.tem_sandbox_exec():
         # Fora do Mac (a automação do repositório): a máquina da automação é descartável e não guarda cofre nem conversas.
         print("caixa do produto: sem sandbox-exec nesta máquina; rodando sem a caixa (só vale fora do computador do dono).", file=sys.stderr)
         os.chdir(raiz)
-        os.execvp(args[0], args)
+        SISTEMAS.gaveta().substituir_processo(args)
     if preso:
-        sair("rodou dentro da caixa de areia do Claude Code, onde ela não abre. Rode sozinha na linha, exatamente "
-             "`python3 -I -B .claude/hooks/delta-11/caixa-do-produto.py <comando>` (sem `&&`, `;`, `|`, `cd`, redirecionamento "
-             "nem `$(...)`; para encadear, passe `sh -c '<comandos>'` como o comando, sem opção com hífen logo antes do `sh`).")
+        sair(PRESO)
     regras_da_caixa = perfil(raiz, principal, git, olhar, sem_ambiente)
     with tempfile.NamedTemporaryFile("w", suffix=".sb", prefix="caixa-do-produto-", delete=False, encoding="utf-8") as arquivo:
         arquivo.write(regras_da_caixa)

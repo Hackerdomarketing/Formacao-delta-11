@@ -22,6 +22,7 @@ import hashlib
 import importlib.util
 import json
 import unicodedata
+import atexit
 import os
 import re
 import shutil
@@ -31,10 +32,19 @@ import tempfile
 import time
 from pathlib import Path
 
+if os.name == "nt":  # o `python -I` ignora o PYTHONUTF8: sem isto a saída iria na página de códigos do Windows e um `\ufffd` derrubaria o pulso
+    for _fluxo in (sys.stdout, sys.stderr):
+        _fluxo.reconfigure(encoding="utf-8", errors="replace")
+
 MOTOR = Path(__file__).resolve().parent.parent
 INSTALAR = MOTOR / "ferramentas" / "instalar.py"
 PROGRAMA = "claude-code"
 AMBIENTE = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+# A chave do carimbo de cada produto instalado vai para uma casa de mentira (a marca `.pulso-de-mentira` a faz valer): a casa de verdade não é tocada.
+CASA_DE_MENTIRA = tempfile.mkdtemp(prefix="casa-do-pulso-")
+Path(CASA_DE_MENTIRA, ".pulso-de-mentira").write_text("", encoding="utf-8")
+atexit.register(shutil.rmtree, CASA_DE_MENTIRA, ignore_errors=True)
+AMBIENTE["DELTA11_PULSO_CASA"] = CASA_DE_MENTIRA
 # O sincronizador antigo que o pulso põe à prova: o do repositório onde esta ferramenta mora, quando ele traz o sincronizar.sh na raiz
 # (a pasta publicada para os alunos); senão, o do dono (no repositório de construção, que não o tem).
 _RAIZ_DO_REPOSITORIO = MOTOR.parent.parent
@@ -51,7 +61,7 @@ DOIS_DIAS = 2 * 24 * 3600
 # ───────────── ferramentas do pulso ─────────────
 
 def git(pasta: Path, *args: str) -> subprocess.CompletedProcess:
-    return subprocess.run(["git", "-C", str(pasta), *args], capture_output=True, text=True, env=AMBIENTE)
+    return subprocess.run(["git", "-C", str(pasta), *args], capture_output=True, text=True, env=AMBIENTE, encoding="utf-8")
 
 
 def git_de_mentira(pasta: Path, *args: str) -> subprocess.CompletedProcess:
@@ -267,7 +277,7 @@ def projeto_v6_de_mentira(pasta: Path, tipo: str, **opcoes) -> dict:
         escrever(pasta, "src/novo.js", "// trabalho sem commit\n")
         if tipo == "com-git":
             suja = pasta / ".claude/worktrees/agent-suja"
-            (suja / "src/app.js").write_text("console.log('mudado na cópia');\n")
+            (suja / "src/app.js").write_text("console.log('mudado na cópia');\n", encoding="utf-8")
             escrever(suja, "src/trabalho-novo.js", "// trabalho da cópia, sem commit\n")
             escrever(suja, ".env", "CHAVE=segredo-de-mentira-3\n")
             fatos["suja"], fatos["limpa"] = suja, pasta / ".claude/worktrees/agent-limpa"
@@ -286,11 +296,11 @@ def projeto_v6_de_mentira(pasta: Path, tipo: str, **opcoes) -> dict:
         sinal = opcoes.get("sinal", "agentes-sessao")
         if sinal == "agentes-sessao":
             arquivo = pasta / ".delta-11/ativacoes/agentes-sessao.json"
-            dados = json.loads(arquivo.read_text())
+            dados = json.loads(arquivo.read_text(encoding="utf-8"))
             dados["chaves"]["agente:vivo"] = {"agente": "FRONT", "visto_em": "2026-11-09T01:21:00Z"}  # sem encerrado_em
-            arquivo.write_text(json.dumps(dados))
+            arquivo.write_text(json.dumps(dados), encoding="utf-8")
         elif sinal == "quadro":
-            (pasta / ".delta-11/kanban.md").write_text(KANBAN_PREENCHIDO + "\n<!-- mudou agora -->\n")
+            (pasta / ".delta-11/kanban.md").write_text(KANBAN_PREENCHIDO + "\n<!-- mudou agora -->\n", encoding="utf-8")
     return fatos
 
 
@@ -312,7 +322,7 @@ class Rodada:
         return {**AMBIENTE, "DELTA11_REGISTRY": str(self.registro), "DELTA11_COPIAS_ANTES_DO_V7": str(self.copias), **self.marcas, **(extra or {})}
 
     def passar(self, pasta: Path, *opcoes: str, extra: dict | None = None) -> subprocess.CompletedProcess:
-        return subprocess.run([sys.executable, "-B", str(INSTALAR), "--passar-do-v6", str(pasta), *opcoes], capture_output=True, text=True, env=self.ambiente(extra))
+        return subprocess.run([sys.executable, "-B", str(INSTALAR), "--passar-do-v6", str(pasta), *opcoes], capture_output=True, text=True, env=self.ambiente(extra), encoding="utf-8")
 
     def digital_de_tudo(self) -> str:
         return digital(self.base)
@@ -333,21 +343,21 @@ def preparar_marcas(tmp: Path, falhas_do_preparo: list[str]) -> dict[str, str]:
     if instalador.esteira_ja_provada():
         marcas["DELTA11_PULSO_DA_ESTEIRA_FEITO"] = str(externa)
     else:
-        esteira = subprocess.run([sys.executable, "-I", "-B", str(MOTOR / "ferramentas" / "testar-esteira.py")], capture_output=True, text=True, env=AMBIENTE)
+        esteira = subprocess.run([sys.executable, "-I", "-B", str(MOTOR / "ferramentas" / "testar-esteira.py")], capture_output=True, text=True, env=AMBIENTE, encoding="utf-8")
         if esteira.returncode != 0:
             falhas_do_preparo.append("o pulso da esteira não passou: " + esteira.stdout.strip()[-200:])
         marca = tmp / ".pulso-da-esteira-passou"
-        marca.write_text(instalador.digital_da_esteira())
+        marca.write_text(instalador.digital_da_esteira(), encoding="utf-8")
         marcas["DELTA11_PULSO_DA_ESTEIRA_FEITO"] = str(marca)
     if instalador.motor_ja_provado():
         marcas["DELTA11_PULSO_DO_MOTOR_FEITO"] = os.environ["DELTA11_PULSO_DO_MOTOR_FEITO"]
     else:
         for script, opcao in (("montar-agentes.py", ["--conferir"]), ("testar-trava.py", []), ("testar-tela-do-app.py", ["--sem-janela"])):
-            feito = subprocess.run([sys.executable, "-B", str(MOTOR / "ferramentas" / script), *opcao], capture_output=True, text=True, env=AMBIENTE)
+            feito = subprocess.run([sys.executable, "-B", str(MOTOR / "ferramentas" / script), *opcao], capture_output=True, text=True, env=AMBIENTE, encoding="utf-8")
             if feito.returncode != 0:
                 falhas_do_preparo.append(f"o pulso {script} não passou: " + feito.stdout.strip()[-200:])
         marca = tmp / ".pulso-do-motor-passou"
-        marca.write_text(instalador.digital_do_motor())
+        marca.write_text(instalador.digital_do_motor(), encoding="utf-8")
         marcas["DELTA11_PULSO_DO_MOTOR_FEITO"] = str(marca)
     return marcas
 
@@ -355,6 +365,9 @@ def preparar_marcas(tmp: Path, falhas_do_preparo: list[str]) -> dict[str, str]:
 # ───────────── os casos ─────────────
 
 def main() -> int:
+    if os.name == "nt":  # Junção do Windows: o que é só do Mac aparece como pulado, nunca como passou em silêncio
+        print("PULADO no Windows: a passagem do v6 usa os roteiros bash do v6 (novo-projeto.sh), que são do Mac.")
+        return 0
     falhas: list[str] = []
 
     def conferir(nome: str, certo: bool, detalhe: str = "") -> None:
@@ -447,7 +460,7 @@ def main() -> int:
             adiantada = rodada.base / "recusa-ramo-nao-juntado"
             projeto_v6_de_mentira(adiantada, "com-git")
             git_de_mentira(adiantada / ".claude/worktrees/agent-limpa", "commit", "-q", "--allow-empty", "-m", "ficou na cópia")
-            (adiantada / ".claude/worktrees/agent-suja/src/app.js").write_text("console.log('loja');\n")  # a suja volta a ficar igual
+            (adiantada / ".claude/worktrees/agent-suja/src/app.js").write_text("console.log('loja');\n", encoding="utf-8")  # a suja volta a ficar igual
             git_de_mentira(adiantada / ".claude/worktrees/agent-suja", "clean", "-fdq")
             feito = rodada.passar(adiantada)
             conferir("ramo de cópia ainda não juntado ao principal, sem --guardar-copias: recusa e lista a cópia ('agent-limpa')",
@@ -479,13 +492,13 @@ def main() -> int:
             outro = rodada.base / "outro-projeto-do-registro"
             outro.mkdir()
             registro_de_mentira(rodada.registro, [projeto, outro])
-            registro_antes = json.loads(rodada.registro.read_text())
+            registro_antes = json.loads(rodada.registro.read_text(encoding="utf-8"))
             antigos = lista_de_arquivos(projeto / ".delta-11")
-            kanban_antigo = (projeto / ".delta-11/kanban.md").read_text()
-            claude_antigo = (projeto / "CLAUDE.md").read_text()
-            configuracao_antiga = (projeto / ".claude/settings.json").read_text()
-            app_antigo = (projeto / "src/app.js").read_text()
-            codex_antigo = (projeto / ".codex/hooks.json").read_text()
+            kanban_antigo = (projeto / ".delta-11/kanban.md").read_text(encoding="utf-8")
+            claude_antigo = (projeto / "CLAUDE.md").read_text(encoding="utf-8")
+            configuracao_antiga = (projeto / ".claude/settings.json").read_text(encoding="utf-8")
+            app_antigo = (projeto / "src/app.js").read_text(encoding="utf-8")
+            codex_antigo = (projeto / ".codex/hooks.json").read_text(encoding="utf-8")
             feito = rodada.passar(projeto, "--guardar-copias")
             texto = saida(feito)
             passado.update(pasta=projeto, texto=texto)
@@ -510,7 +523,7 @@ def main() -> int:
                      and not (projeto / ".claude/worktrees/agent-suja").exists() and git(gaveta / "copias-de-agentes/agent-suja", "rev-parse", "HEAD").returncode == 0)
             todo = git(projeto, "log", "--all", "--format=%H", "--", ".env", "config/credentials.json").stdout.strip()
             conteudo = subprocess.run(["git", "-C", str(projeto), "grep", "-l", "segredo-de-mentira", *git(projeto, "rev-list", "--all").stdout.split()],
-                                      capture_output=True, text=True, env=AMBIENTE).stdout.strip()
+                                      capture_output=True, text=True, env=AMBIENTE, encoding="utf-8").stdout.strip()
             conferir("os segredos (.env e config/credentials.json, na pasta e na cópia) não entraram em nenhum commit (git log --all e git grep em todo o histórico vazios)",
                      not todo and not conteudo and git(projeto, "check-ignore", "-q", ".env").returncode == 0 and git(projeto, "check-ignore", "-q", "config/credentials.json").returncode == 0
                      and git(projeto, "check-ignore", "-q", ".env.example").returncode != 0, todo + conteudo)
@@ -519,20 +532,20 @@ def main() -> int:
             conferir("a gaveta tem TODOS os arquivos da .delta-11 antiga, com o mesmo conteúdo (as listas batem, inclusive o scratch que o git ignorava)", not faltando, str(faltando[:5]))
             conferir("o .kilo/agent/, o .kilo/permissoes.json, o AGENTS.md do multiempresa e o CLAUDE.md do v6 estão em anterior-v6/raiz/ (o resto do .kilo/ fica)",
                      (gaveta / "raiz/.kilo/agent/atlas.md").is_file() and (gaveta / "raiz/.kilo/permissoes.json").is_file() and (gaveta / "raiz/AGENTS.md").is_file()
-                     and (gaveta / "raiz/CLAUDE.md").read_text() == claude_antigo and not (projeto / ".kilo/agent").exists() and not (projeto / ".kilo/permissoes.json").exists()
+                     and (gaveta / "raiz/CLAUDE.md").read_text(encoding="utf-8") == claude_antigo and not (projeto / ".kilo/agent").exists() and not (projeto / ".kilo/permissoes.json").exists()
                      and not (projeto / "AGENTS.md").exists() and (projeto / ".kilo/settings.json").is_file())
             conferir("o CLAUDE.md da raiz agora é o do v7, e o do v6 NÃO foi duplicado em instrucoes-anteriores (são regras do sistema antigo)",
-                     (projeto / "CLAUDE.md").read_text().startswith("<!-- delta-11 v7") and not (projeto / ".delta-11/motor/instrucoes-anteriores").exists())
-            configuracao = (projeto / ".claude/settings.json").read_text()
-            codex = (projeto / ".codex/hooks.json").read_text()
+                     (projeto / "CLAUDE.md").read_text(encoding="utf-8").startswith("<!-- delta-11 v7") and not (projeto / ".delta-11/motor/instrucoes-anteriores").exists())
+            configuracao = (projeto / ".claude/settings.json").read_text(encoding="utf-8")
+            codex = (projeto / ".codex/hooks.json").read_text(encoding="utf-8")
             conferir("o .claude/settings.json e o .codex/hooks.json não têm comando com .delta-11/hooks/ e mantêm o gancho do dono; os originais ficam na gaveta",
                      ".delta-11/hooks/" not in configuracao.replace(".claude/hooks/delta-11/", "") and GANCHO_DO_DONO in configuracao and ".delta-11/hooks/" not in codex
-                     and "gancho do dono do codex" in codex and (gaveta / "raiz/.claude/settings.json").read_text() == configuracao_antiga
-                     and (gaveta / "raiz/.codex/hooks.json").read_text() == codex_antigo and "trava.py" in configuracao)
-            versao = json.loads((projeto / ".delta-11/motor/VERSAO").read_text())
+                     and "gancho do dono do codex" in codex and (gaveta / "raiz/.claude/settings.json").read_text(encoding="utf-8") == configuracao_antiga
+                     and (gaveta / "raiz/.codex/hooks.json").read_text(encoding="utf-8") == codex_antigo and "trava.py" in configuracao)
+            versao = json.loads((projeto / ".delta-11/motor/VERSAO").read_text(encoding="utf-8"))
             conferir("a VERSAO diz v7, com o programa de agentes claude-code, e o motor está instalado", versao.get("delta11") == "v7" and versao.get("motor") == PROGRAMA
                      and (projeto / ".claude/hooks/delta-11/trava.py").is_file() and (projeto / ".claude/agents/atlas.md").is_file())
-            ponto = (gaveta / "PONTO-DE-PARTIDA.md").read_text() if (gaveta / "PONTO-DE-PARTIDA.md").is_file() else ""
+            ponto = (gaveta / "PONTO-DE-PARTIDA.md").read_text(encoding="utf-8") if (gaveta / "PONTO-DE-PARTIDA.md").is_file() else ""
             posicoes = [ponto.find(s) for s in ("## O que o produto é", "## Onde parou", "## Decisões já tomadas", "## Avisos que o time antigo deixou")]
             conferir("o PONTO-DE-PARTIDA.md tem as 4 seções na ordem, a Fase atual, as tarefas abertas (sem as concluídas), as 2 decisões, os avisos próprios (sem o exemplo do modelo) e até 1.000 palavras",
                      all(p >= 0 for p in posicoes) and posicoes == sorted(posicoes) and "Fase 3 — Construção das telas do carrinho" in ponto and "T-020" in ponto and "T-021" in ponto
@@ -545,18 +558,18 @@ def main() -> int:
             conferir("a gaveta está ignorada pelo git (check-ignore -v mostra a linha da gaveta, não uma exceção com !) e nada dela está no git; o motor do v7 não está ignorado",
                      ".delta-11/anterior-v6/" in verificacao and "\t.delta-11/anterior-v6/" in verificacao and not git(projeto, "ls-files", ".delta-11/anterior-v6").stdout.strip()
                      and git(projeto, "check-ignore", "-q", ".delta-11/motor/VERSAO").returncode != 0 and git(projeto, "check-ignore", "-q", ".delta-11/luz.md").returncode != 0, verificacao)
-            registro = json.loads(rodada.registro.read_text())
+            registro = json.loads(rodada.registro.read_text(encoding="utf-8"))
             esperado = dict(registro_antes)
             esperado["projects"] = [p for p in registro_antes["projects"] if p != str(projeto)]
-            conferir("o registro de mentira não lista mais a pasta e o resto do arquivo ficou igual", registro == esperado and str(projeto) not in rodada.registro.read_text(), rodada.registro.read_text()[:300])
+            conferir("o registro de mentira não lista mais a pasta e o resto do arquivo ficou igual", registro == esperado and str(projeto) not in rodada.registro.read_text(encoding="utf-8"), rodada.registro.read_text(encoding="utf-8")[:300])
             relato = gaveta / "RELATO-DA-PASSAGEM.md"
-            textos = relato.read_text() if relato.is_file() else ""
+            textos = relato.read_text(encoding="utf-8") if relato.is_file() else ""
             conferir("o relato existe na gaveta e diz o que foi guardado onde (marca, commit, ramos das cópias), o que foi para a gaveta, os ganchos, os segredos e como voltar",
                      "antes-do-v7" in textos and "worktree-agent-suja" in textos and "anterior-v6/raiz" in textos and "heartbeat.sh" in textos and ".env" in textos
                      and "Como voltar atrás" in textos and git(projeto, "rev-parse", "--short", "HEAD").stdout.strip() in textos, textos[:500])
             conferir("o relato também sai impresso", "Como voltar atrás" in texto and "antes-do-v7" in texto)
             conferir("com git próprio não se cria .tar.gz (só sem git próprio)", not rodada.copias.exists() or not list(rodada.copias.glob("*")))
-            conferir("o src/app.js e o src/novo.js do projeto ficaram onde estavam (o código não muda)", (projeto / "src/app.js").read_text() == app_antigo and (projeto / "src/novo.js").is_file())
+            conferir("o src/app.js e o src/novo.js do projeto ficaram onde estavam (o código não muda)", (projeto / "src/app.js").read_text(encoding="utf-8") == app_antigo and (projeto / "src/novo.js").is_file())
         seguro("a passagem com git", caso_passagem_com_git)
 
         # ── 4. sem git e dentro de um git maior: cópia compactada e git próprio ──
@@ -574,7 +587,7 @@ def main() -> int:
             conferir(f"({tipo}) o .tar.gz existe com o nome <pasta>-AAAA-MM-DD-HHMM.tar.gz, fora das pastas varridas, com o mesmo número de itens da pasta",
                      len(copias) == 1 and re.fullmatch(rf"{re.escape(nome)}-\d{{4}}-\d\d-\d\d-\d{{4}}\.tar\.gz", copias[0].name) is not None
                      and not any(str(copias[0]).startswith(str(Path.home() / x)) for x in ("Documents/VSCODE", "projetos", "Downloads"))
-                     and len(subprocess.run(["tar", "-tzf", str(copias[0])], capture_output=True, text=True).stdout.splitlines()) == entradas, str(copias))
+                     and len(subprocess.run(["tar", "-tzf", str(copias[0])], capture_output=True, text=True, encoding="utf-8").stdout.splitlines()) == entradas, str(copias))
             raiz = git(projeto, "rev-parse", "--show-toplevel").stdout.strip()
             conferir(f"({tipo}) o git próprio foi criado (a raiz do git é a própria pasta), com o commit 'estado antes do v7' e a marca antes-do-v7",
                      raiz == str(projeto) and "estado antes do v7" in git(projeto, "log", "--format=%s").stdout and "antes-do-v7" in git(projeto, "tag").stdout.split()
@@ -590,16 +603,16 @@ def main() -> int:
                 conferir(f"({tipo}) o .tar.gz, aberto em outro lugar, tem a pasta como era antes da passagem (todos os arquivos, mesmo conteúdo)",
                          lista_de_arquivos(solto / nome) == antes)
             if tipo == "sem-git":
-                ponto = (projeto / ".delta-11/anterior-v6/PONTO-DE-PARTIDA.md").read_text()
+                ponto = (projeto / ".delta-11/anterior-v6/PONTO-DE-PARTIDA.md").read_text(encoding="utf-8")
                 conferir("(sem-git) o ponto de partida diz que o projeto antigo não tinha a descrição preenchida, nem a fase atual, nem decisões",
                          "o projeto antigo não tinha isto preenchido" in ponto and "o quadro antigo não dizia a fase atual" in ponto and ponto.count("## ") == 4, ponto[:500])
             else:
                 conferir("(dentro de um git maior) o relato diz que o git maior passa a ver a pasta como repositório aninhado",
-                         "repositório aninhado" in (projeto / ".delta-11/anterior-v6/RELATO-DA-PASSAGEM.md").read_text())
+                         "repositório aninhado" in (projeto / ".delta-11/anterior-v6/RELATO-DA-PASSAGEM.md").read_text(encoding="utf-8"))
             conferir(f"({tipo}) o registro não lista mais a pasta, mesmo com o nome gravado lá com o acento na outra forma (NFD)",
-                     json.loads(rodada.registro.read_text(encoding="utf-8"))["projects"] == ["/outro/projeto"], rodada.registro.read_text()[:300])
+                     json.loads(rodada.registro.read_text(encoding="utf-8"))["projects"] == ["/outro/projeto"], rodada.registro.read_text(encoding="utf-8")[:300])
             conferir(f"({tipo}) o segredo do projeto (se houver) fica fora do primeiro commit: .gitignore criado com a proteção de segredos",
-                     all(l in (projeto / ".gitignore").read_text().splitlines() for l in (".env", "*.pem", "*.key", "credentials.json")))
+                     all(l in (projeto / ".gitignore").read_text(encoding="utf-8").splitlines() for l in (".env", "*.pem", "*.key", "credentials.json")))
         seguro("a passagem sem git", lambda: caso_sem_git("passagem-sem-git", "sem-git"))
         seguro("a passagem dentro de um git maior", lambda: caso_sem_git("passagem-dentro-do-maior-léo", "dentro-de-git-maior", "pasta-mãe-com-git"))
 
@@ -626,10 +639,10 @@ def main() -> int:
             registro.write_text(json.dumps({"version": "6.4", "source": str(fonte), "projects": [str(projeto), str(isca)]}), encoding="utf-8")
             ambiente = {**AMBIENTE, "HOME": str(casa), "DELTA11_REGISTRY": str(registro), "DELTA11_SEARCH_PATHS": str(busca)}
             antes = digital(projeto)
-            seco = subprocess.run(["bash", str(fonte / "sincronizar.sh"), "--dry-run"], capture_output=True, text=True, env=ambiente)
+            seco = subprocess.run(["bash", str(fonte / "sincronizar.sh"), "--dry-run"], capture_output=True, text=True, env=ambiente, encoding="utf-8")
             conferir("sincronizar.sh --dry-run: pula o projeto passado ('é produto do Delta-11 v7') e não muda nada nele", "passagem-com-git — é produto do Delta-11 v7" in seco.stdout + seco.stderr
                      and digital(projeto) == antes, (seco.stdout + seco.stderr)[-500:])
-            real = subprocess.run(["bash", str(fonte / "sincronizar.sh")], capture_output=True, text=True, env=ambiente)
+            real = subprocess.run(["bash", str(fonte / "sincronizar.sh")], capture_output=True, text=True, env=ambiente, encoding="utf-8")
             conferir("sincronizar.sh (rodada real): não toca no projeto passado (impressão digital igual), mas sincroniza o projeto v6 de isca (prova de que ele rodou)",
                      digital(projeto) == antes and (isca / "CLAUDE.md").is_file(), (real.stdout + real.stderr)[-500:])
         seguro("o sincronizador", caso_sincronizador)
@@ -642,7 +655,7 @@ def main() -> int:
             def trava(papel: str, ferramenta: str, arquivo: Path) -> tuple[int, str]:
                 pedido = {"tool_name": ferramenta, "tool_input": {"file_path": str(arquivo), "content": "x"}, "cwd": str(projeto), "session_id": "s", "agent_type": papel}
                 feito = subprocess.run([sys.executable, str(projeto / ".claude/hooks/delta-11/trava.py"), PROGRAMA], input=json.dumps(pedido), capture_output=True, text=True,
-                                       env={**AMBIENTE, "CLAUDE_PROJECT_DIR": str(projeto)})
+                                       env={**AMBIENTE, "CLAUDE_PROJECT_DIR": str(projeto)}, encoding="utf-8")
                 return feito.returncode, feito.stderr
             alvos = [gaveta / "kanban.md", gaveta / "PONTO-DE-PARTIDA.md", gaveta / "copias-de-agentes/agent-suja/src/app.js", gaveta / "raiz/CLAUDE.md"]
             barrados = [(p, a.name) for p in ("atlas", "arquiteto", "cronos", "documentador", "front", "back", "scout", "selador", "destruidor") for a in alvos
@@ -654,7 +667,7 @@ def main() -> int:
             conferir("ler a gaveta: o ATLAS (e os outros papéis, menos o Revisor) leem", not lidos and (gaveta / "PONTO-DE-PARTIDA.md").is_file(), str(lidos[:5]))
             codigo, motivo = trava("revisor", "Read", gaveta / "PONTO-DE-PARTIDA.md")
             conferir("ler a gaveta: o Revisor é barrado", codigo == 2 and "não lê `.delta-11/`" in motivo, motivo)
-            lugares = json.loads((MOTOR / "agentes" / "lugares.json").read_text())["lugares"]
+            lugares = json.loads((MOTOR / "agentes" / "lugares.json").read_text(encoding="utf-8"))["lugares"]
             linha = next(l for l in lugares if re.match(l["regex"], ".delta-11/anterior-v6/PONTO-DE-PARTIDA.md"))
             conferir("o mapa (agentes/lugares.json) manda a gaveta para a linha '.delta-11/': ninguém escreve, todos menos o Revisor leem",
                      linha["fixo"] == ".delta-11/" and linha["escreve"] == ["ninguém"] and linha["le"] == {"todos": True, "menos": ["revisor"]}, str(linha))
@@ -666,16 +679,16 @@ def main() -> int:
 
             def abertura() -> str:
                 return subprocess.run([sys.executable, "-B", str(projeto / ".claude/hooks/delta-11/situacao.py"), PROGRAMA], input="{}", capture_output=True, text=True,
-                                      env={**AMBIENTE, "CLAUDE_PROJECT_DIR": str(projeto)}).stdout
+                                      env={**AMBIENTE, "CLAUDE_PROJECT_DIR": str(projeto)}, encoding="utf-8").stdout
             sem_luz = abertura()
             conferir("o aviso de abertura (claude-code) mostra o texto do ponto de partida quando não há .delta-11/luz.md", FRASE_DA_ABERTURA in sem_luz, sem_luz[-500:])
-            (projeto / ".delta-11/luz.md").write_text("# A Luz\n")
+            (projeto / ".delta-11/luz.md").write_text("# A Luz\n", encoding="utf-8")
             conferir("e não mostra quando já há a Luz", FRASE_DA_ABERTURA not in abertura() and "veio do Delta-11 antigo" not in abertura())
             (projeto / ".delta-11/luz.md").unlink()
             outro = rodada.base / "abertura-sem-gaveta"
             (outro / ".delta-11").mkdir(parents=True)
             sem_gaveta = subprocess.run([sys.executable, "-B", str(projeto / ".claude/hooks/delta-11/situacao.py"), PROGRAMA], input="{}", capture_output=True, text=True,
-                                        env={**AMBIENTE, "CLAUDE_PROJECT_DIR": str(outro)}).stdout
+                                        env={**AMBIENTE, "CLAUDE_PROJECT_DIR": str(outro)}, encoding="utf-8").stdout
             conferir("e não mostra num produto que nunca teve o Delta-11 antigo (sem a gaveta)", "veio do Delta-11 antigo" not in sem_gaveta)
         seguro("o aviso de abertura", caso_abertura)
 
@@ -693,7 +706,7 @@ def main() -> int:
             ocupada = rodada.base / "falha-gaveta-ja-existe"
             projeto_v6_de_mentira(ocupada, "com-git")
             (ocupada / ".delta-11/anterior-v6").mkdir()
-            (ocupada / ".delta-11/anterior-v6/algo.txt").write_text("uma gaveta que já existia\n")
+            (ocupada / ".delta-11/anterior-v6/algo.txt").write_text("uma gaveta que já existia\n", encoding="utf-8")
             envelhecer(ocupada)
             antes = rodada.digital_de_tudo()
             feito = rodada.passar(ocupada, "--guardar-copias")
@@ -702,7 +715,7 @@ def main() -> int:
             projeto = rodada.base / "falha-no-meio"
             projeto_v6_de_mentira(projeto, "com-git")
             registro_de_mentira(rodada.registro, [projeto])
-            registro_antes = rodada.registro.read_text()
+            registro_antes = rodada.registro.read_text(encoding="utf-8")
             antes_do_conteudo = digital(projeto, com_datas=False, sem_git=True)
             lista_antes = git(projeto, "worktree", "list", "--porcelain").stdout
             for passo in ("instalar-o-v7", "ponto-de-partida"):
@@ -722,7 +735,7 @@ def main() -> int:
                 conferir(f"falha depois de '{passo}': a rede de segurança fica (marca antes-do-v7, commit do estado antes e o trabalho da cópia guardado), e o registro não mudou",
                          "antes-do-v7" in git(projeto, "tag").stdout.split() and git(projeto, "log", "-1", "--format=%s").stdout.strip() == "estado antes do v7"
                          and git(projeto, "log", "-1", "--format=%s", "worktree-agent-suja").stdout.strip() == "trabalho da cópia guardado antes do v7"
-                         and rodada.registro.read_text() == registro_antes)
+                         and rodada.registro.read_text(encoding="utf-8") == registro_antes)
             del lista_antes
         seguro("a falha no meio", caso_falha)
 
@@ -733,13 +746,13 @@ def main() -> int:
             antes = lista_de_arquivos(projeto)
             registro_de_mentira(rodada.registro, [projeto])
             feito = rodada.passar(projeto, "--guardar-copias")
-            relato = (projeto / ".delta-11/anterior-v6/RELATO-DA-PASSAGEM.md").read_text() if feito.returncode == 0 else ""
+            relato = (projeto / ".delta-11/anterior-v6/RELATO-DA-PASSAGEM.md").read_text(encoding="utf-8") if feito.returncode == 0 else ""
             receita = re.search(r"```sh\n(.*?)```", relato, re.S)
             conferir("o relato traz a receita de volta (um bloco de comandos) e ela devolve o projeto: os arquivos de antes voltam todos, com o mesmo conteúdo, e as cópias ao lugar delas",
                      bool(receita), relato[-600:])
             if not receita:
                 return
-            rodou = subprocess.run(["sh", "-ec", receita.group(1)], cwd=projeto, capture_output=True, text=True, env=AMBIENTE)
+            rodou = subprocess.run(["sh", "-ec", receita.group(1)], cwd=projeto, capture_output=True, text=True, env=AMBIENTE, encoding="utf-8")
             depois = lista_de_arquivos(projeto)
             perdidos = [a for a, h in antes.items() if depois.get(a) != h]
             conferir("a receita de volta rodou sem erro, e o projeto ficou com todos os arquivos de antes (e o .delta-11 do v6 no lugar)",

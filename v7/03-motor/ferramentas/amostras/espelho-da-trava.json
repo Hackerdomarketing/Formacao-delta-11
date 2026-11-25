@@ -1,6 +1,6 @@
 {
  "o_que_e": "O que cada gancho do motor respondeu, chamada a chamada, ao pulso da trava (testar-trava.py), no Claude Code: o código de saída, a saída e a frase de erro, sem a pasta temporária, a pasta pessoal e a hora. O pulso dos motores (testar-motores.py) exige a mesma resposta pelo tradutor de cada programa de agentes.",
- "gravado_de": "a trava do motor do commit f1853bc, pelo tradutor do Claude Code",
+ "gravado_de": "a trava de 2026-11-22: o ATLAS lê o registro do projeto, e a listagem direta de uma pasta vale pelo lugar da pasta",
  "chamadas": [
   {
    "gancho": "trava.py",
@@ -382,6 +382,146 @@
   },
   {
    "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"df -h\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"atlas\"}",
+   "codigo": 0,
+   "saida": "",
+   "erro": ""
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"python3 -I -B .claude/hooks/delta-11/portas-do-atlas.py disco\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"atlas\"}",
+   "codigo": 0,
+   "saida": "",
+   "erro": ""
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"python3 -I -B .claude/hooks/delta-11/portas-do-atlas.py liberar-disco pip navegadores-de-teste\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"atlas\"}",
+   "codigo": 0,
+   "saida": "",
+   "erro": ""
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"python3 -I -B .claude/hooks/delta-11/portas-do-atlas.py repositorio Conta-do-Dono/meu-produto\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"atlas\"}",
+   "codigo": 0,
+   "saida": "",
+   "erro": ""
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"python3 -I -B .claude/hooks/delta-11/portas-do-atlas.py disco && rm -rf src\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"atlas\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: rode as portas sozinhas na linha, exatamente `python3 -I -B .claude/hooks/delta-11/portas-do-atlas.py <ação> [...]` (sem `&&`, `;`, `|`, `cd`, redirecionamento nem `$(...)`): só assim elas rodam fora da caixa de areia. Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"python3 -I -B .claude/hooks/delta-11/portas-do-atlas.py repositorio $(cat .env)\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"atlas\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: rode as portas sozinhas na linha, exatamente `python3 -I -B .claude/hooks/delta-11/portas-do-atlas.py <ação> [...]` (sem `&&`, `;`, `|`, `cd`, redirecionamento nem `$(...)`): só assim elas rodam fora da caixa de areia. Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"python3 -I -B .claude/hooks/delta-11/portas-do-atlas.py liberar-disco pip\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"cronos\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: o cronos não usa as portas do ATLAS (o disco e o GitHub): peça ao ATLAS, pelo quadro ou por mensagem. Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"python3 -I -B .claude/hooks/delta-11/portas-do-atlas.py repositorio x/y\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"front\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: o front não usa as portas do ATLAS (o disco e o GitHub): peça ao ATLAS, pelo quadro ou por mensagem. Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"git log --oneline -5\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"atlas\"}",
+   "codigo": 0,
+   "saida": "",
+   "erro": ""
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"rm -rf src/telas\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"atlas\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: o terminal do atlas é vigiado: não grava arquivo, não copia, não apaga e não mexe no git. Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"echo x > src/a.js\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"atlas\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: o terminal do atlas é vigiado: não grava arquivo, não copia, não apaga e não mexe no git. Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"git commit -am x\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"atlas\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: o terminal do atlas é vigiado: não grava arquivo, não copia, não apaga e não mexe no git. Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"sh esteira front src/a.js\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"atlas\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: o atlas não entrega à esteira: quem entrega é quem constrói. Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"cat .env\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"atlas\"}",
+   "codigo": 0,
+   "saida": "",
+   "erro": ""
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"git diff --stat\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"cronos\"}",
+   "codigo": 0,
+   "saida": "",
+   "erro": ""
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"echo feito >> .delta-11/quadro/camada-2/quadro.md\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"cronos\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: o terminal do cronos é vigiado: não grava arquivo, não copia, não apaga e não mexe no git. Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"cat .env\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"cronos\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: o cronos não lê .env (os segredos do produto), nem pelo terminal. Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"grep KEY ./.env.local\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"cronos\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: o cronos não lê .env.local (os segredos do produto), nem pelo terminal. Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"cat .env.example\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"cronos\"}",
+   "codigo": 0,
+   "saida": "",
+   "erro": ""
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"cat .env\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"selador\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: o selador não lê .env (os segredos do produto), nem pelo terminal. Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
    "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"npm test 2>&1 | tail -20\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"destruidor\"}",
    "codigo": 0,
    "saida": "",
@@ -634,6 +774,20 @@
   },
   {
    "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"python3 -I -B .claude/hooks/delta-11/esteira.py front src/a.js\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"front\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: rode a esteira sozinha na linha, exatamente `sh esteira <nome> <arquivos>` (sem `&&`, `;`, `cd`, redirecionamento nem `$(...)`; caminho com parênteses ou $ vai entre aspas simples): só assim ela roda fora da caixa de areia e consegue juntar. Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"PowerShell\", \"tool_input\": {\"command\": \"Get-ChildItem\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"front\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: o terminal PowerShell ainda não é conferido pela trava do Delta-11 neste sistema: use o terminal que ela confere. Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
    "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"cat esteira && chmod +x esteira && shellcheck esteira && git diff esteira\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"back\"}",
    "codigo": 0,
    "saida": "",
@@ -778,6 +932,41 @@
    "codigo": 2,
    "saida": "",
    "erro": "TRAVA DO DELTA-11: o papel atlas não busca em .delta-11: ali dentro há `.delta-11/teste-guardado/`, que não é dele. Busque numa pasta mais funda (do código, ou `.delta-11/quadro/`, por exemplo). Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Glob\", \"tool_input\": {\"pattern\": \".delta-11/registro/impressao-aprovada/*\", \"path\": \"<TEMPORARIO>/produto\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"atlas\"}",
+   "codigo": 0,
+   "saida": "",
+   "erro": ""
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Glob\", \"tool_input\": {\"pattern\": \"*.md\", \"path\": \"<TEMPORARIO>/produto/.delta-11/registro/para-o-delta-11\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"cronos\"}",
+   "codigo": 0,
+   "saida": "",
+   "erro": ""
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Glob\", \"tool_input\": {\"pattern\": \".delta-11/registro/*\", \"path\": \"<TEMPORARIO>/produto\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"atlas\"}",
+   "codigo": 0,
+   "saida": "",
+   "erro": ""
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Read\", \"tool_input\": {\"file_path\": \"<TEMPORARIO>/produto/.delta-11/registro/existente.md\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"atlas\"}",
+   "codigo": 0,
+   "saida": "",
+   "erro": ""
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Glob\", \"tool_input\": {\"pattern\": \".delta-11/registro/*\", \"path\": \"<TEMPORARIO>/produto\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"cronos\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: o papel cronos não lê `.delta-11/registro/`. Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
   },
   {
    "gancho": "trava.py",
@@ -1964,6 +2153,230 @@
   },
   {
    "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Agent\", \"tool_input\": {\"subagent_type\": \"cronos\", \"prompt\": \"Conduza .delta-11/quadro/camada-41/.\", \"run_in_background\": true}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"atlas\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: o CRONOS de camada-41 trabalha em outra conversa aberta nesta pasta; espere ela terminar. Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Agent\", \"tool_input\": {\"subagent_type\": \"cronos\", \"prompt\": \"Conduza .delta-11/quadro/camada-42/.\", \"run_in_background\": true}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"atlas\"}",
+   "codigo": 0,
+   "saida": "",
+   "erro": ""
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Agent\", \"tool_input\": {\"subagent_type\": \"cronos\", \"prompt\": \"Conduza .delta-11/quadro/camada-43/.\", \"run_in_background\": true}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"atlas\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: o CRONOS de camada-43 trabalha em outra conversa aberta nesta pasta; espere ela terminar. Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Write\", \"tool_input\": {\"file_path\": \"<TEMPORARIO>/produto/.kimi-code/mcp.json\", \"content\": \"x\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"front\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: o papel front não escreve em `.kimi-code/` (.kimi-code/mcp.json). Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Write\", \"tool_input\": {\"file_path\": \"<TEMPORARIO>/produto/.codex/config.toml\", \"content\": \"x\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"front\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: o papel front não escreve em `.codex/` (.codex/config.toml). Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Write\", \"tool_input\": {\"file_path\": \"<TEMPORARIO>/produto/.kilo/settings.json\", \"content\": \"x\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"front\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: o papel front não escreve em `.kilo/` (.kilo/settings.json). Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Write\", \"tool_input\": {\"file_path\": \"<TEMPORARIO>/produto/delta11-kimi\", \"content\": \"x\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"front\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: o papel front não escreve em `delta11-kimi` (delta11-kimi). Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Write\", \"tool_input\": {\"file_path\": \"<TEMPORARIO>/produto/AGENTS.md\", \"content\": \"x\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"front\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: o papel front não escreve em `AGENTS.md` (AGENTS.md). Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Write\", \"tool_input\": {\"file_path\": \"<TEMPORARIO>/produto/.codex/hooks.json\", \"content\": \"x\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"atlas\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: o papel atlas não escreve em `.codex/` (.codex/hooks.json). Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Read\", \"tool_input\": {\"file_path\": \"~/.codex/auth.json\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"front\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: ~/.codex é de quem usa o computador (chaves, configurações): nenhum agente o lê. Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Grep\", \"tool_input\": {\"pattern\": \"x\", \"path\": \"~/.kimi-code\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"revisor\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: ~/.kimi-code é de quem usa o computador (chaves, configurações): nenhum agente o lê. Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Read\", \"tool_input\": {\"file_path\": \"~/.delta-11/chaves/qualquer\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"front\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: ~/.delta-11 é de quem usa o computador (chaves, configurações): nenhum agente o lê. Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"sh esteira cronos --nova-copia candidata-a\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"cronos\"}",
+   "codigo": 0,
+   "saida": "",
+   "erro": ""
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"sh esteira front --nova-copia candidata-a\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"front\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: o front não cria cópias de candidata: quem as chama é cronos (rotas do motor). Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"sh esteira selador --nova-copia candidata-a\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"selador\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: o selador não cria cópias de candidata: quem as chama é cronos (rotas do motor). Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"sh esteira front --nova-copia candidata-a\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"cronos\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: o cronos pede a cópia com o próprio nome: `sh esteira cronos --nova-copia <nome>`. Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"sh esteira cronos --nova-copia candidata-a src/telas/inicio.js\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"cronos\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: a cópia de uma candidata se pede exatamente assim: `sh esteira <seu-nome> --nova-copia <nome>` (o nome só com letras, números e hífen; sem outros argumentos, `&&`, `;`, `cd`, redirecionamento nem `$(...)`). Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"sh esteira cronos --nova-copia candidata-a && sh esteira front src/a.js\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"cronos\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: a cópia de uma candidata se pede exatamente assim: `sh esteira <seu-nome> --nova-copia <nome>` (o nome só com letras, números e hífen; sem outros argumentos, `&&`, `;`, `cd`, redirecionamento nem `$(...)`). Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"sh esteira cronos --nova-copia candidata-a; rm -rf src\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"cronos\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: a cópia de uma candidata se pede exatamente assim: `sh esteira <seu-nome> --nova-copia <nome>` (o nome só com letras, números e hífen; sem outros argumentos, `&&`, `;`, `cd`, redirecionamento nem `$(...)`). Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"sh esteira cronos --nova-copia ../fora\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"cronos\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: a cópia de uma candidata se pede exatamente assim: `sh esteira <seu-nome> --nova-copia <nome>` (o nome só com letras, números e hífen; sem outros argumentos, `&&`, `;`, `cd`, redirecionamento nem `$(...)`). Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"sh esteira cronos --nova-copia $(id)\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"cronos\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: a cópia de uma candidata se pede exatamente assim: `sh esteira <seu-nome> --nova-copia <nome>` (o nome só com letras, números e hífen; sem outros argumentos, `&&`, `;`, `cd`, redirecionamento nem `$(...)`). Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"sh esteira cronos --nova-copia 'candidata a'\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"cronos\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: a cópia de uma candidata se pede exatamente assim: `sh esteira <seu-nome> --nova-copia <nome>` (o nome só com letras, números e hífen; sem outros argumentos, `&&`, `;`, `cd`, redirecionamento nem `$(...)`). Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"sh esteira cronos --nova-copia aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"cronos\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: a cópia de uma candidata se pede exatamente assim: `sh esteira <seu-nome> --nova-copia <nome>` (o nome só com letras, números e hífen; sem outros argumentos, `&&`, `;`, `cd`, redirecionamento nem `$(...)`). Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"sh esteira cronos --nova-copia candidata-a\"}, \"cwd\": \"<TEMPORARIO>/produto/src/telas\", \"session_id\": \"esta-conversa\", \"agent_type\": \"cronos\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: a cópia de uma candidata só se pede na raiz da pasta do produto. Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"sh esteira cronos --nova-copia candidata-a\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"cronos\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: cópia de candidata só para as candidatas do coração, com a Camada 3 aberta. Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"sh esteira cronos --nova-copia candidata-a\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"cronos\"}",
+   "codigo": 0,
+   "saida": "",
+   "erro": ""
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"sh esteira front src/telas/inicio.js --nova-copia x\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"front\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: a cópia de uma candidata se pede exatamente assim: `sh esteira <seu-nome> --nova-copia <nome>` (o nome só com letras, números e hífen; sem outros argumentos, `&&`, `;`, `cd`, redirecionamento nem `$(...)`). Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"sh esteira cronos src/telas/inicio.js\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"cronos\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: o cronos não entrega à esteira: quem entrega é quem constrói. Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"sh esteira cronos --descartar .claude/worktrees/agent-candidata1\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"cronos\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: o cronos não entrega à esteira: quem entrega é quem constrói. Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Write\", \"tool_input\": {\"file_path\": \"<TEMPORARIO>/produto/.claude/worktrees/agent-candidata1/.git\", \"content\": \"gitdir: /outro\"}, \"cwd\": \"<TEMPORARIO>/produto/.claude/worktrees/agent-candidata1\", \"session_id\": \"esta-conversa\", \"agent_type\": \"front\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: o papel front não escreve em `.git/` (.git). Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Edit\", \"tool_input\": {\"file_path\": \"<TEMPORARIO>/produto/.claude/worktrees/agent-candidata1/.GIT\"}, \"cwd\": \"<TEMPORARIO>/produto/.claude/worktrees/agent-candidata1\", \"session_id\": \"esta-conversa\", \"agent_type\": \"front\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: o papel front não escreve em `.git/` (.GIT). Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Write\", \"tool_input\": {\"file_path\": \"<TEMPORARIO>/produto/.claude/worktrees/agent-candidata1/.git\", \"content\": \"gitdir: /outro\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"front\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: o papel front não escreve em `.claude/` (.claude/worktrees/agent-candidata1/.git). Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
    "pedido": "isto não é json",
    "codigo": 2,
    "saida": "",
@@ -2479,6 +2892,90 @@
    "codigo": 0,
    "saida": "",
    "erro": ""
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Write\", \"tool_input\": {\"file_path\": \"<TEMPORARIO>/produto-das-notas/.delta-11/registro/nota-do-atlas.md\", \"content\": \"x\"}, \"cwd\": \"<TEMPORARIO>/produto-das-notas\", \"session_id\": \"esta-conversa\", \"agent_type\": \"atlas\"}",
+   "codigo": 0,
+   "saida": "",
+   "erro": ""
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Edit\", \"tool_input\": {\"file_path\": \"<TEMPORARIO>/produto-das-notas/.delta-11/registro/nota-do-atlas.md\", \"old_string\": \"nota\", \"new_string\": \"nota corrigida\"}, \"cwd\": \"<TEMPORARIO>/produto-das-notas\", \"session_id\": \"esta-conversa\", \"agent_type\": \"atlas\"}",
+   "codigo": 0,
+   "saida": "",
+   "erro": ""
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Write\", \"tool_input\": {\"file_path\": \"<TEMPORARIO>/produto-das-notas/.delta-11/registro/nota-do-atlas.md\", \"content\": \"x\"}, \"cwd\": \"<TEMPORARIO>/produto-das-notas\", \"session_id\": \"esta-conversa\", \"agent_type\": \"atlas\"}",
+   "codigo": 0,
+   "saida": "",
+   "erro": ""
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Write\", \"tool_input\": {\"file_path\": \"<TEMPORARIO>/produto-das-notas/.delta-11/registro/nota-do-atlas.md\", \"content\": \"x\"}, \"cwd\": \"<TEMPORARIO>/produto-das-notas\", \"session_id\": \"esta-conversa\", \"agent_type\": \"front\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: em `.delta-11/registro/` só se cria arquivo novo; .delta-11/registro/nota-do-atlas.md já existe. Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Edit\", \"tool_input\": {\"file_path\": \"<TEMPORARIO>/produto-das-notas/.delta-11/registro/nota-do-atlas.md\"}, \"cwd\": \"<TEMPORARIO>/produto-das-notas\", \"session_id\": \"esta-conversa\", \"agent_type\": \"cronos\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: em `.delta-11/registro/` só se cria arquivo novo; .delta-11/registro/nota-do-atlas.md já existe. Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Write\", \"tool_input\": {\"file_path\": \"<TEMPORARIO>/produto-das-notas/.delta-11/registro/nota-do-front.md\", \"content\": \"x\"}, \"cwd\": \"<TEMPORARIO>/produto-das-notas\", \"session_id\": \"esta-conversa\", \"agent_type\": \"front\"}",
+   "codigo": 0,
+   "saida": "",
+   "erro": ""
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Write\", \"tool_input\": {\"file_path\": \"<TEMPORARIO>/produto-das-notas/.delta-11/registro/nota-do-front.md\", \"content\": \"x\"}, \"cwd\": \"<TEMPORARIO>/produto-das-notas\", \"session_id\": \"esta-conversa\", \"agent_type\": \"atlas\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: em `.delta-11/registro/` só se cria arquivo novo; .delta-11/registro/nota-do-front.md já existe. (O ATLAS só edita a nota que ele mesmo criou e que ainda não foi guardada no histórico do git.) Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Write\", \"tool_input\": {\"file_path\": \"<TEMPORARIO>/produto-das-notas/.delta-11/registro/nota-do-front.md\", \"content\": \"x\"}, \"cwd\": \"<TEMPORARIO>/produto-das-notas\", \"session_id\": \"esta-conversa\", \"agent_type\": \"front\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: em `.delta-11/registro/` só se cria arquivo novo; .delta-11/registro/nota-do-front.md já existe. Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Write\", \"tool_input\": {\"file_path\": \"<TEMPORARIO>/produto-das-notas/.delta-11/registro/existente.md\", \"content\": \"x\"}, \"cwd\": \"<TEMPORARIO>/produto-das-notas\", \"session_id\": \"esta-conversa\", \"agent_type\": \"atlas\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: em `.delta-11/registro/` só se cria arquivo novo; .delta-11/registro/existente.md já existe. (O ATLAS só edita a nota que ele mesmo criou e que ainda não foi guardada no histórico do git.) Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Write\", \"tool_input\": {\"file_path\": \"<TEMPORARIO>/produto-das-notas/.delta-11/registro/nota-do-atlas.md\", \"content\": \"x\"}, \"cwd\": \"<TEMPORARIO>/produto-das-notas\", \"session_id\": \"esta-conversa\", \"agent_type\": \"atlas\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: em `.delta-11/registro/` só se cria arquivo novo; .delta-11/registro/nota-do-atlas.md já existe. (O ATLAS só edita a nota que ele mesmo criou e que ainda não foi guardada no histórico do git.) Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Write\", \"tool_input\": {\"file_path\": \"<TEMPORARIO>/produto-das-notas/.delta-11/registro/nota-sem-git.md\", \"content\": \"x\"}, \"cwd\": \"<TEMPORARIO>/produto-das-notas\", \"session_id\": \"esta-conversa\", \"agent_type\": \"atlas\"}",
+   "codigo": 0,
+   "saida": "",
+   "erro": ""
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Write\", \"tool_input\": {\"file_path\": \"<TEMPORARIO>/produto-das-notas/.delta-11/registro/nota-sem-git.md\", \"content\": \"x\"}, \"cwd\": \"<TEMPORARIO>/produto-das-notas\", \"session_id\": \"esta-conversa\", \"agent_type\": \"atlas\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: em `.delta-11/registro/` só se cria arquivo novo; .delta-11/registro/nota-sem-git.md já existe. (O ATLAS só edita a nota que ele mesmo criou e que ainda não foi guardada no histórico do git.) Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
   },
   {
    "gancho": "trava.py",

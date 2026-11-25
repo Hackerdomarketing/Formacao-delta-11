@@ -60,7 +60,7 @@ CONFIGURACOES_COM_GANCHOS = (".claude/settings.json", ".claude/settings.local.js
 # Arquivos que a passagem muda no lugar: o original vai para anterior-v6/raiz/ antes (e a receita de volta o devolve por cima).
 ORIGINAIS_GUARDADOS = (".gitignore", *CONFIGURACOES_COM_GANCHOS)
 VARRIDOS_PELOS_MONITORES = ("Documents/VSCODE", "projetos", "Downloads")
-CANDIDATOS_A_INSTRUCAO_ANTIGA = ("CLAUDE.md", ".claude/CLAUDE.md", "CLAUDE.local.md", ".claude/rules")
+CANDIDATOS_A_INSTRUCAO_ANTIGA = ("CLAUDE.md", "AGENTS.md", ".claude/CLAUDE.md", "CLAUDE.local.md", ".claude/rules")
 
 
 class Recusada(Exception):
@@ -214,7 +214,7 @@ def processos_do_lsof(destino: Path) -> list[tuple[str, str]]:
                 if any(l.startswith("n") and Path(l[1:]).resolve().is_relative_to(destino) for l in linhas) else []
     achados = []
     for programa in PROGRAMAS_DE_CONVERSA:
-        feito = subprocess.run(["lsof", "-a", "-d", "cwd", "-c", programa, "-Fpn"], capture_output=True, text=True, errors="replace") if shutil.which("lsof") else None
+        feito = subprocess.run(["lsof", "-a", "-d", "cwd", "-c", programa, "-Fpn"], capture_output=True, text=True, encoding="utf-8", errors="replace") if shutil.which("lsof") else None
         pid = ""
         for linha in (feito.stdout.splitlines() if feito else []):
             if linha.startswith("p"):
@@ -225,7 +225,7 @@ def processos_do_lsof(destino: Path) -> list[tuple[str, str]]:
                 except OSError:
                     dentro_do_projeto = False
                 if dentro_do_projeto:
-                    inicio = subprocess.run(["ps", "-o", "lstart=", "-p", pid], capture_output=True, text=True, env={**os.environ, "LC_ALL": "C"}).stdout.strip()
+                    inicio = subprocess.run(["ps", "-o", "lstart=", "-p", pid], capture_output=True, text=True, encoding="utf-8", env={**os.environ, "LC_ALL": "C"}).stdout.strip()
                     achado = re.search(r"\d\d:\d\d", inicio)
                     achados.append((achado.group(0) if achado else "--:--", f"um processo {programa} (pid {pid}) tem a pasta de trabalho dentro do projeto"))
     return achados
@@ -765,10 +765,10 @@ def guardar_estado_antes(destino: Path, fatos: dict, opcoes: dict, volta: Desfaz
         while arquivo.exists():
             n += 1
             arquivo = copias_dir / f"{destino.name}-{agora}-{n}.tar.gz"
-        feito = subprocess.run(["tar", "-czf", str(arquivo), "-C", str(destino.parent), destino.name], capture_output=True, text=True,
+        feito = subprocess.run(["tar", "-czf", str(arquivo), "-C", str(destino.parent), destino.name], capture_output=True, text=True, encoding="utf-8",
                                env={**os.environ, "COPYFILE_DISABLE": "1"})
         esperado = 1 + sum(len(s) + sum(1 for a in arq if not stat.S_ISSOCK(os.lstat(os.path.join(r, a)).st_mode)) for r, s, arq in os.walk(destino))
-        lidos = subprocess.run(["tar", "-tzf", str(arquivo)], capture_output=True, text=True)
+        lidos = subprocess.run(["tar", "-tzf", str(arquivo)], capture_output=True, text=True, encoding="utf-8")
         if feito.returncode != 0 or lidos.returncode != 0 or len(lidos.stdout.splitlines()) != esperado:
             arquivo.unlink(missing_ok=True)  # um .tar.gz que não confere seria uma falsa rede de segurança
             raise Falhou(f"a cópia compactada não conferiu (esperava {esperado} itens, o .tar.gz tem {len(lidos.stdout.splitlines())}): {feito.stderr.strip()[:200]}")
@@ -967,10 +967,10 @@ def apagar_e_podar(arquivo: Path) -> None:
 def instalar_o_v7(destino: Path, programa: str, caminho: str, instalador, volta: Desfazedor, relato: dict) -> list[str]:
     """Passo 4: o caminho normal do instalador, com tudo desfeito se ele recusar no meio."""
     snapshot = {r: ((destino / r).read_bytes(), (destino / r).stat().st_mode) if (destino / r).is_file() else None
-                for r in (".claude/settings.json", ".claude/settings.local.json", "CLAUDE.md", ".gitignore", ".worktreeinclude", "esteira", "esteira-comandos.txt",
-                          ".claude/settings.json.antes-do-delta-11")}
+                for r in (".claude/settings.json", ".claude/settings.local.json", "CLAUDE.md", ".gitignore", ".gitattributes", ".worktreeinclude", "esteira",
+                          "esteira-comandos.txt", ".claude/settings.json.antes-do-delta-11", "referencias/COMO-USAR.md")}
     agentes_antes = {p.name for p in (destino / ".claude" / "agents").glob("*")} if (destino / ".claude" / "agents").is_dir() else None
-    tinha = {c: (destino / c).exists() for c in (".claude", ".claude/hooks", ".claude/hooks/delta-11", ".claude/agents")}
+    tinha = {c: (destino / c).exists() for c in (".claude", ".claude/hooks", ".claude/hooks/delta-11", ".claude/agents", "referencias")}
 
     def desfazer_a_instalacao() -> None:
         for relativo, guardado in snapshot.items():
@@ -989,7 +989,7 @@ def instalar_o_v7(destino: Path, programa: str, caminho: str, instalador, volta:
                 agentes.rmdir()
         if not tinha[".claude/hooks/delta-11"] and (destino / ".claude/hooks/delta-11").exists():
             shutil.rmtree(destino / ".claude/hooks/delta-11")  # criada pela instalação (não existia antes)
-        for relativo in (".claude/hooks", ".claude"):
+        for relativo in (".claude/hooks", ".claude", "referencias"):  # "referencias": a pasta que o instalador cria para o dono mostrar coisas ao ATLAS
             if not tinha[relativo]:
                 try:
                     (destino / relativo).rmdir()

@@ -61,7 +61,7 @@ Palavras proibidas: "lacuna", "dívida", "ressalva", "pendência", "pendente", "
 Única saída: o **decidido não fazer**. Só o ARQUITETO decide, só para o que **não** está no critério; o Selador confere.
 
 ## Quem fala com quem
-Só o **ATLAS** fala com o dono; pedido do dono que chegar a outro papel vai a ele. Falta o que só o dono dá (conta, credencial, gasto, ambiente, espaço livre, a tela do Mac dele ou conteúdo dele): é a chamada 2, pelo ATLAS. O canal de avisos do produto é uma lei, não um papel. Relatório longo vai para o registro do projeto.
+Só o **ATLAS** fala com o dono; pedido do dono que chegar a outro papel vai a ele. Falta o que só o dono dá (conta, credencial, gasto, ambiente, espaço livre, a tela do computador dele (no Mac) ou conteúdo dele): é a chamada 2, pelo ATLAS. O canal de avisos do produto é uma lei, não um papel. Relatório longo vai para o registro do projeto.
 
 ## Antes de afirmar
 Releia o texto da Luz, da regra ou do brief; nunca cite de memória. Brief e critério se escrevem em verbos concretos, nunca vagos (explorar, pensar, estudar). Quem pesquisa pergunta em que condições algo vale e quando não vale.
@@ -100,10 +100,10 @@ Destruidor e Revisor escrevem a sua linha no quadro sem ler as outras. Os modelo
 Você escreve só em (a trava barra o resto):
 - `.delta-11/quadro/<X>/linhas/destruidor-<n>.md`: a sua linha (nunca a de outro).
 - `.delta-11/teste-guardado/`: o teste das Camadas 1 e 2, um arquivo por Destruidor (`<X>-destruidor-<n>.md`).
-- `.delta-11/registro/para-o-delta-11/`: achados sobre o próprio Delta-11, um arquivo por achado (só arquivo novo).
-- `.delta-11/registro/`: a história do projeto, um arquivo novo por registro (só arquivo novo).
+- `.delta-11/registro/para-o-delta-11/`: achados sobre o Delta-11, um arquivo por achado (só arquivo novo).
+- `.delta-11/registro/`: a história do projeto (só arquivo novo).
 - `.rascunho/`: os roteiros de ataque e de teste de quem confere, um arquivo novo por roteiro (fora do git; nada do produto os usa).
-Você lê também: `.delta-11/luz.md`, `.delta-11/luz-compacta.md`, `.delta-11/luz/amostras/`, `.delta-11/regras/enderecos.txt`, `.delta-11/regras/`, `.delta-11/estado/`, `.delta-11/quadro/<X>/abertura.md`, `.delta-11/quadro/<X>/inimigos.md`, `.delta-11/pausa.md`, `.delta-11/alarmes/`, `.delta-11/motor/modelos/testes-do-fruto.md`, `.delta-11/motor/modelos/linha.md`, `.delta-11/pedidos-das-leis/`, `.delta-11/motor/`, `.delta-11/tela-liberada.md`, `.delta-11/esteira/`, `CLAUDE.md`, `AGENTS.md`, `CLAUDE.local.md`, `.mcp.json`, `.worktreeinclude`, `.gitignore`, `esteira`, `referencias/`, o código do produto e as cópias das candidatas (`.claude/worktrees/`).
+Você lê também: `.delta-11/luz.md`, `.delta-11/luz-compacta.md`, `.delta-11/luz/amostras/`, `.delta-11/regras/enderecos.txt`, `.delta-11/regras/`, `.delta-11/estado/`, `.delta-11/quadro/<X>/abertura.md`, `.delta-11/quadro/<X>/inimigos.md`, `.delta-11/registro/impressao-aprovada/`, `.delta-11/pausa.md`, `.delta-11/alarmes/`, `.delta-11/motor/modelos/testes-do-fruto.md`, `.delta-11/motor/modelos/linha.md`, `.delta-11/pedidos-das-leis/`, `.delta-11/motor/`, `.delta-11/tela-liberada.md`, `.delta-11/esteira/`, `.codex/`, `.kimi-code/`, `.kilo/`, `delta11-kimi`, `delta11-kimi.cmd`, `CLAUDE.md`, `AGENTS.md`, `CLAUDE.local.md`, `.mcp.json`, `.worktreeinclude`, `.gitignore`, `esteira`, `referencias/`, o código do produto e as cópias das candidatas (`.claude/worktrees/`).
 A trava barra a leitura do que não está nestas listas.
 A hora da sua linha (Atualizado), tire-a do terminal (`date '+%Y-%m-%d %H:%M'`); nunca a escreva de cabeça.
 No Mac, quem tem terminal não tem as ferramentas Grep e Glob: busque pelo terminal, com o caminho de uma pasta do código (`grep -rn texto src/`).

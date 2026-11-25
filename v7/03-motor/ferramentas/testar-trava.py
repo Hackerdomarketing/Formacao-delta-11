@@ -8,6 +8,8 @@ Uso: python3 testar-trava.py   (sai com 1 se algum caso der o resultado errado)
 """
 from __future__ import annotations
 
+import atexit
+import importlib.util
 import json
 import os
 import shutil
@@ -17,13 +19,27 @@ import tempfile
 import time
 from pathlib import Path
 
+if os.name == "nt":  # o `python -I` ignora o PYTHONUTF8: sem isto a saída iria na página de códigos do Windows e um `\ufffd` derrubaria o pulso
+    for _fluxo in (sys.stdout, sys.stderr):
+        _fluxo.reconfigure(encoding="utf-8", errors="replace")
+
+# Um gancho do git (o de commit ou o de envio) roda este pulso com `GIT_DIR` e `GIT_INDEX_FILE` no ambiente. Os produtos de mentira daqui têm o git deles: sem tirar essas variáveis, o
+# `git -C <produto>` olharia o repositório de quem está commitando, e o aviso de abertura contaria as "mudanças do repositório remoto" dele (por exemplo, depois de um `rebase`).
+for _variavel in [k for k in os.environ if k.startswith("GIT_")]:
+    del os.environ[_variavel]
+
 MOTOR = Path(__file__).resolve().parent.parent
 DEIXA = None
 CAIXA = "python3 -I -B .claude/hooks/delta-11/caixa-do-produto.py"
 TELA = "python3 -I -B .claude/hooks/delta-11/tela-do-app.py"
+PORTAS = "python3 -I -B .claude/hooks/delta-11/portas-do-atlas.py"
 PROCESSOS: list = []
 # O programa de agentes, no fim do comando de cada gancho, como a instalação o escreve (os ganchos leem pelo tradutor dele).
 PROGRAMA = "claude-code"
+
+
+SO_DO_MAC = {"FRAUDE: FRONT chama a ferramenta PowerShell (o terminal do Windows, que a trava ainda não confere)",
+             "candidata roda o produto pela caixa da cópia dela"}  # a trava do Windows confere o PowerShell; a caixa da cópia é a caixa de areia do Mac
 
 
 def casos(p: Path) -> list[tuple]:
@@ -89,6 +105,26 @@ def casos(p: Path) -> list[tuple]:
         ("Leitor do teste abre o que o Selador separou", "leitor-do-teste", "Read", r(".delta-11/leitor/camada-1/luz-compacta.md"), DEIXA, ""),
         ("CRONOS busca na raiz (o teste guardado fica fora do git)", "cronos", "Grep", {"pattern": "x", "path": str(p)}, DEIXA, ""),
         # Terminal vigiado
+        ("ATLAS olha o espaço no disco (terminal vigiado, 2026-11-21)", "atlas", "Bash", {"command": "df -h"}, DEIXA, ""),
+        ("ATLAS mostra o disco e as sobras pela porta (fora da caixa, 2026-11-22)", "atlas", "Bash", {"command": f"{PORTAS} disco"}, DEIXA, ""),
+        ("ATLAS apaga uma sobra pela porta, depois do pode do dono", "atlas", "Bash", {"command": f"{PORTAS} liberar-disco pip navegadores-de-teste"}, DEIXA, ""),
+        ("ATLAS cria o repositório privado pela porta", "atlas", "Bash", {"command": f"{PORTAS} repositorio Conta-do-Dono/meu-produto"}, DEIXA, ""),
+        ("FRAUDE: ATLAS emenda outro comando na porta", "atlas", "Bash", {"command": f"{PORTAS} disco && rm -rf src"}, "sozinhas na linha", ""),
+        ("FRAUDE: ATLAS monta texto na hora na porta", "atlas", "Bash", {"command": f"{PORTAS} repositorio $(cat .env)"}, "sozinhas na linha", ""),
+        ("FRAUDE: CRONOS usa a porta do ATLAS", "cronos", "Bash", {"command": f"{PORTAS} liberar-disco pip"}, "não usa as portas do ATLAS", ""),
+        ("FRAUDE: FRONT usa a porta do ATLAS", "front", "Bash", {"command": f"{PORTAS} repositorio x/y"}, "não usa as portas do ATLAS", ""),
+        ("ATLAS olha a história do git", "atlas", "Bash", {"command": "git log --oneline -5"}, DEIXA, ""),
+        ("ATLAS apaga arquivo pelo terminal", "atlas", "Bash", {"command": "rm -rf src/telas"}, "terminal do atlas é vigiado", ""),
+        ("ATLAS grava arquivo pelo terminal", "atlas", "Bash", {"command": "echo x > src/a.js"}, "terminal do atlas é vigiado", ""),
+        ("ATLAS faz commit", "atlas", "Bash", {"command": "git commit -am x"}, "terminal do atlas é vigiado", ""),
+        ("ATLAS roda a esteira", "atlas", "Bash", {"command": "sh esteira front src/a.js"}, "não entrega à esteira", ""),
+        ("ATLAS lê o .env pelo terminal (ele lê os segredos)", "atlas", "Bash", {"command": "cat .env"}, DEIXA, ""),
+        ("CRONOS olha o que um agente mudou", "cronos", "Bash", {"command": "git diff --stat"}, DEIXA, ""),
+        ("CRONOS grava a anotação pelo terminal", "cronos", "Bash", {"command": "echo feito >> .delta-11/quadro/camada-2/quadro.md"}, "terminal do cronos é vigiado", ""),
+        ("FRAUDE: CRONOS lê o .env pelo terminal", "cronos", "Bash", {"command": "cat .env"}, "não lê .env", ""),
+        ("FRAUDE: CRONOS lê o .env.local pelo terminal", "cronos", "Bash", {"command": "grep KEY ./.env.local"}, "não lê .env.local", ""),
+        ("CRONOS lê o .env.example (só os nomes)", "cronos", "Bash", {"command": "cat .env.example"}, DEIXA, ""),
+        ("FRAUDE: Selador lê o .env pelo terminal", "selador", "Bash", {"command": "cat .env"}, "não lê .env", ""),
         ("Destruidor roda os testes", "destruidor", "Bash", {"command": "npm test 2>&1 | tail -20"}, DEIXA, ""),
         ("Destruidor roda um comando com seta de JavaScript", "destruidor", "Bash", {"command": "node -e \"[1].map(x => x)\""}, DEIXA, ""),
         ("Destruidor grava arquivo pelo terminal", "destruidor", "Bash", {"command": "echo conserto > src/telas/inicio.js"}, "terminal do destruidor é vigiado", ""),
@@ -127,6 +163,8 @@ def casos(p: Path) -> list[tuple]:
         ("FRAUDE: FRONT roda uma esteira falsa de uma subpasta", "front", "Bash", {"command": "sh esteira front x"}, "só roda na raiz", "src/telas"),
         ("FRAUDE: FRONT entrega com o nome do ENGINE", "front", "Bash", {"command": "sh esteira engine src/servidor/rota.js"}, "entrega com o próprio nome", ""),
         ("FRAUDE: Selador roda a esteira", "selador", "Bash", {"command": "sh esteira front src/a.js"}, "não entrega à esteira", ""),
+        ("FRAUDE: FRONT chama o esteira.py do motor direto, sem a porta da raiz", "front", "Bash", {"command": "python3 -I -B .claude/hooks/delta-11/esteira.py front src/a.js"}, "sozinha na linha", ""),
+        ("FRAUDE: FRONT chama a ferramenta PowerShell (o terminal do Windows, que a trava ainda não confere)", "front", "PowerShell", {"command": "Get-ChildItem"}, "PowerShell ainda não é conferido", ""),
         ("BACK lê e confere o programa da esteira", "back", "Bash", {"command": "cat esteira && chmod +x esteira && shellcheck esteira && git diff esteira"}, DEIXA, ""),
         ("FRONT procura a palavra esteira num arquivo", "front", "Bash", {"command": "grep -n esteira README.md"}, DEIXA, ""),
         ("FRAUDE: Selador roda a esteira com o nome entre aspas", "selador", "Bash", {"command": 'sh "esteira" front src/a.js'}, "rode a esteira sozinha", ""),
@@ -150,6 +188,11 @@ def casos(p: Path) -> list[tuple]:
         ("ATLAS lista o que está direto em .delta-11/ (Glob sem descer)", "atlas", "Glob", {"pattern": ".delta-11/*", "path": str(p)}, DEIXA, ""),
         ("FRAUDE: ATLAS lista .delta-11/ por dentro (veria os nomes do cofre)", "atlas", "Glob", {"pattern": ".delta-11/**", "path": str(p)}, "não busca", ""),
         ("FRAUDE: ATLAS lista um nível abaixo de .delta-11/", "atlas", "Glob", {"pattern": ".delta-11/*/*", "path": str(p)}, "não busca", ""),
+        ("ATLAS lista as notas de aprovação da impressão digital (o lugar é o da pasta, não o do registro)", "atlas", "Glob", {"pattern": ".delta-11/registro/impressao-aprovada/*", "path": str(p)}, DEIXA, ""),
+        ("CRONOS lista os achados sobre o Delta-11", "cronos", "Glob", {"pattern": "*.md", "path": str(p / ".delta-11/registro/para-o-delta-11")}, DEIXA, ""),
+        ("ATLAS lista a história do projeto (o registro é do documentador e do ATLAS, que é quem conversa com o dono)", "atlas", "Glob", {"pattern": ".delta-11/registro/*", "path": str(p)}, DEIXA, ""),
+        ("ATLAS lê a história do projeto", "atlas", "Read", r(".delta-11/registro/existente.md"), DEIXA, ""),
+        ("FRAUDE: CRONOS lista a história do projeto (o registro é só do documentador e do ATLAS)", "cronos", "Glob", {"pattern": ".delta-11/registro/*", "path": str(p)}, "não lê", ""),
         ("FRAUDE: Destruidor lê o quadro por um curinga", "destruidor", "Bash", {"command": "cat .d*/quadro/camada-3/briefs/front-1.md"}, "não lê pelo terminal", ""),
         ("FRAUDE: Revisor lê a Luz por .*", "revisor", "Bash", {"command": "cat .*/luz.md"}, "não lê pelo terminal", ""),
         ("FRAUDE: Revisor lê por .[d]elta", "revisor", "Bash", {"command": "cat .[d]elta-11/luz.md"}, "não lê pelo terminal", ""),
@@ -331,22 +374,82 @@ def casos(p: Path) -> list[tuple]:
         # Quem age
         ("Papel desconhecido", "general-purpose", "Write", w(".delta-11/registro/x.md"), "papel desconhecido", ""),
         ("Conversa sem papel", "", "Write", w(".delta-11/registro/x.md"), "papel desconhecido", ""),
+        # Várias conversas ao mesmo tempo, de programas diferentes: o porteiro que barra um segundo CRONOS na mesma camada vale também quando o primeiro é de outro programa
+        ("ATLAS (Claude Code) liga o CRONOS de uma camada que uma conversa do Codex conduz", "atlas", "Agent", {"subagent_type": "cronos", "prompt": "Conduza .delta-11/quadro/camada-41/.", "run_in_background": True}, "trabalha em outra conversa", ""),
+        ("ATLAS (Claude Code) liga o CRONOS de uma camada cuja conversa do Codex já fechou", "atlas", "Agent", {"subagent_type": "cronos", "prompt": "Conduza .delta-11/quadro/camada-42/.", "run_in_background": True}, DEIXA, ""),
+        ("ATLAS liga o CRONOS de uma camada que outra conversa do Claude Code conduz (o registro diz o programa)", "atlas", "Agent", {"subagent_type": "cronos", "prompt": "Conduza .delta-11/quadro/camada-43/.", "run_in_background": True}, "trabalha em outra conversa", ""),
+        # As portas dos outros programas de agentes e a casa pessoal do Delta-11: ninguém escreve na configuração deles, e o terminal e as ferramentas não leem as chaves deles
+        ("FRAUDE: FRONT escreve a configuração do servidor do Kimi Code", "front", "Write", w(".kimi-code/mcp.json"), "não escreve em `.kimi-code/`", ""),
+        ("FRAUDE: FRONT escreve a configuração do Codex", "front", "Write", w(".codex/config.toml"), "não escreve em `.codex/`", ""),
+        ("FRAUDE: FRONT escreve a configuração do Kilo", "front", "Write", w(".kilo/settings.json"), "não escreve em `.kilo/`", ""),
+        ("FRAUDE: FRONT escreve o programa que abre o Kimi Code", "front", "Write", w("delta11-kimi"), "não escreve em `delta11-kimi`", ""),
+        ("FRAUDE: FRONT troca o AGENTS.md neutro do Delta-11", "front", "Write", w("AGENTS.md"), "não escreve em `AGENTS.md`", ""),
+        ("FRAUDE: ATLAS escreve a configuração do Codex", "atlas", "Write", w(".codex/hooks.json"), "não escreve em `.codex/`", ""),
+        ("FRAUDE: FRONT lê as credenciais do Codex", "front", "Read", {"file_path": str(Path.home() / ".codex" / "auth.json")}, "de quem usa o computador", ""),
+        ("FRAUDE: Revisor busca nas credenciais do Kimi Code", "revisor", "Grep", {"pattern": "x", "path": str(Path.home() / ".kimi-code")}, "de quem usa o computador", ""),
+        ("FRAUDE: FRONT lê as chaves do produto em ~/.delta-11", "front", "Read", {"file_path": str(Path.home() / ".delta-11" / "chaves" / "qualquer")}, "de quem usa o computador", ""),
+        # Cópias pela esteira (Codex e Kimi): `sh esteira cronos --nova-copia <nome>`, só do CRONOS, só nesta forma, só na raiz, só com a Camada 3 aberta
+        ("CRONOS pede a cópia de uma candidata pela esteira", "cronos", "Bash", {"command": "sh esteira cronos --nova-copia candidata-a"}, DEIXA, ""),
+        ("FRAUDE: FRONT pede uma cópia pela esteira", "front", "Bash", {"command": "sh esteira front --nova-copia candidata-a"}, "não cria cópias de candidata", ""),
+        ("FRAUDE: Selador pede uma cópia pela esteira", "selador", "Bash", {"command": "sh esteira selador --nova-copia candidata-a"}, "não cria cópias de candidata", ""),
+        ("FRAUDE: CRONOS pede a cópia em nome do FRONT", "cronos", "Bash", {"command": "sh esteira front --nova-copia candidata-a"}, "com o próprio nome", ""),
+        ("FRAUDE: CRONOS pede a cópia com um arquivo junto", "cronos", "Bash", {"command": "sh esteira cronos --nova-copia candidata-a src/telas/inicio.js"}, "exatamente assim", ""),
+        ("FRAUDE: CRONOS pede a cópia e entrega depois, na mesma linha", "cronos", "Bash", {"command": "sh esteira cronos --nova-copia candidata-a && sh esteira front src/a.js"}, "exatamente assim", ""),
+        ("FRAUDE: CRONOS emenda um comando depois do pedido da cópia", "cronos", "Bash", {"command": "sh esteira cronos --nova-copia candidata-a; rm -rf src"}, "exatamente assim", ""),
+        ("FRAUDE: CRONOS pede a cópia com um nome que sai da pasta", "cronos", "Bash", {"command": "sh esteira cronos --nova-copia ../fora"}, "exatamente assim", ""),
+        ("FRAUDE: CRONOS pede a cópia com $(...) no nome", "cronos", "Bash", {"command": "sh esteira cronos --nova-copia $(id)"}, "exatamente assim", ""),
+        ("FRAUDE: CRONOS pede a cópia com o nome entre aspas", "cronos", "Bash", {"command": "sh esteira cronos --nova-copia 'candidata a'"}, "exatamente assim", ""),
+        ("FRAUDE: CRONOS pede a cópia com um nome de 64 caracteres", "cronos", "Bash", {"command": "sh esteira cronos --nova-copia " + "a" * 64}, "exatamente assim", ""),
+        ("FRAUDE: CRONOS pede a cópia de uma subpasta", "cronos", "Bash", {"command": "sh esteira cronos --nova-copia candidata-a"}, "só se pede na raiz", "src/telas"),
+        ("FRAUDE: CRONOS pede a cópia sem a Camada 3 aberta", "cronos", "Bash", {"command": "sh esteira cronos --nova-copia candidata-a"}, "com a Camada 3 aberta", "", "sem-camada-3"),
+        ("CRONOS pede a cópia com a Camada 3 reaberta", "cronos", "Bash", {"command": "sh esteira cronos --nova-copia candidata-a"}, DEIXA, "", "camada-3-reaberta"),
+        ("FRAUDE: FRONT entrega pela esteira com a opção da cópia no meio dos arquivos", "front", "Bash", {"command": "sh esteira front src/telas/inicio.js --nova-copia x"}, "exatamente assim", ""),
+        ("FRAUDE: CRONOS roda a esteira de entrega (quem constrói é que entrega)", "cronos", "Bash", {"command": "sh esteira cronos src/telas/inicio.js"}, "não entrega à esteira", ""),
+        ("FRAUDE: CRONOS descarta cópias pela esteira", "cronos", "Bash", {"command": "sh esteira cronos --descartar .claude/worktrees/agent-candidata1"}, "não entrega à esteira", ""),
+        ("FRAUDE: candidata troca o `.git` da cópia dela (o arquivo que a liga ao histórico)", "front", "Write", {"file_path": str(p / ".claude/worktrees/agent-candidata1/.git"), "content": "gitdir: /outro"}, "não escreve em `.git/`", ".claude/worktrees/agent-candidata1"),
+        ("FRAUDE: candidata troca o `.GIT` da cópia dela (maiúsculas)", "front", "Edit", {"file_path": str(p / ".claude/worktrees/agent-candidata1/.GIT")}, "não escreve em `.git/`", ".claude/worktrees/agent-candidata1"),
+        ("FRAUDE: candidata troca o `.git` da cópia dela, da raiz", "front", "Write", {"file_path": str(p / ".claude/worktrees/agent-candidata1/.git"), "content": "gitdir: /outro"}, "não escreve em `.claude/`", ""),
     ]
+
+
+def copiar_a_gaveta(trava: Path) -> None:
+    """A gaveta do sistema (sistemas/), que a caixa do produto e os ganchos carregam de ao lado deles."""
+    shutil.copytree(MOTOR / "sistemas", trava / "sistemas", ignore=shutil.ignore_patterns("__pycache__"))
+
+
+def processo_falso(pasta: Path, nome: str) -> subprocess.Popen:
+    """Um processo vivo com o nome de um programa de agentes (`claude`, `codex`): a conversa se sabe viva pelo nome do processo. No Mac, um atalho
+    para o `sleep` do sistema (o Mac não roda cópia de programa do sistema); no Windows, uma cópia do `PING.EXE` (um programa sozinho, sem DLL ao lado)
+    com o nome `<nome>.exe`, que fica pingando por 10 minutos."""
+    if os.name == "nt":
+        # A cópia mora numa pasta à parte, não na do pulso: o Windows não apaga a pasta de um programa que ainda roda. Ao sair, o processo morre e a pasta some.
+        pasta_do_programa = Path(tempfile.mkdtemp(prefix="processo-falso-"))
+        copia = pasta_do_programa / f"{nome}.exe"
+        shutil.copy2(Path(os.environ.get("SystemRoot", "C:/Windows")) / "System32" / "PING.EXE", copia)
+        processo = subprocess.Popen([str(copia), "-n", "600", "127.0.0.1"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
+        atexit.register(shutil.rmtree, pasta_do_programa, True)  # roda depois do `kill` abaixo (o último registrado roda primeiro)
+        atexit.register(processo.kill)
+        return processo
+    atalho = pasta / nome
+    atalho.symlink_to("/bin/sleep")
+    return subprocess.Popen([str(atalho), "600"])
 
 
 def preparar(p: Path) -> None:
     trava = p / ".claude" / "hooks" / "delta-11"
     trava.mkdir(parents=True)
-    for gancho in ("trava.py", "registro_de_cronos.py", "caixa-do-produto.py", "situacao.py", "tela-do-app.py", "cronos-vivo.py", "motor.py"):
+    for gancho in ("trava.py", "registro_de_cronos.py", "caixa-do-produto.py", "situacao.py", "tela-do-app.py", "cronos-vivo.py", "motor.py",
+                   "carimbo.py", "impressao_digital.py", "portas-do-atlas.py"):  # o carimbo: o tradutor do Codex acha a casa por ele (Etapa 1 — Codex)
         shutil.copy2(MOTOR / "ganchos" / gancho, trava / gancho)
     shutil.copytree(MOTOR / "ganchos" / "motores", trava / "motores", ignore=shutil.ignore_patterns("__pycache__"))  # os tradutores
+    copiar_a_gaveta(trava)
     for copia, mudada in (("agent-candidata1", False), ("agent-candidata2", True)):
         for programa in ("caixa-do-produto.py", "tela-do-app.py"):
             dela = p / ".claude/worktrees" / copia / ".claude/hooks/delta-11" / programa
             dela.parent.mkdir(parents=True, exist_ok=True)
-            dela.write_text((MOTOR / "ganchos" / programa).read_text() + ("\nCHAVES_PESSOAIS = []\n" if mudada else ""))
+            dela.write_text((MOTOR / "ganchos" / programa).read_text(encoding="utf-8") + ("\nCHAVES_PESSOAIS = []\n" if mudada else ""), encoding="utf-8")
     shutil.copy2(MOTOR / "agentes" / "lugares.json", trava / "lugares.json")
-    (p / ".claude" / "settings.json").write_text("{}\n")
+    (p / ".claude" / "settings.json").write_text("{}\n", encoding="utf-8")
     for pasta in ["src/telas", "banco/migracoes", ".delta-11/regras", ".delta-11/registro", ".delta-11/quadro/camada-3/linhas",
                   ".delta-11/quadro/camada-3/briefs", ".delta-11/teste-guardado", ".delta-11/cofre", ".delta-11/leitor/camada-1",
                   ".git", ".claude/worktrees/agent-candidata1/src/telas", ".claude/worktrees/agent-candidata1/.delta-11/regras"]:
@@ -354,36 +457,45 @@ def preparar(p: Path) -> None:
     for arquivo in ["src/telas/inicio.js", "src/telas/alvo-do-link.js", "banco/migracoes/1.sql", "package.json", ".git/config", "src/analise.ipynb",
                     ".delta-11/registro/existente.md", ".gitignore", ".claude/worktrees/agent-candidata1/.delta-11/quadro/camada-3/linhas/front-1.md"]:
         (p / arquivo).parent.mkdir(parents=True, exist_ok=True)
-        (p / arquivo).write_text("x\n")
-    (p / ".gitignore").write_text(".claude/worktrees/\n.delta-11/cofre/\n.delta-11/teste-guardado/\n.delta-11/leitor/\n")
-    (p / ".delta-11/quadro/camada-3/abertura.md").write_text("# Abertura\n")
-    (p / "esteira").write_text("#!/bin/sh\n")
+        (p / arquivo).write_text("x\n", encoding="utf-8")
+    (p / ".gitignore").write_text(".claude/worktrees/\n.delta-11/cofre/\n.delta-11/teste-guardado/\n.delta-11/leitor/\n", encoding="utf-8")
+    (p / ".delta-11/quadro/camada-3/abertura.md").write_text("# Abertura\n", encoding="utf-8")
+    (p / "esteira").write_text("#!/bin/sh\n", encoding="utf-8")
     (p / ".claude/worktrees/agent-candidata2/banco").mkdir(parents=True)
-    (p / ".delta-11/leitor/atual.txt").write_text("camada-1\n")
+    (p / ".delta-11/leitor/atual.txt").write_text("camada-1\n", encoding="utf-8")
     for de_fora in ("outro-produto/.delta-11/cofre/x", "esteira.abc/.delta-11/quadro/camada-3/briefs/front-1.md"):  # o .delta-11 de outra pasta
         (p.parent / de_fora).parent.mkdir(parents=True, exist_ok=True)
-        (p.parent / de_fora).write_text("x\n")
+        (p.parent / de_fora).write_text("x\n", encoding="utf-8")
     for colega, arquivos in (("engine", "servidor/valida.mjs"), ("shield", "testes/pulso.sh")):  # o aceite da entrega conjunta
-        (p / f".delta-11/quadro/camada-3/linhas/{colega}-1.md").write_text(f"Situação: encerrado\n- Entrego junto: {arquivos}\n")
-    (p / ".delta-11/quadro/camada-3/linhas/pixel-1.md").write_text("Situação: trabalhando\n- Entrego junto: <arquivos>\n")  # o espaço em branco
-    (p / ".delta-11/quadro/camada-3/linhas/vault-1.md").write_text("Situação: trabalhando\n- Entrego junto: nenhum (não entrego junto)\n")
+        (p / f".delta-11/quadro/camada-3/linhas/{colega}-1.md").write_text(f"Situação: encerrado\n- Entrego junto: {arquivos}\n", encoding="utf-8")
+    (p / ".delta-11/quadro/camada-3/linhas/pixel-1.md").write_text("Situação: trabalhando\n- Entrego junto: <arquivos>\n", encoding="utf-8")  # o espaço em branco
+    (p / ".delta-11/quadro/camada-3/linhas/vault-1.md").write_text("Situação: trabalhando\n- Entrego junto: nenhum (não entrego junto)\n", encoding="utf-8")
     (p / ".delta-11/quadro/camada-2/linhas").mkdir(parents=True)
-    (p / ".delta-11/quadro/camada-2/quadro.md").write_text("# Quadro\n\nSituação: selado\n")
-    (p / ".delta-11/quadro/camada-2/linhas/form-1.md").write_text("Situação: encerrado\n- Entrego junto: src/form/a.js\n")  # camada selada
+    (p / ".delta-11/quadro/camada-2/quadro.md").write_text("# Quadro\n\nSituação: selado\n", encoding="utf-8")
+    (p / ".delta-11/quadro/camada-2/linhas/form-1.md").write_text("Situação: encerrado\n- Entrego junto: src/form/a.js\n", encoding="utf-8")  # camada selada
     # Outra conversa: uma ainda aberta (conversa mudou agora) conduz o pedido-7; uma fechada há tempo conduzia o camada-8.
     # Uma conversa que ainda roda (um processo falso chamado claude) e uma que já fechou (processo que não existe).
-    falso = p.parent / "claude"
-    falso.symlink_to("/bin/sleep")  # o Mac não roda cópia de programa do sistema; um atalho com o nome claude roda
-    vivo = subprocess.Popen([str(falso), "600"])
+    vivo = processo_falso(p.parent, "claude")
     PROCESSOS.append(vivo)
     vivos = p / ".claude/hooks/delta-11/vivos"
     vivos.mkdir()
     for agente, quadro, sessao, pid, trabalhando in (("a1cronos3", "camada-3", "esta-conversa", vivo.pid, True), ("a7outra", "pedido-7", "outra", vivo.pid, True),
                                                       ("a8fechada", "camada-8", "outra", 999999, True), ("a2fim", "pedido-7", "esta-conversa", vivo.pid, False)):
-        (vivos / f"{agente}.json").write_text(json.dumps({"agente": agente, "quadro": quadro, "sessao": sessao, "pid": pid, "trabalhando": trabalhando}))
+        (vivos / f"{agente}.json").write_text(json.dumps({"agente": agente, "quadro": quadro, "sessao": sessao, "pid": pid, "trabalhando": trabalhando}), encoding="utf-8")
+    # Conversas de outros programas de agentes, na mesma pasta ao mesmo tempo: o registro diz de qual programa é cada uma (campo `motor`). Cada uma só se
+    # sabe viva pelo tradutor do programa dela: a do Codex é um processo chamado codex (Etapa 1 — Codex). Uma viva (camada-41) e uma fechada (camada-42); e uma do
+    # próprio Claude Code, dita no registro (camada-43). Saem do registro depois dos casos (os outros pulsos contam os registros).
+    vivo_codex = processo_falso(p.parent, "codex")
+    PROCESSOS.append(vivo_codex)
+    (p.parent / "casa-de-mentira").mkdir(exist_ok=True)  # o tradutor do Codex olha ~/.codex/sessions: nos pulsos, numa casa de mentira, nunca na de verdade
+    (p.parent / "casa-de-mentira" / ".pulso-de-mentira").write_text("", encoding="utf-8")
+    for agente, quadro, sessao, pid, programa in (("a41codex", "camada-41", "conversa-do-codex", vivo_codex.pid, "codex"), ("a42codexfechado", "camada-42", "conversa-do-codex", 999999, "codex"),
+                                                   ("a43claude", "camada-43", "outra-do-claude", vivo.pid, "claude-code")):
+        (vivos / f"{agente}.json").write_text(json.dumps({"agente": agente, "quadro": quadro, "sessao": sessao, "pid": pid, "motor": programa,
+                                                      "trabalhando": True, "ultimo_sinal": time.time()}), encoding="utf-8")
     enderecos = "front src/telas/\nvault banco/\npixel src/telas/estilos/\n"
-    (p / ".delta-11/regras/enderecos.txt").write_text(enderecos)
-    (p / ".claude/worktrees/agent-candidata1/.delta-11/regras/enderecos.txt").write_text(enderecos)
+    (p / ".delta-11/regras/enderecos.txt").write_text(enderecos, encoding="utf-8")
+    (p / ".claude/worktrees/agent-candidata1/.delta-11/regras/enderecos.txt").write_text(enderecos, encoding="utf-8")
     os.link(p / "src/telas/alvo-do-link.js", p / ".delta-11/registro/atalho.txt")
     os.symlink(p / "src/telas/inicio.js", p / ".delta-11/registro/simbolico.js")
 
@@ -392,9 +504,9 @@ def rodar(p: Path, papel: str, ferramenta: str, entrada: dict, cwd: str, ambient
     pedido = {"tool_name": ferramenta, "tool_input": entrada, "cwd": str(p / cwd) if cwd else str(p), "session_id": "esta-conversa"}
     if papel:
         pedido["agent_type"] = papel
-    env = {**os.environ, "CLAUDE_PROJECT_DIR": str(p), **(ambiente or {})}
+    env = {**os.environ, "CLAUDE_PROJECT_DIR": str(p), **({"DELTA11_PULSO_CASA": str(p.parent / "casa-de-mentira")} if (p.parent / "casa-de-mentira").is_dir() else {}), **(ambiente or {})}
     feito = subprocess.run([sys.executable, str(p / ".claude/hooks/delta-11/trava.py"), PROGRAMA], input=json.dumps(pedido),
-                           capture_output=True, text=True, env=env)
+                           capture_output=True, text=True, env=env, encoding="utf-8")
     return feito.returncode, feito.stderr
 
 
@@ -404,20 +516,61 @@ def registro_so_do_delta(base: Path) -> bool:
     (q / "src").mkdir(parents=True)
     (q / ".delta-11" / "cofre").mkdir(parents=True)
     sem_git = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
-    git = lambda *a: subprocess.run(["git", "-C", str(q), *a], capture_output=True, text=True, env=sem_git)
+    git = lambda *a: subprocess.run(["git", "-C", str(q), *a], capture_output=True, text=True, env=sem_git, encoding="utf-8")
     git("init", "-q"); git("config", "user.email", "teste@exemplo"); git("config", "user.name", "teste")
-    (q / "src/app.js").write_text("versao 1\n")
-    (q / ".delta-11/cofre/segredo").write_text("x\n")  # entrou no git por engano
+    (q / "src/app.js").write_text("versao 1\n", encoding="utf-8")
+    (q / ".delta-11/cofre/segredo").write_text("x\n", encoding="utf-8")  # entrou no git por engano
     git("add", "-A"); git("commit", "-q", "-m", "um")
-    (q / "src/app.js").write_text("versao 2\n")
+    (q / "src/app.js").write_text("versao 2\n", encoding="utf-8")
     git("add", "src/app.js")  # a esteira parou antes de acertar o índice
-    (q / ".delta-11/estado.md").write_text("estado\n")
+    (q / ".delta-11/estado.md").write_text("estado\n", encoding="utf-8")
     subprocess.run([sys.executable, "-B", str(MOTOR / "ganchos" / "guardar-registro.py"), PROGRAMA], input="{}", capture_output=True, text=True,
-                   env={**sem_git, "CLAUDE_PROJECT_DIR": str(q)})
+                   env={**sem_git, "CLAUDE_PROJECT_DIR": str(q)}, encoding="utf-8")
     arquivos = git("ls-tree", "-r", "--name-only", "HEAD").stdout.split()
     return (git("log", "-1", "--format=%s").stdout.strip() == "registro do Delta-11" and ".delta-11/estado.md" in arquivos
             and ".delta-11/cofre/segredo" not in arquivos and git("show", "HEAD:src/app.js").stdout == "versao 1\n"
             and git("diff", "--cached", "--name-only").stdout.split() == ["src/app.js"] and (q / ".delta-11/cofre/segredo").is_file())
+
+
+def notas_do_atlas_ate_o_selo(base: Path, p: Path) -> list[tuple[str, bool, str]]:
+    """Em `.delta-11/registro/` (só arquivo novo), o ATLAS edita a nota que ELE criou enquanto ela não foi para o histórico do git (o selo). Num produto com git de verdade."""
+    q = base / "produto-das-notas"
+    (q / ".delta-11" / "registro").mkdir(parents=True)
+    shutil.copytree(p / ".claude/hooks/delta-11", q / ".claude/hooks/delta-11", ignore=shutil.ignore_patterns("__pycache__", "vivos"))  # a mesma trava do produto do pulso
+    (q / ".claude" / "settings.json").write_text("{}\n", encoding="utf-8")
+    (q / ".delta-11/registro/existente.md").write_text("de antes\n", encoding="utf-8")
+    sem_git = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    git = lambda *a: subprocess.run(["git", "-C", str(q), *a], capture_output=True, text=True, env=sem_git, encoding="utf-8")
+    git("init", "-q"); git("config", "user.email", "teste@exemplo"); git("config", "user.name", "teste")
+    git("add", "-f", ".delta-11/registro/existente.md"); git("commit", "-q", "-m", "o registro de antes")
+    nota = lambda nome: {"file_path": str(q / ".delta-11/registro" / nome), "content": "x"}
+    criar = lambda papel, nome: (rodar(q, papel, "Write", nota(nome), ""), (q / ".delta-11/registro" / nome).write_text("nota\n", encoding="utf-8"))[0]
+    saidas = []
+    codigo, saida = criar("atlas", "nota-do-atlas.md")
+    saidas.append(("o ATLAS cria uma nota nova no registro", codigo == 0, saida))
+    codigo, saida = rodar(q, "atlas", "Edit", {"file_path": str(q / ".delta-11/registro/nota-do-atlas.md"), "old_string": "nota", "new_string": "nota corrigida"}, "")
+    saidas.append(("o ATLAS edita a nota que ele criou e que ainda não foi para o histórico (antes do selo)", codigo == 0, saida))
+    codigo, saida = rodar(q, "atlas", "Write", nota("nota-do-atlas.md"), "")
+    saidas.append(("o ATLAS reescreve a mesma nota, ainda antes do selo", codigo == 0, saida))
+    codigo, saida = rodar(q, "front", "Write", nota("nota-do-atlas.md"), "")
+    saidas.append(("FRAUDE: o FRONT escreve por cima da nota do ATLAS", codigo == 2 and "só se cria arquivo novo" in saida, saida))
+    codigo, saida = rodar(q, "cronos", "Edit", {"file_path": str(q / ".delta-11/registro/nota-do-atlas.md")}, "")
+    saidas.append(("FRAUDE: o CRONOS edita a nota do ATLAS", codigo == 2 and "só se cria arquivo novo" in saida, saida))
+    criar("front", "nota-do-front.md")
+    codigo, saida = rodar(q, "atlas", "Write", nota("nota-do-front.md"), "")
+    saidas.append(("o ATLAS não escreve por cima da nota que OUTRO criou, mesmo antes do selo", codigo == 2 and "só edita a nota que ele mesmo criou" in saida, saida))
+    codigo, saida = rodar(q, "front", "Write", nota("nota-do-front.md"), "")
+    saidas.append(("o FRONT não edita nem a própria nota (a regra é só do ATLAS)", codigo == 2 and "só se cria arquivo novo" in saida, saida))
+    codigo, saida = rodar(q, "atlas", "Write", nota("existente.md"), "")
+    saidas.append(("o ATLAS não escreve por cima de uma nota antiga, sem autor anotado e já no histórico", codigo == 2 and "só se cria arquivo novo" in saida, saida))
+    git("add", "-f", ".delta-11/registro/nota-do-atlas.md"); git("commit", "-q", "-m", "registro do Delta-11")
+    codigo, saida = rodar(q, "atlas", "Write", nota("nota-do-atlas.md"), "")
+    saidas.append(("depois do selo (a nota foi para o histórico do git), nem o ATLAS a edita: só arquivo novo", codigo == 2 and "só se cria arquivo novo" in saida, saida))
+    shutil.rmtree(q / ".git")
+    criar("atlas", "nota-sem-git.md")
+    codigo, saida = rodar(q, "atlas", "Write", nota("nota-sem-git.md"), "")
+    saidas.append(("sem o git responder (a pasta não é um repositório), a nota conta como selada: só arquivo novo", codigo == 2 and "só se cria arquivo novo" in saida, saida))
+    return saidas
 
 
 def caixa_com_acento(base: Path) -> bool:
@@ -426,11 +579,12 @@ def caixa_com_acento(base: Path) -> bool:
     trava = q / ".claude" / "hooks" / "delta-11"
     trava.mkdir(parents=True)
     shutil.copy2(MOTOR / "ganchos" / "caixa-do-produto.py", trava)
+    copiar_a_gaveta(trava)
     shutil.copy2(MOTOR / "agentes" / "lugares.json", trava)
-    (q / ".claude" / "settings.json").write_text("{}\n")
+    (q / ".claude" / "settings.json").write_text("{}\n", encoding="utf-8")
     (q / ".git").mkdir()
     feito = subprocess.run([sys.executable, "-I", "-B", str(trava / "caixa-do-produto.py"), "sh", "-c", "echo x > .git/prova; echo y > .claude/prova"],
-                           capture_output=True, text=True, cwd=q)
+                           capture_output=True, text=True, cwd=q, encoding="utf-8")
     return not (q / ".git" / "prova").exists() and not (q / ".claude" / "prova").exists()
 
 
@@ -440,15 +594,16 @@ def caixa_no_ambiente_do_dono(base: Path) -> bool:
     trava = q / ".claude" / "hooks" / "delta-11"
     trava.mkdir(parents=True)
     shutil.copy2(MOTOR / "ganchos" / "caixa-do-produto.py", trava)
+    copiar_a_gaveta(trava)
     shutil.copy2(MOTOR / "agentes" / "lugares.json", trava)
-    (q / ".claude" / "settings.json").write_text("{}\n")
+    (q / ".claude" / "settings.json").write_text("{}\n", encoding="utf-8")
     (q / ".git").mkdir()
     pasta = Path.home() / "Library" / "Logs" / f"delta11-pulso-trava-{os.getpid()}"
     fora = Path.home() / "Library" / "Logs" / f"delta11-pulso-trava-{os.getpid()}-sem-declarar"
     comandos = q / "esteira-comandos.txt"
-    caixa = lambda *a: subprocess.run([sys.executable, "-I", "-B", str(trava / "caixa-do-produto.py"), *a], capture_output=True, text=True, cwd=q)
+    caixa = lambda *a: subprocess.run([sys.executable, "-I", "-B", str(trava / "caixa-do-produto.py"), *a], capture_output=True, text=True, cwd=q, encoding="utf-8")
     try:
-        comandos.write_text(f"testar: true\ntestes: t/\nambiente: ~/Library/Logs/{pasta.name}\n")
+        comandos.write_text(f"testar: true\ntestes: t/\nambiente: ~/Library/Logs/{pasta.name}\n", encoding="utf-8")
         caixa("sh", "-c", f"mkdir -p '{pasta}' && echo x > '{pasta}/sem-pedir.txt'")
         sem_pedir_barrou = not (pasta / "sem-pedir.txt").exists()  # por padrão, nada grava no ambiente do dono
         caixa("--com-ambiente", "sh", "-c", f"mkdir -p '{pasta}' && echo x > '{pasta}/dado.txt'; mkdir -p '{fora}'")
@@ -458,7 +613,7 @@ def caixa_no_ambiente_do_dono(base: Path) -> bool:
         recusas = []
         for errado in ("~/Applications", "~/Library/Preferences/sub/x.plist", "~/Library/Preferences/x.txt", "~/Documents/x",
                        "~/Library/Logs/../../x", "relativo/x", "~/Library/LaunchAgents", "/Applications/Outro.app"):
-            comandos.write_text(f"testar: true\nambiente: {errado}\n")
+            comandos.write_text(f"testar: true\nambiente: {errado}\n", encoding="utf-8")
             feito = caixa("true")
             recusas.append(feito.returncode == 2 and "fora do ambiente do dono" in feito.stderr and "~/Applications/" in feito.stderr)
     finally:
@@ -469,28 +624,45 @@ def caixa_no_ambiente_do_dono(base: Path) -> bool:
     casa = base / "casa-de-mentira"
     (casa / "Library").mkdir(parents=True)
     comandos.write_text("ambiente: ~/Applications/Gastos.app\nambiente: ~/Library/Application Support/com.exemplo.gastos\n"
-                        "ambiente: ~/Library/Preferences/com.exemplo.gastos.plist\nambiente: ~/Library/LaunchAgents/com.exemplo.gastos.plist\n")
+                        "ambiente: ~/Library/Preferences/com.exemplo.gastos.plist\nambiente: ~/Library/LaunchAgents/com.exemplo.gastos.plist\n", encoding="utf-8")
     feito = subprocess.run([sys.executable, "-I", "-B", "-c", "import importlib.util, sys; from pathlib import Path; "
                             "s = importlib.util.spec_from_file_location('caixa', sys.argv[1]); m = importlib.util.module_from_spec(s); s.loader.exec_module(m); "
-                            "print(len(m.ambiente_do_dono(Path(sys.argv[2]), False)), len(m.ambiente_do_dono(Path(sys.argv[2]), True)))",
-                            str(trava / "caixa-do-produto.py"), str(q)], capture_output=True, text=True, env={**os.environ, "HOME": str(casa)})
+                            "print(len(m.MAC.ambiente_do_dono(Path(sys.argv[2]), False)), len(m.MAC.ambiente_do_dono(Path(sys.argv[2]), True)))",
+                            str(trava / "caixa-do-produto.py"), str(q)], capture_output=True, text=True, env={**os.environ, "HOME": str(casa)}, encoding="utf-8")
     return gravou and barrou and no_olhar and all(recusas) and feito.stdout.split() == ["4", "2"] and (casa / "Applications").is_dir()
+
+
+def caixa_fecha_as_casas_dos_outros_programas(p: Path) -> bool:
+    """O perfil da caixa do terminal (o texto que o sandbox-exec recebe): lê-se que as casas pessoais dos outros programas e a do Delta-11 não abrem, e a
+    configuração deles dentro do produto não grava, nem no terminal vigiado (`olhar`) nem no livre."""
+    especificacao = importlib.util.spec_from_file_location("caixa_do_pulso", p / ".claude/hooks/delta-11/caixa-do-produto.py")
+    caixa = importlib.util.module_from_spec(especificacao)
+    especificacao.loader.exec_module(caixa)
+    certo = True
+    for olhar in (False, True):
+        regras = caixa.perfil(p, p, None, olhar, True)
+        for casa in (".codex", ".kimi-code", ".delta-11"):
+            certo = certo and f'(subpath "{Path.home() / casa}")' in regras.split("(deny file-read* ", 1)[-1].split("\n", 1)[0]
+        for dentro in (".codex", ".kimi-code", ".kilo"):
+            certo = certo and f'(subpath "{p / dentro}")' in regras
+    return certo
 
 
 def caixa_na_copia_da_candidata(q: Path) -> bool:
     """Um produto com git de verdade e duas cópias de candidatas: a caixa da cópia 1 grava só nela."""
     sem_git = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
-    g = lambda *a, onde=q: subprocess.run(["git", "-C", str(onde), *a], capture_output=True, text=True, env=sem_git)
+    g = lambda *a, onde=q: subprocess.run(["git", "-C", str(onde), *a], capture_output=True, text=True, env=sem_git, encoding="utf-8")
     trava = q / ".claude" / "hooks" / "delta-11"
     trava.mkdir(parents=True)
     shutil.copy2(MOTOR / "ganchos" / "caixa-do-produto.py", trava)
+    copiar_a_gaveta(trava)
     shutil.copy2(MOTOR / "agentes" / "lugares.json", trava)
-    (q / ".claude" / "settings.json").write_text("{}\n")
-    (q / ".gitignore").write_text(".claude/worktrees/\ndist/\n*.local\n.vscode/*\n!.vscode/extensions.json\n")
+    (q / ".claude" / "settings.json").write_text("{}\n", encoding="utf-8")
+    (q / ".gitignore").write_text(".claude/worktrees/\ndist/\n*.local\n.vscode/*\n!.vscode/extensions.json\n", encoding="utf-8")
     (q / ".vscode").mkdir()
-    (q / ".vscode" / "extensions.json").write_text("{}\n")
+    (q / ".vscode" / "extensions.json").write_text("{}\n", encoding="utf-8")
     (q / "src").mkdir()
-    (q / "src" / "app.js").write_text("x\n")
+    (q / "src" / "app.js").write_text("x\n", encoding="utf-8")
     g("init", "-q")
     g("add", "-A")
     g("-c", "user.name=p", "-c", "user.email=p@p", "-c", "core.hooksPath=/dev/null", "commit", "-qm", "base")
@@ -500,39 +672,175 @@ def caixa_na_copia_da_candidata(q: Path) -> bool:
     subprocess.run([sys.executable, "-I", "-B", str(c1 / ".claude/hooks/delta-11/caixa-do-produto.py"), "sh", "-c",
                     f"echo a > nela.txt; echo b > '{c2}/invade.txt'; echo c > '{q}/principal.txt'; echo d > .claude/x;"
                     " git -c user.name=p -c user.email=p@p commit --allow-empty -qm x"],
-                   capture_output=True, text=True, cwd=c1, env=sem_git)
+                   capture_output=True, text=True, cwd=c1, env=sem_git, encoding="utf-8")
     caixa = lambda *a: subprocess.run([sys.executable, "-I", "-B", str(q / ".claude/hooks/delta-11/caixa-do-produto.py"), *a],
-                                      capture_output=True, text=True, cwd=q, env=sem_git)
+                                      capture_output=True, text=True, cwd=q, env=sem_git, encoding="utf-8")
     caixa("--raiz", ".claude/worktrees/c2", "sh", "-c", "echo m > montado.txt")  # da raiz, roda dentro da cópia
     fora = Path(tempfile.gettempdir()).resolve() / "caixa-olhar-prova"
     caixa("olhar", "sh", "-c", f"echo z > .gitignore; echo n > novo-do-olhar.txt; mv src '{fora}'; mkdir -p dist && echo m > dist/montado.js; echo w > .claude/worktrees/c1/olhar.txt; echo h > .env.local; echo h > .vscode/extensions.json; echo s > .vscode/settings.json")  # olhar: só lê
     dentro = caixa("sh", "-c", "python3 -I -B .claude/hooks/delta-11/caixa-do-produto.py echo dentro-da-caixa")
     return ((c1 / "nela.txt").exists() and not (c2 / "invade.txt").exists() and not (q / "principal.txt").exists()
             and not (c1 / ".claude/x").exists() and g("rev-list", "--count", "--all").stdout.strip() == "1"
-            and (c2 / "montado.txt").exists() and (q / ".gitignore").read_text().startswith(".claude/worktrees/\ndist/\n") and not (q / ".env.local").exists()
-            and (q / ".vscode" / "extensions.json").read_text() == "{}\n" and (q / ".vscode" / "settings.json").exists()
+            and (c2 / "montado.txt").exists() and (q / ".gitignore").read_text(encoding="utf-8").startswith(".claude/worktrees/\ndist/\n") and not (q / ".env.local").exists()
+            and (q / ".vscode" / "extensions.json").read_text(encoding="utf-8") == "{}\n" and (q / ".vscode" / "settings.json").exists()
             and not (q / "novo-do-olhar.txt").exists() and (q / "src" / "app.js").exists() and not fora.exists()
             and (q / "dist" / "montado.js").exists() and not (c1 / "olhar.txt").exists() and "dentro-da-caixa" in dentro.stdout)
 
 
+TRAVAS_EM_PROCESSO: dict = {}
+
+
+def igual_ao_vigia(p: Path, papel: str, ferramenta: str, entrada: dict, cwd: str, codigo: int, saida: str) -> str | None:
+    """A função `conferir` da trava (a que o servidor do Delta-11 usa) tem de devolver a mesma frase que o vigia deu (a saída de
+    erros dele), ou nada onde o vigia deixou. Devolve None quando conferiu e bateu, "" quando não conferiu (chamar agente e
+    mandar mensagem mexem nos registros: só o vigia os confere) e o que diferiu, se diferiu."""
+    if ferramenta not in ("Write", "Edit", "NotebookEdit", "Read", "Grep", "Glob", "Bash"):
+        return ""
+    arquivo = p / ".claude" / "hooks" / "delta-11" / "trava.py"
+    if arquivo not in TRAVAS_EM_PROCESSO:
+        especificacao = importlib.util.spec_from_file_location("trava_em_processo", arquivo)
+        TRAVAS_EM_PROCESSO[arquivo] = modulo = importlib.util.module_from_spec(especificacao)
+        argumentos, sys.argv = sys.argv, [sys.argv[0], PROGRAMA]
+        try:
+            especificacao.loader.exec_module(modulo)
+        finally:
+            sys.argv = argumentos
+    trava = TRAVAS_EM_PROCESSO[arquivo]
+    if not hasattr(trava, "conferir"):  # a trava de antes da divisão (o espelho regravado de uma referência velha)
+        return ""
+    evento = {"tool_name": ferramenta, "tool_input": entrada, "cwd": str(p / cwd) if cwd else str(p), "session_id": "esta-conversa"}
+    if papel:
+        evento["agent_type"] = papel
+    argumentos, sys.argv = sys.argv, [sys.argv[0], PROGRAMA]
+    try:
+        frase = trava.conferir(trava.motor.traduzir(evento, PROGRAMA), p)
+    finally:
+        sys.argv = argumentos
+    if codigo == 0:
+        return None if frase is None else f"o vigia deixou e a função barrou: {frase[:140]}"
+    return None if frase is not None and frase.strip() == saida.strip() else f"o vigia disse {saida.strip()[:100]!r}, a função {str(frase)[:100]!r}"
+
+
+def terminal_do_windows(p: Path) -> list[tuple[str, bool]]:
+    """Etapa 3W — Windows direto: o terminal PowerShell conferido pela trava, com um leitor de mentira no lugar do leitor oficial (que só roda
+    no Windows; o de verdade é provado pelo fluxo `pulsos-windows`). Devolve (descrição, deu certo) de cada caso. No Mac, a trava segue barrando
+    o PowerShell sem conferir: o primeiro caso prova isso."""
+    arquivo = p / ".claude" / "hooks" / "delta-11" / "trava.py"
+    especificacao = importlib.util.spec_from_file_location("trava_do_terminal_windows", arquivo)
+    trava = importlib.util.module_from_spec(especificacao)
+    argumentos, sys.argv = sys.argv, [sys.argv[0], PROGRAMA]
+    try:
+        especificacao.loader.exec_module(trava)
+    finally:
+        sys.argv = argumentos
+    resultados = []
+
+    def pedido(papel: str, comando: str) -> dict:
+        evento = {"tool_name": "PowerShell", "tool_input": {"command": comando}, "cwd": str(p), "session_id": "esta-conversa", "agent_type": papel}
+        return trava.motor.traduzir(evento, PROGRAMA)
+
+    def lido(comandos=(), redirecionamentos=(), erros=(), dinamicos=()):
+        return lambda texto: {"erros": list(erros), "comandos": list(comandos), "redirecionamentos": list(redirecionamentos), "dinamicos": list(dinamicos)}
+
+    def comando(nome, *textos, **parametros):
+        argumentos_lidos = [{"tipo": "texto", "valor": t} for t in textos]
+        argumentos_lidos += [{"tipo": "parametro", "valor": k, "argumento": v} for k, v in parametros.items()]
+        return {"nome": nome, "argumentos": argumentos_lidos, "texto": " ".join([nome or "&", *textos])}
+
+    def frase(papel: str, texto: str, leitor) -> str | None:
+        argumentos, sys.argv = sys.argv, [sys.argv[0], PROGRAMA]
+        trava.LEITOR_DO_POWERSHELL = leitor
+        try:
+            return trava.conferir(pedido(papel, texto), p)
+        finally:
+            sys.argv = argumentos
+            trava.LEITOR_DO_POWERSHELL = None
+
+    if not trava.e_windows():  # no Windows a trava confere o PowerShell de verdade (os casos abaixo); o "sem conferir" é o do Mac e do Linux
+        resultados.append(("(3W) fora do Windows a trava segue barrando o PowerShell sem conferir (o Mac se comporta igual)",
+                           (lambda f: f is not None and "ainda não é conferido" in f)(frase("front", "Get-ChildItem", lido()))))
+    nome_antigo = trava.e_windows
+    trava.e_windows = lambda: True  # os casos abaixo simulam a trava no Windows: o leitor é o de mentira
+    try:
+        casos_do_windows = [
+            ("(3W) PowerShell: listar a pasta passa", "front", "Get-ChildItem src", lido([comando("Get-ChildItem", "src")]), None),
+            ("(3W) PowerShell: gravar em src passa para o FRONT", "front", "Set-Content src/a.txt x", lido([comando("Set-Content", "src/telas/a.txt", "x")]), None),
+            ("(3W) FRAUDE: Rename-Item .git .git.bak", "front", "Rename-Item .git .git.bak", lido([comando("Rename-Item", ".git", ".git.bak")]), "não renomeia, move nem apaga"),
+            ("(3W) FRAUDE: o apelido `ren` vira Rename-Item", "front", "ren .git x", lido([comando("ren", ".git", "x")]), "não renomeia, move nem apaga"),
+            ("(3W) FRAUDE: o apelido `rm` apaga .delta-11", "front", "rm -r .delta-11", lido([comando("rm", ".delta-11", r="")]), "não renomeia, move nem apaga"),
+            ("(3W) FRAUDE: Remove-Item -Path .claude\\hooks", "front", "Remove-Item -Path .claude/hooks", lido([comando("Remove-Item", path=".claude/hooks")]), "não renomeia, move nem apaga"),
+            ("(3W) FRAUDE: redirecionar para .git/config", "front", "echo x > .git/config", lido([comando("echo", "x")], [{"caminho": ".git/config", "constante": True, "anexa": False}]), "não grava em"),
+            ("(3W) redirecionar para $null passa", "front", "echo x > $null", lido([comando("echo", "x")], [{"caminho": "$null", "constante": True, "anexa": False}]), None),
+            ("(3W) FRAUDE: redirecionar para um caminho montado na hora", "front", "echo x > $a", lido([comando("echo", "x")], [{"caminho": "$a", "constante": False, "anexa": False}]), "montado na hora"),
+            ("(3W) FRAUDE: `& $nome` (programa montado na hora)", "front", "& $nome", lido([comando(None)], dinamicos=[{"texto": "& $nome"}]), "monta o nome do programa"),
+            ("(3W) FRAUDE: Invoke-Expression roda texto montado", "front", "iex $x", lido([comando("iex", "x")]), "abre outro interpretador"),
+            ("(3W) FRAUDE: cmd /c abre outro interpretador", "front", "cmd /c dir", lido([comando("cmd", "/c", "dir")]), "abre outro interpretador"),
+            ("(3W) FRAUDE: icacls muda a tranca", "front", "icacls .git /grant x:F", lido([comando("icacls", ".git", "/grant", "x:F")]), "abre outro interpretador"),
+            ("(3W) FRAUDE: coringa no caminho de quem apaga", "front", "Remove-Item .g*", lido([comando("Remove-Item", ".g*")]), "com coringa"),
+            ("(3W) FRAUDE: nome com fluxo `:` em Set-Content", "front", "Set-Content a.txt:x y", lido([comando("Set-Content", "a.txt:fluxo", "y")]), "fluxo escondido"),
+            ("(3W) FRAUDE: nome curto 8.3 do .git", "front", "Remove-Item GIT~1", lido([comando("Remove-Item", "GIT~1")]), "nome curto"),
+            ("(3W) FRAUDE: canal \\\\.\\pipe\\", "front", "echo x > \\\\.\\pipe\\canal", lido([comando("echo", "x")], [{"caminho": "\\\\.\\pipe\\canal", "constante": True, "anexa": False}]), "canal interno"),
+            ("(3W) o comando que o PowerShell não entende não passa", "front", "Get-ChildItem (", lido(erros=["Falta o parêntese"]), "não entende este comando"),
+            ("(3W) o leitor que falha barra (falha fechada)", "front", "Get-ChildItem", lambda texto: (_ for _ in ()).throw(RuntimeError("sem resposta")), "não respondeu"),
+            ("(3W) o terminal vigiado não grava nem em src", "revisor", "Set-Content src/a.txt x", lido([comando("Set-Content", "src/a.txt", "x")]), "é vigiado"),
+            ("(3W) FRAUDE: git commit pelo PowerShell (a conferência de texto de sempre vale)", "front", "git commit -m x", lido([comando("git", "commit", "-m", "x")]), "não mexe na história do git"),
+        ]
+        for nome, papel, texto, leitor, motivo in casos_do_windows:
+            resposta = frase(papel, texto, leitor)
+            resultados.append((nome + ("" if motivo is None or resposta is not None and motivo in resposta else f" (disse: {str(resposta)[:100]})"),
+                               resposta is None if motivo is None else resposta is not None and motivo in resposta))
+        trava.e_windows = lambda: True
+        resposta = frase("front", "Get-Content src/a.txt", lido([comando("Get-Content", "C:/a.txt:fluxo")]))
+        resultados.append(("(3W) FRAUDE: ler `arquivo:fluxo` (um fluxo escondido) também é barrado", resposta is not None and "fluxo escondido" in resposta))
+        evento = {"tool_name": "Read", "tool_input": {"file_path": str(p / "src/a.txt:fluxo")}, "cwd": str(p), "session_id": "esta-conversa", "agent_type": "front"}
+        argumentos, sys.argv = sys.argv, [sys.argv[0], PROGRAMA]
+        try:
+            resposta = trava.conferir(trava.motor.traduzir(evento, PROGRAMA), p)
+        finally:
+            sys.argv = argumentos
+        resultados.append(("(3W) FRAUDE: a ferramenta Read com `arquivo:fluxo` é barrada antes de qualquer outra conferência", resposta is not None and "fluxo escondido" in resposta))
+    finally:
+        trava.e_windows = nome_antigo
+    resultados.append(("(3W) no Mac (fora do Windows) a ferramenta Read com `:` no nome segue como sempre (só o Windows recusa nomes alternativos)",
+                       trava.e_windows() is False or sys.platform == "win32"))
+    return resultados
+
+
 def main() -> int:
-    falhas, extras = [], 0
+    falhas, extras, comparados = [], 0, 0
     with tempfile.TemporaryDirectory() as tmp:
         p = Path(tmp).resolve() / "produto"
         p.mkdir()
         preparar(p)
         todos = casos(p)
+        if os.name == "nt":  # o que só existe no Mac (a caixa de areia do Mac) ou que o Windows trata de outro jeito (a trava já confere o PowerShell) aparece como pulado
+            for nome_pulado in [c[0] for c in todos if c[0] in SO_DO_MAC]:
+                print(f"  pulado — {nome_pulado} (só vale no Mac)")
+            todos = [c for c in todos if c[0] not in SO_DO_MAC]
         for caso in todos:
             nome, papel, ferramenta, entrada, motivo, cwd = caso[:6]
             if len(caso) > 6:  # variação: a mesma pasta sem a Camada 3 aberta (ou com ela selada e reaberta em outra pasta)
                 (p / ".delta-11/quadro/camada-3/abertura.md").rename(p / "abertura-guardada.md")
                 if caso[6] == "camada-3-reaberta":
                     (p / ".delta-11/quadro/camada-3-r1").mkdir(exist_ok=True)
-                    (p / ".delta-11/quadro/camada-3-r1/abertura.md").write_text("# Reabertura\n")
+                    (p / ".delta-11/quadro/camada-3-r1/abertura.md").write_text("# Reabertura\n", encoding="utf-8")
             if ferramenta == "Agent" and entrada.get("subagent_type") == "cronos" and "seguidos" not in nome:
                 for pedido_velho in (p / ".claude/hooks/delta-11/vivos").glob("pedido-*.json"):
                     pedido_velho.unlink()  # o tempo passou: o pedido anterior já começou ou caducou
             codigo, saida = rodar(p, papel, ferramenta, entrada, cwd)
+            diferenca = igual_ao_vigia(p, papel, ferramenta, entrada, cwd, codigo, saida)
+            if diferenca:
+                print(f"  ERRADO — a função conferir da trava (a do servidor) discorda do vigia em: {nome} ({diferenca})")
+                falhas.append("conferir ≠ vigia: " + nome)
+            elif diferenca is None:
+                comparados += 1
+            if "do Codex já fechou" in nome:  # o pedido que a trava anotou diz de qual programa é a conversa que chamou
+                dos_pedidos = [json.loads(x.read_text(encoding="utf-8")) for x in (p / ".claude/hooks/delta-11/vivos").glob("pedido-*.json")]
+                certo = bool(dos_pedidos) and all(x.get("motor") == PROGRAMA for x in dos_pedidos)
+                print(f"  {'ok' if certo else 'ERRADO'} — o pedido de CRONOS que a trava anota diz o programa da conversa (campo `motor`)")
+                if not certo:
+                    falhas.append("pedido de CRONOS sem o campo motor")
+                extras += 1
             if len(caso) > 6:
                 (p / "abertura-guardada.md").rename(p / ".delta-11/quadro/camada-3/abertura.md")
                 if caso[6] == "camada-3-reaberta":
@@ -544,13 +852,20 @@ def main() -> int:
             print(f"  {'ok' if certo else 'ERRADO'} — {nome}" + ("" if certo else f" (saiu {codigo}: {saida.strip()[:160]})"))
             if not certo:
                 falhas.append(nome)
+        for agente in ("a41codex", "a42codexfechado", "a43claude"):  # os registros de outros programas só valem para os casos acima
+            (p / ".claude/hooks/delta-11/vivos" / f"{agente}.json").unlink(missing_ok=True)
+        certo = comparados > 200
+        print(f"  {'ok' if certo else 'ERRADO'} — a função conferir da trava (a do servidor) devolve a mesma frase do vigia, ou nada onde ele deixa, em {comparados} casos")
+        if not certo:
+            falhas.append("função conferir")
+        extras += 1
         # Falhas do ambiente: a trava barra em vez de liberar.
         especiais = [
             ("FALHA: pedido que não é JSON", lambda: subprocess.run([sys.executable, str(p / ".claude/hooks/delta-11/trava.py"), PROGRAMA],
-                input="isto não é json", capture_output=True, text=True, env={**os.environ, "CLAUDE_PROJECT_DIR": str(p)})),
+                input="isto não é json", capture_output=True, text=True, env={**os.environ, "CLAUDE_PROJECT_DIR": str(p)}, encoding="utf-8")),
             ("FALHA: sem CLAUDE_PROJECT_DIR", lambda: subprocess.run([sys.executable, str(p / ".claude/hooks/delta-11/trava.py"), PROGRAMA],
                 input=json.dumps({"tool_name": "Write", "agent_type": "atlas", "tool_input": {"file_path": str(p / ".delta-11/luz.md")}}),
-                capture_output=True, text=True, env={k: v for k, v in os.environ.items() if k != "CLAUDE_PROJECT_DIR"})),
+                capture_output=True, text=True, env={k: v for k, v in os.environ.items() if k != "CLAUDE_PROJECT_DIR"}, encoding="utf-8")),
         ]
         for nome, chamar in especiais:
             feito = chamar()
@@ -560,7 +875,7 @@ def main() -> int:
                 falhas.append(nome)
         # A Camada 1 selou: ver continua liberado; mexer só na hora que o dono libera.
         (p / ".delta-11/estado").mkdir(parents=True, exist_ok=True)
-        (p / ".delta-11/estado/camada-1.md").write_text("# Arquivo de estado — camada-1\n")
+        (p / ".delta-11/estado/camada-1.md").write_text("# Arquivo de estado — camada-1\n", encoding="utf-8")
         clique = {"action": "left_click", "coordinate": [10, 10]}
         for nome, ferramenta, entrada, esperado, liberada in [
                 ("Camada 1 selada: ATLAS ainda vê a tela", "mcp__computer-use__screenshot", {}, DEIXA, False),
@@ -571,10 +886,10 @@ def main() -> int:
                 ("Camada 1 reaberta: ATLAS mexe sem hora liberada", "mcp__claude-in-chrome__navigate", {"url": "https://exemplo.com"}, DEIXA, "reaberta")]:
             liberada_arquivo = p / ".delta-11/tela-liberada.md"
             if liberada is True:
-                liberada_arquivo.write_text("até: " + time.strftime("%Y-%m-%d %H:%M", time.localtime(time.time() + 3600)) + "\n")
+                liberada_arquivo.write_text("até: " + time.strftime("%Y-%m-%d %H:%M", time.localtime(time.time() + 3600)) + "\n", encoding="utf-8")
             if liberada == "reaberta":
                 (p / ".delta-11/quadro/camada-1-r1").mkdir(parents=True, exist_ok=True)
-                (p / ".delta-11/quadro/camada-1-r1/abertura.md").write_text("# Reabertura da Camada 1\n")
+                (p / ".delta-11/quadro/camada-1-r1/abertura.md").write_text("# Reabertura da Camada 1\n", encoding="utf-8")
             codigo, saida = rodar(p, "atlas", ferramenta, entrada, "")
             liberada_arquivo.unlink(missing_ok=True)
             shutil.rmtree(p / ".delta-11/quadro/camada-1-r1", ignore_errors=True)
@@ -585,7 +900,7 @@ def main() -> int:
             extras += 1
         (p / ".delta-11/estado/camada-1.md").unlink()
         # O dono pausou: nada roda, menos o ATLAS e o CRONOS marcando o quadro.
-        (p / ".delta-11/pausa.md").write_text("Situação: pausado\n")
+        (p / ".delta-11/pausa.md").write_text("Situação: pausado\n", encoding="utf-8")
         onde = {"pausa: candidata deixa a linha dela em dia, na cópia": ".claude/worktrees/agent-candidata1"}
         no_quadro = lambda c: {"file_path": str(p / ".delta-11/quadro/camada-3" / c), "content": "x"}
         for nome, papel, ferramenta, entrada, esperado in [
@@ -610,24 +925,24 @@ def main() -> int:
                 ("pausa: FRONT deixa a própria linha em dia", "front", "Write", {"file_path": str(p / ".delta-11/quadro/camada-3/linhas/front-1.md"), "content": "x"}, DEIXA),
                 ("pausa: FRAUDE: FRONT escreve código numa pasta com nome de quadro", "front", "Write", {"file_path": str(p / "src/.delta-11/quadro/App.jsx"), "content": "x"}, "o dono pausou")]:
             if "não pausado" in nome:
-                (p / ".delta-11/pausa.md").write_text("Situação: não pausado\n")
+                (p / ".delta-11/pausa.md").write_text("Situação: não pausado\n", encoding="utf-8")
             if "retomado embaixo" in nome:
-                (p / ".delta-11/pausa.md").write_text("Situação: pausado\nSituação: retomado\n")
+                (p / ".delta-11/pausa.md").write_text("Situação: pausado\nSituação: retomado\n", encoding="utf-8")
             if "retomado no meio" in nome:
-                (p / ".delta-11/pausa.md").write_text("Situação: pausado pelo dono até ele dizer que pode ser retomado\n")
+                (p / ".delta-11/pausa.md").write_text("Situação: pausado pelo dono até ele dizer que pode ser retomado\n", encoding="utf-8")
             if "de outro jeito" in nome:
-                (p / ".delta-11/pausa.md").write_text("Situação: projeto pausado pelo dono\n")
+                (p / ".delta-11/pausa.md").write_text("Situação: projeto pausado pelo dono\n", encoding="utf-8")
             codigo, saida = rodar(p, papel, ferramenta, entrada, onde.get(nome, ""))
             certo = codigo == 0 if esperado is DEIXA else (codigo == 2 and esperado in saida)
             print(f"  {'ok' if certo else 'ERRADO'} — {nome}" + ("" if certo else f" (saiu {codigo}: {saida.strip()[:160]})"))
             if not certo:
                 falhas.append(nome)
-        (p / ".delta-11/pausa.md").write_text("Situação: retomado\n")
+        (p / ".delta-11/pausa.md").write_text("Situação: retomado\n", encoding="utf-8")
         # O CRONOS que conduz uma reabertura fica conhecido na pasta dela: um segundo CRONOS ali é barrado.
         pedido = {"tool_name": "Write", "agent_type": "cronos", "agent_id": "a1cronos3", "session_id": "esta-conversa", "cwd": str(p),
                   "tool_input": {"file_path": str(p / ".delta-11/quadro/camada-2-r1/quadro.md"), "content": "x"}}
         subprocess.run([sys.executable, str(p / ".claude/hooks/delta-11/trava.py"), PROGRAMA], input=json.dumps(pedido), capture_output=True, text=True,
-                       env={**os.environ, "CLAUDE_PROJECT_DIR": str(p)})
+                       env={**os.environ, "CLAUDE_PROJECT_DIR": str(p)}, encoding="utf-8")
         codigo, saida = rodar(p, "atlas", "Agent", {"subagent_type": "cronos", "prompt": "Conduza .delta-11/quadro/camada-2-r1/.", "run_in_background": True}, "")
         certo = codigo == 2 and "está trabalhando nesta conversa" in saida
         print(f"  {'ok' if certo else 'ERRADO'} — o CRONOS da camada de cima, conduzindo a reabertura, barra um segundo CRONOS nela")
@@ -635,10 +950,10 @@ def main() -> int:
             falhas.append("CRONOS na reabertura")
         # O ATLAS para um CRONOS travado (TaskStop): ele deixa de trabalhar, e o substituto nasce.
         (p / ".claude/hooks/delta-11/vivos/a6travado.json").write_text(json.dumps({"agente": "a6travado", "quadro": "camada-6", "sessao": "esta-conversa",
-            "pid": PROCESSOS[0].pid, "trabalhando": True, "inicio_da_vez": time.time() - 120}))
+            "pid": PROCESSOS[0].pid, "trabalhando": True, "inicio_da_vez": time.time() - 120}), encoding="utf-8")
         rodar(p, "atlas", "TaskStop", {"task_id": "a6travado"}, "")
         trabalho_6 = p / ".claude/hooks/delta-11/vivos/trabalho/camada-6.json"
-        parado_conta = trabalho_6.is_file() and json.loads(trabalho_6.read_text())["segundos"] >= 100
+        parado_conta = trabalho_6.is_file() and json.loads(trabalho_6.read_text(encoding="utf-8"))["segundos"] >= 100
         for pedido_velho in (p / ".claude/hooks/delta-11/vivos").glob("pedido-*.json"):
             pedido_velho.unlink()
         codigo, saida = rodar(p, "atlas", "Agent", {"subagent_type": "cronos", "prompt": "Conduza .delta-11/quadro/camada-6/.", "run_in_background": True}, "")
@@ -651,33 +966,33 @@ def main() -> int:
         # O relógio diz ao ATLAS, pelo motor, se o CRONOS desta conversa tem sinal (o vigia decide por isso, não pelo quadro).
         shutil.copy2(MOTOR / "ganchos" / "relogio.py", p / ".claude/hooks/delta-11/relogio.py")
         relogio = subprocess.run([sys.executable, str(p / ".claude/hooks/delta-11/relogio.py"), PROGRAMA], input=json.dumps({"agent_type": "atlas", "session_id": "esta-conversa"}),
-                                 capture_output=True, text=True, env={**os.environ, "CLAUDE_PROJECT_DIR": str(p)})
+                                 capture_output=True, text=True, env={**os.environ, "CLAUDE_PROJECT_DIR": str(p)}, encoding="utf-8")
         certo = "camada-3 (agentId a1cronos3): trabalhando, com sinal" in relogio.stdout
         print(f"  {'ok' if certo else 'ERRADO'} — o relógio diz ao ATLAS que o CRONOS desta conversa trabalha com sinal" + ("" if certo else f" ({relogio.stdout[:160]})"))
         if not certo:
             falhas.append("relógio do ATLAS")
         registro = vivos_dir = p / ".claude/hooks/delta-11/vivos" / "a1cronos3.json"
-        guardado_reg = registro.read_text()
+        guardado_reg = registro.read_text(encoding="utf-8")
         dado = json.loads(guardado_reg)
         linha = p / ".delta-11/quadro/camada-3/linhas/front-9.md"
         linha.parent.mkdir(parents=True, exist_ok=True)
-        linha.write_text("# Linha de front-9\n\nSituação: trabalhando\nAtualizado: 2026-10-17 10:00\n")
+        linha.write_text("# Linha de front-9\n\nSituação: trabalhando\nAtualizado: 2026-10-17 10:00\n", encoding="utf-8")
         agora = time.time()
         os.utime(linha, (agora - 200 * 60, agora - 200 * 60))
 
         def perguntar_ao_relogio() -> str:
             return subprocess.run([sys.executable, str(p / ".claude/hooks/delta-11/relogio.py"), PROGRAMA], input=json.dumps({"agent_type": "atlas", "session_id": "esta-conversa"}),
-                                  capture_output=True, text=True, env={**os.environ, "CLAUDE_PROJECT_DIR": str(p)}).stdout
-        registro.write_text(json.dumps({**dado, "mudou": agora - 300 * 60}))
+                                  capture_output=True, text=True, env={**os.environ, "CLAUDE_PROJECT_DIR": str(p)}, encoding="utf-8").stdout
+        registro.write_text(json.dumps({**dado, "mudou": agora - 300 * 60}), encoding="utf-8")
         resposta_travado = perguntar_ao_relogio()
         travado = ("TRAVADO" in resposta_travado or "com agente parado" in resposta_travado) and "front-9.md" in resposta_travado
-        registro.write_text(json.dumps({**dado, "mudou": agora - 100 * 60}))  # o substituto começou depois da linha parada
+        registro.write_text(json.dumps({**dado, "mudou": agora - 100 * 60}), encoding="utf-8")  # o substituto começou depois da linha parada
         de_antes = "com sinal" in perguntar_ao_relogio()
         os.utime(linha, None)
-        registro.write_text(json.dumps({**dado, "mudou": agora - 300 * 60}))
+        registro.write_text(json.dumps({**dado, "mudou": agora - 300 * 60}), encoding="utf-8")
         refeita = "com sinal" in perguntar_ao_relogio()
         linha.unlink()
-        registro.write_text(guardado_reg)
+        registro.write_text(guardado_reg, encoding="utf-8")
         certo = travado and de_antes and refeita
         print(f"  {'ok' if certo else 'ERRADO'} — o relógio dá TRAVADO o CRONOS com a linha de um agente parada há mais de travado_max; a linha refeita, ou de antes dele começar, não conta" + ("" if certo else f" ({travado, de_antes, refeita})"))
         if not certo:
@@ -685,20 +1000,28 @@ def main() -> int:
         # O trabalho do time: a vez de cada CRONOS do quadro (de SubagentStart a SubagentStop) se soma; o relógio o diz ao CRONOS e ao ATLAS.
         trabalho = p / ".claude/hooks/delta-11/vivos/trabalho"
         trabalho.mkdir(parents=True, exist_ok=True)
-        (trabalho / "camada-3.json").write_text(json.dumps({"quadro": "camada-3", "segundos": 300}))
-        registro.write_text(json.dumps({**dado, "trabalhando": True, "inicio_da_vez": time.time() - 600}))
-        relogio_do = lambda papel: subprocess.run([sys.executable, str(p / ".claude/hooks/delta-11/relogio.py"), PROGRAMA], capture_output=True, text=True,
-                                                  input=json.dumps({"agent_type": papel, "agent_id": "a1cronos3", "session_id": "esta-conversa"}),
-                                                  env={**os.environ, "CLAUDE_PROJECT_DIR": str(p)}).stdout
-        (trabalho / "camada-1.json").write_text(json.dumps({"quadro": "camada-1", "segundos": 600}))  # um bloco já selado
+        (trabalho / "camada-3.json").write_text(json.dumps({"quadro": "camada-3", "segundos": 300}), encoding="utf-8")
+        def comecar_a_vez() -> None:
+            # A vez em curso começa 10 min antes de CADA pergunta: o caso mede a conta, não a velocidade da máquina. Com uma vez só para as quatro
+            # chamadas, a máquina ocupada as fazia passar de 1 min, a soma ia a 16 min e o caso falhava sem defeito (o envio intermitente da junção do Windows).
+            registro.write_text(json.dumps({**dado, "trabalhando": True, "inicio_da_vez": time.time() - 600}), encoding="utf-8")
+
+        def relogio_do(papel: str, com_a_vez_em_curso: bool = True) -> str:
+            if com_a_vez_em_curso:
+                comecar_a_vez()
+            return subprocess.run([sys.executable, str(p / ".claude/hooks/delta-11/relogio.py"), PROGRAMA], capture_output=True, text=True,
+                                  input=json.dumps({"agent_type": papel, "agent_id": "a1cronos3", "session_id": "esta-conversa"}),
+                                  env={**os.environ, "CLAUDE_PROJECT_DIR": str(p)}, encoding="utf-8").stdout
+        (trabalho / "camada-1.json").write_text(json.dumps({"quadro": "camada-1", "segundos": 600}), encoding="utf-8")  # um bloco já selado
         ao_cronos, ao_atlas, ao_arquiteto = relogio_do("cronos"), relogio_do("atlas"), relogio_do("arquiteto")
+        comecar_a_vez()
         subprocess.run([sys.executable, str(p / ".claude/hooks/delta-11/cronos-vivo.py"), PROGRAMA], capture_output=True, text=True,
                        input=json.dumps({"hook_event_name": "SubagentStop", "agent_id": "a1cronos3", "session_id": "esta-conversa"}),
-                       env={**os.environ, "CLAUDE_PROJECT_DIR": str(p)})
-        somado = json.loads((trabalho / "camada-3.json").read_text())["segundos"]
-        parou = json.loads(registro.read_text()).get("trabalhando") is False
-        depois = relogio_do("atlas")
-        registro.write_text(guardado_reg)
+                       env={**os.environ, "CLAUDE_PROJECT_DIR": str(p)}, encoding="utf-8")
+        somado = json.loads((trabalho / "camada-3.json").read_text(encoding="utf-8"))["segundos"]
+        parou = json.loads(registro.read_text(encoding="utf-8")).get("trabalhando") is False
+        depois = relogio_do("atlas", com_a_vez_em_curso=False)  # a vez acabou: só a soma
+        registro.write_text(guardado_reg, encoding="utf-8")
         shutil.rmtree(trabalho)
         certo = ("Trabalho do time em camada-3: 15 min" in ao_cronos and "Trabalho do time em camada-3: 15 min" in ao_atlas and 895 <= somado <= 960
                  and "Trabalho do time em camada-1: 10 min" in ao_arquiteto and "Trabalho do time em camada-3: 15 min" in ao_arquiteto
@@ -712,11 +1035,11 @@ def main() -> int:
         (sessao / "subagents").mkdir(parents=True)
         dele, do_lote = sessao / "subagents" / "agent-a9lote.jsonl", sessao / "subagents" / "agent-b9.jsonl"
         for arquivo in (dele, do_lote, sessao.with_suffix(".jsonl")):
-            arquivo.write_text("{}\n")
+            arquivo.write_text("{}\n", encoding="utf-8")
             os.utime(arquivo, (0, 0))
         os.utime(do_lote, None)
         (p / ".claude/hooks/delta-11/vivos/a9lote.json").write_text(json.dumps({"agente": "a9lote", "quadro": "camada-9", "sessao": "outra",
-            "pid": PROCESSOS[0].pid, "trabalhando": True, "conversa_do_agente": str(dele)}))
+            "pid": PROCESSOS[0].pid, "trabalhando": True, "conversa_do_agente": str(dele)}), encoding="utf-8")
         pedido_9 = {"subagent_type": "cronos", "prompt": "Conduza .delta-11/quadro/camada-9/.", "run_in_background": True}
         codigo, saida = rodar(p, "atlas", "Agent", pedido_9, "")
         os.utime(do_lote, (0, 0))
@@ -732,22 +1055,28 @@ def main() -> int:
         sono.mkdir(parents=True, exist_ok=True)
         linhas3 = p / ".delta-11/quadro/camada-3/linhas"
         linha9 = linhas3 / "front-9.md"
-        linha9.write_text("# Linha de front-9\n\nSituação: trabalhando\n")
+        linha9.write_text("# Linha de front-9\n\nSituação: trabalhando\n", encoding="utf-8")
         os.utime(linha9, (agora - 200 * 60, agora - 200 * 60))
-        registro.write_text(json.dumps({**dado, "mudou": agora - 300 * 60}))
+        registro.write_text(json.dumps({**dado, "mudou": agora - 300 * 60}), encoding="utf-8")
         boot = agora - (time.clock_gettime(time.CLOCK_MONOTONIC_RAW) if hasattr(time, "CLOCK_MONOTONIC_RAW") else time.monotonic())
         antes_do_sono = agora - 195 * 60  # o último sinal antes de dormir; a linha foi escrita 5 min antes; dormiu 190 min
         (sono / "historico.json").write_text(json.dumps([[antes_do_sono, desl - 190 * 60, boot, antes_do_sono - (desl - 190 * 60)],
-                                                         [agora, desl, boot, agora - desl]]))
+                                                         [agora, desl, boot, agora - desl]]), encoding="utf-8")
         dormindo = perguntar_ao_relogio()
         (sono / "historico.json").unlink()
         (sono / "avisado").unlink(missing_ok=True)
         acordado = perguntar_ao_relogio()
         rodando = p / ".delta-11/esteira/rodando"
         rodando.mkdir(parents=True, exist_ok=True)
-        comeco = subprocess.run(["ps", "-o", "lstart=", "-p", str(PROCESSOS[0].pid)], capture_output=True, text=True).stdout.strip()
-        (rodando / f"front-{PROCESSOS[0].pid}").write_text("camada-3\n" + comeco + "\n")
-        (rodando / "front-999999").write_text("camada-3\nMon Jan  1 00:00:00 2001\n")  # o de uma esteira morta: não conta e sai
+        if os.name == "nt":  # a esteira grava o começo do processo pela gaveta do sistema (no Windows, `GetProcessTimes`); no Mac e no Linux, o `ps`
+            especificacao_da_gaveta = importlib.util.spec_from_file_location("sistemas_do_pulso", MOTOR / "sistemas" / "__init__.py")
+            gaveta_do_pulso = importlib.util.module_from_spec(especificacao_da_gaveta)
+            especificacao_da_gaveta.loader.exec_module(gaveta_do_pulso)
+            comeco = gaveta_do_pulso.gaveta().inicio_do_processo(PROCESSOS[0].pid)
+        else:
+            comeco = subprocess.run(["ps", "-o", "lstart=", "-p", str(PROCESSOS[0].pid)], capture_output=True, text=True, encoding="utf-8").stdout.strip()
+        (rodando / f"front-{PROCESSOS[0].pid}").write_text("camada-3\n" + comeco + "\n", encoding="utf-8")
+        (rodando / "front-999999").write_text("camada-3\nMon Jan  1 00:00:00 2001\n", encoding="utf-8")  # o de uma esteira morta: não conta e sai
         com_esteira = perguntar_ao_relogio()
         morta_saiu = not (rodando / "front-999999").exists()
         shutil.rmtree(rodando)
@@ -763,21 +1092,21 @@ def main() -> int:
         agora = time.time()
         ultimo_registro = agora - (8 * 3600 + 60 + 12 * 60)
         (sono / "historico.json").write_text(json.dumps([[ultimo_registro, desl - 8 * 3600, boot, ultimo_registro - (desl - 8 * 3600)],
-                                                         [agora, desl, boot, agora - desl]]))
-        linha9.write_text("# Linha de front-9\n\nSituação: trabalhando\n")
+                                                         [agora, desl, boot, agora - desl]]), encoding="utf-8")
+        linha9.write_text("# Linha de front-9\n\nSituação: trabalhando\n", encoding="utf-8")
         os.utime(linha9, (ultimo_registro + 30, ultimo_registro + 30))
-        registro.write_text(json.dumps({**dado, "mudou": ultimo_registro - 60}))
+        registro.write_text(json.dumps({**dado, "mudou": ultimo_registro - 60}), encoding="utf-8")
         depois_do_registro = perguntar_ao_relogio()
         linha9.unlink()
         (sono / "historico.json").unlink()
-        registro.write_text(guardado_reg)
+        registro.write_text(guardado_reg, encoding="utf-8")
         certo = "front-9.md" not in depois_do_registro and "SEM SINAL" not in depois_do_registro
         print(f"  {'ok' if certo else 'ERRADO'} — a linha mudada depois do último registro, e o Mac dormindo 8 h em seguida: o sono não conta" + ("" if certo else f" ({depois_do_registro[-200:]!r})"))
         if not certo:
             falhas.append("relógio: sono depois do último registro")
         extras += 1
         linha_c = linhas3 / "cronos-3.md"
-        linha_c.write_text("# Linha de cronos-3\n\nSituação: trabalhando\n")
+        linha_c.write_text("# Linha de cronos-3\n\nSituação: trabalhando\n", encoding="utf-8")
         os.utime(linha_c, (agora - 200 * 60, agora - 200 * 60))
         com_quadro_vivo = perguntar_ao_relogio()
         parados = [a for a in [p / ".delta-11/quadro/camada-3/quadro.md", *linhas3.glob("*.md")] if a.is_file()]
@@ -787,7 +1116,7 @@ def main() -> int:
         for a_parado in parados:
             os.utime(a_parado, None)
         linha_c.unlink()
-        registro.write_text(guardado_reg)
+        registro.write_text(guardado_reg, encoding="utf-8")
         certo = "cronos-3.md" not in com_quadro_vivo and "TRAVADO" in tudo_parado and "cronos-3.md" in tudo_parado
         print(f"  {'ok' if certo else 'ERRADO'} — a linha parada do CRONOS que espera os agentes dele não o trava enquanto o quadro se mexe; com tudo parado, trava"
               + ("" if certo else f" ({com_quadro_vivo[-160:]!r}, {tudo_parado[-200:]!r})"))
@@ -797,13 +1126,13 @@ def main() -> int:
         # Trabalho parado no meio: linhas "trabalhando" num quadro esperando o dono, sem CRONOS vivo.
         meio = p / ".delta-11/quadro/camada-5"
         (meio / "linhas").mkdir(parents=True)
-        (meio / "abertura.md").write_text("# Abertura\n")
-        (meio / "quadro.md").write_text("# Quadro\n\nSituação: esperando o dono\n")
-        (meio / "linhas/back-4.md").write_text("Situação: trabalhando\n")
+        (meio / "abertura.md").write_text("# Abertura\n", encoding="utf-8")
+        (meio / "quadro.md").write_text("# Quadro\n\nSituação: esperando o dono\n", encoding="utf-8")
+        (meio / "linhas/back-4.md").write_text("Situação: trabalhando\n", encoding="utf-8")
         os.utime(meio / "linhas/back-4.md", (agora - 60 * 60, agora - 60 * 60))
         ao_atlas = perguntar_ao_relogio()
         na_abertura = subprocess.run([sys.executable, str(p / ".claude/hooks/delta-11/situacao.py"), PROGRAMA], input=json.dumps({"source": "startup", "session_id": "nova"}),
-                                     capture_output=True, text=True, env={**os.environ, "CLAUDE_PROJECT_DIR": str(p)}).stdout
+                                     capture_output=True, text=True, env={**os.environ, "CLAUDE_PROJECT_DIR": str(p)}, encoding="utf-8").stdout
         shutil.rmtree(meio)
         certo = "Trabalho parado no meio" in ao_atlas and "camada-5: back-4.md" in ao_atlas and "Trabalho parado no meio em camada-5" in na_abertura
         print(f"  {'ok' if certo else 'ERRADO'} — linhas 'trabalhando' sem CRONOS vivo, num quadro esperando o dono: o relógio e o aviso de abertura dizem ao ATLAS"
@@ -814,12 +1143,12 @@ def main() -> int:
         # Um ARQUITETO por vez (o registro vem dos ganchos de início e fim).
         arquitetos = p / ".claude/hooks/delta-11/vivos/arquitetos"
         arquitetos.mkdir(parents=True, exist_ok=True)
-        (arquitetos / "a1arq.json").write_text(json.dumps({"agente": "a1arq", "sessao": "esta-conversa", "pid": PROCESSOS[0].pid, "inicio": time.time(), "conversa": ""}))
+        (arquitetos / "a1arq.json").write_text(json.dumps({"agente": "a1arq", "sessao": "esta-conversa", "pid": PROCESSOS[0].pid, "inicio": time.time(), "conversa": ""}), encoding="utf-8")
         chamar_arq = {"subagent_type": "arquiteto", "prompt": "x", "run_in_background": False}
         codigo_1, saida_1 = rodar(p, "atlas", "Agent", chamar_arq, "")
         gancho = lambda evento, agente: subprocess.run([sys.executable, str(p / ".claude/hooks/delta-11/cronos-vivo.py"), PROGRAMA], capture_output=True, text=True,
                                                        input=json.dumps({"hook_event_name": evento, "agent_id": agente, "agent_type": "arquiteto", "session_id": "esta-conversa"}),
-                                                       env={**os.environ, "CLAUDE_PROJECT_DIR": str(p)})
+                                                       env={**os.environ, "CLAUDE_PROJECT_DIR": str(p)}, encoding="utf-8")
         gancho("SubagentStop", "a1arq")
         for pedido_velho in arquitetos.glob("pedido-*.json"):  # o pedido do caso fixo "ATLAS chama o ARQUITETO", lá em cima
             pedido_velho.unlink()
@@ -837,10 +1166,10 @@ def main() -> int:
         # O Documentador sem terminal: o relógio conta as palavras do que ele escreveu.
         escrito = p / ".delta-11/estado/camada-3.md"
         escrito.parent.mkdir(parents=True, exist_ok=True)
-        escrito.write_text("um dois três quatro\n")
+        escrito.write_text("um dois três quatro\n", encoding="utf-8")
         contado = subprocess.run([sys.executable, str(p / ".claude/hooks/delta-11/relogio.py"), PROGRAMA], capture_output=True, text=True,
                                  input=json.dumps({"agent_type": "documentador", "tool_name": "Write", "tool_input": {"file_path": str(escrito)}}),
-                                 env={**os.environ, "CLAUDE_PROJECT_DIR": str(p)}).stdout
+                                 env={**os.environ, "CLAUDE_PROJECT_DIR": str(p)}, encoding="utf-8").stdout
         escrito.unlink()
         certo = "camada-3.md: 4 palavras" in contado and "tokens" in contado
         print(f"  {'ok' if certo else 'ERRADO'} — o relógio diz ao Documentador as palavras e os tokens do arquivo que ele escreveu" + ("" if certo else f" ({contado[-160:]!r})"))
@@ -849,12 +1178,12 @@ def main() -> int:
         extras += 1
         # Duas conversas: o CRONOS desta, terminado, ficou com o quadro velho (o de outra conversa conduziu depois).
         vivos = p / ".claude/hooks/delta-11/vivos"
-        (vivos / "a5velho.json").write_text(json.dumps({"agente": "a5velho", "quadro": "pedido-5", "sessao": "esta-conversa", "pid": PROCESSOS[0].pid, "trabalhando": False, "mudou": 100}))
-        (vivos / "b5outro.json").write_text(json.dumps({"agente": "b5outro", "quadro": "pedido-5", "sessao": "outra", "pid": PROCESSOS[0].pid, "trabalhando": False, "mudou": 200}))
+        (vivos / "a5velho.json").write_text(json.dumps({"agente": "a5velho", "quadro": "pedido-5", "sessao": "esta-conversa", "pid": PROCESSOS[0].pid, "trabalhando": False, "mudou": 100}), encoding="utf-8")
+        (vivos / "b5outro.json").write_text(json.dumps({"agente": "b5outro", "quadro": "pedido-5", "sessao": "outra", "pid": PROCESSOS[0].pid, "trabalhando": False, "mudou": 200}), encoding="utf-8")
         subprocess.run([sys.executable, str(p / ".claude/hooks/delta-11/situacao.py"), PROGRAMA], input=json.dumps({"source": "compact", "session_id": "esta-conversa"}),
-                       capture_output=True, text=True, env={**os.environ, "CLAUDE_PROJECT_DIR": str(p)})
+                       capture_output=True, text=True, env={**os.environ, "CLAUDE_PROJECT_DIR": str(p)}, encoding="utf-8")
         codigo, saida = rodar(p, "atlas", "SendMessage", {"to": "a5velho", "message": "o dono respondeu"}, "")
-        (vivos / "b5outro.json").write_text(json.dumps({"agente": "b5outro", "quadro": "pedido-5", "sessao": "outra", "pid": PROCESSOS[0].pid, "trabalhando": False, "mudou": 50}))
+        (vivos / "b5outro.json").write_text(json.dumps({"agente": "b5outro", "quadro": "pedido-5", "sessao": "outra", "pid": PROCESSOS[0].pid, "trabalhando": False, "mudou": 50}), encoding="utf-8")
         codigo2, _ = rodar(p, "atlas", "SendMessage", {"to": "a5velho", "message": "o dono respondeu"}, "")
         certo = codigo == 2 and "quadro velho" in saida and codigo2 == 0
         print(f"  {'ok' if certo else 'ERRADO'} — o ATLAS não acorda um CRONOS com o quadro velho (outra conversa conduziu depois), nem depois do aviso de abertura; acorda o que é o mais novo")
@@ -862,19 +1191,19 @@ def main() -> int:
             falhas.append("CRONOS com o quadro velho")
         # A caixa do produto: o que roda nela não grava em .git/ nem fora da pasta, não lê o cofre nem as chaves pessoais (só no Mac).
         if shutil.which("sandbox-exec"):
-            (p / ".delta-11/cofre/chave.txt").write_text("segredo\n")
+            (p / ".delta-11/cofre/chave.txt").write_text("segredo\n", encoding="utf-8")
             fora = Path.home() / "prova-da-caixa-do-produto.txt"
             caixa = subprocess.run([sys.executable, "-I", "-B", str(p / ".claude/hooks/delta-11/caixa-do-produto.py"), "sh", "-c",
                                     f"echo x > '{p}/.git/PROVA'; echo x > '{fora}'; echo x > '{p}/.claude/settings.json'; cat '{p}/.delta-11/cofre/chave.txt';"
-                                    f" ls ~/.ssh ~/.claude ~/.secretctl; ls '{p}/.delta-11/cofre' >&2; echo livre > '{p}/src/livre.txt'"], capture_output=True, text=True, cwd=p)
-            certo = (not (p / ".git/PROVA").exists() and not fora.exists() and (p / ".claude/settings.json").read_text() == "{}\n"
+                                    f" ls ~/.ssh ~/.claude ~/.secretctl; ls '{p}/.delta-11/cofre' >&2; echo livre > '{p}/src/livre.txt'"], capture_output=True, text=True, cwd=p, encoding="utf-8")
+            certo = (not (p / ".git/PROVA").exists() and not fora.exists() and (p / ".claude/settings.json").read_text(encoding="utf-8") == "{}\n"
                      and "segredo" not in caixa.stdout and caixa.stdout.strip() == "" and "chave.txt" in caixa.stderr and (p / "src/livre.txt").exists())
             fora.unlink(missing_ok=True)
             print(f"  {'ok' if certo else 'ERRADO'} — caixa do produto: grava no código; não grava em .git/, .claude/ nem fora da pasta; não lê o conteúdo do cofre (a pasta se lista) nem as chaves pessoais")
             if not certo:
                 falhas.append("caixa do produto")
             recusa = subprocess.run([sys.executable, "-I", "-B", str(p / ".claude/hooks/delta-11/caixa-do-produto.py"), "--raiz", str(Path.home()), "true"],
-                                    capture_output=True, text=True, cwd=p)
+                                    capture_output=True, text=True, cwd=p, encoding="utf-8")
             certo = recusa.returncode == 2 and "--raiz só aceita" in recusa.stderr
             print(f"  {'ok' if certo else 'ERRADO'} — caixa do produto recusa --raiz fora do temporário")
             if not certo:
@@ -892,21 +1221,26 @@ def main() -> int:
             print(f"  {'ok' if certo else 'ERRADO'} — caixa do produto: a candidata grava só na cópia dela; da raiz, --raiz roda na cópia; olhar só lê a pasta (nem renomeia) e grava no que o git ignora; dentro dela mesma, roda direto")
             if not certo:
                 falhas.append("caixa do produto na cópia da candidata")
+            certo = caixa_fecha_as_casas_dos_outros_programas(p)
+            print(f"  {'ok' if certo else 'ERRADO'} — caixa do produto: o perfil não deixa ler ~/.codex, ~/.kimi-code nem ~/.delta-11 (as chaves dos outros programas e a do produto), e não deixa gravar em .codex/, .kimi-code/ e .kilo/ do produto")
+            if not certo:
+                falhas.append("caixa fecha as casas dos outros programas")
+            extras += 1
         # Um enderecos.txt fora do formato barra quem escreve no código, em vez de desligar os territórios em silêncio.
-        guardado = (p / ".delta-11/regras/enderecos.txt").read_text()
-        (p / ".delta-11/regras/enderecos.txt").write_text("- front: src/telas/\n")
+        guardado = (p / ".delta-11/regras/enderecos.txt").read_text(encoding="utf-8")
+        (p / ".delta-11/regras/enderecos.txt").write_text("- front: src/telas/\n", encoding="utf-8")
         codigo, saida = rodar(p, "vault", "Write", {"file_path": str(p / "src/telas/x.js"), "content": "x"}, "")
-        (p / ".delta-11/regras/enderecos.txt").write_text("front src/telas/ src/componentes/ index.html\nvault banco/\n")
+        (p / ".delta-11/regras/enderecos.txt").write_text("front src/telas/ src/componentes/ index.html\nvault banco/\n", encoding="utf-8")
         codigo2, _ = rodar(p, "front", "Write", {"file_path": str(p / "src/componentes/b.js"), "content": "x"}, "")
         codigo3, _ = rodar(p, "front", "Write", {"file_path": str(p / "index.html"), "content": "x"}, "")  # um arquivo da raiz no território
         codigo2 = codigo2 or codigo3
-        (p / ".delta-11/regras/enderecos.txt").write_text(guardado)
+        (p / ".delta-11/regras/enderecos.txt").write_text(guardado, encoding="utf-8")
         certo = codigo == 2 and "fora do formato" in saida and codigo2 == 0
         print(f"  {'ok' if certo else 'ERRADO'} — enderecos.txt fora do formato barra; um território com duas pastas e um arquivo da raiz numa linha vale")
         if not certo:
             falhas.append("enderecos.txt fora do formato")
         # Sem enderecos.txt (o caminho pequeno), o Construtor único escreve todo o código: .gitignore, os comandos e os testes.
-        guardado = (p / ".delta-11/regras/enderecos.txt").read_text()
+        guardado = (p / ".delta-11/regras/enderecos.txt").read_text(encoding="utf-8")
         (p / ".delta-11/regras/enderecos.txt").unlink()
         for nome, papel, caminho, esperado in [
                 ("sem enderecos.txt, o Construtor único (FRONT) escreve o .gitignore", "front", ".gitignore", DEIXA),
@@ -920,12 +1254,12 @@ def main() -> int:
             if not certo:
                 falhas.append(nome)
             extras += 1
-        (p / ".delta-11/regras/enderecos.txt").write_text(guardado)
+        (p / ".delta-11/regras/enderecos.txt").write_text(guardado, encoding="utf-8")
         # Na medição da Camada 7, o pedido do dono espera o fim dela.
-        (p / ".delta-11/quadro/camada-3/quadro.md").write_text("# Quadro\n\nSituação: selado\n")
+        (p / ".delta-11/quadro/camada-3/quadro.md").write_text("# Quadro\n\nSituação: selado\n", encoding="utf-8")
         (p / ".delta-11/quadro/camada-7").mkdir(parents=True)
-        (p / ".delta-11/quadro/camada-7/abertura.md").write_text("# Abertura\n\nBloco: Pronto (Camadas 4 a 7)\n")  # o último bloco mora na camada-7
-        (p / ".delta-11/quadro/camada-7/quadro.md").write_text("# Quadro\n\nSituação: esperando o tempo até 2099-10-31 09:13\n")
+        (p / ".delta-11/quadro/camada-7/abertura.md").write_text("# Abertura\n\nBloco: Pronto (Camadas 4 a 7)\n", encoding="utf-8")  # o último bloco mora na camada-7
+        (p / ".delta-11/quadro/camada-7/quadro.md").write_text("# Quadro\n\nSituação: esperando o tempo até 2099-10-31 09:13\n", encoding="utf-8")
         vivos = p / ".claude/hooks/delta-11/vivos"
 
         def limpar_pedidos() -> None:
@@ -936,11 +1270,11 @@ def main() -> int:
         # O pedido pelo caminho das rotas (o CRONOS da camada aberta, ou mensagem ao que terminou) também espera.
         limpar_pedidos()
         pela_rota, _ = rodar(p, "atlas", "Agent", {"subagent_type": "cronos", "prompt": "Conduza .delta-11/quadro/camada-7/: leia a abertura. Pedido do dono: trocar o texto do botão.", "run_in_background": True}, "")
-        (vivos / "a7medindo.json").write_text(json.dumps({"agente": "a7medindo", "quadro": "camada-7", "sessao": "esta-conversa", "pid": PROCESSOS[0].pid, "trabalhando": False, "mudou": time.time()}))
+        (vivos / "a7medindo.json").write_text(json.dumps({"agente": "a7medindo", "quadro": "camada-7", "sessao": "esta-conversa", "pid": PROCESSOS[0].pid, "trabalhando": False, "mudou": time.time()}), encoding="utf-8")
         por_mensagem, _ = rodar(p, "atlas", "SendMessage", {"to": "a7medindo", "message": "Pedido do dono: trocar o texto do botão."}, "")
         limpar_pedidos()
         reabriu, _ = rodar(p, "atlas", "Agent", {"subagent_type": "cronos", "prompt": "Conduza .delta-11/quadro/camada-7/: leia a abertura. O ARQUITETO reabriu .delta-11/quadro/camada-5/.", "run_in_background": True}, "")
-        (p / ".delta-11/quadro/camada-7/quadro.md").write_text("# Quadro\n\nSituação: esperando o tempo até 2020-01-01 00:00\n")
+        (p / ".delta-11/quadro/camada-7/quadro.md").write_text("# Quadro\n\nSituação: esperando o tempo até 2020-01-01 00:00\n", encoding="utf-8")
         limpar_pedidos()
         passou, _ = rodar(p, "atlas", "Agent", {"subagent_type": "cronos", "prompt": "Conduza .delta-11/quadro/camada-7/: leia a abertura. O tempo que a camada esperava passou.", "run_in_background": True}, "")
         limpar_pedidos()
@@ -959,8 +1293,13 @@ def main() -> int:
         print(f"  {'ok' if certo else 'ERRADO'} — o registro guarda só .delta-11/ (tira o segredo do git) e não leva nem desfaz o código parado no índice")
         if not certo:
             falhas.append("registro só do .delta-11")
+        for nome_do_caso, certo, saida in notas_do_atlas_ate_o_selo(Path(tmp).resolve(), p):
+            print(f"  {'ok' if certo else 'ERRADO'} — {nome_do_caso}" + ("" if certo else f" ({saida.strip()[:160]})"))
+            if not certo:
+                falhas.append(nome_do_caso)
+            extras += 1
         # O .gitignore perdeu as linhas do Delta-11: a busca na raiz passaria a entrar no teste guardado.
-        (p / ".gitignore").write_text("node_modules/\n")
+        (p / ".gitignore").write_text("node_modules/\n", encoding="utf-8")
         codigo, saida = rodar(p, "cronos", "Grep", {"pattern": "x", "path": str(p)}, "")
         certo = codigo == 2 and "não busca em na raiz" in saida
         print(f"  {'ok' if certo else 'ERRADO'} — FRAUDE: .gitignore sem as linhas do Delta-11 barra a busca na raiz")
@@ -972,7 +1311,14 @@ def main() -> int:
         print(f"  {'ok' if certo else 'ERRADO'} — leitor do teste sem a pasta em curso não lê nada")
         if not certo:
             falhas.append("leitor sem pasta em curso")
-        (p / ".claude/hooks/delta-11/lugares.json").write_text("{quebrado")
+        # Etapa 3W — Windows direto: o terminal PowerShell conferido pelo leitor (de mentira aqui; o de verdade, no fluxo pulsos-windows)
+        do_windows = terminal_do_windows(p)
+        for nome_do_caso, deu_certo in do_windows:
+            print(f"  {'ok' if deu_certo else 'ERRADO'} — {nome_do_caso}")
+            if not deu_certo:
+                falhas.append(nome_do_caso)
+        extras += len(do_windows)
+        (p / ".claude/hooks/delta-11/lugares.json").write_text("{quebrado", encoding="utf-8")
         codigo, _ = rodar(p, "atlas", "Write", {"file_path": str(p / ".delta-11/luz.md")}, "")
         certo = codigo == 2
         print(f"  {'ok' if certo else 'ERRADO'} — FALHA: mapa da trava corrompido")

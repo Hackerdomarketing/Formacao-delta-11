@@ -24,25 +24,43 @@ Esta pasta traz dois sistemas. Eles não se misturam.
 - **Delta-11 v6.4.1 (o que você já usa, e continua sendo o padrão).** Começa um projeto com `novo-projeto.sh`, você
   chama o time com `d11` e atualiza com `git pull` + `bash sincronizar.sh`. Tudo o que está neste README, daqui para
   baixo, é dele. Nada muda para quem continua nele.
-- **Delta-11 v7 (novo, opcional).** Fica na pasta `v7/`. Roda completo no Mac, com o Claude Code no terminal ou no
-  VS Code (outras IAs entram pela porta compatível, com `--ia`). **No Linux ainda tem limites:** o código do produto
-  roda sem a caixa que o prende, e as cópias dos construtores ficam sem a proteção da pasta `.delta-11`; até a
-  próxima versão, prefira o Mac. **No Windows o v7 ainda não roda:** quem usa Windows continua no v6.4.1. A próxima
-  versão traz o Windows direto, o Linux completo e outros programas (Codex, Kimi Code, Kilo). O produto começa por uma
-  conversa com o ATLAS, que vê junto com você o que você mostra: cole ou arraste um print na conversa, solte arquivos
-  na pasta `referencias/` do produto, peça uma pesquisa; com o navegador ligado (digite `/chrome` no Claude Code, ou
-  `@browser` no VS Code), ele também abre e olha sites com você. Para criar um produto:
+- **Delta-11 v7 (novo, opcional).** Fica na pasta `v7/`. O produto começa por uma conversa com o ATLAS, que vê junto com
+  você o que você mostra: cole ou arraste um print na conversa, solte arquivos na pasta `referencias/` do produto, peça
+  uma pesquisa; com o navegador ligado (digite `/chrome` no Claude Code, ou `@browser` no VS Code), ele também abre e olha
+  sites com você. **Qualquer um destes programas abre o produto e vira o ATLAS:** o Claude Code (no terminal ou no VS
+  Code), o Codex, o Kimi Code e o Kilo Code. O **MiniMax** também entra direto, sem o Claude Code: pelo Codex com o
+  MiniMax como cérebro, no atalho `delta11-minimax`. **Cada IA entra pela assinatura ou pela chave da API**, como você já paga:
+  o Claude Code, o Codex e o Kimi Code oferecem os dois jeitos no login deles; e uma IA de outra empresa dentro do Claude
+  Code entra por um perfil que diz quem paga (`--ia minimax-assinatura` ou `--ia minimax-api`, `kimi-assinatura` ou
+  `kimi-api`, `glm-assinatura`, `deepseek-api` ou um gateway). A chave fica num arquivo do Delta-11 fora dos produtos
+  (`~/.delta-11/chaves-das-ias.env`), que os agentes não leem. A tabela completa está na Parte 5 do guia
+  `v7/03-motor/GUIA-DO-WINDOWS.md`.
+
+  | Onde | Situação |
+  |---|---|
+  | Mac, com o Claude Code | provado em 2026-11-11 (desde a v7.0.0) e de novo em 2026-11-20 |
+  | Mac, com o Claude Code e a assinatura do MiniMax (`--ia minimax-assinatura`) | provado em 2026-11-20 |
+  | Mac, com o Codex 0.172.0 | provado em sessões reais no Orca 1.4.273 e na linha de comando em 2026-11-25: ATLAS, conector, CRONOS e controle de aplicativo pelo CUA |
+  | Mac, com o Kimi Code ou o Kilo Code | ligado e conferido pelos testes do Delta-11 em 2026-11-20 |
+  | Mac, com o MiniMax direto pelo Codex (`delta11-minimax`) e a assinatura do MiniMax | provado em 2026-11-20 (o ATLAS respondeu pelo MiniMax e o vigia barrou o que devia) |
+  | Windows, direto (sem Linux por dentro), com qualquer um dos quatro | provado numa máquina Windows do GitHub em 2026-11-20. O passo a passo é o `v7/03-motor/GUIA-DO-WINDOWS.md` |
+  | Linux e WSL | o v7 não instala: use o Mac, o Windows direto ou o v6.4.1 |
+
+  Para criar um produto no Mac (no Windows, o comando está no guia):
 
   ```bash
   bash ~/Documents/VSCODE/Formacao-delta-11/novo-produto-v7.sh ~/projetos/meu-produto
   ```
 
-  Depois abra a pasta `~/projetos/meu-produto` no Claude Code e converse com o ATLAS. Para passar um projeto que já
+  Depois abra a pasta `~/projetos/meu-produto` no programa que você usa e converse com o ATLAS (no fim, o instalador
+  diz o que falta para cada programa). Para passar um projeto que já
   está no v6 para o v7, use `novo-produto-v7.sh --passar-do-v6 <pasta> --ensaio` (o `--ensaio` só mostra o que
   aconteceria, sem mudar nada). O manual do v7 é `v7/03-motor/LEIA-ME.md`.
 
 O `sincronizar.sh` **não atualiza** produtos do v7 (ele os pula): o v7 se atualiza com
 `bash novo-produto-v7.sh --atualizar ~/projetos/meu-produto`, depois de um `git pull` aqui.
+
+No Codex, a confiança da pasta e dos hooks é conferida separadamente. `/hooks` pertence ao terminal interativo; no chat do Orca, use “Continuar no terminal” quando houver aprovação realmente pendente. Abra uma conversa nova após atualizar. O controle CUA aceita apenas as operações que o Delta-11 consegue conferir; acesso ao navegador depende do conector disponível.
 
 ## Requisitos
 

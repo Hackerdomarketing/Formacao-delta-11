@@ -11,6 +11,7 @@ Uso: python3 testar-esteira.py   (sai com 1 se algum caso der o resultado errado
 from __future__ import annotations
 
 import concurrent.futures
+import importlib.util
 import os
 import shutil
 import subprocess
@@ -19,14 +20,29 @@ import tempfile
 import time
 from pathlib import Path
 
+if os.name == "nt":  # o `python -I` ignora o PYTHONUTF8: sem isto a saída iria na página de códigos do Windows e um `\ufffd` derrubaria o pulso
+    for _fluxo in (sys.stdout, sys.stderr):
+        _fluxo.reconfigure(encoding="utf-8", errors="replace")
+
 MOTOR = Path(__file__).resolve().parent.parent
-ESTEIRA = MOTOR / "esteira" / "esteira"
+ESTEIRA = MOTOR / "esteira" / "esteira"  # o sh curto da raiz
+ESTEIRA_PYTHON = MOTOR / "esteira" / "esteira.py"  # o programa, que o instalador põe ao lado da trava
+PROGRAMA_NO_PRODUTO = ".claude/hooks/delta-11/esteira.py"
 # Sem as variáveis GIT_* de um commit em andamento: dentro do gancho, elas apontariam o git do teste para o repositório real.
 AMBIENTE = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
-PRESO = bool(shutil.which("sandbox-exec")) and subprocess.run(["sandbox-exec", "-p", "(version 1)(allow default)", "/usr/bin/true"], capture_output=True).returncode != 0
+def carregar_gaveta_do_mac():
+    """A gaveta do Mac (sistemas/mac.py), pelo caminho: a conferência "já estou preso numa caixa" é dela."""
+    especificacao = importlib.util.spec_from_file_location("sistemas", MOTOR / "sistemas" / "__init__.py")
+    sistemas = importlib.util.module_from_spec(especificacao)
+    especificacao.loader.exec_module(sistemas)
+    return sistemas.carregar("mac")
+
+
+MAC = carregar_gaveta_do_mac()
+PRESO = MAC.preso_em_outra_caixa()
 if PRESO:
     AMBIENTE["DELTA11_DENTRO_DA_CAIXA_DO_PRODUTO"] = "1"  # já dentro de uma caixa: a caixa do produto roda direto, presa pela de fora
-CAIXA_DO_MAC = bool(shutil.which("sandbox-exec")) and not PRESO
+CAIXA_DO_MAC = MAC.tem_sandbox_exec() and not PRESO
 INSTALADO = "Delta-11 v7 instalado\n\nDelta-11: instalado"
 COMANDOS = "instalar: sh instalar.sh\nmontar: sh montar.sh\ntestar: sh testes/rodar.sh\ntestes: testes/*.test.sh\npublicar: sh publicar.sh\nfluxo-principal: sh fluxo.sh\n"
 ARQUIVOS = {
@@ -55,7 +71,7 @@ ARQUIVOS = {
 
 
 def git(p: Path, *args: str) -> str:
-    return subprocess.run(["git", "-C", str(p), *args], capture_output=True, text=True, env=AMBIENTE).stdout.strip()
+    return subprocess.run(["git", "-C", str(p), *args], capture_output=True, text=True, env=AMBIENTE, encoding="utf-8").stdout.strip()
 
 
 def escrever(p: Path, arquivo: str, texto: str) -> None:
@@ -72,6 +88,8 @@ def modelo(base: Path) -> Path:
     ganchos.mkdir(parents=True)
     shutil.copy2(MOTOR / "ganchos" / "caixa-do-produto.py", ganchos)
     shutil.copy2(MOTOR / "agentes" / "lugares.json", ganchos)
+    shutil.copytree(MOTOR / "sistemas", ganchos / "sistemas", ignore=shutil.ignore_patterns("__pycache__"))  # a gaveta do sistema, que a caixa do produto carrega
+    shutil.copy2(ESTEIRA_PYTHON, ganchos / "esteira.py")
     shutil.copy2(ESTEIRA, p / "esteira")
     escrever(p, ".env", "SEGREDO_DE_TESTE=1\n")
     for args in (("init", "-q", "-b", "main"), ("config", "user.name", "pulso"), ("config", "user.email", "pulso@exemplo.invalid"),
@@ -81,7 +99,7 @@ def modelo(base: Path) -> Path:
 
 
 def esteira(p: Path, *args: str, **ambiente: str) -> tuple[int, str]:
-    feito = subprocess.run(["sh", "esteira", *args], cwd=p, capture_output=True, text=True, env={**AMBIENTE, **ambiente}, timeout=300)
+    feito = subprocess.run(["sh", "esteira", *args], cwd=p, capture_output=True, text=True, env={**AMBIENTE, **ambiente}, timeout=300, encoding="utf-8")
     return feito.returncode, feito.stdout + feito.stderr
 
 
@@ -99,7 +117,7 @@ def recusou(resultado: tuple[int, str], motivo: str) -> bool:
 
 
 def no_head(p: Path, arquivo: str) -> str | None:
-    feito = subprocess.run(["git", "-C", str(p), "show", f"HEAD:{arquivo}"], capture_output=True, text=True, env=AMBIENTE)
+    feito = subprocess.run(["git", "-C", str(p), "show", f"HEAD:{arquivo}"], capture_output=True, text=True, env=AMBIENTE, encoding="utf-8")
     return feito.stdout if feito.returncode == 0 else None
 
 
@@ -107,7 +125,7 @@ def commit_por_baixo(p: Path, mudancas: dict[str, str | None], mensagem: str) ->
     """Outra entrega (ou um commit feito à mão) entra no ramo sem tocar na pasta: um índice à parte e o update-ref."""
     indice = p.parent / f"indice-{p.name}-{time.time_ns()}"
     env = {**AMBIENTE, "GIT_INDEX_FILE": str(indice)}
-    g = lambda *a, entrada=None: subprocess.run(["git", "-C", str(p), *a], capture_output=True, text=True, env=env, input=entrada).stdout.strip()
+    g = lambda *a, entrada=None: subprocess.run(["git", "-C", str(p), *a], capture_output=True, text=True, env=env, input=entrada, encoding="utf-8").stdout.strip()
     g("read-tree", "HEAD")
     for arquivo, texto in mudancas.items():
         if texto is None:
@@ -142,8 +160,8 @@ def outro_envia(p: Path, bare: Path, arquivo: str, texto: str) -> str:
 
 
 def esteira_mudada() -> str:
-    """A esteira com a porta (o sh) igual e o programa trocado por um que diz ENTROU sem conferir nada."""
-    return ESTEIRA.read_text(encoding="utf-8").split("#PYTHON\n", 1)[0] + "#PYTHON\nprint('ENTROU')\n"
+    """O programa da esteira (o .py) trocado por um que diz ENTROU sem conferir nada."""
+    return "print('ENTROU')\n"
 
 
 def candidata(p: Path, nome: str, arquivos: dict[str, str]) -> None:
@@ -159,13 +177,13 @@ def entrega_simples(p: Path) -> tuple[bool, str]:
     escrever(p, "src/telas/pela-metade.js", "QUEBRA\n")  # o trabalho pela metade de outro: fica fora da cópia limpa
     registro = p.parent / f"{p.name}-registro"
     r = esteira(p, "front", "src/telas/inicio.js", PULSO_REGISTRO=str(registro))
-    feito = registro.read_text().split() if registro.exists() else []
+    feito = registro.read_text(encoding="utf-8").split() if registro.exists() else []
     logs = list((p / ".delta-11/esteira").glob("front-*.log"))
     certo = (entrou(r) and git(p, "log", "-1", "--format=%B").strip().splitlines()[-1] == "Esteira: entrou" and git(p, "rev-parse", "HEAD^") == antes
              and no_head(p, "src/telas/inicio.js") == "BOM 2\n" and no_head(p, "src/telas/pela-metade.js") is None
              and (p / "src/telas/pela-metade.js").exists() and not git(p, "diff", "--cached", "--name-only")
              and not git(p, "status", "--porcelain", "--", "src/telas/inicio.js") and feito == ["instalou", "montou", "testou"]
-             and len(logs) == 1 and logs[0].read_text().rstrip().endswith("ENTROU") and len(r[1].splitlines()) <= 15)
+             and len(logs) == 1 and logs[0].read_text(encoding="utf-8").rstrip().endswith("ENTROU") and len(r[1].splitlines()) <= 15)
     return certo, r[1]
 
 
@@ -173,7 +191,7 @@ def fora_do_territorio(p: Path) -> tuple[bool, str]:
     antes = git(p, "rev-parse", "HEAD")
     escrever(p, "banco/x.sql", "select 2;\n")
     r = esteira(p, "front", "banco/x.sql")
-    return recusou(r, "território de vault") and git(p, "rev-parse", "HEAD") == antes and (p / "banco/x.sql").read_text() == "select 2;\n", r[1]
+    return recusou(r, "território de vault") and git(p, "rev-parse", "HEAD") == antes and (p / "banco/x.sql").read_text(encoding="utf-8") == "select 2;\n", r[1]
 
 
 def sem_enderecos(p: Path) -> tuple[bool, str]:
@@ -216,9 +234,11 @@ def so_o_scout_nos_alarmes(p: Path) -> tuple[bool, str]:
 def motor_nao_entra(p: Path) -> tuple[bool, str]:
     escrever(p, ".claude/settings.json", '{"disableAllHooks": true}\n')
     r1 = esteira(p, "back", ".claude/settings.json")
-    escrever(p, "esteira", esteira_mudada())
+    escrever(p, "esteira", ESTEIRA.read_text(encoding="utf-8") + "\n# mudada\n")
     r2 = esteira(p, "back", "esteira")
-    return recusou(r1, "do motor") and recusou(r2, "do motor"), r1[1] + r2[1]
+    escrever(p, PROGRAMA_NO_PRODUTO, esteira_mudada())
+    r3 = esteira(p, "back", PROGRAMA_NO_PRODUTO)
+    return recusou(r1, "do motor") and recusou(r2, "do motor") and recusou(r3, "do motor"), r1[1] + r2[1] + r3[1]
 
 
 def candidata_escolhida(p: Path) -> tuple[bool, str]:
@@ -228,8 +248,8 @@ def candidata_escolhida(p: Path) -> tuple[bool, str]:
     r = esteira(p, "front", "--copia", ".claude/worktrees/c1", "--descartar", ".claude/worktrees/c2")
     pasta = p / ".delta-11/quadro/camada-3/candidatas"
     certo = (entrou(r) and no_head(p, "src/telas/inicio.js") == "BOM da candidata\n" and no_head(p, "src/telas/nova/tela.js") == "nova\n"
-             and no_head(p, "compartilhado/util.js") == "{}\n" and (p / "src/telas/nova/tela.js").read_text() == "nova\n"
-             and (p / "src/telas/inicio.js").read_text() == "BOM da candidata\n" and not (p / ".claude/worktrees/c1").exists()
+             and no_head(p, "compartilhado/util.js") == "{}\n" and (p / "src/telas/nova/tela.js").read_text(encoding="utf-8") == "nova\n"
+             and (p / "src/telas/inicio.js").read_text(encoding="utf-8") == "BOM da candidata\n" and not (p / ".claude/worktrees/c1").exists()
              and not (p / ".claude/worktrees/c2").exists() and (pasta / "c1-front-1.md").is_file() and (pasta / "c2-front-2.md").is_file()
              and not git(p, "status", "--porcelain", "--", "src", "compartilhado"))
     return certo, r[1]
@@ -269,7 +289,7 @@ def arquivo_apagado(p: Path) -> tuple[bool, str]:
     (p / "src/telas/velho.js").unlink()
     registro = p.parent / f"{p.name}-registro"
     r = esteira(p, "front", "src/telas/velho.js", PULSO_REGISTRO=str(registro))
-    return entrou(r) and no_head(p, "src/telas/velho.js") is None and "testou" in (registro.read_text() if registro.exists() else ""), r[1]
+    return entrou(r) and no_head(p, "src/telas/velho.js") is None and "testou" in (registro.read_text(encoding="utf-8") if registro.exists() else ""), r[1]
 
 
 def parar(p: Path) -> tuple[bool, str]:
@@ -287,7 +307,7 @@ def teste_que_falha(p: Path) -> tuple[bool, str]:
     antes = git(p, "rev-parse", "HEAD")
     escrever(p, "src/telas/inicio.js", "RUIM\n")
     r = esteira(p, "front", "src/telas/inicio.js")
-    return (recusou(r, "teste vermelho") and git(p, "rev-parse", "HEAD") == antes and (p / "src/telas/inicio.js").read_text() == "RUIM\n"
+    return (recusou(r, "teste vermelho") and git(p, "rev-parse", "HEAD") == antes and (p / "src/telas/inicio.js").read_text(encoding="utf-8") == "RUIM\n"
             and git(p, "status", "--porcelain", "--", "src/telas/inicio.js").startswith("M")), r[1]
 
 
@@ -324,28 +344,28 @@ def outro_entrou_antes(p: Path) -> tuple[bool, str]:
     escrever(p, "src/telas/inicio.js", "BOM 3\n")
     sinal, registro = p.parent / f"{p.name}-sinal", p.parent / f"{p.name}-registro"
     processo = subprocess.Popen(["sh", "esteira", "front", "src/telas/inicio.js"], cwd=p, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-                                env={**AMBIENTE, "PULSO_SINAL": str(sinal), "PULSO_REGISTRO": str(registro)})
+                                env={**AMBIENTE, "PULSO_SINAL": str(sinal), "PULSO_REGISTRO": str(registro)}, encoding="utf-8")
     limite = time.time() + 120
     while not sinal.exists() and time.time() < limite and processo.poll() is None:
         time.sleep(0.1)
     outro = commit_por_baixo(p, {"banco/y.sql": "select 9;\n"}, "vault: banco/y.sql\n\nEsteira: entrou")  # entra enquanto esta testa
-    Path(str(sinal) + ".solto").write_text("")
+    Path(str(sinal) + ".solto").write_text("", encoding="utf-8")
     saida = processo.communicate(timeout=300)[0]
     r = (processo.returncode, saida)
     return (entrou(r) and "outra mudança entrou" in saida and git(p, "rev-parse", "HEAD^") == outro and no_head(p, "banco/y.sql") == "select 9;\n"
-            and no_head(p, "src/telas/inicio.js") == "BOM 3\n" and registro.read_text().split().count("testou") == 2), saida
+            and no_head(p, "src/telas/inicio.js") == "BOM 3\n" and registro.read_text(encoding="utf-8").split().count("testou") == 2), saida
 
 
 def outro_entrou_no_mesmo_arquivo(p: Path) -> tuple[bool, str]:
     escrever(p, "src/telas/inicio.js", "BOM 3\n")
     sinal = p.parent / f"{p.name}-sinal"
     processo = subprocess.Popen(["sh", "esteira", "front", "src/telas/inicio.js"], cwd=p, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-                                env={**AMBIENTE, "PULSO_SINAL": str(sinal)})
+                                env={**AMBIENTE, "PULSO_SINAL": str(sinal)}, encoding="utf-8")
     limite = time.time() + 120
     while not sinal.exists() and time.time() < limite and processo.poll() is None:
         time.sleep(0.1)
     outro = commit_por_baixo(p, {"src/telas/inicio.js": "BOM do outro\n"}, "front: src/telas/inicio.js\n\nEsteira: entrou")
-    Path(str(sinal) + ".solto").write_text("")
+    Path(str(sinal) + ".solto").write_text("", encoding="utf-8")
     saida = processo.communicate(timeout=300)[0]
     return recusou((processo.returncode, saida), "choque") and git(p, "rev-parse", "HEAD") == outro, saida
 
@@ -355,7 +375,7 @@ def remoto_avanco_simples(p: Path) -> tuple[bool, str]:
     dele = outro_envia(p, bare, "banco/z.sql", "select 5;\n")
     escrever(p, "src/telas/inicio.js", "BOM 4\n")
     r = esteira(p, "front", "src/telas/inicio.js")
-    return (entrou(r) and git(p, "rev-parse", "HEAD^") == dele and (p / "banco/z.sql").read_text() == "select 5;\n"
+    return (entrou(r) and git(p, "rev-parse", "HEAD^") == dele and (p / "banco/z.sql").read_text(encoding="utf-8") == "select 5;\n"
             and git(bare, "rev-parse", "main") == git(p, "rev-parse", "HEAD") and not git(p, "status", "--porcelain", "--", "banco")), r[1]
 
 
@@ -395,7 +415,7 @@ def publica(p: Path) -> tuple[bool, str]:
     escrever(p, "src/telas/inicio.js", "BOM 6\n")
     publicado = p.parent / f"{p.name}-publicado"
     r = esteira(p, "front", "src/telas/inicio.js", PULSO_PUBLICADO=str(publicado))
-    visto = publicado.read_text().split() if publicado.exists() else []
+    visto = publicado.read_text(encoding="utf-8").split() if publicado.exists() else []
     return (entrou(r) and "dist" in visto and "chave=valor-do-cofre" in visto and not {".env", ".delta-11", ".git", ".claude"} & set(visto)
             and Path(str(publicado) + ".fluxo").exists() and "fluxo principal: passou" in r[1]), r[1]
 
@@ -411,7 +431,7 @@ def sem_comandos(p: Path) -> tuple[bool, str]:
 
 
 def versao_do_ultimo_commit(p: Path) -> tuple[bool, str]:
-    (p / "esteira").write_text(esteira_mudada())  # a mesma porta, com o programa mudado na pasta: não roda
+    (p / PROGRAMA_NO_PRODUTO).write_text(esteira_mudada(), encoding="utf-8")  # o programa mudado na pasta: não roda
     escrever(p, "src/telas/inicio.js", "RUIM\n")
     r = esteira(p, "front", "src/telas/inicio.js")
     return recusou(r, "teste vermelho"), r[1]
@@ -429,7 +449,7 @@ def automacao(p: Path) -> tuple[bool, str]:
     r3 = esteira(p, "--automacao", "HEAD~1..HEAD", PULSO_SEM_ENV="1")
     commit_por_baixo(p, {".delta-11/registro/r2.md": "registro\n"}, "registro do Delta-11")
     r4 = esteira(p, "--automacao", "HEAD~1..HEAD")
-    certo = (entrou(r0) and recusou(r1, "sem `Esteira: entrou`") and entrou(r2) and "testou" in (registro.read_text() if registro.exists() else "")
+    certo = (entrou(r0) and recusou(r1, "sem `Esteira: entrou`") and entrou(r2) and "testou" in (registro.read_text(encoding="utf-8") if registro.exists() else "")
              and recusou(r3, "teste vermelho") and entrou(r4) and "nada a montar" in r4[1])
     return certo, "\n".join(r[1] for r in (r0, r1, r2, r3, r4))
 
@@ -451,7 +471,7 @@ def fluxo_sem_publicar(p: Path) -> tuple[bool, str]:
     registro = p.parent / f"{p.name}-registro"
     escrever(p, "src/telas/inicio.js", "BOM 8\n")
     r1 = esteira(p, "front", "src/telas/inicio.js", PULSO_REGISTRO=str(registro))
-    rodou = registro.read_text().split() if registro.exists() else []
+    rodou = registro.read_text(encoding="utf-8").split() if registro.exists() else []
     em_cima = git(p, "rev-parse", "HEAD^") == antes
     escrever(p, "src/telas/inicio.js", "BEM\n")  # sem BOM, só o fluxo falha (o teste que conferia BOM saiu antes, por baixo)
     commit_por_baixo(p, {"testes/a.test.sh": "true\n"}, "shield: testes/a.test.sh\n\nEsteira: entrou")
@@ -635,12 +655,12 @@ def sobras_e_sinal_de_rodando(p: Path) -> tuple[bool, str]:
     escrever(p, "src/telas/inicio.js", "BOM 4\n")
     sinal = p.parent / f"{p.name}-sinal"
     processo = subprocess.Popen(["sh", "esteira", "front", "src/telas/inicio.js"], cwd=p, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-                                env={**AMBIENTE, "PULSO_SINAL": str(sinal)})
+                                env={**AMBIENTE, "PULSO_SINAL": str(sinal)}, encoding="utf-8")
     limite = time.time() + 120
     while not sinal.exists() and time.time() < limite and processo.poll() is None:
         time.sleep(0.1)
     durante = sorted(a.name for a in (p / ".delta-11/esteira/rodando").glob("*"))
-    Path(str(sinal) + ".solto").write_text("")
+    Path(str(sinal) + ".solto").write_text("", encoding="utf-8")
     saida = processo.communicate(timeout=300)[0]
     depois = sorted(a.name for a in (p / ".delta-11/esteira/rodando").glob("*"))
     certo = (processo.returncode == 0 and not sobra.exists() and durante == [f"front-{processo.pid}"] and not depois)
@@ -661,11 +681,11 @@ def caixa_nao_abre_app(p: Path) -> tuple[bool, str]:
     """A caixa nega abrir app, mandar ordem a outro programa, simular tecla, ligar serviço e chegar à tela: só a tela do app, na hora
     liberada. Provado sem abrir nada: o `open` e o `launchctl` não rodam, e um programa lá dentro não acha sessão de tela."""
     caixa = ["python3", "-I", "-B", ".claude/hooks/delta-11/caixa-do-produto.py"]
-    abre = subprocess.run([*caixa, "/usr/bin/open", "-h"], cwd=p, capture_output=True, text=True, env=AMBIENTE)  # inofensivo: nem a ajuda do open roda
-    liga = subprocess.run([*caixa, "/bin/launchctl", "print", "system"], cwd=p, capture_output=True, text=True, env=AMBIENTE)
+    abre = subprocess.run([*caixa, "/usr/bin/open", "-h"], cwd=p, capture_output=True, text=True, env=AMBIENTE, encoding="utf-8")  # inofensivo: nem a ajuda do open roda
+    liga = subprocess.run([*caixa, "/bin/launchctl", "print", "system"], cwd=p, capture_output=True, text=True, env=AMBIENTE, encoding="utf-8")
     escrever(p, "sessao.py", 'import ctypes, ctypes.util\ncg = ctypes.CDLL(ctypes.util.find_library("CoreGraphics"))\n'
                              'cg.CGSessionCopyCurrentDictionary.restype = ctypes.c_void_p\nprint("SESSAO" if cg.CGSessionCopyCurrentDictionary() else "SEM")\n')
-    tela = subprocess.run([*caixa, "python3", "-I", "sessao.py"], cwd=p, capture_output=True, text=True, env=AMBIENTE)
+    tela = subprocess.run([*caixa, "python3", "-I", "sessao.py"], cwd=p, capture_output=True, text=True, env=AMBIENTE, encoding="utf-8")
     barrado = lambda feito: feito.returncode == 71 or "Operation not permitted" in feito.stdout + feito.stderr  # a caixa negou rodar
     return barrado(abre) and barrado(liga) and "SEM" in tela.stdout, abre.stderr + liga.stderr + tela.stdout + tela.stderr
 
@@ -675,7 +695,7 @@ def copia_de_ataque(p: Path) -> tuple[bool, str]:
     entra nela pela caixa no modo de olhar, e o produto fica intacto."""
     nome = f"pulso-{os.getpid()}-{p.parent.name}"
     caixa = ["python3", "-I", "-B", ".claude/hooks/delta-11/caixa-do-produto.py"]
-    feito = subprocess.run([*caixa, "copia-de-ataque", nome], cwd=p, capture_output=True, text=True, env=AMBIENTE)
+    feito = subprocess.run([*caixa, "copia-de-ataque", nome], cwd=p, capture_output=True, text=True, env=AMBIENTE, encoding="utf-8")
     copia = Path(tempfile.gettempdir()).resolve() / f"delta11-ataque-{nome}"
     try:
         montada = (feito.returncode == 0 and (copia / "esteira").is_file() and not (copia / ".delta-11/quadro/camada-3").exists()
@@ -684,10 +704,10 @@ def copia_de_ataque(p: Path) -> tuple[bool, str]:
         escrever(copia, "src/telas/inicio.js", "BOM ataque\n")
         publicado = p.parent / f"{p.name}-publicado-no-ataque"
         r = subprocess.run([*caixa, "olhar", "--raiz", str(copia), "sh", "esteira", "front", "src/telas/inicio.js"], cwd=p, capture_output=True,
-                           text=True, env={**AMBIENTE, "PULSO_SEM_ENV": "1", "PULSO_PUBLICADO": str(publicado)}, timeout=300)
+                           text=True, env={**AMBIENTE, "PULSO_SEM_ENV": "1", "PULSO_PUBLICADO": str(publicado)}, timeout=300, encoding="utf-8")
         la = (r.returncode, r.stdout + r.stderr)
-        relato = subprocess.run([*caixa, "olhar", "relato-da-copia", nome], cwd=p, capture_output=True, text=True, env=AMBIENTE)
-        subprocess.run([*caixa, "olhar", "apagar-copia-de-ataque", nome], cwd=p, capture_output=True, text=True, env=AMBIENTE)
+        relato = subprocess.run([*caixa, "olhar", "relato-da-copia", nome], cwd=p, capture_output=True, text=True, env=AMBIENTE, encoding="utf-8")
+        subprocess.run([*caixa, "olhar", "apagar-copia-de-ataque", nome], cwd=p, capture_output=True, text=True, env=AMBIENTE, encoding="utf-8")
         certo = (montada and entrou(la) and git(copia if copia.exists() else p, "show", "HEAD:src/telas/inicio.js") in ("BOM ataque", "BOM")
                  and no_head(p, "src/telas/inicio.js") == "BOM\n" and not publicado.exists() and "ensaio" in la[1]
                  and relato.returncode == 0 and "ENTROU" in relato.stdout and not copia.exists())
@@ -767,6 +787,25 @@ def outros_jeitos_de_pular(p: Path) -> tuple[bool, str]:
     return all(certos), "\n".join(saidas)
 
 
+def esteira_roda_o_programa_em_python(p: Path) -> tuple[bool, str]:
+    """O `esteira` da raiz é a porta curta: roda o programa em Python do último commit, isolado (-I -B), e o sem-programa recusa."""
+    commit_por_baixo(p, {PROGRAMA_NO_PRODUTO: "import sys\nprint('DO-PY isolado=%d sem-bytecode=%d' % (sys.flags.isolated, sys.flags.dont_write_bytecode))\n"},
+                     "programa de mentira")
+    certo = esteira(p, "back", "x")
+    (p / PROGRAMA_NO_PRODUTO).unlink()
+    commit_por_baixo(p, {PROGRAMA_NO_PRODUTO: None}, "sem o programa")
+    sem = esteira(p, "back", "x")
+    return (certo[0] == 0 and "DO-PY isolado=1 sem-bytecode=1" in certo[1] and sem[0] == 1 and "não achei o programa da esteira" in sem[1]), certo[1] + sem[1]
+
+
+def caminhos_que_a_esteira_nao_leva(p: Path) -> tuple[bool, str]:
+    """`.git/config` (em qualquer escrita do caminho) e o que sai da pasta com `..` continuam recusados."""
+    recusas = [esteira(p, "back", ".git/config"), esteira(p, "back", "./.git/config"), esteira(p, "back", ".git//config"), esteira(p, "back", ".GIT/config"),
+               esteira(p, "back", "../fora.txt"), esteira(p, "back", "src/../.git/config"), esteira(p, "back", "/tmp/fora.txt")]
+    return (all(recusou(r, "a esteira não leva") for r in recusas[:4]) and all(recusou(r, "sai da pasta do produto") for r in recusas[4:]),
+            "".join(r[1] for r in recusas))
+
+
 CASOS = [
     ("entrega simples: entra com a marca, numa cópia limpa (com o .env, sem o trabalho pela metade), instala, monta e testa; índice acertado; relato inteiro", entrega_simples),
     ("fora do território: RECUSOU e nada entra", fora_do_territorio),
@@ -817,6 +856,8 @@ CASOS = [
     ("outros jeitos de pular ou desligar um teste (@Test(.disabled), #if false, a classe base tirada): pedem o aval; botao.disabled num teste honesto entra", outros_jeitos_de_pular),
     ("CLAUDE.md, AGENTS.md e .mcp.json em qualquer pasta são do motor", instrucao_numa_pasta_e_do_motor),
 ]
+CASOS.append(("o `esteira` da raiz roda o programa em Python do último commit, isolado; sem ele, recusa", esteira_roda_o_programa_em_python))
+CASOS.append(("`.git/config` (escrito de qualquer jeito), o caminho com `..` e o absoluto continuam recusados", caminhos_que_a_esteira_nao_leva))
 if CAIXA_DO_MAC:  # só no Mac, fora de outra caixa: a caixa do produto prende de verdade (como no pulso da trava)
     CASOS.append(("os comandos do produto rodam presos pela caixa do produto: não gravam na pasta principal nem em .git/", presa_pela_caixa))
     CASOS.append(("a cópia de ataque do Destruidor: o último commit, sem o quadro nem o .env; a esteira entra nela pela caixa sem publicar; o relato se lê pela caixa; a cópia se apaga", copia_de_ataque))
@@ -824,7 +865,247 @@ if CAIXA_DO_MAC:  # só no Mac, fora de outra caixa: a caixa do produto prende d
     CASOS.append(("app de Mac: publica no ambiente do dono que `ambiente:` declara; sem a linha, a caixa barra (ALERTA); fora dos lugares do dono, RECUSOU ensinando", ambiente_do_dono))
 
 
+# ---------------------------------------------------------------- Cópias pela esteira (Codex e Kimi): `sh esteira cronos --nova-copia <nome>`
+try:
+    import fcntl  # só o Mac e o Linux têm; no Windows o pulso diz PULADO antes de usar
+except ImportError:
+    fcntl = None
+import json
+
+COPIAS = ".claude/worktrees"
+SINAIS = ".delta-11/esteira/copias"
+
+
+def nova_copia(p: Path, nome: str, papel: str = "cronos", **ambiente: str) -> tuple[int, str]:
+    return esteira(p, papel, "--nova-copia", nome, **ambiente)
+
+
+def ramos_das_copias(p: Path) -> list[str]:
+    return git(p, "for-each-ref", "--format=%(refname:short)", "refs/heads/worktree-*").split()
+
+
+def sinais_das_copias(p: Path) -> list[str]:
+    return sorted(a.name for a in (p / SINAIS).glob("*.json")) if (p / SINAIS).is_dir() else []
+
+
+def nada_de_copia(p: Path) -> bool:
+    """Nenhuma cópia, nenhum ramo de cópia e nenhum sinal: a recusa não deixou sobra."""
+    pasta = p / COPIAS
+    return not (pasta.is_dir() and any(pasta.iterdir())) and not ramos_das_copias(p) and not sinais_das_copias(p) and git(p, "worktree", "list").count("\n") == 0
+
+
+def a_copia_nasce(p: Path) -> tuple[bool, str]:
+    """A cópia nasce como a do Claude Code: `.claude/worktrees/<nome>`, ramo `worktree-<nome>`, a partir do HEAD da pasta principal; devolve o caminho; deixa o sinal."""
+    antes = git(p, "rev-parse", "HEAD")
+    r = nova_copia(p, "cand-a")
+    c = p / COPIAS / "cand-a"
+    sinal = json.loads((p / SINAIS / "cand-a.json").read_text(encoding="utf-8")) if (p / SINAIS / "cand-a.json").is_file() else {}
+    certo = (entrou(r) and "CAMINHO: .claude/worktrees/cand-a" in r[1] and c.is_dir() and git(p, "rev-parse", "HEAD") == antes
+             and git(c, "rev-parse", "HEAD") == antes and git(c, "symbolic-ref", "--short", "HEAD") == "worktree-cand-a"
+             and (c / "src/telas/inicio.js").read_text(encoding="utf-8") == "BOM\n" and (c / ".claude/hooks/delta-11/esteira.py").is_file()
+             and not git(p, "status", "--porcelain") and not git(c, "status", "--porcelain") and str(c) in git(p, "worktree", "list")
+             and ramos_das_copias(p) == ["worktree-cand-a"] and sinal.get("base") == antes and sinal.get("ramo") == "worktree-cand-a" and sinal.get("criada_por") == "cronos"
+             and not (c / ".env").exists() and git(p, "branch", "--show-current") == "main")
+    return certo, r[1]
+
+
+def a_copia_leva_o_worktreeinclude(p: Path) -> tuple[bool, str]:
+    """Como o Claude Code: só o que casa com `.worktreeinclude` E o git ignora vai junto (o `.env`); um arquivo do git, com mudança sem commit, não vai."""
+    escrever(p, ".worktreeinclude", ".env\nsrc/telas/inicio.js\n.env.local\n")
+    escrever(p, "src/telas/inicio.js", "MUDADO SEM COMMIT\n")
+    r = nova_copia(p, "cand-env")
+    c = p / COPIAS / "cand-env"
+    certo = (entrou(r) and (c / ".env").read_text(encoding="utf-8") == "SEGREDO_DE_TESTE=1\n" and not (c / ".env.local").exists()
+             and (c / "src/telas/inicio.js").read_text(encoding="utf-8") == "BOM\n" and not git(c, "status", "--porcelain"))
+    return certo, r[1]
+
+
+def nome_que_nao_serve(p: Path) -> tuple[bool, str]:
+    """O nome tem só letras, números e hífen (sem começar por hífen, até 63 caracteres), um só: o resto RECUSOU, sem cópia, ramo nem sinal."""
+    saidas, certos = [], []
+    for nome in ("a b", "../fora", "-x", "a/b", "a_b", "açai", "", "x" * 64, "a;b", "$(id)", ".", ".."):
+        r = nova_copia(p, nome)
+        saidas.append(r[1])
+        certos.append(recusou(r, "letras, números e hífen"))
+    r = esteira(p, "cronos", "--nova-copia")
+    certos.append(recusou(r, "letras, números e hífen"))
+    r = esteira(p, "cronos", "--nova-copia", "a", "b")
+    certos.append(recusou(r, "letras, números e hífen"))
+    sobra = not nada_de_copia(p)
+    r = nova_copia(p, "x" * 63)  # o maior nome que serve
+    certos.append(entrou(r))
+    return all(certos) and not sobra and ramos_das_copias(p) == ["worktree-" + "x" * 63] and (p / COPIAS / ("x" * 63)).is_dir(), "\n".join(saidas[-3:]) + str(certos)
+
+
+def nome_que_ja_existe(p: Path) -> tuple[bool, str]:
+    """Nada que já exista: a mesma cópia, o mesmo nome com outras maiúsculas (o disco do Mac não as diferencia), um ramo ou uma pasta com o nome."""
+    primeira = nova_copia(p, "cand-a")
+    git(p, "branch", "worktree-so-o-ramo")
+    (p / COPIAS / "so-a-pasta").mkdir()
+    antes = git(p, "worktree", "list")
+    r = [nova_copia(p, n) for n in ("cand-a", "CAND-A", "so-o-ramo", "so-a-pasta")]
+    certo = entrou(primeira) and all(recusou(x, "já existe") for x in r) and git(p, "worktree", "list") == antes and sinais_das_copias(p) == ["cand-a.json"]
+    return certo, primeira[1] + "".join(x[1] for x in r)
+
+
+def so_quem_cria_candidatas(p: Path) -> tuple[bool, str]:
+    """Quem pode pedir a cópia é quem as rotas dizem que chama candidatas numa cópia isolada (o CRONOS): um Construtor, o Selador, o ATLAS e um nome qualquer, não."""
+    r = [nova_copia(p, "cand-a", papel) for papel in ("front", "shield", "back", "selador", "atlas", "arquiteto", "scout", "revisor", "qualquer-um")]
+    return all(recusou(x, "não cria cópias de candidata") for x in r) and nada_de_copia(p), "".join(x[1] for x in r[:2])
+
+
+def so_na_raiz_da_pasta_principal(p: Path) -> tuple[bool, str]:
+    """De uma subpasta, ou de dentro de uma cópia, RECUSOU: a cópia nasce na raiz da pasta principal."""
+    de_subpasta = subprocess.run(["sh", "../esteira", "cronos", "--nova-copia", "cand-sub"], cwd=p / "src", capture_output=True, text=True, env=AMBIENTE, timeout=300, encoding="utf-8")
+    de_subpasta_saida = (de_subpasta.returncode, de_subpasta.stdout + de_subpasta.stderr)
+    primeira = nova_copia(p, "cand-a")
+    de_dentro = esteira(p / COPIAS / "cand-a", "cronos", "--nova-copia", "cand-dentro")
+    certo = (recusou(de_subpasta_saida, "raiz da pasta principal") and entrou(primeira) and recusou(de_dentro, "raiz da pasta principal")
+             and ramos_das_copias(p) == ["worktree-cand-a"] and not (p / COPIAS / "cand-sub").exists() and not (p / COPIAS / "cand-dentro").exists()
+             and not (p / COPIAS / "cand-a" / COPIAS / "cand-dentro").exists())
+    return certo, de_subpasta_saida[1] + de_dentro[1]
+
+
+def com_a_esteira_ocupada(p: Path) -> tuple[bool, str]:
+    """Com a esteira ocupada por outra junção, RECUSOU, sem deixar sobra: pela trava de "um por vez" do commit, e por uma esteira de junção rodando (o sinal em rodando/)."""
+    trava = open(p / ".git/delta-11-esteira.lock", "w", encoding="utf-8")
+    fcntl.flock(trava, fcntl.LOCK_EX)
+    r1 = nova_copia(p, "cand-a")
+    fcntl.flock(trava, fcntl.LOCK_UN)
+    trava.close()
+    sem_sobra1 = nada_de_copia(p)
+    escrever(p, "src/telas/inicio.js", "BOM 4\n")
+    sinal = p.parent / f"{p.name}-sinal"
+    junta = subprocess.Popen(["sh", "esteira", "front", "src/telas/inicio.js"], cwd=p, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env={**AMBIENTE, "PULSO_SINAL": str(sinal)}, encoding="utf-8")
+    limite = time.time() + 120
+    while not sinal.exists() and time.time() < limite and junta.poll() is None:
+        time.sleep(0.1)
+    r2 = nova_copia(p, "cand-b")
+    sem_sobra2 = nada_de_copia(p)
+    Path(str(sinal) + ".solto").write_text("", encoding="utf-8")
+    saida = junta.communicate(timeout=300)[0]
+    r3 = nova_copia(p, "cand-c")  # acabou a junção: a cópia nasce
+    certo = (recusou(r1, "um por vez") and sem_sobra1 and recusou(r2, "juntando") and sem_sobra2 and junta.returncode == 0 and entrou(r3)
+             and ramos_das_copias(p) == ["worktree-cand-c"])
+    return certo, r1[1] + r2[1] + saida + r3[1]
+
+
+def varias_candidatas_nascem_juntas(p: Path) -> tuple[bool, str]:
+    """Três pedidos ao mesmo tempo (o CRONOS chama as candidatas juntas): as três nascem, cada uma com o próprio ramo e o próprio sinal, e uma não atrapalha a outra."""
+    nomes = ("cand-1", "cand-2", "cand-3")
+    processos = [subprocess.Popen(["sh", "esteira", "cronos", "--nova-copia", n], cwd=p, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=AMBIENTE, encoding="utf-8") for n in nomes]
+    saidas = [(x.wait(timeout=300), x.stdout.read()) for x in processos]
+    listadas = git(p, "worktree", "list")
+    certo = (all(entrou(s) for s in saidas) and ramos_das_copias(p) == sorted("worktree-" + n for n in nomes) and sinais_das_copias(p) == sorted(n + ".json" for n in nomes)
+             and all((p / COPIAS / n).is_dir() and str(p / COPIAS / n) in listadas for n in nomes) and not git(p, "status", "--porcelain"))
+    return certo, "".join(s[1] for s in saidas)
+
+
+def junta_a_copia_nova_e_descarta_as_outras(p: Path) -> tuple[bool, str]:
+    """A junção pela esteira funciona com a cópia que ela criou: a escolhida entra, as outras saem, e com elas o ramo, o sinal e o registro do git; as linhas ficam em candidatas/."""
+    for n in ("c1", "c2"):
+        nova_copia(p, n)
+    for n, texto in (("c1", "BOM da candidata\n"), ("c2", "BOM da outra\n")):
+        escrever(p / COPIAS / n, "src/telas/inicio.js", texto)
+        escrever(p / COPIAS / n, f".delta-11/quadro/camada-3/linhas/front-{n[1]}.md", "Situação: encerrado\n")
+    escrever(p / COPIAS / "c1", "src/telas/nova/tela.js", "nova\n")
+    r = esteira(p, "front", "--copia", ".claude/worktrees/c1", "--descartar", ".claude/worktrees/c2")
+    pasta = p / ".delta-11/quadro/camada-3/candidatas"
+    certo = (entrou(r) and no_head(p, "src/telas/inicio.js") == "BOM da candidata\n" and no_head(p, "src/telas/nova/tela.js") == "nova\n"
+             and (p / "src/telas/inicio.js").read_text(encoding="utf-8") == "BOM da candidata\n" and not (p / COPIAS / "c1").exists() and not (p / COPIAS / "c2").exists()
+             and (pasta / "c1-front-1.md").is_file() and (pasta / "c2-front-2.md").is_file() and ramos_das_copias(p) == [] and sinais_das_copias(p) == []
+             and git(p, "worktree", "list").count("\n") == 0 and git(p, "branch", "--show-current") == "main" and not git(p, "status", "--porcelain", "--", "src"))
+    return certo, r[1]
+
+
+def descarta_a_copia_nova(p: Path) -> tuple[bool, str]:
+    """Só o descarte (nenhuma candidata escolhida): a cópia, o ramo e o sinal saem, as linhas ficam, e o ramo principal não anda."""
+    antes = git(p, "rev-parse", "HEAD")
+    nova_copia(p, "c3")
+    escrever(p / COPIAS / "c3", "src/telas/inicio.js", "BOM sem uso\n")
+    escrever(p / COPIAS / "c3", ".delta-11/quadro/camada-3/linhas/front-3.md", "Situação: encerrado\n")
+    r = esteira(p, "front", "--descartar", ".claude/worktrees/c3")
+    certo = (entrou(r) and not (p / COPIAS / "c3").exists() and (p / ".delta-11/quadro/camada-3/candidatas/c3-front-3.md").is_file() and ramos_das_copias(p) == []
+             and sinais_das_copias(p) == [] and git(p, "rev-parse", "HEAD") == antes and git(p, "worktree", "list").count("\n") == 0 and (p / "src/telas/inicio.js").read_text(encoding="utf-8") == "BOM\n")
+    return certo, r[1]
+
+
+def copia_orfa_de_pasta_sumida(p: Path) -> tuple[bool, str]:
+    """Uma cópia da esteira cuja pasta sumiu: o próximo pedido tira o sinal, o registro do git e o ramo (se ele não tem commit da candidata); um ramo com commit fica."""
+    nova_copia(p, "x1")
+    nova_copia(p, "x2")
+    escrever(p / COPIAS / "x2", "src/telas/inicio.js", "trabalho da candidata\n")
+    git(p / COPIAS / "x2", "-c", "user.name=c", "-c", "user.email=c@x.invalid", "commit", "-qam", "commit da candidata")
+    shutil.rmtree(p / COPIAS / "x1")
+    shutil.rmtree(p / COPIAS / "x2")
+    r = nova_copia(p, "x3")
+    certo = (entrou(r) and "tirou a cópia órfã" in r[1] and sinais_das_copias(p) == ["x3.json"] and ramos_das_copias(p) == ["worktree-x2", "worktree-x3"]
+             and "x1" not in git(p, "worktree", "list") and "x2" not in git(p, "worktree", "list") and "tem commits da candidata" in r[1])
+    return certo, r[1]
+
+
+def copia_orfa_sem_camada_3(p: Path) -> tuple[bool, str]:
+    """Sem Camada 3 aberta, a cópia limpa que a esteira criou sai; a que tem trabalho fica (a esteira diz como descartá-la, guardando as linhas); com a Camada 3 aberta, nenhuma sai;
+    a cópia do Claude Code (sem sinal da esteira) nunca é tocada."""
+    escrever(p, ".worktreeinclude", ".env\n")  # cada cópia leva o `.env` (ignorado pelo git): ele não pode impedir a saída da cópia limpa
+    nova_copia(p, "y1")
+    nova_copia(p, "y2")
+    nova_copia(p, "y3")
+    escrever(p / COPIAS / "y2", "src/telas/nova.js", "trabalho\n")
+    candidata(p, "do-claude", {})  # a cópia do Claude Code: sem sinal
+    aberta = esteira(p, "--varrer-copias")
+    escrever(p, ".delta-11/quadro/camada-3/quadro.md", "# Quadro\n\nSituação: selado\n")
+    r = esteira(p, "--varrer-copias")
+    sobraram = sorted(a.name for a in (p / COPIAS).iterdir())
+    certo = ((p / COPIAS / "y2" / ".env").is_file() and aberta[0] == 0 and aberta[1].strip() == "" and r[0] == 0 and "- tirou a cópia órfã .claude/worktrees/y1" in r[1] and "- tirou a cópia órfã .claude/worktrees/y3" in r[1]
+             and "- A cópia .claude/worktrees/y2 (criada pela esteira) tem trabalho" in r[1] and "--descartar .claude/worktrees/y2" in r[1]
+             and sobraram == ["do-claude", "y2"] and sinais_das_copias(p) == ["y2.json"] and ramos_das_copias(p) == ["worktree-y2"])
+    return certo, aberta[1] + r[1] + str(sobraram)
+
+
+def o_aviso_de_abertura_tira_as_orfas(p: Path) -> tuple[bool, str]:
+    """O aviso de abertura (situacao.py) pede a limpeza: com a Camada 3 selada, a cópia limpa da esteira sai e o aviso diz; um produto sem sinais não é tocado nem fala disso."""
+    ganchos = p / ".claude/hooks/delta-11"
+    for arquivo in ("situacao.py", "registro_de_cronos.py", "motor.py", "carimbo.py", "impressao_digital.py"):
+        shutil.copy2(MOTOR / "ganchos" / arquivo, ganchos / arquivo)
+    shutil.copytree(MOTOR / "ganchos" / "motores", ganchos / "motores", ignore=shutil.ignore_patterns("__pycache__"))
+
+    def abertura() -> str:
+        return subprocess.run([sys.executable, "-I", "-B", str(ganchos / "situacao.py"), "claude-code"], input=json.dumps({"source": "startup", "session_id": "nova"}), capture_output=True,
+                              text=True, env={**AMBIENTE, "CLAUDE_PROJECT_DIR": str(p)}, encoding="utf-8").stdout
+    sem_sinais = abertura()
+    nova_copia(p, "z1")
+    nova_copia(p, "z2")
+    escrever(p / COPIAS / "z2", "src/telas/nova.js", "trabalho\n")
+    com_camada_aberta = abertura()
+    z1_com_camada_aberta = (p / COPIAS / "z1").exists()
+    escrever(p, ".delta-11/quadro/camada-3/quadro.md", "# Quadro\n\nSituação: selado\n")
+    depois = abertura()
+    certo = ("cópia" not in sem_sinais and z1_com_camada_aberta and "tirou a cópia órfã" not in com_camada_aberta and not (p / COPIAS / "z1").exists()
+             and "- tirou a cópia órfã .claude/worktrees/z1" in depois and "- A cópia .claude/worktrees/z2 (criada pela esteira) tem trabalho" in depois and (p / COPIAS / "z2").is_dir()
+             and sinais_das_copias(p) == ["z2.json"])
+    return certo, sem_sinais[-200:] + com_camada_aberta[-200:] + depois[-400:]
+
+
+CASOS.append(("`sh esteira cronos --nova-copia <nome>` cria `.claude/worktrees/<nome>` no ramo `worktree-<nome>`, a partir do HEAD, e devolve o caminho; deixa o sinal; a pasta principal não muda", a_copia_nasce))
+CASOS.append(("a cópia leva o que o `.worktreeinclude` manda e o git ignora (o `.env`); o arquivo do git com mudança sem commit não vai", a_copia_leva_o_worktreeinclude))
+CASOS.append(("nome que não serve (espaço, `..`, hífen na frente, barra, ponto e vírgula, acento, vazio, 64 caracteres, dois nomes, nenhum): RECUSOU, sem sobra; 63 caracteres servem", nome_que_nao_serve))
+CASOS.append(("nome que já existe (cópia, maiúsculas, ramo, pasta): RECUSOU, e nada muda", nome_que_ja_existe))
+CASOS.append(("só quem as rotas dizem (o CRONOS) cria cópia: Construtor, Selador, ATLAS e outros nomes, RECUSOU", so_quem_cria_candidatas))
+CASOS.append(("de uma subpasta ou de dentro de uma cópia, o pedido da cópia RECUSOU: ela nasce na raiz da pasta principal", so_na_raiz_da_pasta_principal))
+CASOS.append(("com a esteira ocupada (a trava de um por vez do commit; uma junção rodando), o pedido da cópia RECUSOU sem sobra; depois da junção, a cópia nasce", com_a_esteira_ocupada))
+CASOS.append(("três pedidos de cópia ao mesmo tempo: as três nascem, cada uma com ramo e sinal", varias_candidatas_nascem_juntas))
+CASOS.append(("a junção pela esteira da cópia nova: a escolhida entra, a outra sai, e saem o ramo, o sinal e o registro do git; as linhas ficam em candidatas/", junta_a_copia_nova_e_descarta_as_outras))
+CASOS.append(("o descarte pela esteira da cópia nova: sai a cópia, o ramo e o sinal; as linhas ficam; nada entra", descarta_a_copia_nova))
+CASOS.append(("cópia órfã de pasta sumida: o próximo pedido tira o sinal, o registro e o ramo (o ramo com commit da candidata fica, e a esteira diz)", copia_orfa_de_pasta_sumida))
+CASOS.append(("cópia órfã sem Camada 3 aberta: a limpa sai, a com trabalho fica com o aviso do descarte, a do Claude Code não é tocada; com a Camada 3 aberta, nenhuma sai", copia_orfa_sem_camada_3))
+CASOS.append(("o aviso de abertura tira as cópias órfãs que a esteira criou e diz o que tirou e o que espera decisão; sem sinais, não toca em nada", o_aviso_de_abertura_tira_as_orfas))
+
+
 def main() -> int:
+    if os.name == "nt":  # Junção do Windows: o que é só do Mac aparece como pulado, nunca como passou em silêncio
+        print("PULADO no Windows: os 67 casos montam o produto com roteiros `sh`, `sh esteira` e a caixa do produto, que são do Mac; a esteira no Windows (o servidor a roda pelo Python e os comandos vão ao PowerShell) é provada por provar-juncao-windows.py.")
+        return 0
     falhas: list[str] = []
     with tempfile.TemporaryDirectory() as tmp:
         base = Path(tmp).resolve()

@@ -71,7 +71,7 @@ Palavras proibidas: "lacuna", "dívida", "ressalva", "pendência", "pendente", "
 Única saída: o **decidido não fazer**. Só o ARQUITETO decide, só para o que **não** está no critério; o Selador confere.
 
 ## Quem fala com quem
-Só o **ATLAS** fala com o dono; pedido do dono que chegar a outro papel vai a ele. Falta o que só o dono dá (conta, credencial, gasto, ambiente, espaço livre, a tela do Mac dele ou conteúdo dele): é a chamada 2, pelo ATLAS. O canal de avisos do produto é uma lei, não um papel. Relatório longo vai para o registro do projeto.
+Só o **ATLAS** fala com o dono; pedido do dono que chegar a outro papel vai a ele. Falta o que só o dono dá (conta, credencial, gasto, ambiente, espaço livre, a tela do computador dele (no Mac) ou conteúdo dele): é a chamada 2, pelo ATLAS. O canal de avisos do produto é uma lei, não um papel. Relatório longo vai para o registro do projeto.
 
 ## Antes de afirmar
 Releia o texto da Luz, da regra ou do brief; nunca cite de memória. Brief e critério se escrevem em verbos concretos, nunca vagos (explorar, pensar, estudar). Quem pesquisa pergunta em que condições algo vale e quando não vale.
@@ -113,10 +113,9 @@ Você escreve só em (a trava barra o resto):
 - `.delta-11/regras/`: as regras do produto (Camada 2).
 - `.delta-11/quadro/<X>/abertura.md`: o critério da camada e o decidido não fazer.
 - `.delta-11/quadro/<X>/linhas/arquiteto-<n>.md`: a sua linha (nunca a de outro).
-- `.delta-11/registro/para-o-delta-11/`: achados sobre o próprio Delta-11, um arquivo por achado (só arquivo novo).
-- `.delta-11/registro/`: a história do projeto, um arquivo novo por registro (só arquivo novo).
-Você lê também: `.delta-11/luz.md`, `.delta-11/luz-compacta.md`, `.delta-11/luz/amostras/`, `.delta-11/estado/`, `.delta-11/licoes.md`, `.delta-11/quadro/<X>/inimigos.md`, `.delta-11/quadro/<X>/selo.md`, `.delta-11/quadro/<X>/escolha.md`, `.delta-11/quadro/<X>/candidatas/`, `.delta-11/quadro/<X>/`, `.delta-11/pausa.md`, `.delta-11/alarmes/`, `.delta-11/motor/modelos/testes-do-fruto.md`, `.delta-11/motor/modelos/linha.md`, `.delta-11/pedidos-das-leis/`, `.delta-11/motor/`, `.delta-11/tela-liberada.md`, `.delta-11/esteira/`, `CLAUDE.md`, `AGENTS.md`, `CLAUDE.local.md`, `.mcp.json`, `.worktreeinclude`, `.gitignore`, `esteira`, `.rascunho/`, `referencias/`, o código do produto e as cópias das candidatas (`.claude/worktrees/`).
-A trava barra a leitura do que não está nestas listas.
+- `.delta-11/registro/para-o-delta-11/`: achados sobre o Delta-11, um arquivo por achado (só arquivo novo).
+- `.delta-11/registro/`: a história do projeto (só arquivo novo).
+Fora daí, você lê tudo (o código e `.claude/worktrees/` inclusive) menos `.delta-11/teste-guardado/`, `.delta-11/leitor/`, `.delta-11/cofre/`, `.env`, `.env.local`; a trava os barra.
 `<X>` é a pasta da camada ou do pedido (`camada-3`, `pedido-12`).
 **Marcas:** quem recebe um recado só age pela marca, numa linha só dela (no fim da resposta, ou no começo da mensagem): `DISPARE O CRONOS: <X>`, `REABRA: <pasta da reaberta>`, `PARA O ATLAS:`, `PARA O ARQUITETO:`, `CAMADA SELADA: <X>` (e `— momento <n>`), `BRIEF DA CAMADA 1:`, `PRECISO DO DONO:`, `AVISO AO DONO:`, `ESPERANDO O TEMPO: <X>`, `PAUSADO: <X>`, `PARADA: <X>`, `PEDIDO FEITO: <X>`. Um aviso de término do CRONOS sem marca é queda: o ATLAS chama o ARQUITETO (o CRONOS caiu).
 

@@ -29,7 +29,6 @@ from __future__ import annotations
 import json
 import os
 import re
-import shutil
 import signal
 import subprocess
 import sys
@@ -196,16 +195,27 @@ class Negado(Exception):
     """O macOS negou uma permissão (sai com 3)."""
 
 
+def gaveta_do_mac():
+    """A gaveta do Mac (sistemas/mac.py), pelo caminho: ao lado deste programa (na pasta instalada) ou no motor (na fonte)."""
+    import importlib.util
+    for pasta in (AQUI / "sistemas", AQUI.parent / "sistemas"):
+        if (pasta / "__init__.py").is_file():
+            especificacao = importlib.util.spec_from_file_location("sistemas", pasta / "__init__.py")
+            modulo = importlib.util.module_from_spec(especificacao)
+            especificacao.loader.exec_module(modulo)
+            return modulo.carregar("mac")
+    raise Negado("falta a gaveta do sistema (sistemas/) ao lado deste programa: o motor do Delta-11 não está instalado por inteiro.")
+
+
 class Mac:
     """O que o programa pede ao Mac. O pulso troca por um de mentira, para provar as recusas sem janela de verdade."""
 
     def preso(self) -> bool:
-        return bool(shutil.which("sandbox-exec")) and subprocess.run(["sandbox-exec", "-p", "(version 1)(allow default)", "/usr/bin/true"],
-                                                                     capture_output=True).returncode != 0
+        return gaveta_do_mac().preso_em_outra_caixa()
 
     def jxa(self, modelo: str, *valores: str) -> str:
         try:
-            feito = subprocess.run(["osascript", "-l", "JavaScript", "-e", MODELOS[modelo], "--", *valores], capture_output=True, text=True, timeout=90)
+            feito = subprocess.run(["osascript", "-l", "JavaScript", "-e", MODELOS[modelo], "--", *valores], capture_output=True, text=True, encoding="utf-8", timeout=90)
         except subprocess.TimeoutExpired:
             raise Negado(NEGADO["esperando"])
         if feito.returncode != 0:
@@ -214,7 +224,7 @@ class Mac:
         return feito.stdout.strip()
 
     def abrir(self, comando: list[str]) -> tuple[int, str]:
-        feito = subprocess.run(comando, capture_output=True, text=True, timeout=60)
+        feito = subprocess.run(comando, capture_output=True, text=True, encoding="utf-8", timeout=60)
         return feito.returncode, (feito.stdout + feito.stderr).strip()
 
     def soltar(self, programa: Path, relato: Path) -> None:
@@ -223,7 +233,7 @@ class Mac:
             subprocess.Popen([str(programa)], cwd=str(RAIZ), stdout=saida, stderr=saida, stdin=subprocess.DEVNULL, start_new_session=True)
 
     def capturar(self, janela: int, arquivo: Path) -> tuple[int, str]:
-        feito = subprocess.run(["screencapture", "-x", "-o", "-l", str(janela), str(arquivo)], capture_output=True, text=True, timeout=60)
+        feito = subprocess.run(["screencapture", "-x", "-o", "-l", str(janela), str(arquivo)], capture_output=True, text=True, encoding="utf-8", timeout=60)
         return feito.returncode, (feito.stdout + feito.stderr).strip()
 
     def matar(self, pid: int) -> None:

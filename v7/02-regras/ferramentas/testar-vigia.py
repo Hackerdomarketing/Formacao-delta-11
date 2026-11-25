@@ -221,7 +221,7 @@ QUEBRAS_NAS_PAGINAS = {
 
 def rodar_vigia(raiz: Path, ambiente: dict[str, str]) -> subprocess.CompletedProcess:
     return subprocess.run([sys.executable, "-I", str(raiz / "ferramentas" / "conferir-regras.py")],
-                          capture_output=True, text=True, env=ambiente)
+                          capture_output=True, text=True, env=ambiente, encoding="utf-8")
 
 
 def copia_limpa(destino: Path) -> Path:
@@ -257,7 +257,7 @@ def e_repositorio_de_construcao() -> bool:
 def gancho_instalado() -> bool:
     """Onde a lei importa: o repositório real tem o gancho configurado e executável? Fora de um repositório, não se aplica."""
     sem_git = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}  # dentro de um gancho, GIT_DIR apontaria outro lugar
-    git = lambda *a: subprocess.run(["git", "-C", str(RAIZ), *a], capture_output=True, text=True, env=sem_git)
+    git = lambda *a: subprocess.run(["git", "-C", str(RAIZ), *a], capture_output=True, text=True, env=sem_git, encoding="utf-8")
     topo = git("rev-parse", "--show-toplevel")
     if topo.returncode != 0:
         return True
@@ -273,7 +273,7 @@ def testar_gancho(pasta: Path, ambiente: dict[str, str]) -> bool:
     regras.parent.mkdir(parents=True)
     for nome in ("fontes", "paginas", "ferramentas"):
         shutil.copytree(RAIZ / nome, regras / nome, ignore=shutil.ignore_patterns("__pycache__"))
-    git = lambda *a: subprocess.run(["git", "-C", str(pasta), *a], capture_output=True, text=True, env=ambiente)
+    git = lambda *a: subprocess.run(["git", "-C", str(pasta), *a], capture_output=True, text=True, env=ambiente, encoding="utf-8")
     git("init", "-q"); git("config", "user.email", "teste@exemplo"); git("config", "user.name", "teste")
     git("config", "core.hooksPath", "v7/02-regras/ferramentas/ganchos")
     git("add", "-A")
@@ -295,7 +295,7 @@ def testar_envio(pasta: Path, ambiente: dict[str, str]) -> bool:
         shutil.copytree(RAIZ / nome, regras / nome, ignore=shutil.ignore_patterns("__pycache__"))
     remoto = pasta.parent / "envio-remoto.git"
     subprocess.run(["git", "init", "-q", "--bare", str(remoto)], capture_output=True, env=ambiente)
-    git = lambda *a: subprocess.run(["git", "-C", str(pasta), *a], capture_output=True, text=True, env=ambiente)
+    git = lambda *a: subprocess.run(["git", "-C", str(pasta), *a], capture_output=True, text=True, env=ambiente, encoding="utf-8")
     git("init", "-q"); git("config", "user.email", "teste@exemplo"); git("config", "user.name", "teste")
     git("config", "core.hooksPath", "v7/02-regras/ferramentas/ganchos")
     git("add", "-A"); git("commit", "-q", "-m", "limpo")
@@ -307,6 +307,68 @@ def testar_envio(pasta: Path, ambiente: dict[str, str]) -> bool:
     return git("push", "-q", str(remoto), "HEAD:refs/heads/main").returncode != 0
 
 
+def testar_envio_sem_repetir(pasta: Path, ambiente: dict[str, str]) -> bool:
+    """O gancho de commit anota a impressão digital (a árvore do git) do que conferiu; o envio da mesma árvore sobe sem
+    conferir de novo. Uma árvore sem anotação (commit com --no-verify) é conferida no envio, e a recusa não vira anotação."""
+    regras = pasta / "v7" / "02-regras"
+    regras.parent.mkdir(parents=True)
+    for nome in ("fontes", "paginas", "ferramentas"):
+        shutil.copytree(RAIZ / nome, regras / nome, ignore=shutil.ignore_patterns("__pycache__"))
+    remoto = pasta.parent / "sem-repetir-remoto.git"
+    subprocess.run(["git", "init", "-q", "--bare", str(remoto)], capture_output=True, env=ambiente)
+    git = lambda *a: subprocess.run(["git", "-C", str(pasta), *a], capture_output=True, text=True, env=ambiente, encoding="utf-8")
+    git("init", "-q"); git("config", "user.email", "teste@exemplo"); git("config", "user.name", "teste")
+    git("config", "core.hooksPath", "v7/02-regras/ferramentas/ganchos")
+    git("add", "-A")
+    if git("commit", "-q", "-m", "limpo").returncode != 0:
+        return False  # o gancho recusou um commit limpo: travaria por outro motivo, o teste não vale
+    anotacoes = pasta / ".git" / "delta11-arvores-conferidas.txt"
+    arvore_limpa = git("rev-parse", "HEAD^{tree}").stdout.strip()
+    envio_limpo = git("push", str(remoto), "HEAD:refs/heads/main")
+    pulou_a_conferida = envio_limpo.returncode == 0 and "não confere de novo" in envio_limpo.stdout + envio_limpo.stderr
+    alvo = regras / "fontes" / "travas.md"
+    alvo.write_text(alvo.read_text(encoding="utf-8") + "\nO brief tem até 6 páginas.\n", encoding="utf-8")
+    git("add", "-A"); git("commit", "-q", "--no-verify", "-m", "sujo")
+    arvore_suja = git("rev-parse", "HEAD^{tree}").stdout.strip()
+    envio_sujo = git("push", str(remoto), "HEAD:refs/heads/main")
+    anotadas = anotacoes.read_text(encoding="utf-8").split() if anotacoes.is_file() else []
+    return pulou_a_conferida and arvore_limpa in anotadas and envio_sujo.returncode != 0 and arvore_suja not in anotadas
+
+
+ESPIAO_DO_GIT = """import os
+with open(os.environ["DELTA11_ESPIAO_DO_GIT"], "a", encoding="utf-8") as arquivo:
+    arquivo.write(" ".join(sorted(k for k in os.environ if k.startswith("GIT_"))) + "|\\n")
+"""
+
+
+def testar_pulsos_sem_o_git_de_quem_grava(pasta: Path, ambiente: dict[str, str]) -> bool:
+    """Os pulsos não recebem nenhuma variável GIT_* (num worktree, o git passa ao gancho o GIT_DIR do repositório de quem grava; o `git -c`, a configuração):
+    no lugar do vigia das regras, um espião anota o que recebeu no commit da pasta principal, no commit de um worktree (com `-c`) e no envio de um commit sem anotação."""
+    ferramentas = pasta / "v7" / "02-regras" / "ferramentas"
+    ferramentas.mkdir(parents=True)
+    shutil.copytree(RAIZ / "ferramentas" / "ganchos", ferramentas / "ganchos")
+    (ferramentas / "conferir-regras.py").write_text(ESPIAO_DO_GIT, encoding="utf-8")
+    anotado = pasta.parent / "espiao-do-git.txt"
+    com_espiao = {**ambiente, "DELTA11_ESPIAO_DO_GIT": str(anotado)}
+    remoto, outra = pasta.parent / "espiao-remoto.git", pasta.parent / "espiao-worktree"
+    subprocess.run(["git", "init", "-q", "--bare", str(remoto)], capture_output=True, env=com_espiao)
+    git = lambda onde, *a: subprocess.run(["git", "-C", str(onde), *a], capture_output=True, text=True, env=com_espiao, encoding="utf-8")
+    git(pasta, "init", "-q"); git(pasta, "config", "user.email", "teste@exemplo"); git(pasta, "config", "user.name", "teste")
+    git(pasta, "config", "core.hooksPath", "v7/02-regras/ferramentas/ganchos")
+    git(pasta, "add", "-A")
+    feitos = [git(pasta, "commit", "-q", "-m", "na pasta principal").returncode == 0,
+              git(pasta, "worktree", "add", "-q", "-b", "ramo", str(outra)).returncode == 0]
+    (outra / "um.txt").write_text("um\n", encoding="utf-8")
+    git(outra, "add", "-A")
+    feitos.append(git(outra, "-c", "core.hooksPath=v7/02-regras/ferramentas/ganchos", "commit", "-q", "-m", "no worktree").returncode == 0)
+    (outra / "dois.txt").write_text("dois\n", encoding="utf-8")
+    git(outra, "add", "-A")
+    feitos += [git(outra, "commit", "-q", "--no-verify", "-m", "sem anotação").returncode == 0,
+               git(outra, "push", "-q", str(remoto), "ramo").returncode == 0]
+    linhas = anotado.read_text(encoding="utf-8").splitlines() if anotado.is_file() else []
+    return all(feitos) and linhas == ["|", "|", "|"]  # três vezes o espião rodou (commit, commit no worktree, envio), e nenhuma com o git de quem grava
+
+
 def testar_chave_sem_marca(pasta: Path, ambiente: dict[str, str]) -> bool:
     """Com DELTA11_DENTRO_DO_PULSO=1 (sem o arquivo-marca), o gancho tem de rodar o pulso: aqui, num repositório sem o
     pulso, a falta dele faz o commit ser recusado."""
@@ -315,7 +377,7 @@ def testar_chave_sem_marca(pasta: Path, ambiente: dict[str, str]) -> bool:
     for nome in ("fontes", "paginas", "ferramentas"):
         shutil.copytree(RAIZ / nome, regras / nome, ignore=shutil.ignore_patterns("__pycache__"))
     (regras / "ferramentas" / "testar-vigia.py").write_text("import sys\nsys.exit(1)\n", encoding="utf-8")
-    git = lambda *a: subprocess.run(["git", "-C", str(pasta), *a], capture_output=True, text=True, env=ambiente)
+    git = lambda *a: subprocess.run(["git", "-C", str(pasta), *a], capture_output=True, text=True, env=ambiente, encoding="utf-8")
     git("init", "-q"); git("config", "user.email", "teste@exemplo"); git("config", "user.name", "teste")
     git("config", "core.hooksPath", "v7/02-regras/ferramentas/ganchos")
     git("add", "-A")
@@ -377,6 +439,14 @@ def main() -> int:
         print(f"  {'travou' if envio else 'PASSOU'} — gancho de envio: commit sujo feito sem o gancho (--no-verify) não sobe")
         if not envio:
             falhas.append("gancho de envio")
+        sem_repetir = testar_envio_sem_repetir(tmp / "sem-repetir", ambiente)
+        print(f"  {'ok' if sem_repetir else 'FALHOU'} — gancho de envio: o que o commit já conferiu sobe sem repetir; o resto é conferido")
+        if not sem_repetir:
+            falhas.append("envio sem repetir o que o commit conferiu")
+        sem_git = testar_pulsos_sem_o_git_de_quem_grava(tmp / "espiao", ambiente)
+        print(f"  {'ok' if sem_git else 'FALHOU'} — os ganchos rodam os pulsos sem nenhuma variável GIT_* de quem grava (o GIT_DIR de um worktree, o GIT_INDEX_FILE do commit, o `git -c`)")
+        if not sem_git:
+            falhas.append("pulsos com o git de quem grava")
         sem_marca = testar_chave_sem_marca(tmp / "chave", {**ambiente, "DELTA11_DENTRO_DO_PULSO": "1"})
         print(f"  {'travou' if sem_marca else 'PASSOU'} — a variável do pulso sozinha, sem o arquivo-marca, não pula o pulso")
         if not sem_marca:

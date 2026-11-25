@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -35,7 +36,7 @@ def de_fora(raiz: Path) -> tuple[list[str], set[str], list[str]]:
     """O que as leis que rodam fora deste computador deixaram no repositório remoto: correções (do SCOUT) e alarmes
     (devolve também os nomes dos alarmes de lá, com os resolvidos)."""
     import subprocess
-    git = lambda *a: subprocess.run(["git", "-C", str(raiz), *a], capture_output=True, text=True, timeout=15)
+    git = lambda *a: subprocess.run(["git", "-C", str(raiz), *a], capture_output=True, text=True, encoding="utf-8", timeout=15)
     try:
         if git("rev-parse", "--abbrev-ref", "@{u}").returncode != 0:
             return [], set(), []
@@ -62,7 +63,7 @@ def de_fora(raiz: Path) -> tuple[list[str], set[str], list[str]]:
         return hora_da_marca >= quando_la(nome) and (f"{nome}.resolvido" in remotos or marca_aqui.is_file())
     pendentes = sorted(a for a in (remotos - locais) | mudados_la if not a.endswith(".resolvido") and not resolvido_depois(a))
     novos_pedidos = sorted(a for a in pedidos_la - pedidos_aqui if not a.endswith(".tratado") and f"{a}.tratado" not in pedidos_la | pedidos_aqui)
-    for pedido in novos_pedidos:  # o ATLAS não tem terminal: o conteúdo vem aqui (ao encaminhar, ele escreve `<pedido>.tratado`)
+    for pedido in novos_pedidos:  # o ATLAS não abre arquivo pelo terminal para isso: o conteúdo vem aqui (ao encaminhar, ele escreve `<pedido>.tratado`)
         conteudo = git("show", f"@{{u}}:.delta-11/pedidos-das-leis/{pedido}").stdout.strip().splitlines()[:20]
         saida.append(f"- Pedido que uma lei do produto abriu no repositório remoto, {pedido}: " + " / ".join(conteudo))
     return saida, remotos, pendentes
@@ -76,13 +77,20 @@ def main() -> None:
         return
     reg.anotar_sono()
     origem, sessao = pedido["origem"] or "startup", pedido["sessao"]
-    raiz = motor.raiz(obrigatoria=False) or Path(os.getcwd())
+    raiz = motor.raiz(obrigatoria=False)
+    if raiz is None:  # sem `.delta-11` (renomeada ou apagada de fora): a foto da impressão digital ainda acha a pasta do produto
+        try:
+            import impressao_digital as foto_do_produto
+            raiz = foto_do_produto.raiz_pela_foto(pedido["pasta"] or os.getcwd())
+        except Exception:
+            raiz = None
+    raiz = raiz or Path(os.getcwd())
     mapa = json.loads((AQUI / "lugares.json").read_text(encoding="utf-8"))
     silencio = mapa["silencio_max_minutos"]
     # O registro de um CRONOS cuja conversa fechou fica: ele diz quem conduziu cada quadro por último (a trava não deixa
     # acordar um CRONOS de quadro velho). Quem trabalha agora é conferido pela conversa viva.
     quadro = raiz / ".delta-11" / "quadro"
-    desta = [r for r in reg.registros() if r.get("sessao") == sessao and r.get("trabalhando") and reg.roda(r.get("pid", 0)) and reg.ativo(r)]
+    desta = [r for r in reg.registros() if r.get("sessao") == sessao and r.get("trabalhando") and reg.roda(r.get("pid", 0), r.get("motor", ""), r.get("sessao", "")) and reg.ativo(r)]
     if origem in ("clear", "compact"):
         cabeca = "Situação do produto, contada pelo motor do Delta-11 depois de a conversa ser limpa ou resumida:"
     elif origem == "resume":
@@ -158,6 +166,24 @@ def main() -> None:
         linhas.append("- Pedidos que uma lei do produto abriu (trate como pedido do dono; depois escreva `<pedido>.tratado`): " + ", ".join(abertos_pelas_leis) + ".")
     todos_os_avisos = avisos + [f"{a} (no repositório remoto)" for a in do_remoto if a not in avisos]
     linhas.append(f"- Avisos do alarme do produto: {', '.join(todos_os_avisos)}." if todos_os_avisos else "- Nenhum aviso do alarme, aqui nem no repositório remoto.")
+    try:  # a impressão digital do produto (só com a porta do Codex): o que a trava não alcança, o motor confere
+        import impressao_digital as digital
+        if digital.ativa(raiz):
+            for nota in digital.aprovar_pelo_time(raiz):
+                linhas.insert(1, f"- Impressão digital: {nota}.")
+            mudou = digital.comparar(raiz)
+            if mudou:
+                linhas.insert(1, "- " + digital.frase_do_aviso(mudou))
+    except Exception as erro:
+        linhas.insert(1, f"- Não deu para conferir a impressão digital do produto ({type(erro).__name__}: {erro}): avise o dono antes de seguir.")
+    # Cópias pela esteira (Codex e Kimi): as cópias órfãs que a esteira criou saem (a esteira, com o programa dela, diz o que tirou e o que ficou esperando decisão)
+    sinais_de_copias = raiz / ".delta-11" / "esteira" / "copias"
+    if sinais_de_copias.is_dir() and any(sinais_de_copias.glob("*.json")) and (AQUI / "esteira.py").is_file():
+        try:
+            varreu = subprocess.run([sys.executable, "-I", "-B", str(AQUI / "esteira.py"), "--varrer-copias"], cwd=raiz, capture_output=True, text=True, encoding="utf-8", timeout=60)
+            linhas += [l for l in varreu.stdout.splitlines() if l.startswith("- ")]
+        except (OSError, subprocess.SubprocessError):
+            pass
     linhas.append(f"Hora agora: {time.strftime('%Y-%m-%d %H:%M %z')}. (silencio_max = {silencio} minutos)")
     print("\n".join(linhas))
 

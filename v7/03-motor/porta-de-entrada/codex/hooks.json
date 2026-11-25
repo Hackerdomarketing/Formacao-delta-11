@@ -1,0 +1,90 @@
+{
+ "description": "delta-11 v7: escrito pelo instalador do motor; o --atualizar o troca.",
+ "hooks": {
+  "PreToolUse": [
+   {
+    "matcher": "*",
+    "hooks": [
+     {
+      "type": "command",
+      "command": "{{PYTHON}} -B \"{{PASTA_DO_PRODUTO}}/.claude/hooks/delta-11/trava.py\" codex",
+      "timeout": 60
+     }
+    ]
+   }
+  ],
+  "PostToolUse": [
+   {
+    "matcher": "*",
+    "hooks": [
+     {
+      "type": "command",
+      "command": "{{PYTHON}} -B \"{{PASTA_DO_PRODUTO}}/.claude/hooks/delta-11/relogio.py\" codex",
+      "timeout": 30
+     }
+    ]
+   }
+  ],
+  "SessionStart": [
+   {
+    "matcher": "startup|resume|clear|compact|fork",
+    "hooks": [
+     {
+      "type": "command",
+      "command": "{{PYTHON}} -B \"{{PASTA_DO_PRODUTO}}/.claude/hooks/delta-11/situacao.py\" codex",
+      "timeout": 60
+     }
+    ]
+   }
+  ],
+  "SubagentStart": [
+   {
+    "matcher": "cronos|arquiteto",
+    "hooks": [
+     {
+      "type": "command",
+      "command": "{{PYTHON}} -B \"{{PASTA_DO_PRODUTO}}/.claude/hooks/delta-11/cronos-vivo.py\" codex",
+      "timeout": 30
+     }
+    ]
+   }
+  ],
+  "SubagentStop": [
+   {
+    "matcher": "documentador",
+    "hooks": [
+     {
+      "type": "command",
+      "command": "{{PYTHON}} -B \"{{PASTA_DO_PRODUTO}}/.claude/hooks/delta-11/guardar-registro.py\" codex",
+      "timeout": 60
+     }
+    ]
+   },
+   {
+    "matcher": "cronos",
+    "hooks": [
+     {
+      "type": "command",
+      "command": "{{PYTHON}} -B \"{{PASTA_DO_PRODUTO}}/.claude/hooks/delta-11/cronos-vivo.py\" codex",
+      "timeout": 30
+     },
+     {
+      "type": "command",
+      "command": "{{PYTHON}} -B \"{{PASTA_DO_PRODUTO}}/.claude/hooks/delta-11/guardar-registro.py\" codex",
+      "timeout": 60
+     }
+    ]
+   },
+   {
+    "matcher": "arquiteto",
+    "hooks": [
+     {
+      "type": "command",
+      "command": "{{PYTHON}} -B \"{{PASTA_DO_PRODUTO}}/.claude/hooks/delta-11/cronos-vivo.py\" codex",
+      "timeout": 30
+     }
+    ]
+   }
+  ]
+ }
+}

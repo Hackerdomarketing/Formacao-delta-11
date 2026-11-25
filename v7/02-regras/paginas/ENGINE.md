@@ -49,7 +49,7 @@ Palavras proibidas: "lacuna", "dívida", "ressalva", "pendência", "pendente", "
 Única saída: o **decidido não fazer**. Só o ARQUITETO decide, só para o que **não** está no critério; o Selador confere.
 
 ## Quem fala com quem
-Só o **ATLAS** fala com o dono; pedido do dono que chegar a outro papel vai a ele. Falta o que só o dono dá (conta, credencial, gasto, ambiente, espaço livre, a tela do Mac dele ou conteúdo dele): é a chamada 2, pelo ATLAS. O canal de avisos do produto é uma lei, não um papel. Relatório longo vai para o registro do projeto.
+Só o **ATLAS** fala com o dono; pedido do dono que chegar a outro papel vai a ele. Falta o que só o dono dá (conta, credencial, gasto, ambiente, espaço livre, a tela do computador dele (no Mac) ou conteúdo dele): é a chamada 2, pelo ATLAS. O canal de avisos do produto é uma lei, não um papel. Relatório longo vai para o registro do projeto.
 
 ## Antes de afirmar
 Releia o texto da Luz, da regra ou do brief; nunca cite de memória. Brief e critério se escrevem em verbos concretos, nunca vagos (explorar, pensar, estudar). Quem pesquisa pergunta em que condições algo vale e quando não vale.

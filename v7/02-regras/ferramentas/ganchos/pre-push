@@ -1,22 +1,50 @@
 #!/bin/sh
 # Lei "um fato, um lugar" do Delta-11 v7, no envio: o que vai para o GitHub passa pelas mesmas conferências do commit.
 # Pega o que o commit não pegou (rebase, commit com --no-verify, commit feito noutra máquina sem o gancho).
+# O que o gancho de commit deste computador já conferiu por inteiro (a mesma árvore, anotada em
+# .git/delta11-arvores-conferidas.txt) sobe sem repetir a bateria: são os mesmos arquivos, letra por letra. Commit com
+# --no-verify e commit de outra máquina não têm anotação; rebase que muda arquivos muda a árvore. Esses são conferidos.
 # O Git passa, pela entrada, uma linha por ramo enviado: <ramo local> <commit local> <ramo remoto> <commit remoto>.
 ZERO=0000000000000000000000000000000000000000
 FALHOU=0
+ANOTACOES="$(git rev-parse --git-common-dir)/delta11-arvores-conferidas.txt"
+# Os pulsos rodam sem nenhuma variável GIT_*, como à mão: o git as passa ao gancho, e num worktree o GIT_DIR e o GIT_INDEX_FILE apontam o
+# repositório de quem grava (e o `git -c` passa a configuração dele); com elas, um `git -C <produto de mentira>` dentro de um pulso
+# olharia esse repositório, não o de mentira. As conferências deste gancho (checkout-index, write-tree) continuam com elas.
+pulso() ( for variavel in $(env | sed -n 's/^\(GIT_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$variavel"; done; exec python3 "$@" )
 while read -r REF_LOCAL SHA_LOCAL REF_REMOTO SHA_REMOTO; do
   [ "$SHA_LOCAL" = "$ZERO" ] && continue
+  ARVORE=$(git rev-parse "$SHA_LOCAL^{tree}" 2>/dev/null)
+  if [ -n "$ARVORE" ] && [ -f "$ANOTACOES" ] && grep -qx "$ARVORE" "$ANOTACOES"; then
+    echo "Envio de $REF_LOCAL: estes mesmos arquivos já passaram pelas conferências do commit; não confere de novo."
+    continue
+  fi
+  FALHOU_AQUI=0
   COPIA=$(mktemp -d) || exit 1
   git archive "$SHA_LOCAL" | tar -x -C "$COPIA" || { rm -rf "$COPIA"; exit 1; }
   if [ -d "$COPIA/v7/02-regras" ]; then
-    python3 -I "$COPIA/v7/02-regras/ferramentas/conferir-regras.py" >/dev/null || { echo "Envio travado: o vigia das regras falhou em $REF_LOCAL (rode conferir-regras.py)."; FALHOU=1; }
+    pulso -I "$COPIA/v7/02-regras/ferramentas/conferir-regras.py" >"$COPIA/.saida-do-pulso" 2>&1 || { grep -v '^  ok' "$COPIA/.saida-do-pulso" | tail -15; echo "Envio travado: o vigia das regras falhou em $REF_LOCAL (rode conferir-regras.py)."; FALHOU_AQUI=1; }
     if [ -d "$COPIA/v7/03-motor" ]; then
-      python3 -I -B "$COPIA/v7/03-motor/ferramentas/montar-agentes.py" --conferir >/dev/null || { echo "Envio travado: agentes do motor desatualizados em $REF_LOCAL."; FALHOU=1; }
-      python3 -I -B "$COPIA/v7/03-motor/ferramentas/testar-trava.py" >/dev/null || { echo "Envio travado: o pulso da trava falhou em $REF_LOCAL."; FALHOU=1; }
-      python3 -I -B "$COPIA/v7/03-motor/ferramentas/testar-esteira.py" >/dev/null || { echo "Envio travado: o pulso da esteira falhou em $REF_LOCAL."; FALHOU=1; }
-      python3 -I -B "$COPIA/v7/03-motor/ferramentas/testar-instalador.py" >/dev/null || { echo "Envio travado: o pulso do instalador falhou em $REF_LOCAL."; FALHOU=1; }
+      pulso -I -B "$COPIA/v7/03-motor/ferramentas/montar-agentes.py" --conferir >"$COPIA/.saida-do-pulso" 2>&1 || { grep -v '^  ok' "$COPIA/.saida-do-pulso" | tail -15; echo "Envio travado: agentes do motor desatualizados em $REF_LOCAL."; FALHOU_AQUI=1; }
+      pulso -I -B "$COPIA/v7/03-motor/ferramentas/testar-trava.py" >"$COPIA/.saida-do-pulso" 2>&1 || { grep -v '^  ok' "$COPIA/.saida-do-pulso" | tail -15; echo "Envio travado: o pulso da trava falhou em $REF_LOCAL."; FALHOU_AQUI=1; }
+      pulso -I -B "$COPIA/v7/03-motor/ferramentas/testar-esteira.py" >"$COPIA/.saida-do-pulso" 2>&1 || { grep -v '^  ok' "$COPIA/.saida-do-pulso" | tail -15; echo "Envio travado: o pulso da esteira falhou em $REF_LOCAL."; FALHOU_AQUI=1; }
+      pulso -I -B "$COPIA/v7/03-motor/ferramentas/testar-instalador.py" >"$COPIA/.saida-do-pulso" 2>&1 || { grep -v '^  ok' "$COPIA/.saida-do-pulso" | tail -15; echo "Envio travado: o pulso do instalador falhou em $REF_LOCAL."; FALHOU_AQUI=1; }
+      pulso -I -B "$COPIA/v7/03-motor/ferramentas/testar-motores.py" >"$COPIA/.saida-do-pulso" 2>&1 || { grep -v '^  ok' "$COPIA/.saida-do-pulso" | tail -15; echo "Envio travado: o pulso dos motores falhou em $REF_LOCAL."; FALHOU_AQUI=1; }
+      pulso -I -B "$COPIA/v7/03-motor/ferramentas/testar-servidor.py" >"$COPIA/.saida-do-pulso" 2>&1 || { grep -v '^  ok' "$COPIA/.saida-do-pulso" | tail -15; echo "Envio travado: o pulso do servidor do Delta-11 falhou em $REF_LOCAL."; FALHOU_AQUI=1; }
+      # Etapa 2 — Kimi Code
+      pulso -I -B "$COPIA/v7/03-motor/ferramentas/testar-kimi.py" >"$COPIA/.saida-do-pulso" 2>&1 || { grep -v '^  ok' "$COPIA/.saida-do-pulso" | tail -15; echo "Envio travado: o pulso da porta do Kimi Code falhou em $REF_LOCAL."; FALHOU_AQUI=1; }
+      pulso -I -B "$COPIA/v7/03-motor/ferramentas/testar-passagem.py" >"$COPIA/.saida-do-pulso" 2>&1 || { grep -v '^  ok' "$COPIA/.saida-do-pulso" | tail -15; echo "Envio travado: o pulso da passagem do v6 falhou em $REF_LOCAL."; FALHOU_AQUI=1; }
+      pulso -I -B "$COPIA/v7/03-motor/ferramentas/testar-codex.py" >"$COPIA/.saida-do-pulso" 2>&1 || { grep -v '^  ok' "$COPIA/.saida-do-pulso" | tail -15; echo "Envio travado: o pulso do Codex falhou em $REF_LOCAL."; FALHOU_AQUI=1; }  # Etapa 1 — Codex
+      for TESTE in testar-config-codex.py testar-codex-agentes.py testar-cua-repl.py; do
+        pulso -I -B "$COPIA/v7/03-motor/ferramentas/$TESTE" >"$COPIA/.saida-do-pulso" 2>&1 || { tail -20 "$COPIA/.saida-do-pulso"; echo "Envio travado: $TESTE falhou em $REF_LOCAL."; FALHOU_AQUI=1; }
+      done
+      pulso -I -B "$COPIA/v7/03-motor/ferramentas/testar-impressao-digital.py" >"$COPIA/.saida-do-pulso" 2>&1 || { grep -v '^  ok' "$COPIA/.saida-do-pulso" | tail -15; echo "Envio travado: o pulso da impressão digital falhou em $REF_LOCAL."; FALHOU_AQUI=1; }  # Etapa 1 — Codex
+      pulso -I -B "$COPIA/v7/03-motor/ferramentas/testar-portas-do-atlas.py" >"$COPIA/.saida-do-pulso" 2>&1 || { grep -v '^  ok' "$COPIA/.saida-do-pulso" | tail -15; echo "Envio travado: o pulso das portas do ATLAS falhou em $REF_LOCAL."; FALHOU_AQUI=1; }  # as portas do ATLAS (2026-11-22)
+      # Etapa 4 — Kilo
+      pulso -I -B "$COPIA/v7/03-motor/ferramentas/testar-kilo.py" >"$COPIA/.saida-do-pulso" 2>&1 || { grep -v '^  ok' "$COPIA/.saida-do-pulso" | tail -15; echo "Envio travado: o pulso da porta do Kilo Code falhou em $REF_LOCAL (rode testar-kilo.py)."; FALHOU_AQUI=1; }
     fi
   fi
   rm -rf "$COPIA"
+  if [ "$FALHOU_AQUI" = 1 ]; then FALHOU=1; elif [ -n "$ARVORE" ]; then echo "$ARVORE" >>"$ANOTACOES" 2>/dev/null; fi
 done
 exit $FALHOU

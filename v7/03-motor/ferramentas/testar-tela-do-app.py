@@ -19,6 +19,10 @@ import tempfile
 import time
 from pathlib import Path
 
+if os.name == "nt":  # o `python -I` ignora o PYTHONUTF8: sem isto a saída iria na página de códigos do Windows e um `\ufffd` derrubaria o pulso
+    for _fluxo in (sys.stdout, sys.stderr):
+        _fluxo.reconfigure(encoding="utf-8", errors="replace")
+
 MOTOR = Path(__file__).resolve().parent.parent
 PROGRAMA = MOTOR / "ganchos" / "tela-do-app.py"
 _spec = importlib.util.spec_from_file_location("tela_do_app", PROGRAMA)
@@ -217,7 +221,7 @@ def casos_simulados(base: Path) -> list[tuple[str, bool]]:
     caso("`abrir` sem `ambiente:`: o pacote Gastos.app da montagem", pedidos_de(mac, "open") == [("open", str(da_montagem / "build" / "Gastos.app"))])
     programa = produto(base, "programa", "app: Gastos\n")
     (programa / ".build" / "debug").mkdir(parents=True)
-    (programa / ".build" / "debug" / "Gastos").write_text("#!/bin/sh\n")
+    (programa / ".build" / "debug" / "Gastos").write_text("#!/bin/sh\n", encoding="utf-8")
     (programa / ".build" / "debug" / "Gastos").chmod(0o755)
     mac = MacDeMentira(aberto=False)
     pedir(programa, mac, "abrir")
@@ -245,7 +249,7 @@ def casos_simulados(base: Path) -> list[tuple[str, bool]]:
              and {"automacao": "Automação", "acessibilidade": "Acessibilidade"}[qual] in texto)
     caso("os modelos fixos não montam código com texto de fora (sem eval nem do shell script)", not any(
         "eval(" in m or "do shell script" in m or "doShellScript" in m for m in tela.MODELOS.values()))
-    feito = subprocess.run([sys.executable, "-I", "-B", ".claude/hooks/delta-11/tela-do-app.py"], cwd=p, capture_output=True, text=True)
+    feito = subprocess.run([sys.executable, "-I", "-B", ".claude/hooks/delta-11/tela-do-app.py"], cwd=p, capture_output=True, text=True, encoding="utf-8")
     caso("o programa, sem ação, sai com 2 e diz RECUSOU", feito.returncode == 2 and "RECUSOU" in feito.stderr)
     return resultados
 
@@ -258,7 +262,7 @@ def ensaio_de_verdade(base: Path) -> tuple[bool | None, str]:
     passos = []
 
     def rodar(*argumentos: str) -> subprocess.CompletedProcess:
-        feito = subprocess.run([sys.executable, "-I", "-B", ".claude/hooks/delta-11/tela-do-app.py", *argumentos], cwd=p, capture_output=True, text=True, timeout=180)
+        feito = subprocess.run([sys.executable, "-I", "-B", ".claude/hooks/delta-11/tela-do-app.py", *argumentos], cwd=p, capture_output=True, text=True, timeout=180, encoding="utf-8")
         passos.append(f"{' '.join(argumentos)} -> {feito.returncode}: {(feito.stdout + feito.stderr).strip()[:160]}")
         return feito
     try:
@@ -276,6 +280,9 @@ def ensaio_de_verdade(base: Path) -> tuple[bool | None, str]:
 
 
 def main() -> int:
+    if os.name == "nt":  # Junção do Windows: o que é só do Mac aparece como pulado, nunca como passou em silêncio
+        print("PULADO no Windows: a tela do app é do Mac (a janela, o Accessibility e o sandbox-exec); no Windows o servidor nem oferece a ferramenta.")
+        return 0
     falhas = []
     with tempfile.TemporaryDirectory() as tmp:
         base = Path(tmp).resolve()

@@ -20,7 +20,7 @@ FORA = [".delta-11/cofre", ".delta-11/teste-guardado", ".delta-11/leitor"]
 
 
 def git(*args: str) -> subprocess.CompletedProcess:
-    return subprocess.run(["git", *args], capture_output=True, text=True, timeout=60)
+    return subprocess.run(["git", *args], capture_output=True, text=True, encoding="utf-8", timeout=60)
 
 
 def juntar_o_remoto() -> bool:
@@ -63,7 +63,7 @@ def guardar() -> None:
         return
     with tempfile.TemporaryDirectory() as pasta:
         ambiente = {**os.environ, "GIT_INDEX_FILE": str(Path(pasta) / "indice")}
-        aqui = lambda *a: subprocess.run(["git", *a], capture_output=True, text=True, timeout=60, env=ambiente)
+        aqui = lambda *a: subprocess.run(["git", *a], capture_output=True, text=True, encoding="utf-8", timeout=60, env=ambiente)
         aqui("read-tree", antes)
         if aqui("add", "-A", "--", ".delta-11").returncode != 0:
             return
@@ -88,6 +88,14 @@ def main() -> None:
 if __name__ == "__main__":
     try:
         main()
+    except Exception:
+        pass
+    try:  # o SubagentStop do Codex exige JSON na saída (texto simples é inválido): `{}`; o Claude Code não quer nada
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        import motor
+        vazia = motor.resposta_vazia()
+        if vazia:
+            print(vazia)
     except Exception:
         pass
     sys.exit(0)

@@ -18,7 +18,7 @@
 ## As 2 chamadas fora dos momentos
 O ATLAS anota cada uma num arquivo novo do registro.
 1. **A Luz precisa mudar:** seguir a Luz levaria a contradizer a frase dela ou um critério, ou a uma ação sem volta (apagar dados, envio em massa, cobrança) que ela não prevê. Caso que a Luz só não cobre não é chamada. O ATLAS a mostra. Respostas: Aceitar (a Luz muda) · Propor outra (o dono diz qual) · Pausar.
-2. **Falta algo do dono:** do que só ele dá (a lista está no núcleo), algo que a Luz não combinou, que ele combinou e ainda não entregou, ou que venceu. Respostas: Entregar (a tela do Mac: pelo tempo que o time propõe) · Recusar (fora do critério, vira decidido não fazer; no critério, é a chamada 1) · Pausar.
+2. **Falta algo do dono:** do que só ele dá (a lista está no núcleo), algo que a Luz não combinou, que ele combinou e ainda não entregou, ou que venceu. Respostas: Entregar (a tela do computador, no Mac: pelo tempo que o time propõe) · Recusar (fora do critério, vira decidido não fazer; no critério, é a chamada 1) · Pausar.
 
 Gosto, texto, cor e comportamento nunca geram chamada; mostrar a mudança que ele pediu é resposta.
 

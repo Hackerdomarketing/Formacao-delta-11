@@ -14,9 +14,9 @@ no sono, e desconta essa diferença de toda idade que mede.
 from __future__ import annotations
 
 import json
+import hashlib
 import os
 import re
-import subprocess
 import time
 from pathlib import Path
 
@@ -149,7 +149,7 @@ def esteiras_rodando(raiz: Path | None = None) -> list[tuple[list[str], list[str
             linhas = sinal.read_text(encoding="utf-8").splitlines()
         except OSError:
             continue
-        comeco = subprocess.run(["ps", "-o", "lstart=", "-p", m.group(2)], capture_output=True, text=True).stdout.strip()
+        comeco = motor.gaveta_do_sistema().inicio_do_processo(m.group(2))
         if not comeco or len(linhas) < 2 or linhas[1].strip() != comeco:
             try:
                 sinal.unlink()  # o processo morreu (ou o número é de outro): o sinal sai
@@ -179,9 +179,10 @@ def processo_da_conversa() -> int:
     return motor.processo_do_motor()
 
 
-def roda(pid: int) -> bool:
-    """A conversa daquele processo ainda roda (o processo vive e é do programa de agentes)."""
-    return motor.processo_vivo(pid)
+def roda(pid: int, programa: str = "", sessao: str = "") -> bool:
+    """A conversa daquele processo ainda roda (o processo vive e é do programa de agentes que gravou o registro: o campo `motor`; a `sessao` é
+    a conversa dele, que o Codex confere pelo arquivo da conversa)."""
+    return motor.processo_vivo(pid, programa, sessao)
 
 
 def registros() -> list[dict]:
@@ -200,13 +201,153 @@ def registros() -> list[dict]:
 
 def gravar(nome: str, dado: dict) -> None:
     PASTA.mkdir(exist_ok=True)
-    (PASTA / nome).write_text(json.dumps({k: v for k, v in dado.items() if not k.startswith("_")}), encoding="utf-8")
+    destino = PASTA / nome
+    provisorio = PASTA / f".registro-{os.getpid()}-{time.time_ns()}.tmp"
+    provisorio.write_text(json.dumps({k: v for k, v in dado.items() if not k.startswith("_")}), encoding="utf-8")
+    os.replace(provisorio, destino)
+
+
+def nome_do_registro(agente: str) -> str:
+    """Um nome de tarefa (/root/...) nunca vira caminho no disco."""
+    return (agente if re.fullmatch(r"[A-Za-z0-9_-]+", agente) else "codex-" + hashlib.sha256(agente.encode()).hexdigest()) + ".json"
+
+
+def refere_ao_agente(r: dict, alvo: str) -> bool:
+    if not alvo:
+        return False
+    if alvo in (r.get("agente"), r.get("tarefa_canonica")):
+        return True
+    return "/" not in alvo and alvo == r.get("tarefa")
+
+
+def _acao_codex(pedido: dict) -> tuple[Path, str]:
+    identidade = [pedido.get("sessao"), pedido.get("tool_use_id")]
+    nome = hashlib.sha256(json.dumps(identidade).encode()).hexdigest()
+    dados = [*identidade, pedido.get("papel"), pedido.get("agente_id"), pedido.get("ferramenta_original"), pedido.get("entrada_original"), pedido.get("dados")]
+    selo = hashlib.sha256(json.dumps(dados, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+    return PASTA / "acoes-codex" / (nome + ".json"), selo
+
+
+def preparar_acao_codex(pedido: dict) -> None:
+    """Reserva uma chamada já liberada; nenhuma ação é dada como executada no PreToolUse."""
+    if not pedido.get("tool_use_id") or not pedido.get("sessao") or not pedido.get("acao_de_agente"):
+        return
+    arquivo, selo = _acao_codex(pedido)
+    arquivo.parent.mkdir(parents=True, exist_ok=True)
+    arquivo.write_text(json.dumps({"selo": selo, "quando": time.time()}), encoding="utf-8")
+
+
+def _resultado_codex(valor):
+    """Saída nativa JSON, ou o mesmo JSON num bloco textual; erro e formato desconhecido não confirmam ação."""
+    if isinstance(valor, str):
+        try:
+            return _resultado_codex(json.loads(valor))
+        except ValueError:
+            return None
+    if not isinstance(valor, dict) or valor.get("isError") or valor.get("error"):
+        return None
+    if "content" in valor:
+        if valor.get("isError") is not False or not isinstance(valor["content"], list):
+            return None
+        textos = [b.get("text", "") for b in valor["content"] if isinstance(b, dict) and b.get("type") == "text"]
+        return _resultado_codex("".join(textos))
+    return valor
+
+
+def registrar_resultado_codex(pedido: dict) -> None:
+    """Confirma apenas o Post da chamada liberada, com mesma sessão, id e argumentos. É idempotente."""
+    if pedido.get("motor") != "codex" or pedido.get("evento") != "depois":
+        return
+    agente = pedido.get("agente_id") or ""
+    if agente:
+        conhecido = registro_do_agente_codex(agente)
+        if conhecido and conhecido.get("trabalhando"):
+            antigo = conhecido.get("_arquivo")
+            if conhecido["agente"] != agente:
+                conhecido["agente"] = agente
+                conversa = motor.tradutor_de("codex").arquivo_da_conversa(agente)
+                if conversa:
+                    conhecido["conversa_do_agente"] = str(conversa)
+            conhecido["ultimo_sinal"] = time.time()
+            gravar(nome_do_registro(conhecido["agente"]), conhecido)
+            if antigo and Path(antigo).name != nome_do_registro(conhecido["agente"]):
+                Path(antigo).unlink(missing_ok=True)
+    if not pedido.get("acao_de_agente") or not pedido.get("tool_use_id") or "tool_response" not in pedido:
+        return
+    arquivo, selo = _acao_codex(pedido)
+    try:
+        antes = json.loads(arquivo.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return
+    if antes.get("selo") != selo or not 0 <= time.time() - antes.get("quando", 0) <= 600:
+        return
+    arquivo.unlink(missing_ok=True)  # até a falha consome a chamada; nunca repete efeitos
+    resposta = _resultado_codex(pedido["tool_response"])
+    acao, dados = pedido["acao_de_agente"], pedido.get("dados", {})
+    sessao = pedido["sessao"]
+    if acao == "iniciar":
+        if dados.get("subagent_type") != "cronos" or not isinstance(resposta, dict):
+            return
+        agente = resposta.get("agent_id") or ""
+        tarefa = resposta.get("task_name") or ""
+        if not ((isinstance(agente, str) and re.fullmatch(r"[A-Za-z0-9_-]+", agente)) or
+                (isinstance(tarefa, str) and re.fullmatch(r"/root(?:/[A-Za-z0-9_-]+)+", tarefa))):
+            return
+        declarado = dados.get("quadro_declarado") if dados.get("quadro_declarado_origem") == "task_name" else ""
+        no_texto = QUADRO_NA_MENSAGEM.search(dados.get("prompt") or "")
+        quadro = declarado or (no_texto.group(1).lower() if no_texto else "")
+        if not quadro:
+            return
+        curta = dados.get("task_name") or (tarefa.rsplit("/", 1)[-1] if tarefa else "")
+        if tarefa and tarefa.rsplit("/", 1)[-1] != curta:
+            return  # a resposta deve identificar a mesma tarefa solicitada e conferida
+        meus = [r for r in registros() if r.get("motor") == "codex" and r.get("sessao") == sessao]
+        conhecido = next((r for r in meus if r.get("agente") and
+                          ((agente and r["agente"] == agente) or (curta and r.get("tarefa") == curta))), None)
+        # SubagentStart/Stop podem ter rodado antes deste Post. Ele só acrescenta os aliases, sem ressuscitar um encerrado.
+        if conhecido is None:
+            conhecido = next((r for r in meus if not r.get("agente") and r.get("quadro") == quadro
+                              and r.get("tarefa", "") == curta), {})
+            if conhecido.get("_arquivo"):
+                Path(conhecido["_arquivo"]).unlink(missing_ok=True)
+            conhecido.update(agente=agente or "codex-" + hashlib.sha256((sessao + tarefa).encode()).hexdigest(),
+                             quadro=quadro, sessao=sessao, motor="codex", pid=processo_da_conversa(),
+                             trabalhando=True, inicio_da_vez=antes["quando"], mudou=antes["quando"], ultimo_sinal=time.time())
+        conhecido.update(tarefa=curta)
+        if tarefa:
+            conhecido["tarefa_canonica"] = tarefa
+        gravar(nome_do_registro(conhecido["agente"]), conhecido)
+        return
+    alvo = dados.get("to") if acao == "retomar" else dados.get("task_id")
+    conhecidos = [r for r in registros() if r.get("motor") == "codex" and r.get("sessao") == sessao and refere_ao_agente(r, alvo or "")]
+    if len(conhecidos) != 1:
+        return
+    r = conhecidos[0]
+    if acao == "parar" and isinstance(resposta, dict) and "previous_status" in resposta:
+        parado(r["agente"])
+    elif acao == "retomar" and (pedido["tool_response"] == "" or
+            isinstance(resposta, dict) and (resposta.get("submission_id") or resposta.get("status") == "running")):
+        if not r.get("trabalhando") and r.get("mudou", 0) <= antes["quando"]:
+            r.update(trabalhando=True, inicio_da_vez=time.time(), mudou=time.time(), ultimo_sinal=time.time())
+            gravar(nome_do_registro(r["agente"]), r)
+
+
+def registro_do_agente_codex(agente: str, sessao: str = "", conversa: str = "") -> dict | None:
+    """Casa o id do hook com o nome canônico devolvido por spawn, sem ler as mensagens da conversa."""
+    meus = [r for r in registros() if r.get("motor") == "codex" and (not sessao or r.get("sessao") == sessao)]
+    direto = next((r for r in meus if r.get("agente") == agente), None)
+    if direto:
+        return direto
+    tradutor = motor.tradutor_de("codex")
+    identidade = tradutor.identidade_do_agente(agente, conversa)
+    return next((r for r in meus if identidade.get("pai") == r.get("sessao") and
+                 identidade.get("tarefa") and identidade["tarefa"] == r.get("tarefa_canonica")), None)
 
 
 def trabalhando_em(quadro: str) -> list[dict]:
     """CRONOS desse quadro que estão trabalhando agora, numa conversa que ainda roda."""
     return [r for r in registros() if (r.get("quadro") == quadro or quadro in r.get("quadros", [])) and r.get("trabalhando")
-            and roda(r.get("pid", 0)) and ativo(r)]
+            and roda(r.get("pid", 0), r.get("motor", ""), r.get("sessao", "")) and ativo(r)]
 
 
 def velho(registro: dict) -> bool:
@@ -223,8 +364,8 @@ def parado(agente: str) -> None:
             if r.get("trabalhando") and r.get("inicio_da_vez"):
                 somar_trabalho(r.get("quadro", ""), vez_acordada(r))
             r.update({"trabalhando": False, "mudou": time.time(), "inicio_da_vez": 0})
-            gravar(f"{agente}.json", r)
-    (ARQUITETOS / f"{agente}.json").unlink(missing_ok=True)  # um ARQUITETO parado também deixa de barrar os outros
+            gravar(nome_do_registro(agente), r)
+    (ARQUITETOS / nome_do_registro(agente)).unlink(missing_ok=True)  # um ARQUITETO parado também deixa de barrar os outros
 
 
 def quadro_aberto(raiz: Path, quadro: str) -> bool:
@@ -304,7 +445,7 @@ def trabalho(quadro: str) -> int:
     except (OSError, ValueError):
         feito = 0.0
     em_curso = sum(vez_acordada(r) for r in registros()
-                   if r.get("quadro") == quadro and r.get("trabalhando") and r.get("inicio_da_vez") and roda(r.get("pid", 0)))
+                   if r.get("quadro") == quadro and r.get("trabalhando") and r.get("inicio_da_vez") and roda(r.get("pid", 0), r.get("motor", ""), r.get("sessao", "")))
     return int(feito + em_curso)
 
 
@@ -330,6 +471,13 @@ def ativo(registro: dict) -> bool:
     """Um CRONOS parado sem o gancho de fim (caído, interrompido) deixa de contar quando a conversa toda para de mudar
     por `silencio_max` com o Mac acordado: a dele e a dos agentes que ele chamou (esperando um lote longo, só a dos
     chamados muda). Uma esteira rodando num quadro dele é sinal: o Construtor espera a entrega, sem escrever."""
+    if registro.get("motor") == "codex":
+        quadros = {registro.get("quadro"), *registro.get("quadros", [])} - {None, ""}
+        if any(set(dela) & quadros for _, dela in esteiras_rodando()):
+            return True
+        sinais = motor.tradutor_de("codex").sinais_do_agente(registro)
+        sinais.append(registro.get("ultimo_sinal") or registro.get("mudou") or registro.get("quando") or 0)
+        return acordado_desde(max(sinais)) < int(mapa()["silencio_max_minutos"]) * 60
     conversa = Path(registro.get("conversa_do_agente") or "")
     if not conversa.is_file():
         return True
@@ -393,10 +541,28 @@ def parados_no_meio(raiz: Path) -> list[str]:
     for pasta in sorted(p for p in quadros.iterdir() if p.is_dir()) if quadros.is_dir() else []:
         if not quadro_aberto(raiz, pasta.name) or trabalhando_em(pasta.name.lower()) or any(pasta.name in dela for _, dela in rodando):
             continue
-        paradas = [l.name for l in sorted((pasta / "linhas").glob("*.md")) if trabalhando_na_linha(l) and acordado_desde(l.stat().st_mtime) > limite]
+        conclusao = conclusao_do_quadro(pasta)
+        paradas = [l.name for l in sorted((pasta / "linhas").glob("*.md")) if trabalhando_na_linha(l)
+                   and l.stat().st_mtime > conclusao and acordado_desde(l.stat().st_mtime) > limite]
         if paradas:
             frases.append(f"{pasta.name}: {', '.join(paradas)} dizem trabalhando, sem nenhum CRONOS vivo nele")
     return frases
+
+
+def conclusao_do_quadro(pasta: Path) -> float:
+    """A conclusão explícita de uma vez posterior substitui suas linhas antigas, sem apagá-las.
+    Só encerrar/pausar/falhar não é concluir; linhas que mudaram depois continuam sendo conferidas."""
+    concluidas = []
+    for linha in (pasta / "linhas").glob("cronos-*.md"):
+        try:
+            texto = linha.read_text(encoding="utf-8", errors="replace")
+            m = re.search(r"situa[cç][aã]o\W*:\W*([^\n|]+)", texto, re.IGNORECASE)
+            valor = m.group(1).strip().strip("*_ ").lower() if m else ""
+            if re.match(r"(?:encerrad[oa]\s*:\s*)?(?:pedido feito|conclu[ií]d[oa]|feit[oa]|selad[oa])\b", valor):
+                concluidas.append(linha.stat().st_mtime)
+        except OSError:
+            continue
+    return max(concluidas, default=0)
 
 
 def anotar_pedido_de_arquiteto(sessao: str) -> None:
@@ -414,7 +580,7 @@ def arquiteto(agente: str, sessao: str, inicio: bool, conversa: str) -> None:
     ARQUITETOS.mkdir(parents=True, exist_ok=True)
     for pedido in sorted(ARQUITETOS.glob("pedido-*.json"))[:1]:  # o pedido que virou este ARQUITETO
         pedido.unlink(missing_ok=True)
-    arquivo.write_text(json.dumps({"agente": agente, "sessao": sessao, "pid": processo_da_conversa(), "inicio": time.time(), "conversa": conversa}),
+    arquivo.write_text(json.dumps({"agente": agente, "sessao": sessao, "pid": processo_da_conversa(), "motor": motor.programa(), "inicio": time.time(), "conversa": conversa}),
                        encoding="utf-8")
 
 
@@ -436,7 +602,7 @@ def arquitetos_trabalhando() -> list[dict]:
             continue
         conversa = Path(dado.get("conversa") or "")
         mudou = conversa.stat().st_mtime if conversa.is_file() else dado.get("inicio", 0)
-        if roda(dado.get("pid", 0)) and acordado_desde(mudou) < limite:
+        if roda(dado.get("pid", 0), dado.get("motor", ""), dado.get("sessao", "")) and acordado_desde(mudou) < limite:
             vivos.append(dado)
         else:
             arquivo.unlink(missing_ok=True)
@@ -453,6 +619,9 @@ def pedidos_recentes(sessao: str) -> list[dict]:
     return [r for r in registros() if r.get("sessao") == sessao and not r.get("agente") and agora - r.get("quando", 0) < recente()]
 
 
-def anotar_pedido(quadro: str, sessao: str) -> None:
-    gravar(f"pedido-{sessao}-{quadro}-{int(time.time() * 1000)}.json",
-           {"quadro": quadro, "sessao": sessao, "pid": processo_da_conversa(), "trabalhando": False, "agente": "", "quando": time.time()})
+def anotar_pedido(quadro: str, sessao: str, tarefa: str = "") -> None:
+    """`tarefa`: o nome que o programa deu ao agente ao chamá-lo (o Codex endereça pelo nome da tarefa); vazio no Claude Code, que usa o agentId."""
+    dado = {"quadro": quadro, "sessao": sessao, "pid": processo_da_conversa(), "motor": motor.programa(), "trabalhando": False, "agente": "", "quando": time.time()}
+    if tarefa:
+        dado["tarefa"] = tarefa
+    gravar(f"pedido-{sessao}-{quadro}-{int(time.time() * 1000)}.json", dado)

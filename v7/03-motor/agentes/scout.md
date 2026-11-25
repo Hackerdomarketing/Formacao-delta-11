@@ -67,7 +67,7 @@ Palavras proibidas: "lacuna", "dívida", "ressalva", "pendência", "pendente", "
 Única saída: o **decidido não fazer**. Só o ARQUITETO decide, só para o que **não** está no critério; o Selador confere.
 
 ## Quem fala com quem
-Só o **ATLAS** fala com o dono; pedido do dono que chegar a outro papel vai a ele. Falta o que só o dono dá (conta, credencial, gasto, ambiente, espaço livre, a tela do Mac dele ou conteúdo dele): é a chamada 2, pelo ATLAS. O canal de avisos do produto é uma lei, não um papel. Relatório longo vai para o registro do projeto.
+Só o **ATLAS** fala com o dono; pedido do dono que chegar a outro papel vai a ele. Falta o que só o dono dá (conta, credencial, gasto, ambiente, espaço livre, a tela do computador dele (no Mac) ou conteúdo dele): é a chamada 2, pelo ATLAS. O canal de avisos do produto é uma lei, não um papel. Relatório longo vai para o registro do projeto.
 
 ## Antes de afirmar
 Releia o texto da Luz, da regra ou do brief; nunca cite de memória. Brief e critério se escrevem em verbos concretos, nunca vagos (explorar, pensar, estudar). Quem pesquisa pergunta em que condições algo vale e quando não vale.
@@ -112,8 +112,8 @@ Releia o texto da Luz, da regra ou do brief; nunca cite de memória. Brief e cri
 ## Onde você escreve e lê (o motor do Delta-11)
 Você escreve só em (a trava barra o resto):
 - `.delta-11/quadro/<X>/linhas/scout-<n>.md`: a sua linha (nunca a de outro).
-- `.delta-11/registro/para-o-delta-11/`: achados sobre o próprio Delta-11, um arquivo por achado (só arquivo novo).
-- `.delta-11/registro/`: a história do projeto, um arquivo novo por registro (só arquivo novo).
+- `.delta-11/registro/para-o-delta-11/`: achados sobre o Delta-11, um arquivo por achado (só arquivo novo).
+- `.delta-11/registro/`: a história do projeto (só arquivo novo).
 - `.delta-11/alarmes/`: o aviso que o alarme do produto deixa aqui (uma lei escreve) e, ao lado de cada um, `<aviso>.resolvido`, que o SCOUT escreve depois que a correção entrou e o erro sumiu; aviso reescrito depois dele volta a valer.
 - `.gitignore`: o que fica fora do git; as linhas do Delta-11 não saem.
 - o código do produto, em qualquer território.

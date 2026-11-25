@@ -1,0 +1,388 @@
+#!/usr/bin/env python3
+"""Regressões do ciclo Codex: eventos sintéticos, registros em pasta temporária, nenhum agente externo."""
+import importlib.util
+import json
+import os
+import sys
+import tempfile
+import time
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+GANCHOS = Path(__file__).resolve().parent.parent / "ganchos"
+sys.path.insert(0, str(GANCHOS))
+import motor
+import registro_de_cronos as reg
+import trava
+
+codex = motor.tradutor_de("codex")
+spec = importlib.util.spec_from_file_location("cronos_vivo", GANCHOS / "cronos-vivo.py")
+cronos_vivo = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(cronos_vivo)
+
+
+def evento(nome, dados, depois=False, resposta=None, **mais):
+    bruto = {"hook_event_name": "PostToolUse" if depois else "PreToolUse", "session_id": "pai-1",
+             "tool_name": nome, "tool_input": dados, "tool_use_id": "call-1", "cwd": "/produto", **mais}
+    if depois:
+        bruto["tool_response"] = resposta
+    return motor.traduzir(bruto, "codex")
+
+
+class CicloCodex(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.raiz = Path(self.tmp.name)
+        self.pasta = self.raiz / "vivos"
+        self.pasta.mkdir()
+        for nome, valor in (("PASTA", self.pasta), ("SONO", self.pasta / "sono/historico.json"),
+                            ("TRABALHO", self.pasta / "trabalho"), ("ARQUITETOS", self.pasta / "arquitetos")):
+            p = patch.object(reg, nome, valor)
+            p.start()
+            self.addCleanup(p.stop)
+        for alvo, nome, valor in ((motor, "PROGRAMA_DITO", "codex"), (reg, "processo_da_conversa", lambda: 123),
+                                  (reg, "mapa", lambda: {"silencio_max_minutos": 30, "cronos_nascer_max_segundos": 60}),
+                                  (reg, "esteiras_rodando", lambda *a: []),
+                                  (codex, "pasta_das_conversas", lambda: self.raiz / "sessions")):
+            p = patch.object(alvo, nome, valor)
+            p.start()
+            self.addCleanup(p.stop)
+
+    def chamada(self, **mais):
+        return evento("collaboration.spawn_agent", {"task_name": "cronos_c2", "agent_type": "cronos",
+                      "message": "Conduza .delta-11/quadro/camada-2/"}, **mais)
+
+    def iniciar(self):
+        antes = self.chamada()
+        reg.anotar_pedido("camada-2", "pai-1", "cronos_c2")
+        codex.liberar(antes, self.raiz)
+        reg.registrar_resultado_codex(self.chamada(depois=True, resposta={"task_name": "/root/cronos_c2"}))
+        return reg.registros()[0]
+
+    def test_alias_nao_escapa_da_rota_de_agentes(self):
+        for prefixo in ("", "collaboration", "collaboration.", "functions."):
+            with self.subTest(prefixo=prefixo):
+                self.assertEqual(evento(prefixo + "spawn_agent", {"agent_type": "cronos"})["ferramenta"], "Agent")
+                self.assertEqual(evento(prefixo + "followup_task", {"target": "/root/c"})["ferramenta"], "SendMessage")
+                self.assertEqual(evento(prefixo + "interrupt_agent", {"target": "/root/c"})["ferramenta"], "TaskStop")
+
+    def test_eventos_reais_0172_com_namespace_concatenado(self):
+        # Forma integral capturada por DELTA11_CAPTURAR_EVENTOS em 25/11/2026,
+        # sessão --no-daemon 0.172.0. Somente identificadores, caminhos e mensagem foram sanitizados.
+        bruto = {"session_id": "pai-1", "turn_id": "turno-1", "transcript_path": "/sandbox/rollout-pai.jsonl",
+            "cwd": str(self.raiz), "hook_event_name": "PreToolUse", "model": "modelo-do-pulso", "permission_mode": "default",
+            "tool_name": "collaborationspawn_agent", "tool_input": {"agent_type": "cronos", "task_name": "cronos_c2",
+                "message": "Conduza .delta-11/quadro/camada-2/"}, "tool_use_id": "call-capturado"}
+        antes = motor.traduzir(bruto, "codex")
+        self.assertEqual(antes["ferramenta"], "Agent")
+        reg.anotar_pedido("camada-2", "pai-1", "cronos_c2")
+        codex.liberar(antes, self.raiz)
+        depois = motor.traduzir({**bruto, "hook_event_name": "PostToolUse",
+            "tool_response": '{"task_name":"/root/cronos_c2"}'}, "codex")
+        reg.registrar_resultado_codex(depois)
+        arquivo = self.transcricao()
+        # Na captura, Post de spawn veio ANTES de SubagentStart.
+        self.gancho("SubagentStart")
+        self.assertEqual(len(reg.registros()), 1)
+        self.assertEqual(reg.registros()[0]["agente"], "filho-1")
+        self.assertTrue(reg.registros()[0]["trabalhando"])
+        self.gancho("SubagentStop", agent_transcript_path=str(arquivo))
+        self.assertFalse(reg.registros()[0]["trabalhando"])
+
+    def test_alias_concat_nao_remove_prefixo_de_outra_ferramenta(self):
+        self.assertEqual(codex.nome_da_ferramenta("mcp__collaborationspawn_agent"), "mcp__collaborationspawn_agent")
+        self.assertEqual(codex.nome_da_ferramenta("collaborationspawn_agent_extra"), "collaborationspawn_agent_extra")
+
+    def test_mensagem_cifrada_real_sem_quadro_recusa_fechado(self):
+        # O hook 0.172 recebe message cifrada na V2; o tradutor não pode inventar o quadro por task_name.
+        pedido = evento("collaborationspawn_agent", {"agent_type": "cronos", "task_name": "cronos_camada_2",
+            "message": "gAAAAAB-mensagem-cifrada-sanitizada"})
+        with self.assertRaises(trava.Recusa):
+            trava.conferir_um_cronos(pedido["dados"], pedido)
+        self.assertEqual(reg.registros(), [])
+
+    def declaracao(self, mensagem="gAAAAAB-cifrado-sanitizado", tarefa="quadro_camada_2__retomada", **mais):
+        with patch.object(codex, "raiz_do_produto", return_value=self.raiz):
+            return evento("collaborationspawn_agent", {"agent_type": "cronos", "task_name": tarefa, "message": mensagem}, cwd=str(self.raiz), **mais)
+
+    def conferir_na_trava(self, pedido):
+        # Mapa real gerado do Delta-11; só redireciona o produto e os registros ao temporário do teste.
+        with patch.object(trava, "AQUI", GANCHOS.parent / "agentes"), patch.object(motor, "raiz", return_value=self.raiz):
+            return trava.conferir(pedido, self.raiz)
+
+    def criar_quadro(self, nome="camada-2", situacao="aberto"):
+        pasta = self.raiz / ".delta-11/quadro" / nome
+        pasta.mkdir(parents=True, exist_ok=True)
+        (pasta / "quadro.md").write_text("Situação: " + situacao + "\n")
+        return pasta
+
+    def test_contrato_de_tarefa_declara_quadro_sem_fabricar_prompt(self):
+        self.criar_quadro()
+        pedido = self.declaracao()
+        self.assertEqual(pedido["dados"].get("quadro_declarado"), "camada-2")
+        self.assertEqual(pedido["dados"].get("quadro_declarado_origem"), "task_name")
+        self.assertEqual(pedido["dados"]["prompt"], "gAAAAAB-cifrado-sanitizado")
+
+    def test_contrato_desconhecido_ambiguo_ou_invalido_recusa(self):
+        self.criar_quadro()
+        for tarefa in ("quadro_desconhecido__x", "quadro_camada_2__", "quadro_../camada_2__x", "quadro_camada_2___x"):
+            with self.subTest(tarefa=tarefa), self.assertRaises(codex.PedidoInvalido):
+                self.declaracao(tarefa=tarefa)
+        self.criar_quadro("Camada-2")
+        # No Mac padrão o disco reúne nomes que diferem só em maiúsculas. Simula apenas o inventário
+        # de um disco sensível a maiúsculas; o resolvedor e as verificações dos diretórios são reais.
+        base = self.raiz / ".delta-11/quadro"
+        with patch.object(Path, "iterdir", return_value=iter([base / "camada-2", base / "Camada-2"])):
+            with self.assertRaises(codex.PedidoInvalido):
+                self.declaracao()
+
+    def test_contrato_nao_aceita_symlink_de_quadro_ou_da_pasta(self):
+        quadro = self.criar_quadro()
+        (quadro.parent / "atalho").symlink_to(quadro, target_is_directory=True)
+        with self.assertRaises(codex.PedidoInvalido):
+            self.declaracao(tarefa="quadro_atalho__x")
+        # Também rejeita uma árvore quadro inteira redirecionada, sem ler o destino como se fosse o produto.
+        quadro.parent.rename(quadro.parent.with_name("quadro-real"))
+        quadro.parent.symlink_to(quadro.parent.with_name("quadro-real"), target_is_directory=True)
+        with self.assertRaises(codex.PedidoInvalido):
+            self.declaracao()
+
+    def test_nome_real_maiusculo_nao_escapa_medicao_nem_rota_de_pedido(self):
+        # Não cria antes o nome minúsculo: no APFS padrão isso conservaria a grafia anterior.
+        self.criar_quadro("Camada-7", "esperando o tempo até 2999-12-31 23:59")
+        with self.assertRaisesRegex(codex.PedidoInvalido, "minúsculas"):
+            self.declaracao(tarefa="quadro_camada_7__retomada")
+        self.criar_quadro("Pedido-1")
+        self.criar_quadro("camada-2")
+        with self.assertRaisesRegex(codex.PedidoInvalido, "minúsculas"):
+            self.declaracao(tarefa="quadro_pedido_1__retomada")
+        self.assertEqual(reg.registros(), [])
+
+    def test_post_cifrado_registra_quadro_declarado_e_stop_tagged_completed(self):
+        self.criar_quadro()
+        antes = self.declaracao()
+        self.assertIsNone(self.conferir_na_trava(antes))
+        codex.liberar(antes, self.raiz)
+        depois = self.declaracao(depois=True, resposta='{"task_name":"/root/quadro_camada_2__retomada"}')
+        reg.registrar_resultado_codex(depois)
+        self.assertEqual(len(reg.registros()), 1)
+        self.assertEqual(reg.registros()[0]["quadro"], "camada-2")
+        args = {"target": "/root/quadro_camada_2__retomada"}
+        codex.liberar(evento("collaborationinterrupt_agent", args, tool_use_id="parar-tagged"), self.raiz)
+        reg.registrar_resultado_codex(evento("collaborationinterrupt_agent", args, depois=True, tool_use_id="parar-tagged",
+            resposta='{"previous_status":{"completed":"Final sanitizado"}}'))
+        self.assertFalse(reg.registros()[0]["trabalhando"])
+
+    def test_trava_compara_todos_os_quadros_legiveis_ao_declarado(self):
+        self.criar_quadro()
+        pedido = self.declaracao(mensagem="Conduza .delta-11/quadro/camada-2/ e .delta-11/quadro/camada-3/")
+        self.assertIn("diverge", self.conferir_na_trava(pedido))
+        self.assertEqual(reg.registros(), [])
+
+    def test_declaracao_nao_libera_camada_7_durante_medicao(self):
+        self.criar_quadro("camada-7", "esperando o tempo até 2999-12-31 23:59")
+        pedido = self.declaracao(tarefa="quadro_camada_7__retomada")
+        self.assertIn("mede o produto", self.conferir_na_trava(pedido))
+        self.assertEqual(reg.registros(), [])
+
+    def test_declaracao_nao_altera_rotas_nem_permite_segundo_cronos(self):
+        self.criar_quadro()
+        pedido = self.declaracao(agent_type="front", agent_id="front-1")
+        self.assertIn("não chama o cronos", self.conferir_na_trava(pedido))
+        self.assertEqual(reg.registros(), [])
+        reg.gravar("vivo.json", {"motor": "codex", "sessao": "pai-1", "agente": "vivo", "quadro": "camada-2",
+            "pid": 123, "trabalhando": True, "ultimo_sinal": time.time()})
+        # O estado de processo é a única dependência do sistema operacional substituída neste caso.
+        with patch.object(reg, "roda", return_value=True):
+            self.assertIn("trabalhando nesta conversa", self.conferir_na_trava(self.declaracao()))
+
+    def test_declaracao_nao_autoriza_spawn_durante_pausa(self):
+        self.criar_quadro()
+        (self.raiz / ".delta-11/pausa.md").write_text("Situação: pausado\n")
+        pedido = self.declaracao(agent_type="cronos", agent_id="cronos-1")
+        self.assertIn("pausou o projeto", self.conferir_na_trava(pedido))
+
+    def test_post_preserva_identidade_e_resposta_cua(self):
+        resposta = {"isError": False, "content": [{"type": "text", "text": "ok"}]}
+        p = evento("mcp__cua_repl__js", {"code": "await tab.getState()"}, depois=True, resposta=resposta)
+        self.assertEqual(p.get("tool_use_id"), "call-1")
+        self.assertEqual(p.get("tool_response"), resposta)
+
+    def test_erro_json_nao_confirma_spawn_e_replay_nao_duplica(self):
+        codex.liberar(self.chamada(), self.raiz)
+        reg.registrar_resultado_codex(self.chamada(depois=True, resposta=json.dumps({"isError": True, "agent_id": "filho-1"})))
+        self.assertEqual(reg.registros(), [])
+        reg.registrar_resultado_codex(self.chamada(depois=True, resposta={"agent_id": "filho-1"}))
+        self.assertEqual(reg.registros(), [])
+
+    def test_esteira_do_quadro_mantem_sinal_sem_transcricao_recente(self):
+        with patch.object(reg, "esteiras_rodando", return_value=[(["back"], ["camada-2"])]):
+            self.assertTrue(reg.ativo({"motor": "codex", "agente": "filho-1", "quadro": "camada-2", "mudou": time.time() - 9000}))
+
+    def test_descendente_do_cronos_da_sinal_sem_contar_outro_projeto(self):
+        propria = self.transcricao()
+        os.utime(propria, (time.time() - 4000,) * 2)
+        filho = propria.parent / "rollout-y-neto.jsonl"
+        filho.write_text(json.dumps({"type": "session_meta", "payload": {"id": "neto", "source": {"subagent": {
+            "thread_spawn": {"parent_thread_id": "filho-1", "agent_path": "/root/cronos_c2/back"}}}}}) + "\n")
+        self.assertTrue(reg.ativo({"motor": "codex", "agente": "filho-1", "conversa_do_agente": str(propria)}))
+
+    def test_spawn_sem_subagent_start_registra_nome_canonico(self):
+        r = self.iniciar()
+        self.assertTrue(r["trabalhando"])
+        self.assertEqual(r["sessao"], "pai-1")
+        self.assertEqual(r["tarefa_canonica"], "/root/cronos_c2")
+        self.assertEqual(r["quadro"], "camada-2")
+        self.assertEqual(len(reg.registros()), 1)
+
+    def test_post_sem_pre_ou_com_argumentos_trocados_nao_registra(self):
+        reg.registrar_resultado_codex(self.chamada(depois=True, resposta={"agent_id": "filho-1"}))
+        self.assertEqual(reg.registros(), [])
+        codex.liberar(self.chamada(), self.raiz)
+        p = self.chamada(depois=True, resposta={"agent_id": "filho-1"})
+        p["entrada_original"] = {"task_name": "outro"}
+        reg.registrar_resultado_codex(p)
+        self.assertEqual(reg.registros(), [])
+
+    def test_post_nao_troca_quadro_resolvido_nem_nome_retornado(self):
+        self.criar_quadro()
+        antes = self.declaracao()
+        codex.liberar(antes, self.raiz)
+        depois = self.declaracao(depois=True, resposta='{"task_name":"/root/quadro_camada_2__retomada"}')
+        depois["dados"]["quadro_declarado"] = "camada-3"
+        reg.registrar_resultado_codex(depois)
+        self.assertEqual(reg.registros(), [])
+        codex.liberar(antes, self.raiz)
+        reg.registrar_resultado_codex(self.declaracao(depois=True, resposta='{"task_name":"/root/uma_tarefa_diferente"}'))
+        self.assertEqual(reg.registros(), [])
+
+    def test_interrupcao_so_depois_do_sucesso_e_retomada_reabre(self):
+        r = self.iniciar()
+        args = {"target": "/root/cronos_c2"}
+        antes = evento("collaboration.interrupt_agent", args, tool_use_id="parar-1")
+        self.assertTrue(antes.get("confirmar_depois"))
+        codex.liberar(antes, self.raiz)
+        self.assertTrue(reg.registros()[0]["trabalhando"])
+        reg.registrar_resultado_codex(evento("collaboration.interrupt_agent", args, depois=True,
+            resposta={"previous_status": "running"}, tool_use_id="parar-1"))
+        self.assertFalse(reg.registros()[0]["trabalhando"])
+        args = {"target": "/root/cronos_c2", "message": "continue"}
+        codex.liberar(evento("collaboration.followup_task", args, tool_use_id="retomar-1"), self.raiz)
+        reg.registrar_resultado_codex(evento("collaboration.followup_task", args, depois=True,
+            resposta="", tool_use_id="retomar-1"))
+        self.assertTrue(reg.registros()[0]["trabalhando"])
+        self.assertEqual(reg.registros()[0]["agente"], r["agente"])
+
+    def test_falha_e_post_de_outra_sessao_nao_param_agente(self):
+        self.iniciar()
+        args = {"target": "/root/cronos_c2"}
+        codex.liberar(evento("interrupt_agent", args, tool_use_id="stop-1"), self.raiz)
+        for resposta, sessao in (({"error": "not found"}, "pai-1"), ({"previous_status": "running"}, "outra")):
+            reg.registrar_resultado_codex(evento("interrupt_agent", args, depois=True, resposta=resposta,
+                tool_use_id="stop-1", session_id=sessao))
+        self.assertTrue(reg.registros()[0]["trabalhando"])
+
+    def test_atividade_de_outro_projeto_nao_mantem_cronos_vivo(self):
+        pasta = self.raiz / "sessions/2026/11/25"
+        pasta.mkdir(parents=True)
+        propria = pasta / "rollout-x-filho-1.jsonl"
+        propria.write_text(json.dumps({"type": "session_meta", "payload": {"id": "filho-1"}}) + "\n")
+        os.utime(propria, (time.time() - 4000,) * 2)
+        (pasta / "rollout-y-outro.jsonl").write_text(json.dumps({"type": "session_meta", "payload": {"id": "outro"}}) + "\n")
+        self.assertFalse(reg.ativo({"motor": "codex", "agente": "filho-1", "conversa_do_agente": str(propria)}))
+
+    def transcricao(self, agente="filho-1"):
+        pasta = self.raiz / "sessions/2026/11/25"
+        pasta.mkdir(parents=True, exist_ok=True)
+        propria = pasta / f"rollout-x-{agente}.jsonl"
+        propria.write_text(json.dumps({"type": "session_meta", "payload": {"id": agente,
+            "source": {"subagent": {"thread_spawn": {"parent_thread_id": "pai-1", "agent_path": "/root/cronos_c2"}}}}}) + "\n")
+        return propria
+
+    def gancho(self, tipo, agente="filho-1", **mais):
+        pedido = motor.traduzir({"hook_event_name": tipo, "session_id": "pai-1", "agent_id": agente, "agent_type": "cronos", **mais}, "codex")
+        with patch.object(motor, "ler", return_value=pedido), patch.object(reg, "anotar_sono"):
+            cronos_vivo.main()
+
+    def test_stop_com_uuid_encontra_spawn_que_devolveu_so_task_name(self):
+        self.iniciar()
+        arquivo = self.transcricao()
+        self.gancho("SubagentStop", agent_transcript_path=str(arquivo))
+        self.assertEqual(len(reg.registros()), 1)
+        self.assertEqual(reg.registros()[0]["agente"], "filho-1")
+        self.assertFalse(reg.registros()[0]["trabalhando"])
+
+    def test_primeira_ferramenta_do_filho_vincula_uuid_ao_nome_da_tarefa(self):
+        self.iniciar()
+        arquivo = self.transcricao()
+        reg.registrar_resultado_codex(evento("Bash", {"command": "pwd"}, depois=True, resposta="/produto",
+            session_id="filho-1", agent_id="filho-1", agent_type="cronos", transcript_path=str(arquivo)))
+        self.assertEqual(len(reg.registros()), 1)
+        self.assertEqual(reg.registros()[0]["agente"], "filho-1")
+        self.assertEqual(reg.registros()[0]["tarefa_canonica"], "/root/cronos_c2")
+        self.assertEqual(reg.registros()[0]["conversa_do_agente"], str(arquivo))
+
+    def test_stop_antes_do_post_spawn_nao_ressuscita_e_nao_soma_duas_vezes(self):
+        reg.anotar_pedido("camada-2", "pai-1", "cronos_c2")
+        codex.liberar(self.chamada(), self.raiz)
+        self.transcricao()
+        self.gancho("SubagentStart")
+        r = reg.registros()[0]
+        r["inicio_da_vez"] = time.time() - 100
+        reg.gravar(reg.nome_do_registro(r["agente"]), r)
+        self.gancho("SubagentStop")
+        trabalho = reg.trabalho("camada-2")
+        self.gancho("SubagentStop")
+        reg.registrar_resultado_codex(self.chamada(depois=True, resposta={"task_name": "/root/cronos_c2"}))
+        self.assertFalse(reg.registros()[0]["trabalhando"])
+        self.assertEqual(reg.trabalho("camada-2"), trabalho)
+
+    def test_start_atrasado_depois_do_stop_nao_ressuscita(self):
+        self.iniciar()
+        arquivo = self.transcricao()
+        self.gancho("SubagentStop", agent_transcript_path=str(arquivo))
+        self.gancho("SubagentStart")
+        self.assertFalse(reg.registros()[0]["trabalhando"])
+
+    def test_followup_finalizado_antes_do_post_nao_ressuscita(self):
+        self.iniciar()
+        arquivo = self.transcricao()
+        args = {"target": "/root/cronos_c2", "message": "continue"}
+        codex.liberar(evento("followup_task", args, tool_use_id="follow-2"), self.raiz)
+        self.gancho("SubagentStop", agent_transcript_path=str(arquivo))
+        reg.registrar_resultado_codex(evento("followup_task", args, tool_use_id="follow-2", depois=True, resposta=""))
+        self.assertFalse(reg.registros()[0]["trabalhando"])
+
+    def test_conclusao_posterior_nao_reavisa_linhas_antigas_mas_novas_contam(self):
+        pasta = self.raiz / ".delta-11/quadro/camada-2/linhas"
+        pasta.mkdir(parents=True)
+        (pasta.parent / "quadro.md").write_text("Situação: aberto\n")
+        for nome, texto, idade in (("cronos-2.md", "trabalhando", 8000), ("shield-23.md", "trabalhando", 7000),
+                                  ("cronos-10.md", "encerrado: pedido feito", 6000)):
+            a = pasta / nome
+            a.write_text("Situação: " + texto + "\n")
+            os.utime(a, (time.time() - idade,) * 2)
+        self.assertEqual(reg.parados_no_meio(self.raiz), [])
+        a = pasta / "front-30.md"
+        a.write_text("Situação: trabalhando\n")
+        os.utime(a, (time.time() - 3000,) * 2)
+        avisos = reg.parados_no_meio(self.raiz)
+        self.assertEqual(len(avisos), 1)
+        self.assertIn("front-30.md", avisos[0])
+        self.assertNotIn("shield-23.md", avisos[0])
+
+    def test_encerramento_sem_conclusao_nao_esconde_trabalho_pendente(self):
+        pasta = self.raiz / ".delta-11/quadro/camada-2/linhas"
+        pasta.mkdir(parents=True)
+        (pasta.parent / "quadro.md").write_text("Situação: aberto\n")
+        for nome, texto, idade in (("shield-23.md", "trabalhando", 7000), ("cronos-10.md", "encerrado: falhou", 6000)):
+            a = pasta / nome
+            a.write_text("Situação: " + texto + "\n")
+            os.utime(a, (time.time() - idade,) * 2)
+        self.assertIn("shield-23.md", reg.parados_no_meio(self.raiz)[0])
+
+
+if __name__ == "__main__":
+    unittest.main()

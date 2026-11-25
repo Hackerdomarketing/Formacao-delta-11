@@ -19,6 +19,41 @@
 
 ---
 
+## Atualização do v7 (2026-11-25) — Codex como ATLAS, no Orca e na linha de comando
+
+### Por que existe
+
+A distribuição ainda continha o motor anterior às portas atuais do Codex. Esta atualização leva o pacote atual de regras e motor e corrige incompatibilidades comprovadas com o Codex 0.172.0, mantendo as autorizações por papel e a proteção do produto.
+
+### O que mudou
+
+- O instalador oferece as portas atuais do v7, incluindo Codex, Kimi e Kilo, preserva configurações pessoais e separa confiança da pasta de confiança dos hooks. O pacote é o mesmo usado pela oficina; o v6.4.1 mantém seu funcionamento.
+- O ATLAS recebe orientação correta de inicialização e diagnóstico. A ausência do aviso inicial exige conferência, sem presumir uma aprovação pendente.
+- Os nomes reais das ferramentas e os eventos de agentes do Codex são reconhecidos. Como a mensagem V2 chega cifrada ao vigia, o CRONOS declara o quadro pelo nome da tarefa, por exemplo `quadro_camada_2__retomada`; a pasta deve existir, ser única e ter nome canônico. A identidade retornada é usada na retomada e no encerramento.
+- O relógio acompanha atividade comprovada e deixa de anunciar linhas históricas já substituídas por conclusão posterior.
+- O controle `cua_repl` é conferido por uma gramática restrita. Observar e interagir continuam diferentes; aplicações, papéis e prazo de autorização permanecem limitados. JavaScript dinâmico e operações desconhecidas são recusados.
+- A distribuição também recebe os componentes de proteção e instalação que sustentam essas portas. No Linux e WSL, o instalador recusa; no Windows direto, segue o guia `v7/03-motor/GUIA-DO-WINDOWS.md`. O novo ensaio real de Codex desta atualização ocorreu no macOS.
+
+### Como testar e atualizar
+
+As verificações incluem os testes `testar-config-codex.py`, `testar-codex-agentes.py`, `testar-cua-repl.py`, `testar-codex.py` e `testar-trava.py`, em `v7/03-motor/ferramentas/`, além da instalação, do servidor, da esteira e dos demais motores. A implementação passou em 819 casos focados; as proteções de publicação voltam a conferir a árvore que entra no histórico.
+
+Em sessões novas reais no macOS: aviso inicial; leitura e escrita permitidas; recusa de escrita proibida; CRONOS chamado, retomado e encerrado com registro correto; operação da Calculadora por CUA. Codex independente pela linha de comando também passou. No ambiente ensaiado, o serviço de acesso ao navegador do CUA estava indisponível. Mensagem cifrada não comprova a exceção textual de reabertura durante medição da Camada 7; essa exceção permanece recusada. O vigia periódico autônomo para programas sem agendamento não foi acrescentado nesta atualização.
+
+Para atualizar um produto, depois de atualizar esta pasta com `git pull`:
+
+```bash
+bash novo-produto-v7.sh --atualizar <pasta-do-produto>
+```
+
+Abra uma conversa nova e confirme o aviso inicial e o relógio. Aprove somente o que o programa efetivamente mostrar como pendente. O instalador não concede confiança pelo usuário.
+
+### Commits desta atualização
+
+O commit que acrescenta esta entrada publica o pacote distribuível. A origem é a correção de compatibilidade Codex registrada como N-024 na oficina `construcao-delta-11`; o hash da fonte é indicado no corpo desse commit. Os planos e registros privados da oficina não fazem parte da distribuição.
+
+---
+
 ## Delta-11 v7 chega à pasta da Formação (2026-11-11) — o v6.4.1 continua como está
 
 ### Por que essa versão existe

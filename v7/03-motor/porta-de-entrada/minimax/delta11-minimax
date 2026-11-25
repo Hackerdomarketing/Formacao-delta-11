@@ -1,0 +1,65 @@
+#!/bin/sh
+# O atalho do Delta-11 para o MiniMax: abre o `codex` (o Codex, com o MiniMax como cérebro) neste produto, com a casa do Delta-11 (~/.delta-11/codex-minimax).
+# Escrito pelo instalador do motor (o --atualizar o troca); a trava do produto não deixa nenhum agente mexer nele.
+# A chave do MiniMax NUNCA está aqui nem em arquivo do produto: este atalho a tira do arquivo de chaves do Delta-11 na hora e a entrega só ao processo do `codex`.
+# O caminho do ajudante que tira a chave fica na casa (ajudante-do-cofre.txt), não aqui: este arquivo vai para o git do produto e não pode levar um caminho desta máquina.
+VERSAO_MINIMA="0.170.0"
+RAIZ=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd) || exit 1
+if [ ! -f "$RAIZ/.delta-11/motor/VERSAO" ]; then
+  echo "Este atalho precisa ficar na pasta de um produto do Delta-11 (não achei .delta-11/motor/VERSAO ao lado dele)." >&2
+  exit 1
+fi
+if ! command -v codex >/dev/null 2>&1; then
+  echo "O Codex (o comando codex) não está instalado neste computador. Instale-o (npm install -g @openai/codex, ou brew install codex) e abra este atalho de novo." >&2
+  exit 1
+fi
+IFS=. read -r V1 V2 V3 <<EOF2
+$(codex --version 2>/dev/null | grep -Eo '[0-9]+\.[0-9]+\.[0-9]+' | head -n 1)
+EOF2
+IFS=. read -r M1 M2 M3 <<EOF2
+$VERSAO_MINIMA
+EOF2
+ATUAL=$(( ${V1:-0} * 1000000 + ${V2:-0} * 1000 + ${V3:-0} ))
+MINIMA=$(( M1 * 1000000 + M2 * 1000 + M3 ))
+if [ "$ATUAL" -lt "$MINIMA" ]; then
+  echo "O Codex deste computador é antigo demais para o Delta-11 (precisa da versão $VERSAO_MINIMA ou mais nova; este é a ${V1:-?}.${V2:-?}.${V3:-?})." >&2
+  echo "Atualize-o do mesmo jeito que o instalou (npm install -g @openai/codex@latest, ou brew upgrade codex) e abra este atalho de novo." >&2
+  exit 1
+fi
+CASA="$HOME/.delta-11/codex-minimax"
+if [ ! -f "$CASA/config.toml" ] || ! grep -q '^# >>> delta-11 ' "$CASA/config.toml" || ! grep -q '^model_provider = "minimax"' "$CASA/config.toml" || [ ! -f "$CASA/ajudante-do-cofre.txt" ]; then
+  echo "A casa do Delta-11 para o MiniMax ($CASA) não está pronta: falta o config.toml com o fornecedor MiniMax ou o ajudante-do-cofre.txt." >&2
+  echo "Quem mantém o Delta-11 roda de novo o instalador (instalar.py --atualizar) nesta pasta." >&2
+  exit 1
+fi
+PYTHON=$(sed -n '1p' "$CASA/ajudante-do-cofre.txt" | tr -d '\r')
+AJUDANTE=$(sed -n '2p' "$CASA/ajudante-do-cofre.txt" | tr -d '\r')
+if [ -z "$PYTHON" ] || ! command -v "$PYTHON" >/dev/null 2>&1 || [ ! -f "$AJUDANTE" ]; then
+  echo "O ajudante que tira a chave do MiniMax não está onde a casa diz ($AJUDANTE, com o Python $PYTHON): o Delta-11 mudou de lugar neste computador." >&2
+  echo "Quem mantém o Delta-11 roda de novo o instalador (instalar.py --atualizar) nesta pasta." >&2
+  exit 1
+fi
+# Quem paga o MiniMax é a IA que a VERSAO deste produto diz: a assinatura (M Plan) ou a chave da API paga por uso.
+IA=$("$PYTHON" -I -B -c 'import json, sys; print(json.load(open(sys.argv[1], encoding="utf-8")).get("ia", ""))' "$RAIZ/.delta-11/motor/VERSAO" 2>/dev/null)
+case "$IA" in
+  minimax-assinatura) ENTRADA="ASSINATURA_MINIMAX" ;;
+  minimax-api | minimax) ENTRADA="API_MINIMAX" ;;
+  *)
+    echo "A IA deste produto é '${IA:-nenhuma}', e o atalho delta11-minimax só abre com o MiniMax." >&2
+    echo "Para usar o MiniMax pela assinatura, rode: $PYTHON \"$(dirname -- "$AJUDANTE")/trocar-ia.py\" \"$RAIZ\" minimax-assinatura" >&2
+    echo "(ou, pela chave paga por uso: troque minimax-assinatura por minimax-api). Depois abra este atalho de novo." >&2
+    exit 1
+    ;;
+esac
+if ! CHAVE=$("$PYTHON" -I -B "$AJUDANTE" "$ENTRADA" 2>/dev/null) || [ -z "$CHAVE" ]; then
+  echo "Falta a chave do MiniMax (a entrada $ENTRADA): o atalho não a achou no arquivo de chaves do Delta-11." >&2
+  echo "Ponha no arquivo ~/.delta-11/chaves-das-ias.env uma linha assim: $ENTRADA=a-sua-chave-aqui" >&2
+  echo "Ou guarde pelo terminal, sem mostrar a chave: $PYTHON \"$AJUDANTE\" --guardar $ENTRADA   (e abra este atalho de novo)." >&2
+  exit 1
+fi
+MINIMAX_API_KEY="$CHAVE"
+CODEX_HOME="$CASA"
+export MINIMAX_API_KEY CODEX_HOME
+unset CHAVE
+cd "$RAIZ" || exit 1
+exec codex "$@"
