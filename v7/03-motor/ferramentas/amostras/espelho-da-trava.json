@@ -1,6 +1,6 @@
 {
  "o_que_e": "O que cada gancho do motor respondeu, chamada a chamada, ao pulso da trava (testar-trava.py), no Claude Code: o código de saída, a saída e a frase de erro, sem a pasta temporária, a pasta pessoal e a hora. O pulso dos motores (testar-motores.py) exige a mesma resposta pelo tradutor de cada programa de agentes.",
- "gravado_de": "a trava de 2026-11-22: o ATLAS lê o registro do projeto, e a listagem direta de uma pasta vale pelo lugar da pasta",
+ "gravado_de": "2026-11-29: papel PESQUISADOR",
  "chamadas": [
   {
    "gancho": "trava.py",
@@ -180,16 +180,16 @@
   {
    "gancho": "trava.py",
    "pedido": "{\"tool_name\": \"Write\", \"tool_input\": {\"file_path\": \"<TEMPORARIO>/produto/.delta-11/quadro/camada-3/abertura.md\", \"content\": \"x\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"cronos\"}",
-   "codigo": 2,
+   "codigo": 0,
    "saida": "",
-   "erro": "TRAVA DO DELTA-11: o papel cronos não escreve em `.delta-11/quadro/<X>/abertura.md` (.delta-11/quadro/camada-3/abertura.md). Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+   "erro": ""
   },
   {
    "gancho": "trava.py",
    "pedido": "{\"tool_name\": \"Write\", \"tool_input\": {\"file_path\": \"<TEMPORARIO>/produto/.delta-11/quadro/camada-3/abertura.md\", \"content\": \"x\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"arquiteto\"}",
-   "codigo": 0,
+   "codigo": 2,
    "saida": "",
-   "erro": ""
+   "erro": "TRAVA DO DELTA-11: o papel arquiteto não escreve em `.delta-11/quadro/<X>/abertura.md` (.delta-11/quadro/camada-3/abertura.md). Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
   },
   {
    "gancho": "trava.py",
@@ -249,6 +249,48 @@
   },
   {
    "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Write\", \"tool_input\": {\"file_path\": \"<TEMPORARIO>/produto/.delta-11/quadro/camada-2/linhas/pesquisador-1.md\", \"content\": \"x\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"pesquisador\"}",
+   "codigo": 0,
+   "saida": "",
+   "erro": ""
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Write\", \"tool_input\": {\"file_path\": \"<TEMPORARIO>/produto/src/telas/inicio.js\", \"content\": \"x\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"pesquisador\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: o papel pesquisador não escreve em o código do produto (src/telas/inicio.js). Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Write\", \"tool_input\": {\"file_path\": \"<TEMPORARIO>/produto/.delta-11/quadro/camada-2/pecas.md\", \"content\": \"x\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"pesquisador\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: o papel pesquisador não escreve em `.delta-11/quadro/<X>/` (.delta-11/quadro/camada-2/pecas.md). Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"npm view zod version\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"pesquisador\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: o pesquisador não tem terminal: quem constrói roda o produto; o ATLAS e o CRONOS olham pelo terminal vigiado; os outros pedem a quem tem. Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"WebSearch\", \"tool_input\": {\"query\": \"biblioteca de datas mais usada\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"pesquisador\"}",
+   "codigo": 0,
+   "saida": "",
+   "erro": ""
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Write\", \"tool_input\": {\"file_path\": \"<TEMPORARIO>/produto/.delta-11/quadro/camada-2/pecas.md\", \"content\": \"x\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"cronos\"}",
+   "codigo": 0,
+   "saida": "",
+   "erro": ""
+  },
+  {
+   "gancho": "trava.py",
    "pedido": "{\"tool_name\": \"Write\", \"tool_input\": {\"file_path\": \"<TEMPORARIO>/produto/.delta-11/leitor/camada-1/x.md\", \"content\": \"x\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"leitor-do-teste\"}",
    "codigo": 2,
    "saida": "",
@@ -281,6 +323,55 @@
    "codigo": 2,
    "saida": "",
    "erro": "TRAVA DO DELTA-11: o papel cronos não lê `.delta-11/teste-guardado/`. Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Read\", \"tool_input\": {\"file_path\": \"<TEMPORARIO>/produto/.delta-11/teste-guardado/camada-1.md\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"atlas\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: o papel atlas não lê `.delta-11/teste-guardado/`. Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Read\", \"tool_input\": {\"file_path\": \"<TEMPORARIO>/produto/.delta-11/cofre/chave.txt\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"atlas\"}",
+   "codigo": 0,
+   "saida": "",
+   "erro": ""
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Edit\", \"tool_input\": {\"file_path\": \"<TEMPORARIO>/produto/.delta-11/cofre/chave.txt\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"atlas\"}",
+   "codigo": 0,
+   "saida": "",
+   "erro": ""
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Read\", \"tool_input\": {\"file_path\": \"<TEMPORARIO>/produto/.env\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"atlas\"}",
+   "codigo": 0,
+   "saida": "",
+   "erro": ""
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Read\", \"tool_input\": {\"file_path\": \"<TEMPORARIO>/produto/.env.local\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"atlas\"}",
+   "codigo": 0,
+   "saida": "",
+   "erro": ""
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Read\", \"tool_input\": {\"file_path\": \"<TEMPORARIO>/produto/.env\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"back\"}",
+   "codigo": 0,
+   "saida": "",
+   "erro": ""
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Read\", \"tool_input\": {\"file_path\": \"<TEMPORARIO>/produto/.env.local\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"back\"}",
+   "codigo": 0,
+   "saida": "",
+   "erro": ""
   },
   {
    "gancho": "trava.py",
@@ -446,27 +537,55 @@
   {
    "gancho": "trava.py",
    "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"rm -rf src/telas\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"atlas\"}",
+   "codigo": 0,
+   "saida": "",
+   "erro": ""
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Write\", \"tool_input\": {\"file_path\": \"referencias/estudos/2026-11-28/funis/00-contexto.md\", \"content\": \"x\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"atlas\"}",
+   "codigo": 0,
+   "saida": "",
+   "erro": ""
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Write\", \"tool_input\": {\"file_path\": \"referencias/estudos/x.md\", \"content\": \"x\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"front\"}",
    "codigo": 2,
    "saida": "",
-   "erro": "TRAVA DO DELTA-11: o terminal do atlas é vigiado: não grava arquivo, não copia, não apaga e não mexe no git. Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+   "erro": "TRAVA DO DELTA-11: o papel front não escreve em `referencias/estudos/` (referencias/estudos/x.md). Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
   },
   {
    "gancho": "trava.py",
    "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"echo x > src/a.js\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"atlas\"}",
-   "codigo": 2,
+   "codigo": 0,
    "saida": "",
-   "erro": "TRAVA DO DELTA-11: o terminal do atlas é vigiado: não grava arquivo, não copia, não apaga e não mexe no git. Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+   "erro": ""
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"npm install -g vercel\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"atlas\"}",
+   "codigo": 0,
+   "saida": "",
+   "erro": ""
   },
   {
    "gancho": "trava.py",
    "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"git commit -am x\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"atlas\"}",
    "codigo": 2,
    "saida": "",
-   "erro": "TRAVA DO DELTA-11: o terminal do atlas é vigiado: não grava arquivo, não copia, não apaga e não mexe no git. Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+   "erro": "TRAVA DO DELTA-11: o atlas não mexe na história do git (git commit): a mudança entra pela esteira (sh esteira <nome> <arquivos>); numa cópia de candidata, deixe sem commit. Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
   },
   {
    "gancho": "trava.py",
    "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"sh esteira front src/a.js\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"atlas\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: o atlas não entrega à esteira: quem entrega é quem constrói. Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"sh esteira atlas src/a.js\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"atlas\"}",
    "codigo": 2,
    "saida": "",
    "erro": "TRAVA DO DELTA-11: o atlas não entrega à esteira: quem entrega é quem constrói. Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
@@ -480,7 +599,133 @@
   },
   {
    "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"cat .env.local\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"atlas\"}",
+   "codigo": 0,
+   "saida": "",
+   "erro": ""
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"cat .delta-11/cofre/chave.txt\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"atlas\"}",
+   "codigo": 0,
+   "saida": "",
+   "erro": ""
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"painel iniciar\", \"dangerouslyDisableSandbox\": true}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"atlas\"}",
+   "codigo": 0,
+   "saida": "",
+   "erro": ""
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"python3 .claude/hooks/delta-11/impressao_digital.py --regravar .\", \"dangerouslyDisableSandbox\": true}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"atlas\"}",
+   "codigo": 0,
+   "saida": "",
+   "erro": ""
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"python3 -I -B .claude/hooks/delta-11/caixa-do-produto.py olhar pecas site-ou-app-na-internet front:grapesjs\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"atlas\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: só o CRONOS prepara as peças (caixa-do-produto.py olhar pecas <base>): quem constrói recebe a lista e os manuais prontos na ordem. Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"python3 -I -B .claude/hooks/delta-11/caixa-do-produto.py olhar pecas site-ou-app-na-internet front:grapesjs\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"cronos\"}",
+   "codigo": 0,
+   "saida": "",
+   "erro": ""
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"npm test\", \"dangerouslyDisableSandbox\": true}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"front\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: o front roda o terminal dentro da caixa de areia: fora dela, só o ATLAS (decisão do Rafa, 2026-11-29). Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"ls\", \"dangerouslyDisableSandbox\": true}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"cronos\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: o cronos roda o terminal dentro da caixa de areia: fora dela, só o ATLAS (decisão do Rafa, 2026-11-29). Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"cat .delta-11/teste-guardado/camada-1.md\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"atlas\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: o atlas não lê .delta-11/teste-guardado, nem pelo terminal. Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"cat .env.example\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"atlas\"}",
+   "codigo": 0,
+   "saida": "",
+   "erro": ""
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"python3 -I -B .claude/hooks/delta-11/caixa-do-produto.py olhar npm test\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"atlas\"}",
+   "codigo": 0,
+   "saida": "",
+   "erro": ""
+  },
+  {
+   "gancho": "trava.py",
    "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"git diff --stat\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"cronos\"}",
+   "codigo": 0,
+   "saida": "",
+   "erro": ""
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"python3 -I -B .claude/hooks/delta-11/caixa-do-produto.py olhar conferencia camada-2\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"cronos\"}",
+   "codigo": 0,
+   "saida": "",
+   "erro": ""
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"python3 -I -B .claude/hooks/delta-11/caixa-do-produto.py olhar pecas site-ou-app-na-internet hono\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"cronos\"}",
+   "codigo": 0,
+   "saida": "",
+   "erro": ""
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"python3 -I -B .claude/hooks/delta-11/caixa-do-produto.py olhar pecas site-ou-app-na-internet\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"front\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: só o CRONOS prepara as peças (caixa-do-produto.py olhar pecas <base>): quem constrói recebe a lista e os manuais prontos na ordem. Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"npx -y ctx7 docs /stuk/jszip zip\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"front\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: o manual das peças vem pronto na ordem (em .delta-11/pecas/manuais/): só o programa de preparação, que o CRONOS roda, consulta o Context7. Se faltar o manual de uma peça, peça ao CRONOS na sua linha. Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"npx ctx7@0.13.1 library hono rotas\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"back\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: o manual das peças vem pronto na ordem (em .delta-11/pecas/manuais/): só o programa de preparação, que o CRONOS roda, consulta o Context7. Se faltar o manual de uma peça, peça ao CRONOS na sua linha. Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"ctx7 docs /honojs/hono rotas\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"cronos\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: o manual das peças vem pronto na ordem (em .delta-11/pecas/manuais/): só o programa de preparação, que o CRONOS roda, consulta o Context7. Se faltar o manual de uma peça, peça ao CRONOS na sua linha. Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"grep -rn ctx7 src/\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"front\"}",
    "codigo": 0,
    "saida": "",
    "erro": ""
@@ -595,7 +840,7 @@
    "pedido": "{\"tool_name\": \"Agent\", \"tool_input\": {\"subagent_type\": \"arquiteto\", \"prompt\": \"x\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"atlas\"}",
    "codigo": 2,
    "saida": "",
-   "erro": "TRAVA DO DELTA-11: o arquiteto é chamado em primeiro plano: diga run_in_background: false (sem isso o Claude Code o põe em segundo plano). Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+   "erro": "TRAVA DO DELTA-11: um ARQUITETO trabalha agora (acabou de ser chamado): espere a resposta dele e chame depois, um por vez. Dois ARQUITETOS escrevendo as regras e a abertura ao mesmo tempo apagam a decisão um do outro. Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
   },
   {
    "gancho": "trava.py",
@@ -656,16 +901,16 @@
   {
    "gancho": "trava.py",
    "pedido": "{\"tool_name\": \"SendMessage\", \"tool_input\": {\"to\": \"a9outro\", \"message\": \"x\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"atlas\"}",
-   "codigo": 2,
+   "codigo": 0,
    "saida": "",
-   "erro": "TRAVA DO DELTA-11: o ATLAS só manda mensagem a um CRONOS desta conversa, pelo agentId que a chamada devolveu ('a9outro' não é um). Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+   "erro": ""
   },
   {
    "gancho": "trava.py",
    "pedido": "{\"tool_name\": \"SendMessage\", \"tool_input\": {\"to\": \"front\", \"message\": \"x\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"atlas\"}",
-   "codigo": 2,
+   "codigo": 0,
    "saida": "",
-   "erro": "TRAVA DO DELTA-11: o ATLAS só manda mensagem a um CRONOS desta conversa, pelo agentId que a chamada devolveu ('front' não é um). Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+   "erro": ""
   },
   {
    "gancho": "trava.py",
@@ -677,16 +922,16 @@
   {
    "gancho": "trava.py",
    "pedido": "{\"tool_name\": \"SendMessage\", \"tool_input\": {\"to\": \"main\", \"message\": \"x\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"front\"}",
-   "codigo": 2,
+   "codigo": 0,
    "saida": "",
-   "erro": "TRAVA DO DELTA-11: o front não manda mensagem para 'main' (rotas do motor). Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+   "erro": ""
   },
   {
    "gancho": "trava.py",
    "pedido": "{\"tool_name\": \"Agent\", \"tool_input\": {\"subagent_type\": \"front\", \"prompt\": \"x\", \"run_in_background\": true}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"cronos\"}",
-   "codigo": 2,
-   "saida": "",
-   "erro": "TRAVA DO DELTA-11: o front é chamado em primeiro plano: diga run_in_background: false (sem isso o Claude Code o põe em segundo plano). Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+   "codigo": 0,
+   "saida": "{\"hookSpecificOutput\": {\"hookEventName\": \"PreToolUse\", \"permissionDecision\": \"allow\", \"updatedInput\": {\"subagent_type\": \"front\", \"prompt\": \"x\", \"run_in_background\": false}}}\n",
+   "erro": ""
   },
   {
    "gancho": "trava.py",
@@ -936,13 +1181,6 @@
   {
    "gancho": "trava.py",
    "pedido": "{\"tool_name\": \"Glob\", \"tool_input\": {\"pattern\": \".delta-11/registro/impressao-aprovada/*\", \"path\": \"<TEMPORARIO>/produto\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"atlas\"}",
-   "codigo": 0,
-   "saida": "",
-   "erro": ""
-  },
-  {
-   "gancho": "trava.py",
-   "pedido": "{\"tool_name\": \"Glob\", \"tool_input\": {\"pattern\": \"*.md\", \"path\": \"<TEMPORARIO>/produto/.delta-11/registro/para-o-delta-11\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"cronos\"}",
    "codigo": 0,
    "saida": "",
    "erro": ""
@@ -1813,7 +2051,7 @@
    "pedido": "{\"tool_name\": \"Agent\", \"tool_input\": {\"subagent_type\": \"cronos\", \"prompt\": \"x\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"atlas\"}",
    "codigo": 2,
    "saida": "",
-   "erro": "TRAVA DO DELTA-11: o cronos é ligado em segundo plano (run_in_background), para a conversa do dono seguir livre. Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+   "erro": "TRAVA DO DELTA-11: a mensagem que liga o CRONOS diz a pasta do quadro: 'Conduza .delta-11/quadro/<X>/'. Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
   },
   {
    "gancho": "trava.py",
@@ -1825,9 +2063,107 @@
   {
    "gancho": "trava.py",
    "pedido": "{\"tool_name\": \"Agent\", \"tool_input\": {\"subagent_type\": \"front\", \"prompt\": \"x\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"atlas\"}",
+   "codigo": 0,
+   "saida": "{\"hookSpecificOutput\": {\"hookEventName\": \"PreToolUse\", \"permissionDecision\": \"allow\", \"updatedInput\": {\"subagent_type\": \"front\", \"prompt\": \"x\", \"run_in_background\": false}}}\n",
+   "erro": ""
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"git diff 1a2b3c 4d5e6f\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"inspetor\"}",
+   "codigo": 0,
+   "saida": "",
+   "erro": ""
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"python3 -I -B .claude/hooks/delta-11/caixa-do-produto.py olhar npm test\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"inspetor\"}",
+   "codigo": 0,
+   "saida": "",
+   "erro": ""
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Read\", \"tool_input\": {\"file_path\": \"<TEMPORARIO>/produto/.delta-11/esteira/revisao/1a2b-4d5e.md\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"inspetor\"}",
+   "codigo": 0,
+   "saida": "",
+   "erro": ""
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Read\", \"tool_input\": {\"file_path\": \"<TEMPORARIO>/produto/.delta-11/quadro/camada-3/briefs/front-2.md\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"inspetor\"}",
+   "codigo": 0,
+   "saida": "",
+   "erro": ""
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Write\", \"tool_input\": {\"file_path\": \"<TEMPORARIO>/produto/.delta-11/quadro/camada-3/linhas/inspetor-1.md\", \"content\": \"x\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"inspetor\"}",
+   "codigo": 0,
+   "saida": "",
+   "erro": ""
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Write\", \"tool_input\": {\"file_path\": \"<TEMPORARIO>/produto/src/telas/inicio.js\", \"content\": \"x\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"inspetor\"}",
    "codigo": 2,
    "saida": "",
-   "erro": "TRAVA DO DELTA-11: o atlas não chama o front (rotas do motor). Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+   "erro": "TRAVA DO DELTA-11: o papel inspetor não escreve em o código do produto (src/telas/inicio.js). Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"echo conserto > src/telas/inicio.js\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"inspetor\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: o terminal do inspetor é vigiado: não grava arquivo, não copia, não apaga e não mexe no git. Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"sh esteira inspetor src/telas/inicio.js\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"inspetor\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: o inspetor não entrega à esteira: quem entrega é quem constrói. Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Write\", \"tool_input\": {\"file_path\": \"<TEMPORARIO>/produto/.delta-11/quadro/camada-3/linhas/inspetor-1.md\", \"content\": \"x\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"front\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: o papel front só escreve na própria linha (.delta-11/quadro/camada-3/linhas/inspetor-1.md é de outro). Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Agent\", \"tool_input\": {\"subagent_type\": \"inspetor\", \"prompt\": \"x\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"front\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: o front não chama o inspetor: quem constrói, confere ou registra não escolhe outro agente; peça ao CRONOS. Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Agent\", \"tool_input\": {\"subagent_type\": \"inspetor\", \"prompt\": \"x\", \"run_in_background\": false}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"cronos\"}",
+   "codigo": 0,
+   "saida": "",
+   "erro": ""
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Agent\", \"tool_input\": {\"subagent_type\": \"pesquisador\", \"prompt\": \"x\", \"run_in_background\": false}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"cronos\"}",
+   "codigo": 0,
+   "saida": "",
+   "erro": ""
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Agent\", \"tool_input\": {\"subagent_type\": \"front\", \"prompt\": \"x\", \"run_in_background\": false}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"pesquisador\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: o pesquisador não chama o front: quem constrói, confere ou registra não escolhe outro agente; peça ao CRONOS. Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Agent\", \"tool_input\": {\"subagent_type\": \"leitor-do-teste\", \"prompt\": \"x\", \"run_in_background\": false}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"cronos\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: o cronos não chama o leitor-do-teste: só o Selador, que prepara a cópia do que ele pode ler. Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
   },
   {
    "gancho": "trava.py",
@@ -1855,7 +2191,7 @@
    "pedido": "{\"tool_name\": \"Agent\", \"tool_input\": {\"subagent_type\": \"general-purpose\", \"prompt\": \"x\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"cronos\"}",
    "codigo": 2,
    "saida": "",
-   "erro": "TRAVA DO DELTA-11: o cronos não chama o general-purpose (rotas do motor). Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+   "erro": "TRAVA DO DELTA-11: o cronos não chama o general-purpose: nesta pasta só trabalham os agentes do Delta-11. Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
   },
   {
    "gancho": "trava.py",
@@ -1876,14 +2212,14 @@
    "pedido": "{\"tool_name\": \"Agent\", \"tool_input\": {\"subagent_type\": \"delta-11\", \"prompt\": \"x\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"selador\"}",
    "codigo": 2,
    "saida": "",
-   "erro": "TRAVA DO DELTA-11: o selador não chama o delta-11 (rotas do motor). Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+   "erro": "TRAVA DO DELTA-11: o selador não chama o delta-11: nesta pasta só trabalham os agentes do Delta-11. Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
   },
   {
    "gancho": "trava.py",
    "pedido": "{\"tool_name\": \"Agent\", \"tool_input\": {\"subagent_type\": \"pixel\", \"prompt\": \"x\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"front\"}",
    "codigo": 2,
    "saida": "",
-   "erro": "TRAVA DO DELTA-11: o front não chama o pixel (rotas do motor). Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+   "erro": "TRAVA DO DELTA-11: o front não chama o pixel: quem constrói, confere ou registra não escolhe outro agente; peça ao CRONOS. Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
   },
   {
    "gancho": "trava.py",
@@ -2090,10 +2426,17 @@
   },
   {
    "gancho": "trava.py",
-   "pedido": "{\"tool_name\": \"mcp__cofre__ler_segredo\", \"tool_input\": {\"nome\": \"X\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"atlas\"}",
+   "pedido": "{\"tool_name\": \"mcp__playwright__browser_navigate\", \"tool_input\": {\"url\": \"https://exemplo.com\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"atlas\"}",
+   "codigo": 0,
+   "saida": "",
+   "erro": ""
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"mcp__playwright__browser_navigate\", \"tool_input\": {\"url\": \"https://exemplo.com\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"front\"}",
    "codigo": 2,
    "saida": "",
-   "erro": "TRAVA DO DELTA-11: mcp__cofre__ler_segredo é uma ferramenta de fora que o Delta-11 não conhece: nesta pasta só valem o navegador do dono (Claude in Chrome) e os programas do computador (computer use), e só para quem os tem. Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+   "erro": "TRAVA DO DELTA-11: mcp__playwright__browser_navigate é uma ferramenta de fora que o Delta-11 não conhece: nesta pasta só valem o navegador do dono (Claude in Chrome) e os programas do computador (computer use), e só para quem os tem. Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
   },
   {
    "gancho": "trava.py",
@@ -2174,31 +2517,10 @@
   },
   {
    "gancho": "trava.py",
-   "pedido": "{\"tool_name\": \"Write\", \"tool_input\": {\"file_path\": \"<TEMPORARIO>/produto/.kimi-code/mcp.json\", \"content\": \"x\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"front\"}",
-   "codigo": 2,
-   "saida": "",
-   "erro": "TRAVA DO DELTA-11: o papel front não escreve em `.kimi-code/` (.kimi-code/mcp.json). Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
-  },
-  {
-   "gancho": "trava.py",
    "pedido": "{\"tool_name\": \"Write\", \"tool_input\": {\"file_path\": \"<TEMPORARIO>/produto/.codex/config.toml\", \"content\": \"x\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"front\"}",
    "codigo": 2,
    "saida": "",
    "erro": "TRAVA DO DELTA-11: o papel front não escreve em `.codex/` (.codex/config.toml). Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
-  },
-  {
-   "gancho": "trava.py",
-   "pedido": "{\"tool_name\": \"Write\", \"tool_input\": {\"file_path\": \"<TEMPORARIO>/produto/.kilo/settings.json\", \"content\": \"x\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"front\"}",
-   "codigo": 2,
-   "saida": "",
-   "erro": "TRAVA DO DELTA-11: o papel front não escreve em `.kilo/` (.kilo/settings.json). Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
-  },
-  {
-   "gancho": "trava.py",
-   "pedido": "{\"tool_name\": \"Write\", \"tool_input\": {\"file_path\": \"<TEMPORARIO>/produto/delta11-kimi\", \"content\": \"x\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"front\"}",
-   "codigo": 2,
-   "saida": "",
-   "erro": "TRAVA DO DELTA-11: o papel front não escreve em `delta11-kimi` (delta11-kimi). Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
   },
   {
    "gancho": "trava.py",
@@ -2220,13 +2542,6 @@
    "codigo": 2,
    "saida": "",
    "erro": "TRAVA DO DELTA-11: ~/.codex é de quem usa o computador (chaves, configurações): nenhum agente o lê. Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
-  },
-  {
-   "gancho": "trava.py",
-   "pedido": "{\"tool_name\": \"Grep\", \"tool_input\": {\"pattern\": \"x\", \"path\": \"~/.kimi-code\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"revisor\"}",
-   "codigo": 2,
-   "saida": "",
-   "erro": "TRAVA DO DELTA-11: ~/.kimi-code é de quem usa o computador (chaves, configurações): nenhum agente o lê. Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
   },
   {
    "gancho": "trava.py",
@@ -2377,6 +2692,27 @@
   },
   {
    "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Agent\", \"tool_input\": {\"subagent_type\": \"front\", \"prompt\": \"x\", \"run_in_background\": true}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"cronos\"}",
+   "codigo": 0,
+   "saida": "{\"hookSpecificOutput\": {\"hookEventName\": \"PreToolUse\", \"permissionDecision\": \"allow\", \"updatedInput\": {\"subagent_type\": \"front\", \"prompt\": \"x\", \"run_in_background\": false}}}\n",
+   "erro": ""
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Agent\", \"tool_input\": {\"subagent_type\": \"destruidor\", \"prompt\": \"x\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"atlas\"}",
+   "codigo": 0,
+   "saida": "{\"hookSpecificOutput\": {\"hookEventName\": \"PreToolUse\", \"permissionDecision\": \"allow\", \"updatedInput\": {\"subagent_type\": \"destruidor\", \"prompt\": \"x\", \"run_in_background\": false}}}\n",
+   "erro": ""
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Agent\", \"tool_input\": {\"subagent_type\": \"front\", \"prompt\": \"x\", \"run_in_background\": false}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"cronos\"}",
+   "codigo": 0,
+   "saida": "",
+   "erro": ""
+  },
+  {
+   "gancho": "trava.py",
    "pedido": "isto não é json",
    "codigo": 2,
    "saida": "",
@@ -2427,6 +2763,76 @@
   {
    "gancho": "trava.py",
    "pedido": "{\"tool_name\": \"mcp__claude-in-chrome__navigate\", \"tool_input\": {\"url\": \"https://exemplo.com\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"atlas\"}",
+   "codigo": 0,
+   "saida": "",
+   "erro": ""
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"AskUserQuestion\", \"tool_input\": {\"questions\": []}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"front\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: Porta única do dono: só o ATLAS fala com o dono. Escreva `PARA CRONOS:` na sua linha do quadro, e o pedido chega a ele pelo ATLAS. Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"PushNotification\", \"tool_input\": {\"message\": \"x\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"cronos\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: Porta única do dono: só o ATLAS fala com o dono. Escreva `PARA CRONOS:` na sua linha do quadro, e o pedido chega a ele pelo ATLAS. Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"osascript -e 'display notification \\\"x\\\"'\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"shield\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: Porta única do dono: só o ATLAS fala com o dono. Escreva `PARA CRONOS:` na sua linha do quadro, e o pedido chega a ele pelo ATLAS. Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"AskUserQuestion\", \"tool_input\": {\"questions\": []}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"atlas\"}",
+   "codigo": 0,
+   "saida": "",
+   "erro": ""
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Write\", \"tool_input\": {\"file_path\": \"<TEMPORARIO>/produto/.delta-11/quadro/camada-4/abertura.md\", \"content\": \"x\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"cronos\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: Ordem das camadas: a Camada 4 só abre com a Camada 3 selada (o selo dela ainda não diz SELADO). Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Write\", \"tool_input\": {\"file_path\": \"<TEMPORARIO>/produto/.delta-11/quadro/camada-4/abertura.md\", \"content\": \"x\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"cronos\"}",
+   "codigo": 0,
+   "saida": "",
+   "erro": ""
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Write\", \"tool_input\": {\"file_path\": \"<TEMPORARIO>/produto/.delta-11/luz.md\", \"content\": \"x\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"atlas\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: Luz selada: a Luz só muda com a resposta do dono, numa reabertura da Camada 1. Peça ao CRONOS que abra `.delta-11/quadro/camada-1-r<n>/` e escreva a Luz depois. Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Write\", \"tool_input\": {\"file_path\": \"<TEMPORARIO>/produto/.delta-11/luz.md\", \"content\": \"x\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"atlas\"}",
+   "codigo": 0,
+   "saida": "",
+   "erro": ""
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Agent\", \"tool_input\": {\"subagent_type\": \"front\", \"prompt\": \"x\", \"run_in_background\": false}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"cronos\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: Paralelo: 3 agentes já trabalham na camada-3 (o limite, `paralelo_max`, é 3); espere um terminar e chame depois. Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Agent\", \"tool_input\": {\"subagent_type\": \"front\", \"prompt\": \"x\", \"run_in_background\": false}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"cronos\"}",
    "codigo": 0,
    "saida": "",
    "erro": ""
@@ -2596,28 +3002,28 @@
    "gancho": "relogio.py",
    "pedido": "{\"agent_type\": \"atlas\", \"session_id\": \"esta-conversa\"}",
    "codigo": 0,
-   "saida": "{\"hookSpecificOutput\": {\"hookEventName\": \"PostToolUse\", \"additionalContext\": \"Hora agora (motor do Delta-11): <HORA>. CRONOS desta conversa, pelo motor: camada-3 (agentId a1cronos3): trabalhando, com sinal.\"}}\n",
+   "saida": "{\"hookSpecificOutput\": {\"hookEventName\": \"PostToolUse\", \"additionalContext\": \"Hora agora (motor do Delta-11): <HORA>. CRONOS desta conversa, pelo motor: camada-3 (agentId a1cronos3): trabalhando, com sinal.. Trabalho parado no meio (ligue um CRONOS do quadro, que segue por ele, mesmo que o quadro diga que espera o dono): camada-2: o quadro diz selada; pe\\u00e7a ao Selador que confira a decis\\u00e3o e a prova de cada crit\\u00e9rio..\"}}\n",
    "erro": ""
   },
   {
    "gancho": "relogio.py",
    "pedido": "{\"agent_type\": \"atlas\", \"session_id\": \"esta-conversa\"}",
    "codigo": 0,
-   "saida": "{\"hookSpecificOutput\": {\"hookEventName\": \"PostToolUse\", \"additionalContext\": \"Hora agora (motor do Delta-11): <HORA>. CRONOS desta conversa, pelo motor: camada-3 (agentId a1cronos3): trabalhando, com agente parado (camada-3/linhas/front-9.md) e outros vivos: mande ao CRONOS, por mensagem, que troque s\\u00f3 esse agente; n\\u00e3o pare o CRONOS (par\\u00e1-lo para os agentes vivos dele).\"}}\n",
+   "saida": "{\"hookSpecificOutput\": {\"hookEventName\": \"PostToolUse\", \"additionalContext\": \"Hora agora (motor do Delta-11): <HORA>. CRONOS desta conversa, pelo motor: camada-3 (agentId a1cronos3): trabalhando, com sinal. Linha antiga (camada-3/linhas/front-9.md): confira a atividade do agente antes de decidir se precisa de substitui\\u00e7\\u00e3o.. Trabalho parado no meio (ligue um CRONOS do quadro, que segue por ele, mesmo que o quadro diga que espera o dono): camada-2: o quadro diz selada; pe\\u00e7a ao Selador que confira a decis\\u00e3o e a prova de cada crit\\u00e9rio..\"}}\n",
    "erro": ""
   },
   {
    "gancho": "relogio.py",
    "pedido": "{\"agent_type\": \"atlas\", \"session_id\": \"esta-conversa\"}",
    "codigo": 0,
-   "saida": "{\"hookSpecificOutput\": {\"hookEventName\": \"PostToolUse\", \"additionalContext\": \"Hora agora (motor do Delta-11): <HORA>. CRONOS desta conversa, pelo motor: camada-3 (agentId a1cronos3): trabalhando, com sinal.\"}}\n",
+   "saida": "{\"hookSpecificOutput\": {\"hookEventName\": \"PostToolUse\", \"additionalContext\": \"Hora agora (motor do Delta-11): <HORA>. CRONOS desta conversa, pelo motor: camada-3 (agentId a1cronos3): trabalhando, com sinal.. Trabalho parado no meio (ligue um CRONOS do quadro, que segue por ele, mesmo que o quadro diga que espera o dono): camada-2: o quadro diz selada; pe\\u00e7a ao Selador que confira a decis\\u00e3o e a prova de cada crit\\u00e9rio..\"}}\n",
    "erro": ""
   },
   {
    "gancho": "relogio.py",
    "pedido": "{\"agent_type\": \"atlas\", \"session_id\": \"esta-conversa\"}",
    "codigo": 0,
-   "saida": "{\"hookSpecificOutput\": {\"hookEventName\": \"PostToolUse\", \"additionalContext\": \"Hora agora (motor do Delta-11): <HORA>. CRONOS desta conversa, pelo motor: camada-3 (agentId a1cronos3): trabalhando, com sinal.\"}}\n",
+   "saida": "{\"hookSpecificOutput\": {\"hookEventName\": \"PostToolUse\", \"additionalContext\": \"Hora agora (motor do Delta-11): <HORA>. CRONOS desta conversa, pelo motor: camada-3 (agentId a1cronos3): trabalhando, com sinal.. Trabalho parado no meio (ligue um CRONOS do quadro, que segue por ele, mesmo que o quadro diga que espera o dono): camada-2: o quadro diz selada; pe\\u00e7a ao Selador que confira a decis\\u00e3o e a prova de cada crit\\u00e9rio..\"}}\n",
    "erro": ""
   },
   {
@@ -2631,7 +3037,7 @@
    "gancho": "relogio.py",
    "pedido": "{\"agent_type\": \"atlas\", \"agent_id\": \"a1cronos3\", \"session_id\": \"esta-conversa\"}",
    "codigo": 0,
-   "saida": "{\"hookSpecificOutput\": {\"hookEventName\": \"PostToolUse\", \"additionalContext\": \"Hora agora (motor do Delta-11): <HORA>. CRONOS desta conversa, pelo motor: camada-3 (agentId a1cronos3): trabalhando, com sinal.. Trabalho do time em camada-3: 15 min.\"}}\n",
+   "saida": "{\"hookSpecificOutput\": {\"hookEventName\": \"PostToolUse\", \"additionalContext\": \"Hora agora (motor do Delta-11): <HORA>. CRONOS desta conversa, pelo motor: camada-3 (agentId a1cronos3): trabalhando, com sinal.. Trabalho do time em camada-3: 15 min.. Trabalho parado no meio (ligue um CRONOS do quadro, que segue por ele, mesmo que o quadro diga que espera o dono): camada-2: o quadro diz selada; pe\\u00e7a ao Selador que confira a decis\\u00e3o e a prova de cada crit\\u00e9rio..\"}}\n",
    "erro": ""
   },
   {
@@ -2652,7 +3058,7 @@
    "gancho": "relogio.py",
    "pedido": "{\"agent_type\": \"atlas\", \"agent_id\": \"a1cronos3\", \"session_id\": \"esta-conversa\"}",
    "codigo": 0,
-   "saida": "{\"hookSpecificOutput\": {\"hookEventName\": \"PostToolUse\", \"additionalContext\": \"Hora agora (motor do Delta-11): <HORA>. Trabalho do time em camada-3: 15 min.\"}}\n",
+   "saida": "{\"hookSpecificOutput\": {\"hookEventName\": \"PostToolUse\", \"additionalContext\": \"Hora agora (motor do Delta-11): <HORA>. Trabalho do time em camada-3: 15 min.. Trabalho parado no meio (ligue um CRONOS do quadro, que segue por ele, mesmo que o quadro diga que espera o dono): camada-2: o quadro diz selada; pe\\u00e7a ao Selador que confira a decis\\u00e3o e a prova de cada crit\\u00e9rio..\"}}\n",
    "erro": ""
   },
   {
@@ -2673,56 +3079,56 @@
    "gancho": "relogio.py",
    "pedido": "{\"agent_type\": \"atlas\", \"session_id\": \"esta-conversa\"}",
    "codigo": 0,
-   "saida": "{\"hookSpecificOutput\": {\"hookEventName\": \"PostToolUse\", \"additionalContext\": \"Hora agora (motor do Delta-11): <HORA>. CRONOS desta conversa, pelo motor: camada-3 (agentId a1cronos3): trabalhando, com sinal.. O Mac dormiu 190 min, at\\u00e9 <HH:MM>: o sono n\\u00e3o conta como sil\\u00eancio, linha parada nem trabalho do time; confira agora o vigia (CronList) e, se ele n\\u00e3o aparece, agende-o de novo.\"}}\n",
+   "saida": "{\"hookSpecificOutput\": {\"hookEventName\": \"PostToolUse\", \"additionalContext\": \"Hora agora (motor do Delta-11): <HORA>. CRONOS desta conversa, pelo motor: camada-3 (agentId a1cronos3): trabalhando, com sinal.. Trabalho parado no meio (ligue um CRONOS do quadro, que segue por ele, mesmo que o quadro diga que espera o dono): camada-2: o quadro diz selada; pe\\u00e7a ao Selador que confira a decis\\u00e3o e a prova de cada crit\\u00e9rio... O Mac dormiu 190 min, at\\u00e9 <HH:MM>: o sono n\\u00e3o conta como sil\\u00eancio, linha parada nem trabalho do time; confira agora o vigia (CronList) e, se ele n\\u00e3o aparece, agende-o de novo.\"}}\n",
    "erro": ""
   },
   {
    "gancho": "relogio.py",
    "pedido": "{\"agent_type\": \"atlas\", \"session_id\": \"esta-conversa\"}",
    "codigo": 0,
-   "saida": "{\"hookSpecificOutput\": {\"hookEventName\": \"PostToolUse\", \"additionalContext\": \"Hora agora (motor do Delta-11): <HORA>. CRONOS desta conversa, pelo motor: camada-3 (agentId a1cronos3): trabalhando, com agente parado (camada-3/linhas/front-9.md) e outros vivos: mande ao CRONOS, por mensagem, que troque s\\u00f3 esse agente; n\\u00e3o pare o CRONOS (par\\u00e1-lo para os agentes vivos dele).\"}}\n",
+   "saida": "{\"hookSpecificOutput\": {\"hookEventName\": \"PostToolUse\", \"additionalContext\": \"Hora agora (motor do Delta-11): <HORA>. CRONOS desta conversa, pelo motor: camada-3 (agentId a1cronos3): trabalhando, com sinal. Linha antiga (camada-3/linhas/front-9.md): confira a atividade do agente antes de decidir se precisa de substitui\\u00e7\\u00e3o.. Trabalho parado no meio (ligue um CRONOS do quadro, que segue por ele, mesmo que o quadro diga que espera o dono): camada-2: o quadro diz selada; pe\\u00e7a ao Selador que confira a decis\\u00e3o e a prova de cada crit\\u00e9rio..\"}}\n",
    "erro": ""
   },
   {
    "gancho": "relogio.py",
    "pedido": "{\"agent_type\": \"atlas\", \"session_id\": \"esta-conversa\"}",
    "codigo": 0,
-   "saida": "{\"hookSpecificOutput\": {\"hookEventName\": \"PostToolUse\", \"additionalContext\": \"Hora agora (motor do Delta-11): <HORA>. CRONOS desta conversa, pelo motor: camada-3 (agentId a1cronos3): trabalhando, com sinal.\"}}\n",
+   "saida": "{\"hookSpecificOutput\": {\"hookEventName\": \"PostToolUse\", \"additionalContext\": \"Hora agora (motor do Delta-11): <HORA>. CRONOS desta conversa, pelo motor: camada-3 (agentId a1cronos3): trabalhando, com sinal.. Trabalho parado no meio (ligue um CRONOS do quadro, que segue por ele, mesmo que o quadro diga que espera o dono): camada-2: o quadro diz selada; pe\\u00e7a ao Selador que confira a decis\\u00e3o e a prova de cada crit\\u00e9rio..\"}}\n",
    "erro": ""
   },
   {
    "gancho": "relogio.py",
    "pedido": "{\"agent_type\": \"atlas\", \"session_id\": \"esta-conversa\"}",
    "codigo": 0,
-   "saida": "{\"hookSpecificOutput\": {\"hookEventName\": \"PostToolUse\", \"additionalContext\": \"Hora agora (motor do Delta-11): <HORA>. CRONOS desta conversa, pelo motor: camada-3 (agentId a1cronos3): trabalhando, com sinal.. O Mac dormiu 480 min, at\\u00e9 <HH:MM>: o sono n\\u00e3o conta como sil\\u00eancio, linha parada nem trabalho do time; confira agora o vigia (CronList) e, se ele n\\u00e3o aparece, agende-o de novo.\"}}\n",
+   "saida": "{\"hookSpecificOutput\": {\"hookEventName\": \"PostToolUse\", \"additionalContext\": \"Hora agora (motor do Delta-11): <HORA>. CRONOS desta conversa, pelo motor: camada-3 (agentId a1cronos3): trabalhando, com sinal.. Trabalho parado no meio (ligue um CRONOS do quadro, que segue por ele, mesmo que o quadro diga que espera o dono): camada-2: o quadro diz selada; pe\\u00e7a ao Selador que confira a decis\\u00e3o e a prova de cada crit\\u00e9rio... O Mac dormiu 480 min, at\\u00e9 <HH:MM>: o sono n\\u00e3o conta como sil\\u00eancio, linha parada nem trabalho do time; confira agora o vigia (CronList) e, se ele n\\u00e3o aparece, agende-o de novo.\"}}\n",
    "erro": ""
   },
   {
    "gancho": "relogio.py",
    "pedido": "{\"agent_type\": \"atlas\", \"session_id\": \"esta-conversa\"}",
    "codigo": 0,
-   "saida": "{\"hookSpecificOutput\": {\"hookEventName\": \"PostToolUse\", \"additionalContext\": \"Hora agora (motor do Delta-11): <HORA>. CRONOS desta conversa, pelo motor: camada-3 (agentId a1cronos3): trabalhando, com sinal.\"}}\n",
+   "saida": "{\"hookSpecificOutput\": {\"hookEventName\": \"PostToolUse\", \"additionalContext\": \"Hora agora (motor do Delta-11): <HORA>. CRONOS desta conversa, pelo motor: camada-3 (agentId a1cronos3): trabalhando, com sinal.. Trabalho parado no meio (ligue um CRONOS do quadro, que segue por ele, mesmo que o quadro diga que espera o dono): camada-2: o quadro diz selada; pe\\u00e7a ao Selador que confira a decis\\u00e3o e a prova de cada crit\\u00e9rio..\"}}\n",
    "erro": ""
   },
   {
    "gancho": "relogio.py",
    "pedido": "{\"agent_type\": \"atlas\", \"session_id\": \"esta-conversa\"}",
    "codigo": 0,
-   "saida": "{\"hookSpecificOutput\": {\"hookEventName\": \"PostToolUse\", \"additionalContext\": \"Hora agora (motor do Delta-11): <HORA>. CRONOS desta conversa, pelo motor: camada-3 (agentId a1cronos3): trabalhando, TRAVADO (linha parada h\\u00e1 mais de travado_max: camada-3/linhas/cronos-3.md, camada-3/linhas/pixel-1.md, camada-3/linhas/vault-1.md): caiu.\"}}\n",
+   "saida": "{\"hookSpecificOutput\": {\"hookEventName\": \"PostToolUse\", \"additionalContext\": \"Hora agora (motor do Delta-11): <HORA>. CRONOS desta conversa, pelo motor: camada-3 (agentId a1cronos3): trabalhando, com sinal. Linha antiga (camada-3/linhas/cronos-3.md, camada-3/linhas/pixel-1.md, camada-3/linhas/vault-1.md): confira a atividade do agente antes de decidir se precisa de substitui\\u00e7\\u00e3o.. Trabalho parado no meio (ligue um CRONOS do quadro, que segue por ele, mesmo que o quadro diga que espera o dono): camada-2: o quadro diz selada; pe\\u00e7a ao Selador que confira a decis\\u00e3o e a prova de cada crit\\u00e9rio..\"}}\n",
    "erro": ""
   },
   {
    "gancho": "relogio.py",
    "pedido": "{\"agent_type\": \"atlas\", \"session_id\": \"esta-conversa\"}",
    "codigo": 0,
-   "saida": "{\"hookSpecificOutput\": {\"hookEventName\": \"PostToolUse\", \"additionalContext\": \"Hora agora (motor do Delta-11): <HORA>. CRONOS desta conversa, pelo motor: camada-3 (agentId a1cronos3): trabalhando, com sinal.. Trabalho parado no meio (ligue um CRONOS do quadro, que segue por ele, mesmo que o quadro diga que espera o dono): camada-5: back-4.md dizem trabalhando, sem nenhum CRONOS vivo nele.\"}}\n",
+   "saida": "{\"hookSpecificOutput\": {\"hookEventName\": \"PostToolUse\", \"additionalContext\": \"Hora agora (motor do Delta-11): <HORA>. CRONOS desta conversa, pelo motor: camada-3 (agentId a1cronos3): trabalhando, com sinal.. Trabalho parado no meio (ligue um CRONOS do quadro, que segue por ele, mesmo que o quadro diga que espera o dono): camada-2: o quadro diz selada; pe\\u00e7a ao Selador que confira a decis\\u00e3o e a prova de cada crit\\u00e9rio.; camada-5: back-4.md dizem trabalhando, sem nenhum CRONOS vivo nele.\"}}\n",
    "erro": ""
   },
   {
    "gancho": "situacao.py",
    "pedido": "{\"source\": \"startup\", \"session_id\": \"nova\"}",
    "codigo": 0,
-   "saida": "Situação do produto, contada pelo motor do Delta-11 ao abrir esta conversa (nenhum CRONOS desta conversa está vivo):\n- camada-3: aberto (o quadro ainda não diz a situação); o quadro mudou há <N> minutos; um CRONOS trabalha nele agora, em outra conversa aberta.\n- camada-5: esperando o dono; o quadro mudou há <N> minutos; nenhum CRONOS trabalhando.\n- Trabalho parado no meio em camada-5: back-4.md dizem trabalhando, sem nenhum CRONOS vivo nele: ligue um CRONOS do quadro, que segue por ele.\n- esteira-comandos.txt ainda não tem as linhas `testar:` e `testes:`: a esteira recusa tudo até os comandos serem escritos (quem os escreve: o BACK, ou o Construtor único do caminho pequeno).\n- Nenhum aviso do alarme, aqui nem no repositório remoto.\nHora agora: <HORA>. (silencio_max = 30 minutos)\n",
+   "saida": "Situação do produto, contada pelo motor do Delta-11 ao abrir esta conversa (nenhum CRONOS desta conversa está vivo):\n- camada-3: aberto (o quadro ainda não diz a situação); o quadro mudou há <N> minutos; um CRONOS trabalha nele agora, em outra conversa aberta.\n- camada-5: esperando o dono; o quadro mudou há <N> minutos; nenhum CRONOS trabalhando.\n- Trabalho parado no meio em camada-2: o quadro diz selada; peça ao Selador que confira a decisão e a prova de cada critério.: ligue um CRONOS do quadro, que segue por ele.\n- Trabalho parado no meio em camada-5: back-4.md dizem trabalhando, sem nenhum CRONOS vivo nele: ligue um CRONOS do quadro, que segue por ele.\n- esteira-comandos.txt ainda não tem as linhas `testar:` e `testes:`: a esteira recusa tudo até os comandos serem escritos (quem os escreve: o BACK).\n- Nenhum aviso do alarme, aqui nem no repositório remoto.\nHora agora: <HORA>. (silencio_max = 30 minutos)\n",
    "erro": ""
   },
   {
@@ -2778,7 +3184,7 @@
    "gancho": "situacao.py",
    "pedido": "{\"source\": \"compact\", \"session_id\": \"esta-conversa\"}",
    "codigo": 0,
-   "saida": "Situação do produto, contada pelo motor do Delta-11 depois de a conversa ser limpa ou resumida:\n- O CRONOS de camada-3 trabalha nesta conversa: agentId a1cronos3 (fale com ele por mensagem).\n- O CRONOS de pedido-7 terminou nesta conversa: agentId a2fim (para seguir, mande mensagem a ele).\n- O CRONOS de camada-6 terminou nesta conversa: agentId a6travado (para seguir, mande mensagem a ele).\n- camada-3: aberto (o quadro ainda não diz a situação); o quadro mudou há <N> minutos; o CRONOS desta conversa trabalha nele.\n- esteira-comandos.txt ainda não tem as linhas `testar:` e `testes:`: a esteira recusa tudo até os comandos serem escritos (quem os escreve: o BACK, ou o Construtor único do caminho pequeno).\n- Nenhum aviso do alarme, aqui nem no repositório remoto.\nHora agora: <HORA>. (silencio_max = 30 minutos)\n",
+   "saida": "Situação do produto, contada pelo motor do Delta-11 depois de a conversa ser limpa ou resumida:\n- O CRONOS de camada-3 trabalha nesta conversa: agentId a1cronos3 (fale com ele por mensagem).\n- O CRONOS de pedido-7 terminou nesta conversa: agentId a2fim (para seguir, mande mensagem a ele).\n- O CRONOS de camada-6 terminou nesta conversa: agentId a6travado (para seguir, mande mensagem a ele).\n- camada-3: aberto (o quadro ainda não diz a situação); o quadro mudou há <N> minutos; o CRONOS desta conversa trabalha nele.\n- Trabalho parado no meio em camada-2: o quadro diz selada; peça ao Selador que confira a decisão e a prova de cada critério.: ligue um CRONOS do quadro, que segue por ele.\n- esteira-comandos.txt ainda não tem as linhas `testar:` e `testes:`: a esteira recusa tudo até os comandos serem escritos (quem os escreve: o BACK).\n- Nenhum aviso do alarme, aqui nem no repositório remoto.\nHora agora: <HORA>. (silencio_max = 30 minutos)\n",
    "erro": ""
   },
   {
@@ -2875,9 +3281,9 @@
   {
    "gancho": "trava.py",
    "pedido": "{\"tool_name\": \"Agent\", \"tool_input\": {\"subagent_type\": \"cronos\", \"prompt\": \"Conduza .delta-11/quadro/camada-7/: leia a abertura. O ARQUITETO reabriu .delta-11/quadro/camada-5/.\", \"run_in_background\": true}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"atlas\"}",
-   "codigo": 0,
+   "codigo": 2,
    "saida": "",
-   "erro": ""
+   "erro": "TRAVA DO DELTA-11: a Camada 7 mede o produto sozinho até 2099-10-31 09:13 (camada-7): até lá nenhum CRONOS dela trabalha; o pedido do dono espera o fim da medição (diga a ele quando ela acaba; o produto fora do ar é do SCOUT). Passada a hora, o vigia chama o CRONOS. Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
   },
   {
    "gancho": "trava.py",

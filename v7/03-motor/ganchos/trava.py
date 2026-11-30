@@ -47,6 +47,8 @@ ESTEIRA_SOZINHA = re.compile(r"sh esteira" + r"(?: " + ARGUMENTO + r")+")  # cam
 COMECO_DE_COMANDO = r"(?:^|[;&|(\n]\s*|(?:sh|bash|zsh|dash)\s+-\w*c\w*\s+)(?:\w+=\S*\s+)*(?:(?:env|exec|nohup|time|command|builtin|nice|sudo)\s+(?:-\w+\s+)*)*"
 CHAMA_A_ESTEIRA = re.compile(COMECO_DE_COMANDO + r"(?:(?:sh|bash|zsh|dash|python3?|py)\s+(?:-\w+\s+)*)?(?:\S*/)?esteira(?:\.py)?(?=\s|$)")  # o esteira.py do motor, chamado direto, também é "rodar a esteira"
 CHAMA_A_CAIXA = re.compile(COMECO_DE_COMANDO + r"(?:python3?(?:\.\d+)?\s+(?:-\w+\s+)*)?\S*caixa-do-produto\.py(?=\s|$)")
+CHAMA_O_CONTEXT7 = re.compile(r"(?:^|[;&|(]\s*|\b(?:npx|bunx)\s+(?:-\S+\s+)*|\bpnpm\s+(?:dlx|exec)\s+|\bnpm\s+(?:exec|x)\s+(?:-\S+\s+)*)(?:ctx7|@upstash/context7-mcp)(?:@\S+)?(?=\s|$)", re.IGNORECASE)
+PREPARA_AS_PECAS = re.compile(r"caixa-do-produto\.py\s+(?:(?:olhar|--raiz\s+\S+)\s+)*pecas(?=\s|$)")
 CHAMA_A_TELA = re.compile(COMECO_DE_COMANDO + r"(?:python3?(?:\.\d+)?\s+(?:-\w+\s+)*)?\S*tela-do-app\.py(?=\s|$)")
 CHAMA_AS_PORTAS = re.compile(COMECO_DE_COMANDO + r"(?:python3?(?:\.\d+)?\s+(?:-\w+\s+)*)?\S*portas-do-atlas\.py(?=\s|$)")
 BUSCA = re.compile(r"\b(grep|egrep|rg|ag|ack|find|ls)\b([^|;&]*)")
@@ -196,14 +198,44 @@ def selada(base: Path, rel: str) -> bool:
     return conhecida.returncode != 1  # 1: o git não a tem (não selada); 0: já está lá; outro código: o git falhou
 
 
+def conferir_luz_selada(base: Path, rel: str) -> None:
+    """Lei "Luz selada" (passo 8 do PRD 2): com a Camada 1 selada, a Luz só muda numa reabertura da Camada 1 ainda aberta (`camada-1-r<n>`,
+    sem selo SELADO), que nasce da resposta do dono (Ajustar no momento 1, ou a chamada 1)."""
+    if rel.lower() != ".delta-11/luz.md":
+        return
+    quadros = base / ".delta-11" / "quadro"
+    selo = quadros / "camada-1" / "selo.md"
+    if not (selo.is_file() and re.search(r"\bSELADO\b", selo.read_text(encoding="utf-8", errors="replace"))):
+        return
+    abertas = [r for r in quadros.glob("camada-1-r*") if r.is_dir()
+               and not ((r / "selo.md").is_file() and re.search(r"\bSELADO\b", (r / "selo.md").read_text(encoding="utf-8", errors="replace")))]
+    if not abertas:
+        barrar("Luz selada: a Luz só muda com a resposta do dono, numa reabertura da Camada 1. Peça ao CRONOS que abra `.delta-11/quadro/camada-1-r<n>/` e escreva a Luz depois.")
+
+
+def conferir_ordem_das_camadas(base: Path, rel: str, alvo: Path) -> None:
+    """Lei "Ordem das camadas" (passo 8 do PRD 2): a abertura de uma camada nova só nasce com a anterior selada (o selo dela diz SELADO,
+    no quadro dela ou numa reabertura dela). Reescrever uma abertura que já existe não é abrir a camada."""
+    achado = re.fullmatch(r"\.delta-11/quadro/camada-([2-7])/abertura\.md", rel.lower())
+    if not achado or alvo.exists():
+        return
+    anterior = int(achado.group(1)) - 1
+    quadros = base / ".delta-11" / "quadro"
+    selos = [quadros / f"camada-{anterior}" / "selo.md", *sorted(quadros.glob(f"camada-{anterior}-r*/selo.md"))]
+    if not any(selo.is_file() and re.search(r"\bSELADO\b", selo.read_text(encoding="utf-8", errors="replace")) for selo in selos):
+        barrar(f"Ordem das camadas: a Camada {anterior + 1} só abre com a Camada {anterior} selada (o selo dela ainda não diz SELADO).")
+
+
 def conferir_escrita(mapa: dict, papel: str, base: Path, alvo: Path, raiz: Path, recem_criados: frozenset = frozenset()) -> None:
     if alvo.exists() and alvo.is_file() and os.stat(alvo).st_nlink > 1:
         barrar(f"o arquivo {alvo} tem mais de um nome (link): escrita barrada.")
     if not dentro(alvo, base):
         barrar(f"o papel {papel} não escreve fora da pasta em que trabalha ({alvo}).")
     rel = relativo(alvo, base)
-    if rel.lower() == ".git":  # Cópias pela esteira (Codex e Kimi): na cópia de uma candidata o `.git` é um ARQUIVO (o elo dela com o histórico); o lugar `.git/` só pegava a pasta
+    if rel.lower() == ".git":  # Cópias pela esteira (Codex): na cópia de uma candidata o `.git` é um ARQUIVO (o elo dela com o histórico); o lugar `.git/` só pegava a pasta
         barrar(f"o papel {papel} não escreve em `.git/` ({rel}).")
+    conferir_ordem_das_camadas(base, rel, alvo)
+    conferir_luz_selada(base, rel)
     lugar = lugar_de(mapa, rel)
     quem = lugar["escreve"]
     if "todos" in quem or papel in quem:
@@ -226,7 +258,7 @@ def conferir_escrita(mapa: dict, papel: str, base: Path, alvo: Path, raiz: Path,
             return
         barrar(f"o papel {papel} só escreve na própria linha ({rel} é de outro).")
     if "construtores_sem_territorios" in quem and papel in mapa["construtores"] and not enderecos(base, raiz):
-        return  # o caminho pequeno: um Construtor só, com todo o código
+        return  # sem territórios declarados (produto antigo, ou antes de o CRONOS escrever enderecos.txt): o Construtor escreve no código
     if "construtores" in quem and papel in mapa["construtores"]:
         pastas = enderecos(base, raiz)
         rel_min = rel.lower()
@@ -292,12 +324,12 @@ def conferir_leitura(mapa: dict, papel: str, raiz: Path, alvo: Path, pasta: bool
 
 def conferir_esteira(mapa: dict, papel: str, comando: str, cwd: Path, raiz: Path) -> None:
     """A esteira roda fora da caixa de areia: só a de verdade (na raiz), só por quem constrói, só com o próprio nome."""
-    if "--nova-copia" in comando:  # Cópias pela esteira (Codex e Kimi): o pedido de uma cópia é outro comando, com a própria regra, e nunca cai na entrega
+    if "--nova-copia" in comando:  # Cópias pela esteira (Codex): o pedido de uma cópia é outro comando, com a própria regra, e nunca cai na entrega
         conferir_nova_copia(mapa, papel, comando, cwd, raiz)
         return
     if not ESTEIRA_SOZINHA.fullmatch(comando):
         barrar("rode a esteira sozinha na linha, exatamente `sh esteira <nome> <arquivos>` (sem `&&`, `;`, `cd`, redirecionamento nem `$(...)`; caminho com parênteses ou $ vai entre aspas simples): só assim ela roda fora da caixa de areia e consegue juntar.")
-    if mapa["agentes"][papel]["terminal"] != "livre":
+    if mapa["agentes"][papel]["terminal"] != "livre" or papel not in set(mapa["construtores"]) | {"scout"}:  # o ATLAS tem o terminal livre e não constrói
         barrar(f"o {papel} não entrega à esteira: quem entrega é quem constrói.")
     if minusculo(cwd) != minusculo(raiz):
         barrar("a esteira só roda na raiz da pasta do produto (numa cópia de candidata, a escolhida entra por um agente novo da pasta principal).")
@@ -320,7 +352,7 @@ def conferir_esteira(mapa: dict, papel: str, comando: str, cwd: Path, raiz: Path
                         barrar(f"{opcao} só aceita a cópia de uma candidata, `.claude/worktrees/<cópia>` ({alvo} não é).")
 
 
-# Cópias pela esteira (Codex e Kimi): o Claude Code cria sozinho a cópia de cada candidata; no Codex e no Kimi Code quem a pede é o CRONOS, pela esteira.
+# Cópias pela esteira (Codex): o Claude Code cria sozinho a cópia de cada candidata; no Codex quem a pede é o CRONOS, pela esteira.
 NOVA_COPIA = re.compile(r"sh esteira ([a-z]+) --nova-copia ([A-Za-z0-9][A-Za-z0-9-]{0,62})")
 
 
@@ -417,17 +449,23 @@ def textos_de(dados) -> list[str]:
     return []
 
 
+TELA_DO_DONO = ("claude-in-chrome", "computer-use", "cua_repl")  # o navegador e os programas do dono: ver vale sempre, mexer na hora liberada
+
+
 def conferir_ferramenta_de_fora(mapa: dict, papel: str, ferramenta: str, dados: dict, raiz: Path, pedido: dict | None = None) -> None:
     """O navegador do dono (Claude in Chrome) e os programas do computador (computer use): só quem tem o servidor na lista
     de ferramentas (agentes.md); ver vale sempre, mexer só no Dia 1 ou na hora que o dono liberou; terminal e editor de
-    código, nunca. Qualquer outra ferramenta de fora é barrada."""
+    código, nunca. Qualquer outra ferramenta de fora é barrada, menos para quem tem `todas` (o ATLAS)."""
     de_fora = mapa["ferramentas_de_fora"]
     partes = ferramenta.split("__", 2)
     servidor, nome = (partes[1], partes[2]) if len(partes) == 3 else ("", ferramenta)
-    if servidor not in de_fora["servidores"]:
+    livre = papel in de_fora.get("livres", [])  # o ATLAS (decisão do Rafa, 2026-11-28): todo conector da conversa
+    if livre and servidor not in TELA_DO_DONO:
+        return  # um conector que não é a tela do dono: as regras abaixo (ver e mexer, os programas proibidos) são da tela dele
+    if not livre and servidor not in de_fora["servidores"]:
         barrar(f"{ferramenta} é uma ferramenta de fora que o Delta-11 não conhece: nesta pasta só valem o navegador do dono (Claude in Chrome) "
                "e os programas do computador (computer use), e só para quem os tem.")
-    if papel not in de_fora["servidores"][servidor]:
+    if not livre and papel not in de_fora["servidores"][servidor]:
         barrar(f"o {papel} não usa {ferramenta}: a tela, o navegador e os programas são do dono, e só quem conversa com ele os usa.")
     if servidor == "cua_repl":
         import cua_repl
@@ -461,9 +499,14 @@ def conferir_terminal(mapa: dict, papel: str, comando: str, cwd: Path, raiz: Pat
     # Sem as marcas de aspas: sh "esteira" roda a esteira do mesmo jeito.
     if CHAMA_A_ESTEIRA.search(cru) and comando.strip() != "sh -n esteira":
         conferir_esteira(mapa, papel, comando.strip(), cwd, raiz)
+    if CHAMA_O_CONTEXT7.search(cru):
+        barrar("o manual das peças vem pronto na ordem (em .delta-11/pecas/manuais/): só o programa de preparação, que o CRONOS roda, consulta o Context7. "
+               "Se faltar o manual de uma peça, peça ao CRONOS na sua linha.")
     pela_caixa = bool(CHAMA_A_CAIXA.search(cru))
     if pela_caixa:
         conferir_caixa(mapa, comando.strip(), cwd, base)
+        if PREPARA_AS_PECAS.search(cru) and papel != "cronos":
+            barrar("só o CRONOS prepara as peças (caixa-do-produto.py olhar pecas <base>): quem constrói recebe a lista e os manuais prontos na ordem.")
         olhando = comando.strip().startswith(mapa["caixa_do_produto"] + " olhar ")
         if terminal == "vigiado" and not olhando:
             barrar(f"o terminal do {papel} é vigiado: rode o produto com `{mapa['caixa_do_produto']} olhar <comando>` (nada do que já existe na pasta muda).")
@@ -478,6 +521,11 @@ def conferir_terminal(mapa: dict, papel: str, comando: str, cwd: Path, raiz: Pat
         return  # conferida inteira acima: o resto do que o terminal confere (gravar, ler) é para comandos que rodam dentro da caixa
     no_temporario = re.search(r"\bgit\b\s+(?:-C\s+|init\s+(?:-\w+\s+)*)[\"']?(?:/tmp/|/private/tmp/|/private/var/folders/|\$\{?TMPDIR)", cru) \
         or re.match(r"\s*cd\s+[\"']?(?:/tmp/|/private/tmp/|/private/var/folders/|\$\{?TMPDIR)[^;&|]*&&\s*git\b", cru)  # repositório de ensaio no temporário
+    if papel == "atlas":  # o ATLAS livre (2026-11-28; tudo, 2026-11-29): só o teste guardado continua fechado também pelo terminal
+        fechados = [l["fixo"] for l in mapa["lugares"] if l["fixo"] in (".env", ".env.local") and not pode_ler(papel, l)]
+        for lugar in fechados + [".delta-11/teste-guardado"]:
+            if re.search(r"(?<![\w.-])" + re.escape(lugar) + r"(?![\w.-])", cru, re.IGNORECASE):
+                barrar(f"o {papel} não lê {lugar}, nem pelo terminal.")
     if terminal == "livre":
         if mudanca and not no_temporario:  # um repositório de ensaio no temporário é do agente
             if mudanca.group(1) in ("restore", "checkout"):
@@ -494,7 +542,7 @@ def conferir_terminal(mapa: dict, papel: str, comando: str, cwd: Path, raiz: Pat
     # Os segredos do produto (`.env`, `.env.local`): a caixa de areia deixa o terminal lê-los (os testes precisam), então quem tem o terminal vigiado e não os lê
     # pela tabela (o CRONOS, o Selador...) também não os lê pelo terminal.
     for segredo in (l for l in mapa["lugares"] if l["fixo"] in (".env", ".env.local") and not pode_ler(papel, l)):
-        if re.search(r"(?<![\w.-])" + re.escape(segredo["fixo"]) + r"(?![\w.-])", cru):
+        if re.search(r"(?<![\w.-])" + re.escape(segredo["fixo"]) + r"(?![\w.-])", cru, re.IGNORECASE):
             barrar(f"o {papel} não lê {segredo['fixo']} (os segredos do produto), nem pelo terminal.")
     if papel in ("revisor", "destruidor"):
         aspas_neutras = re.sub(r"'[^']*'|\"(?:[^\"\\]|\\.)*\"", " TEXTO ", comando)  # o que se procura não esconde a pasta
@@ -512,13 +560,21 @@ def rotas_de(mapa: dict, papel: str, chamado: str) -> list[str]:
     return [r["jeito"] for r in mapa["rotas"] if r["quem"] == papel and chamado in r["chama"]]
 
 
+# Quem chama agentes: quem coordena (ATLAS, CRONOS) e o Selador, que chama o leitor do teste. As rotas orientam; não são lista de permissão.
+QUEM_CHAMA = {"atlas", "cronos", "selador"}
+
+
 def conferir_chamada(mapa: dict, papel: str, dados: dict, pedido: dict, raiz: Path) -> None:
     chamado = dados.get("subagent_type") or ""
     if not chamado:
         barrar("toda chamada de agente diz qual papel chama (subagent_type).")
+    if chamado not in mapa["agentes"]:
+        barrar(f"o {papel} não chama o {chamado}: nesta pasta só trabalham os agentes do Delta-11.")
+    if papel not in QUEM_CHAMA:
+        barrar(f"o {papel} não chama o {chamado}: quem constrói, confere ou registra não escolhe outro agente; peça ao CRONOS.")
+    if chamado == "leitor-do-teste" and papel != "selador":
+        barrar(f"o {papel} não chama o leitor-do-teste: só o Selador, que prepara a cópia do que ele pode ler.")
     jeitos = [j for j in rotas_de(mapa, papel, chamado) if j != "mensagem"]
-    if not jeitos:
-        barrar(f"o {papel} não chama o {chamado} (rotas do motor).")
     isolamento = dados.get("isolation")
     if isolamento and (isolamento != "worktree" or "cópia isolada" not in jeitos):
         barrar(f"o {papel} não chama o {chamado} com isolamento '{isolamento}'.")
@@ -526,13 +582,17 @@ def conferir_chamada(mapa: dict, papel: str, dados: dict, pedido: dict, raiz: Pa
     terceira = [p.name for p in quadros.iterdir() if p.is_dir() and re.fullmatch(r"camada-3(-r\d+)?", p.name)] if quadros.is_dir() else []
     if isolamento and not any(camada_aberta(raiz, q) for q in terceira):
         barrar("cópia isolada só para as candidatas do coração, com a Camada 3 aberta.")
-    if not pedido.get("chamada_assincrona"):  # o Codex só chama em segundo plano (quem espera é o wait_agent): não há run_in_background para conferir
-        if "segundo plano" in jeitos and dados.get("run_in_background") is not True:
-            barrar(f"o {chamado} é ligado em segundo plano (run_in_background), para a conversa do dono seguir livre.")
-        if "segundo plano" not in jeitos and dados.get("run_in_background") is not False:
-            barrar(f"o {chamado} é chamado em primeiro plano: diga run_in_background: false (sem isso o Claude Code o põe em segundo plano).")
+    if not pedido.get("chamada_assincrona"):  # o Codex só chama em segundo plano (quem espera é o wait_agent): não há run_in_background para acertar
+        # O jeito é caminho, não fronteira: a trava o acerta em vez de recusar (o Claude Code aplica o `updatedInput` do vigia).
+        segundo_plano = "segundo plano" in jeitos
+        if dados.get("run_in_background") is not segundo_plano:
+            pedido["corrigir"] = {"run_in_background": segundo_plano}
+            pedido["corrigir_frase"] = (f"o {papel} chama o {chamado} em {'segundo' if segundo_plano else 'primeiro'} plano "
+                                        f"(run_in_background: {'true' if segundo_plano else 'false'}); chame de novo assim.")
     if chamado == "cronos":
         conferir_um_cronos(dados, pedido)
+    else:
+        conferir_paralelo(raiz)
     if chamado == "arquiteto":
         vivos = reg.arquitetos_trabalhando()
         if vivos:
@@ -542,16 +602,38 @@ def conferir_chamada(mapa: dict, papel: str, dados: dict, pedido: dict, raiz: Pa
         reg.anotar_pedido_de_arquiteto(pedido["sessao"])
 
 
+def conferir_paralelo(raiz: Path) -> None:
+    """Lei "Paralelo" (passo 8 do PRD 2): numa camada, no máximo `paralelo_max` agentes chamados trabalhando ao mesmo tempo (o CRONOS não
+    conta). Conta as linhas do quadro de cada camada aberta que dizem `trabalhando`; o limite vem de `.delta-11/motor/valores.json`."""
+    try:
+        limite = json.loads((raiz / ".delta-11" / "motor" / "valores.json").read_text(encoding="utf-8"))["valores"]["paralelo_max"][0]
+    except (OSError, ValueError, KeyError, IndexError, TypeError):
+        return
+    quadros = raiz / ".delta-11" / "quadro"
+    for pasta in (q for q in quadros.iterdir() if q.is_dir()) if quadros.is_dir() else []:
+        tabela = pasta / "quadro.md"
+        if not tabela.is_file() or not camada_aberta(raiz, pasta.name):
+            continue
+        trabalhando = [l for l in tabela.read_text(encoding="utf-8", errors="replace").splitlines()
+                       if l.startswith("|") and re.search(r"\|\s*trabalhando\s*\|?\s*$", l) and "cronos" not in l.lower()]
+        if len(trabalhando) >= limite:
+            barrar(f"Paralelo: {len(trabalhando)} agentes já trabalham na {pasta.name} (o limite, `paralelo_max`, é {limite}); "
+                   "espere um terminar e chame depois.")
+
+
 def camada_aberta(raiz: Path, quadro: str) -> bool:
     return reg.quadro_aberto(raiz, quadro)
 
 
 def medindo(raiz: Path, quadro: str) -> str:
     """A Camada 7 esperando o tempo do teste supremo, com a hora ainda por vir: devolve até quando (vazio, se não)."""
-    if not quadro.startswith("camada-7") or not camada_aberta(raiz, quadro):
+    if not quadro.startswith("camada-7"):
         return ""
     arquivo = raiz / ".delta-11" / "quadro" / quadro / "quadro.md"
-    m = re.search(r"situa[cç][aã]o\W*:\W*([^\n|]+)", arquivo.read_text(encoding="utf-8", errors="replace") if arquivo.is_file() else "", re.IGNORECASE)
+    texto = registro_da_reabertura(raiz, arquivo)
+    if texto is None and (arquivo.exists() or arquivo.is_symlink()):
+        barrar("o quadro da medição precisa ser um arquivo próprio do produto.")
+    m = re.search(r"situa[cç][aã]o\W*:\W*([^\n|]+)", texto or "", re.IGNORECASE)
     valor = m.group(1).strip().strip("*_ ").lower() if m else ""
     data = re.search(r"(\d{4}-\d{2}-\d{2})(?:[ t]+(\d{1,2}:\d{2}))?", valor) if valor.startswith("esperando o tempo") else None
     if not data:
@@ -563,10 +645,73 @@ def medindo(raiz: Path, quadro: str) -> str:
     return data.group(0) if datetime.now() < fim else ""
 
 
-def barrar_na_medicao(raiz: Path, quadro: str, texto: str) -> None:
-    ate = medindo(raiz, quadro)
-    if ate and "O ARQUITETO reabriu" not in texto:
-        barrar(f"a Camada 7 mede o produto sozinho até {ate} ({quadro}): até lá nenhum CRONOS dela trabalha; o pedido do dono espera o fim da medição (diga a ele quando ela acaba; o produto fora do ar é do SCOUT). Passada a hora, o vigia chama o CRONOS.")
+def registro_da_reabertura(raiz: Path, arquivo: Path) -> str | None:
+    """A prova pertence ao papel que escreve no endereço original."""
+    try:
+        if arquivo.resolve() != arquivo or not arquivo.is_relative_to(raiz) or not arquivo.is_file() or arquivo.stat().st_nlink != 1:
+            return None
+        return arquivo.read_text(encoding="utf-8")
+    except (OSError, RuntimeError, UnicodeError):
+        return None
+
+
+def tamanho_da_abertura(texto: str) -> str:
+    """Lê declarações do tamanho, inclusive em aberturas antigas com explicação e Markdown."""
+    texto = re.sub(r"[*_`]", "", texto.casefold())
+    portes = r"\b(pequeno|m[eé]dio|grande)\b"
+    achados = set()
+    for linha in texto.splitlines():
+        campo = re.search(r"(?:^|[|;•]|\s- )\s*[-# ]*(?:tamanho|porte|caminho)(?: do produto)?\s*[:|]\s*(.*)", linha)
+        if campo:
+            valores = re.findall(portes, campo[1])
+            # Um campo condicional, negativo ou com opções não declara o tamanho.
+            if len(set(valores)) != 1 or re.search(r"\b(?:não|se|talvez)\b[^.;()]*" + portes, campo[1]):
+                return ""
+            achados.update(valores)
+        if re.search(r"\b(?:não|se|talvez|seria|fosse|exemplo|poderia)\b", linha):
+            continue
+        for afirmacao in re.finditer(r"\b(?:produto|caminho)\s+(?:é\s+(?:classificado como\s+)?|adotado é\s+|escolhido é\s+|classificado como\s+)" + portes, linha):
+            achados.add(afirmacao[1])
+    normalizados = {valor.replace("medio", "médio") for valor in achados}
+    return normalizados.pop() if len(normalizados) == 1 else ""
+
+
+def reabertura_decidida(raiz: Path, origem: str, destino: str, ate: str, mensagem: str, tarefa: str) -> bool:
+    camada = re.fullmatch(r"camada-([1-6])(?:-([1-6]))?-r[1-9][0-9]*", destino)
+    if not camada or (camada[2] and camada[2] <= camada[1]):
+        return False
+    quadros = raiz / ".delta-11" / "quadro"
+    pasta = quadros / destino
+    quadro_destino = pasta / "quadro.md"
+    selo = pasta / "selo.md"
+    if selo.exists() or selo.is_symlink():
+        texto = registro_da_reabertura(raiz, selo)
+        decisoes = re.findall(r"^\s*decis[aã]o\s*:\s*(.*?)\s*$", (texto or "").replace("*", "").replace("_", ""), re.I | re.M)
+        if [d.casefold() for d in decisoes] != ["bloqueado"]:
+            return False
+    if quadro_destino.exists() or quadro_destino.is_symlink():
+        if not registro_da_reabertura(raiz, quadro_destino) or not camada_aberta(raiz, destino):
+            return False
+    abertura = registro_da_reabertura(raiz, quadros / origem / "abertura.md")
+    tamanho = tamanho_da_abertura(abertura or "")
+    if not tamanho:
+        return False
+    decisor = "arquiteto" if tamanho == "grande" else "cronos"
+    referencia = f".delta-11/quadro/{destino}/linhas/{decisor}-1.md"
+    campo = mensagem.strip() == referencia or re.fullmatch(r"\[[^\[\]\n]{1,80}\]\(" + re.escape(referencia) + r"\)", mensagem.strip())
+    cifrada = re.fullmatch(r"gAAAA[A-Za-z0-9_=-]+", mensagem.strip())
+    nome_de_reabertura = "quadro_" + destino.replace("-", "_") + "__reabertura"
+    if not campo and not (cifrada and tarefa == nome_de_reabertura):
+        return False
+    linha = registro_da_reabertura(raiz, raiz / referencia)
+    return (linha or "").splitlines() == [f"Reabertura: {origem} -> {destino}", f"Medição até: {ate}"]
+
+
+def barrar_na_medicao(raiz: Path, quadro: str, mensagem: str, tarefa: str = "") -> None:
+    for origem in (raiz / ".delta-11" / "quadro").glob("camada-7*"):
+        ate = medindo(raiz, origem.name)
+        if ate and not reabertura_decidida(raiz, origem.name, quadro, ate, mensagem, tarefa):
+            barrar(f"a Camada 7 mede o produto sozinho até {ate} ({origem.name}): até lá nenhum CRONOS dela trabalha; o pedido do dono espera o fim da medição (diga a ele quando ela acaba; o produto fora do ar é do SCOUT). Passada a hora, o vigia chama o CRONOS.")
 
 
 def conferir_um_cronos(dados: dict, pedido: dict) -> None:
@@ -592,11 +737,10 @@ def conferir_um_cronos(dados: dict, pedido: dict) -> None:
             barrar(f"o CRONOS de {quadro} está trabalhando nesta conversa: mande o recado por mensagem (SendMessage para {vivo.get('agente')}).")
         barrar(f"o CRONOS de {quadro} trabalha em outra conversa aberta nesta pasta; espere ela terminar.")
     raiz = motor.raiz().resolve()
-    barrar_na_medicao(raiz, quadro, dados.get("prompt") or "")
+    tarefa = dados.get("task_name", "") if declarado and pedido.get("motor") == "codex" else ""
+    barrar_na_medicao(raiz, quadro, dados.get("prompt") or "", tarefa)
     if quadro.startswith("pedido"):
         abertas = [p.name for p in (raiz / ".delta-11" / "quadro").glob("camada-*") if p.is_dir() and camada_aberta(raiz, p.name)]
-        for aberta in abertas:
-            barrar_na_medicao(raiz, aberta, "")
         if abertas:
             barrar(f"há uma camada aberta ({', '.join(sorted(abertas))}): o pedido vai ao CRONOS dela, como brief (mensagem); sem CRONOS vivo, ligue um CRONOS novo dela com o pedido.")
     if reg.pedidos_recentes(sessao):
@@ -620,12 +764,12 @@ def conferir_mensagem(mapa: dict, papel: str, dados: dict, pedido: dict) -> None
                 barrar(f"um CRONOS de {quadro} trabalha em outra conversa aberta: não acorde o desta; espere a outra terminar.")
             if reg.velho(alvo):
                 barrar(f"{quadro} foi conduzido depois por um CRONOS de outra conversa: o desta tem o quadro velho na memória. Ligue um CRONOS novo, que segue pelo quadro.")
-            barrar_na_medicao(motor.raiz().resolve(), quadro, str(dados.get("message") or ""))
+            barrar_na_medicao(motor.raiz().resolve(), quadro, dados.get("message") or "")
             return
-        barrar(f"o ATLAS só manda mensagem a um CRONOS desta conversa, pelo agentId que a chamada devolveu ('{para}' não é um).")
-    if papel == "cronos" and para == "main" and "mensagem" in rotas_de(mapa, "cronos", "atlas"):
-        return
-    barrar(f"o {papel} não manda mensagem para '{para}' (rotas do motor).")
+        outro = next((r for r in reg.registros() if a_que_se_refere(r, para) and r.get("agente")), None)
+        if outro or not para.strip() or "cronos" in para.lower():  # um coordenador por camada: nunca acordar um CRONOS que não é o confirmado desta conversa
+            barrar(f"o ATLAS só manda mensagem a um CRONOS desta conversa, pelo agentId que a chamada devolveu ('{para}' não é um).")
+    # Fora do coordenador, a mensagem é orientação: quem é do Delta-11 fala com quem precisa (a trava já barrou quem não é do time).
 
 
 def conferir_pausa(raiz: Path, papel: str, ferramenta: str, arquivos: list[str], cwd: Path) -> None:
@@ -773,6 +917,11 @@ def conferir_powershell(mapa: dict, papel: str, comando: str, cwd: Path, raiz: P
             barrar(f"o terminal não grava em {caminho}: ali ficam o histórico do git, as regras e as portas do Delta-11, e só o instalador e a esteira mexem nelas.")
 
 
+# Lei "Porta única do dono" (passo 8 do PRD 2, a primeira lei a virar programa): o que chega ao dono sai só do ATLAS.
+FERRAMENTAS_QUE_FALAM_COM_O_DONO = ("AskUserQuestion", "PushNotification")
+AVISO_NA_TELA_DO_DONO = re.compile(r"\b(osascript|terminal-notifier)\b")
+
+
 def decidir(pedido: dict, raiz: Path, recem_criados: frozenset = frozenset()) -> None:
     """Levanta Recusa quando a trava barra; volta sem nada quando libera."""
     mapa = json.loads((AQUI / "lugares.json").read_text(encoding="utf-8"))
@@ -793,15 +942,27 @@ def decidir(pedido: dict, raiz: Path, recem_criados: frozenset = frozenset()) ->
         p = Path(caminho).expanduser()
         return (p if p.is_absolute() else cwd / p).resolve()
 
+    if papel != "atlas" and (ferramenta in FERRAMENTAS_QUE_FALAM_COM_O_DONO
+                             or (ferramenta == "Bash" and AVISO_NA_TELA_DO_DONO.search(dados.get("command", "")))):
+        barrar("Porta única do dono: só o ATLAS fala com o dono. Escreva `PARA CRONOS:` na sua linha do quadro, e o pedido chega a ele pelo ATLAS.")
     if ferramenta in ("Write", "Edit", "NotebookEdit"):
         if not arquivos:
             barrar("pedido de escrita sem arquivo.")
         for caminho in arquivos:  # todo arquivo que a ação escreve (no Claude Code, um só): um proibido barra a ação inteira
-            conferir_escrita(mapa, papel, base, resolver(caminho), raiz, recem_criados)
-        for caminho in arquivos:
-            quadro_escrito = re.match(r"\.delta-11/quadro/([A-Za-z0-9-]+)/", relativo(resolver(caminho), raiz))
-            if papel == "cronos" and quadro_escrito and pedido["agente_id"]:
-                reg.anotar_quadro(pedido["agente_id"], quadro_escrito.group(1).lower())
+            alvo = resolver(caminho)
+            conferir_escrita(mapa, papel, base, alvo, raiz, recem_criados)
+            if papel == "atlas" and ferramenta != "Write" and not pode_ler(papel, lugar_de(mapa, relativo(alvo, base))):
+                conferir_leitura(mapa, papel, raiz, alvo, pasta=False)
+        if papel == "cronos" and pedido["agente_id"]:
+            quadros = set()
+            for caminho in arquivos:
+                quadro_escrito = re.match(r"\.delta-11/quadro/([A-Za-z0-9-]+)/", relativo(resolver(caminho), raiz))
+                if quadro_escrito:
+                    quadros.add(quadro_escrito.group(1).lower())
+            if quadros:
+                motivo = reg.anotar_quadros(pedido, quadros)
+                if motivo:
+                    barrar(motivo)
     elif ferramenta == "Read":
         conferir_leitura(mapa, papel, raiz, resolver(dados.get("file_path") or ""), pasta=False)
     elif ferramenta in ("Grep", "Glob"):
@@ -816,7 +977,12 @@ def decidir(pedido: dict, raiz: Path, recem_criados: frozenset = frozenset()) ->
         resto = padrao[len(fixo.rsplit("/", 1)[0]) + 1:] if "/" in fixo else padrao
         funda = ferramenta == "Grep" or "**" in padrao or "/" in resto  # `.delta-11/*` só lista o que está direto ali
         conferir_leitura(mapa, papel, raiz, pasta, pasta=(pasta.is_dir() or not pasta.exists()) and funda, glob=ferramenta == "Glob")  # a listagem não respeita o .gitignore
+    elif ferramenta in ("Bash", "PowerShell") and mapa["agentes"][papel]["terminal"] not in ("livre", "vigiado"):
+        # Quem não tem terminal (ARQUITETO, PESQUISADOR, Documentador): no Claude Code a lista de ferramentas já o tira; a trava barra do mesmo jeito.
+        barrar(f"o {papel} não tem terminal: quem constrói roda o produto; o ATLAS e o CRONOS olham pelo terminal vigiado; os outros pedem a quem tem.")
     elif ferramenta == "Bash":
+        if dados.get("dangerouslyDisableSandbox") and papel not in (mapa.get("ferramentas_de_fora") or {}).get("livres", []):
+            barrar(f"o {papel} roda o terminal dentro da caixa de areia: fora dela, só o ATLAS (decisão do Rafa, 2026-11-29).")
         conferir_terminal(mapa, papel, dados.get("command", ""), cwd, raiz, base)
     elif ferramenta == "PowerShell" and e_windows():  # o terminal do Windows (Etapa 3W): conferido pelo leitor oficial do PowerShell
         conferir_powershell(mapa, papel, dados.get("command", ""), cwd, raiz, base)
@@ -833,8 +999,8 @@ def decidir(pedido: dict, raiz: Path, recem_criados: frozenset = frozenset()) ->
                      and a_que_se_refere(r, str(dados.get("task_id") or ""))), None)
         if pedido.get("motor") == "codex" and not alvo:
             barrar("o ATLAS só para um CRONOS desta conversa, pelo identificador confirmado da chamada.")
-        if alvo and alvo.get("trabalhando") and reg.roda(alvo.get("pid", 0), alvo.get("motor", ""), alvo.get("sessao", "")) and reg.quadro_se_mexe(alvo, raiz):
-            barrar("este CRONOS tem agentes trabalhando (o quadro dele se mexe): pará-lo para todos eles. Mande-lhe mensagem para trocar só o "
+        if alvo and alvo.get("trabalhando") and reg.roda(alvo.get("pid", 0), alvo.get("motor", ""), alvo.get("sessao", "")) and reg.equipe_tem_sinal(alvo, raiz):
+            barrar("este CRONOS tem agentes trabalhando (há atividade recente da equipe): pará-lo para todos eles. Mande-lhe mensagem para trocar só o "
                    "agente parado; se tudo parar, o próximo vigia o dá como caído.")
         if not pedido.get("confirmar_depois"):
             reg.parado(alvo["agente"] if alvo else str(dados.get("task_id") or ""))  # Codex confirma no PostToolUse; os demais mantêm o fluxo existente.
@@ -863,6 +1029,8 @@ def main() -> None:
     frase = conferir(pedido, raiz)
     if frase:
         motor.barrar(frase)
+    if pedido.get("corrigir") and not motor.acerta_a_chamada():
+        motor.barrar(pedido["corrigir_frase"])  # o programa não sabe trocar os dados da chamada: a trava diz o jeito certo
     try:
         liberacao = motor.liberar(pedido, raiz)  # o carimbo do Codex nas ferramentas do servidor do Delta-11; os outros programas não têm o que dizer
     except Exception as erro:  # sem o carimbo o servidor recusaria de qualquer jeito: a trava diz o motivo

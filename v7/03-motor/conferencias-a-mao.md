@@ -34,7 +34,7 @@ Na Camada 3 do v7, as leis do processo marcadas "Camada 4" ainda não travam soz
 | Uma vez por camada | Destruidor, Revisor e Selador só foram chamados com a camada montada, salvo as exceções que a lei diz |
 | Porta única do dono | Só o ATLAS falou com o dono, e só nos momentos, nas 2 chamadas e nos avisos |
 | Pausa | Nada rodou numa decisão pausada (com `.delta-11/pausa.md` em `pausado`, a trava faz o que `lugares.md` diz da pausa; confira que o ATLAS escreveu a pausa ao receber o Pausar) |
-| Tamanhos | Luz, Luz compacta, regras do produto, arquivo de estado, avisos e briefs dentro dos valores |
+| Tamanhos | Luz, regras do produto, arquivo de estado, avisos e briefs dentro dos valores |
 | Sem "depois" | Nenhuma palavra proibida no arquivo de estado, no quadro, no registro ou num selo |
 | Critério copiado | O critério da próxima camada no arquivo de estado é igual ao da Luz |
 | Luz selada | A Luz só mudou com a resposta do dono |

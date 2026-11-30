@@ -2,35 +2,28 @@
 
 **Produto que já existe** (não nasceu por estas camadas): a Luz é escrita a partir do produto real, com o dono, e diz que ele já existe.
 
+**A Luz é curta e diz três coisas: para quem, que resultado, e qual a prova de uso; com tela, também a cara do produto.** Quem age, em que ordem e com que autoridade já vem pronto do Delta-11 (as regras do time e o motor); não se redecide na Luz. Como o produto se comporta nos casos de detalhe (ordem, acentos, arquivo estragado, mensagens) é das regras do produto, na Camada 2.
+
 ## A entrada, antes de tudo
-O ATLAS só começa com as informações de entrada que este modelo lista. Entrada vaga volta ao dono com um exemplo do que serve.
-1. **A semente:** verbo, resultado e diferencial ("agendar consultas sem telefonema, confirmando por mensagem"). Não serve: "um app de agenda".
-2. **A dor e a emoção:** o que dói hoje e o que a pessoa quer sentir.
-3. **Os recursos que já existem:** pelo menos `recursos_min` que o dono já tem (contas, listas, conteúdo, ferramentas), não o que ainda vai comprar.
-4. **O inimigo:** específico e mensurável, o que o produto derrota.
+O ATLAS começa com: o que a pessoa quer fazer e o resultado; o que dói hoje; o que o dono já tem (contas, listas, conteúdo, ferramentas); e o prazo. Entrada vaga volta ao dono com um exemplo do que serve ("agendar consultas sem telefonema, confirmando por mensagem"; não serve "um app de agenda"). O que o pedido já responde, não se pergunta de novo.
 
 ## A conversa
-- Perguntas em blocos curtos, em palavras do dia a dia.
-- **Ver junto com o dono:** o que ele cola na conversa ou solta em `referencias/`, a internet (pesquise você mesmo a referência que ele cita) e, onde o Claude Code as tem, as ferramentas de ver e mexer na tela dele (o navegador, os outros programas). Olhe o que ele mostrou antes de perguntar de novo.
+- Perguntas em blocos curtos, em palavras do dia a dia; tudo o que só o dono dá, num bloco só (o guia dos tipos diz o que cada tipo pede).
+- **Ver junto com o dono:** o que ele cola na conversa ou solta em `referencias/`, a internet (pesquise você mesmo a referência que ele cita) e, onde o Claude Code as tem, as ferramentas de ver e mexer na tela dele. Olhe o que ele mostrou antes de perguntar de novo.
 - **Mexer junto com ele:** na Camada 1, no navegador e nos programas, quando ele pedir; depois do selo dela, só na hora que ele libera (`.delta-11/tela-liberada.md`). Senha, quem digita é ele; pagar, enviar, publicar ou apagar, só com a palavra dele na hora. Ferramenta que não existe naquele computador: diga a ele, em palavras simples, como ligar (`/chrome`; no VSCode, `@browser`), ou peça o print.
-- **Amostras:** para ele escolher vendo, monte telas de mentira em `.delta-11/luz/amostras/` (nada dali vai ao produto) e abra-as no navegador dele, ou dê o caminho do arquivo para ele abrir. A Luz cita o arquivo da referência ou da amostra que ele escolheu.
-- Ideia nova do dono não é aplaudida: pergunte também o que ela não é.
-- Sempre entram: "se o produto sumisse amanhã, qual o prejuízo?" e "o que mantém isto vivo se tudo desligar?".
-- Com o guia dos tipos de software na mão, pergunte, num bloco só, tudo o que só o dono dá (o núcleo diz o quê) e esse tipo vai pedir; o ambiente, pelo guia dos tipos.
+- **Amostras, em todo produto com tela:** com os itens 1 a 3 escritos, escreva com o dono o cartão da pergunta e chame o PIXEL; depois, a cada pedido do dono, continue a mesma conversa com ele (SendMessage ao mesmo agente), sem chamá-lo de novo. Ele monta, em `.delta-11/luz/amostras/`, protótipos que funcionam, com as peças prontas do produto e os dados de mentira: na primeira rodada, entre `direcoes_min` e `direcoes_max`; depois, o que o dono pedir. A direção aprovada é o começo do produto, não um molde. O jeito, como você prepara e abre, as rodadas e o que anotar estão no modelo da Experiência ("As direções"). Abra cada uma para o dono ao lado dos produtos que ele admira (item 11); ele escolhe vendo. Sem tela, monte você a amostra que ajudar.
 
-## O que a Luz tem
-1. Para quem.
-2. A frase, numa frase só.
-3. A dor de hoje e a emoção que a pessoa quer sentir.
-4. Quem a pessoa passa a ser e quem deixa de ser, lado a lado.
-5. O inimigo e a dupla contraposição: os dois opostos que o produto não pode ser.
-6. O vocabulário, de `vocabulario_min` a `vocabulario_max`.
-7. O fluxo do coração: o que a pessoa faz para ter o valor da frase.
-8. O critério de cada uma das 7 camadas.
-9. A arquitetura de decisão.
-10. O que o produto precisa de fora (contas, credenciais, orçamento, conteúdo do dono) e os recursos que o dono já tem.
-11. O tipo de software e para quem ele vai a público (onde ele roda, o time escolhe).
-12. O que, no momento 2, quer dizer "não entrega valor".
-13. O tamanho: os sinais do modelo do tamanho, cada um com sim ou não.
-14. O prejuízo se o produto sumisse amanhã, e o que o mantém vivo se tudo desligar.
+## O que a Luz tem (cabe em `brief_max`)
+1. **Para quem:** a pessoa e a situação dela.
+2. **O resultado:** numa frase, o que ela passa a conseguir; a dor de hoje e o que quer sentir, numa linha.
+3. **A prova de uso:** o que a pessoa faz no coração, o resultado que recebe e como reconhece que deu certo, com um exemplo concreto. É o que o dono confere no momento 2. Com tela, ela acontece nas telas da direção escolhida.
+4. **O que o produto não é:** os limites que o dono pediu, numa lista curta.
+5. **O que é do dono:** o que o produto precisa de fora (contas, credenciais, gasto, conteúdo) e o que ele já tem, entregue ou recusado. Com tela, pergunte também: "quer teste com pessoas do seu público? quem traz?". Com sim, vira item desta lista, que só ele marca ("não fiz" vale); sem resposta, vale a contagem de cliques do teste das telas.
+6. **O tipo e o prazo:** o tipo de software, para quem vai a público (onde roda, o time escolhe) e o prazo do dono.
+7. **O que, no momento 2, quer dizer "não entrega valor".**
+8. **O que o time decide sozinho:** o que o dono autoriza de antemão (contas, gastos até um valor); o resto o time decide pelo resultado da Luz e anota no registro. A cara do produto não entra aqui: é do dono.
+9. **O tamanho:** os sinais do modelo do tamanho, cada um com sim ou não.
+10. **As palavras do produto,** se houver: até `vocabulario_max` termos que a pessoa usa e que o produto tem de usar igual.
+11. **A cara do produto** (com tela): de dois a três produtos que o dono admira e o que roubar de cada um; a direção escolhida (o caminho da amostra) e a resposta ao cartão da pergunta; e, numa frase, quando ele mostraria a tela a um cliente.
 
+A escolha de comandos, arquivos, formatos e o comportamento nos casos de detalhe ficam com quem prepara a Camada 2.

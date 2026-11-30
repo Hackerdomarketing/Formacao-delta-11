@@ -13,12 +13,12 @@ A foto guarda:
     `.claude/hooks/delta-11/`, `.codex/hooks.json`) que existiam;
   - as peças do `.git`: o `HEAD`, o hash do `config`, a lista de `hooks` (com o hash de cada um) e os nomes de `refs/heads` e `refs/tags`
     (um ramo ou etiqueta que SUMIU é aviso; um novo não é: a esteira cria ramos).
-Vale para produto com a porta do Codex (`.codex/hooks.json`) em qualquer sistema e, no Windows, para o produto de qualquer programa (Claude Code, Codex, Kimi Code e Kilo):
+Vale para produto com a porta do Codex (`.codex/hooks.json`) em qualquer sistema e, no Windows, para o produto de qualquer programa (Claude Code e Codex):
 lá o terminal roda dentro do cercado e a tranca das pastas protegidas (`#840`) é a segunda camada; esta foto é a terceira (a que avisa, se um caminho do meio foi
 renomeado de fora). No Mac, com o Claude Code sozinho, nada é gravado nem comparado. A foto também guarda, ao lado, o jeito de achá-la pela pasta do produto
 (`registro/pastas/`): se `.delta-11` for renomeada ou apagada, o `id` some junto com a `VERSAO` e só assim a foto ainda é achada e o aviso sai.
 Quem aprova uma mudança: o time, quando ela é trabalho dele (o CRONOS ou o ATLAS escreve, pela trava, uma nota em `.delta-11/registro/impressao-aprovada/`
-que cita cada mudança, e o vigia regrava a foto: `aprovar_pelo_time`); o dono, sempre, com `python3 impressao_digital.py --regravar <pasta do produto>`,
+que cita cada mudança, e o vigia regrava a foto: `aprovar_pelo_time`); o dono, sempre, pelo sim dele, com que o ATLAS roda `python3 impressao_digital.py --regravar <pasta do produto>`,
 e só ele quando a mudança mexe nas próprias travas (`so_do_dono`). O instalador também a regrava.
 Só biblioteca padrão; usa a casa de `carimbo.casa()` (a casa de mentira dos pulsos), `as_posix()` e utf-8."""
 from __future__ import annotations
@@ -350,8 +350,9 @@ def frase_do_aviso(avisos: list[str]) -> str:
     do_dono = [a for a in avisos if so_do_dono(a)]
     frase = ("IMPRESSÃO DIGITAL DO PRODUTO MUDOU (o motor confere o que a trava não alcança): " + "; ".join(avisos[:APROVA_O_TIME_ATE])
              + (f"; e mais {len(avisos) - APROVA_O_TIME_ATE}" if len(avisos) > APROVA_O_TIME_ATE else "") + ". Pare o trabalho nisso agora. ")
-    dono = ("o dono aprova, se foi de propósito, rodando `python3 .claude/hooks/delta-11/impressao_digital.py --regravar <pasta do produto>`; "
-            "avise-o em palavras simples o que mudou e espere")
+    dono = ("o dono aprova, se foi de propósito: o ATLAS conta a ele em palavras simples o que mudou e, com o sim dele, roda "
+            "`python3 .claude/hooks/delta-11/impressao_digital.py --regravar <pasta do produto>` (o dono nunca digita comando); "
+            "até o sim, só o que depende disso espera")
     if do_dono or len(avisos) > APROVA_O_TIME_ATE:
         return frase + ("Isto mexe nas travas (" + "; ".join(do_dono[:4]) + "): " if do_dono else f"Mudaram mais de {APROVA_O_TIME_ATE} coisas de uma vez: ") + "só " + dono + ". Não tente consertar sozinho."
     return (frase + "O CRONOS da camada (sem CRONOS, o ATLAS; o ARQUITETO e o Documentador passam o aviso a ele) descobre quem mudou e por quê, pelo quadro, pelas linhas e pelo terminal dele (`git diff`, `git log`). "

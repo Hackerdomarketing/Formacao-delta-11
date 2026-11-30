@@ -23,6 +23,8 @@ spec.loader.exec_module(cronos_vivo)
 
 
 def evento(nome, dados, depois=False, resposta=None, **mais):
+    if "spawn_agent" in str(nome) and isinstance(dados, dict):
+        dados = {"fork_turns": "none", **dados}  # o jeito certo de chamar no Codex (a lei Carga)
     bruto = {"hook_event_name": "PostToolUse" if depois else "PreToolUse", "session_id": "pai-1",
              "tool_name": nome, "tool_input": dados, "tool_use_id": "call-1", "cwd": "/produto", **mais}
     if depois:
@@ -68,6 +70,20 @@ class CicloCodex(unittest.TestCase):
                 self.assertEqual(evento(prefixo + "followup_task", {"target": "/root/c"})["ferramenta"], "SendMessage")
                 self.assertEqual(evento(prefixo + "interrupt_agent", {"target": "/root/c"})["ferramenta"], "TaskStop")
 
+    def test_lei_carga_na_chamada_de_agente(self):
+        bruto = lambda nome, dados, hook="PreToolUse": motor.traduzir({"hook_event_name": hook, "session_id": "pai-1", "tool_name": nome,
+                                                                       "tool_input": dados, "tool_use_id": "c", "cwd": "/produto"}, "codex")
+        self.assertEqual(bruto("multi_agent_v1spawn_agent", {"agent_type": "front", "fork_turns": "none"})["ferramenta"], "Agent")
+        with self.assertRaisesRegex(codex.PedidoInvalido, "fork_turns"):
+            bruto("multi_agent_v1spawn_agent", {"agent_type": "front"})
+        with self.assertRaisesRegex(codex.PedidoInvalido, "não confere"):
+            bruto("spawn_agents_on_csv", {"csv": "x"})
+        with self.assertRaisesRegex(codex.PedidoInvalido, "fork_turns"):
+            bruto("spawn_agent", {"agent_type": "front", "fork_turns": "none", "fork_context": True})
+        self.assertEqual(bruto("spawn_agent", {"agent_type": "front", "fork_context": False})["ferramenta"], "Agent")
+        self.assertEqual(bruto("spawn_agent", {"agent_type": "front"}, "PostToolUse")["ferramenta_original"], "spawn_agent")
+        self.assertEqual(bruto("mcp__outro__spawn_agent", {})["ferramenta_original"], "mcp__outro__spawn_agent")
+
     def test_eventos_reais_0172_com_namespace_concatenado(self):
         # Forma integral capturada por DELTA11_CAPTURAR_EVENTOS em 25/11/2026,
         # sessão --no-daemon 0.172.0. Somente identificadores, caminhos e mensagem foram sanitizados.
@@ -75,6 +91,9 @@ class CicloCodex(unittest.TestCase):
             "cwd": str(self.raiz), "hook_event_name": "PreToolUse", "model": "modelo-do-pulso", "permission_mode": "default",
             "tool_name": "collaborationspawn_agent", "tool_input": {"agent_type": "cronos", "task_name": "cronos_c2",
                 "message": "Conduza .delta-11/quadro/camada-2/"}, "tool_use_id": "call-capturado"}
+        with self.assertRaisesRegex(codex.PedidoInvalido, "fork_turns"):  # o evento capturado, como veio: sem fork_turns, o Codex copiaria a conversa (lei Carga)
+            motor.traduzir(bruto, "codex")
+        bruto["tool_input"]["fork_turns"] = "none"  # o jeito certo, desde 28/11
         antes = motor.traduzir(bruto, "codex")
         self.assertEqual(antes["ferramenta"], "Agent")
         reg.anotar_pedido("camada-2", "pai-1", "cronos_c2")
@@ -117,6 +136,39 @@ class CicloCodex(unittest.TestCase):
         pasta.mkdir(parents=True, exist_ok=True)
         (pasta / "quadro.md").write_text("Situação: " + situacao + "\n")
         return pasta
+
+    def test_retomada_avisa_se_quadro_diz_selada_sem_decisao_do_selador(self):
+        pasta = self.criar_quadro(situacao="selada")
+        with patch.object(reg, "esteiras_rodando", return_value=[]):
+            for selo in (None, "Decisão: BLOQUEADO", "Decisão: SELADO | BLOQUEADO"):
+                if selo:
+                    (pasta / "selo.md").write_text(selo)
+                with self.subTest(selo=selo):
+                    self.assertTrue(any("Selador" in aviso for aviso in reg.parados_no_meio(self.raiz)))
+
+    def test_retomada_confere_prova_em_cada_linha_do_selo(self):
+        pasta = self.criar_quadro(situacao="selada")
+        cabecalho = "Decisão: SELADO\n| Critério | Prova | Cumprido |\n|---|---|---|\n"
+        linha = "| Cadastro | Teste de cadastro passou | sim |\n"
+        with patch.object(reg, "esteiras_rodando", return_value=[]):
+            casos = [
+                ("", True),
+                (linha + "| Login | | sim |", True),
+                (linha + "| Login | Teste falhou | não cumprido |", True),
+                (linha + "| Login | Falta executar | pendente |", True),
+                (linha, False),
+            ]
+            for linhas, espera_aviso in casos:
+                (pasta / "selo.md").write_text(cabecalho + linhas)
+                with self.subTest(linhas=linhas):
+                    self.assertEqual(bool(reg.parados_no_meio(self.raiz)), espera_aviso)
+
+    def test_abertura_com_recado_livre_chega_ao_cronos(self):
+        pasta = self.criar_quadro()
+        (pasta / "abertura.md").write_text("Construir a estrutura prevista na Luz.\n")
+        pedido = self.declaracao(mensagem="A abertura está pronta em .delta-11/quadro/camada-2/. Pode começar.")
+        self.assertIsNone(self.conferir_na_trava(pedido))
+        self.assertTrue(reg.quadro_aberto(self.raiz, "camada-2"))
 
     def test_contrato_de_tarefa_declara_quadro_sem_fabricar_prompt(self):
         self.criar_quadro()
@@ -181,6 +233,77 @@ class CicloCodex(unittest.TestCase):
         self.assertIn("diverge", self.conferir_na_trava(pedido))
         self.assertEqual(reg.registros(), [])
 
+    def test_reabertura_decidida_durante_medicao_nas_duas_portas(self):
+        prazo = "2999-12-31 23:59"
+        origem = self.criar_quadro("camada-7", "esperando o tempo até " + prazo)
+        destino = "camada-3-r1"
+        linhas = origem.parent / destino / "linhas"
+        linhas.mkdir(parents=True)
+        for porta in ("claude-code", "codex"):
+            for tamanho, papel in (("pequeno", "cronos"), ("médio", "cronos"), ("grande", "arquiteto")):
+                with self.subTest(porta=porta, tamanho=tamanho):
+                    (origem / "abertura.md").write_text("Tamanho: " + tamanho)
+                    referencia = f".delta-11/quadro/{destino}/linhas/{papel}-1.md"
+                    mensagem = referencia if porta == "codex" else f"[Conduza a camada reaberta]({referencia})"
+                    if porta == "codex":
+                        pedido = self.declaracao(mensagem, "quadro_camada_3_r1__reaberta")
+                    else:
+                        pedido = motor.traduzir({"agent_type": "atlas", "session_id": "pai-1",
+                            "hook_event_name": "PreToolUse", "tool_name": "Agent", "tool_input": {
+                                "subagent_type": "cronos", "prompt": mensagem, "run_in_background": True}}, porta)
+                    # A existência da pasta ou a decisão escrita pelo papel errado não autoriza.
+                    prova = f"Reabertura: camada-7 -> {destino}\nMedição até: {prazo}\n"
+                    outro = "cronos" if papel == "arquiteto" else "arquiteto"
+                    (linhas / f"{outro}-1.md").write_text(prova)
+                    certa = linhas / f"{papel}-1.md"
+                    for invalida in ("", prova.replace("camada-7", "camada-7-r1"),
+                                     prova.replace(destino, "camada-4-r1"), prova.replace("2999", "2998")):
+                        certa.write_text(invalida)
+                        self.assertIn("mede o produto", self.conferir_na_trava(pedido))
+                    certa.write_text(prova)
+                    with patch.object(reg, "anotar_pedido"):
+                        self.assertIsNone(self.conferir_na_trava(pedido))
+
+    def test_compatibilidade_da_decisao_e_retomada(self):
+        prazo = "2999-12-31 23:59"
+        origem = self.criar_quadro("camada-7", "esperando o tempo até " + prazo)
+        destino = "camada-3-r1"
+        pasta = self.criar_quadro(destino)
+        linhas = pasta / "linhas"
+        linhas.mkdir()
+        referencia = f".delta-11/quadro/{destino}/linhas/cronos-1.md"
+        (self.raiz / referencia).write_text(f"Reabertura: camada-7 -> {destino}\nMedição até: {prazo}\n")
+        (pasta / "selo.md").write_text("**Decisão:** BLOQUEADO")
+        reg.gravar("filho.json", {"agente": "filho", "sessao": "pai-1", "quadro": destino, "trabalhando": False})
+        for abertura in ("Tamanho: **pequeno** (nenhum sinal).", "**Caminho:** médio (dois sinais).",
+                         "Pelos sinais, o produto é pequeno."):
+            (origem / "abertura.md").write_text(abertura)
+            for porta in ("codex", "claude-code"):
+                for msg, permite in ((referencia, True), (f"[Retome conforme a decisão]({referencia})", True),
+                                     ("Pedido comum: troque o botão", False), ("Troque o botão\n" + referencia, False)):
+                    with self.subTest(abertura=abertura, porta=porta, mensagem=msg):
+                        nome = "followup_task" if porta == "codex" else "SendMessage"
+                        dados = {"target" if porta == "codex" else "to": "filho", "message": msg}
+                        ev = motor.traduzir({"agent_type": "atlas", "session_id": "pai-1", "hook_event_name": "PreToolUse",
+                                             "tool_name": nome, "tool_input": dados}, porta)
+                        self.assertEqual(self.conferir_na_trava(ev) is None, permite)
+        for abertura in ("", "Tamanho: pequeno\nCaminho: grande", "Tamanho: pequeno ou grande"):
+            (origem / "abertura.md").write_text(abertura)
+            self.assertFalse(trava.reabertura_decidida(self.raiz, "camada-7", destino, prazo, referencia, ""))
+        (origem / "abertura.md").write_text("Tamanho: pequeno")
+        for alvo in ("camada-7-r1", "camada-4-7-r1"):
+            ref_alvo = f".delta-11/quadro/{alvo}/linhas/cronos-1.md"
+            arquivo = self.raiz / ref_alvo
+            arquivo.parent.mkdir(parents=True)
+            arquivo.write_text(f"Reabertura: camada-7 -> {alvo}\nMedição até: {prazo}\n")
+            self.assertFalse(trava.reabertura_decidida(self.raiz, "camada-7", alvo, prazo, ref_alvo, ""))
+        for sufixo, esperado in (("retomada", False), ("reabertura", True)):
+            pedido = self.declaracao(tarefa="quadro_camada_3_r1__" + sufixo)
+            with patch.object(reg, "anotar_pedido"):
+                self.assertEqual(self.conferir_na_trava(pedido) is None, esperado)
+        (pasta / "selo.md").write_text("Decisão: SELADO")
+        self.assertFalse(trava.reabertura_decidida(self.raiz, "camada-7", destino, prazo, referencia, ""))
+
     def test_declaracao_nao_libera_camada_7_durante_medicao(self):
         self.criar_quadro("camada-7", "esperando o tempo até 2999-12-31 23:59")
         pedido = self.declaracao(tarefa="quadro_camada_7__retomada")
@@ -228,6 +351,14 @@ class CicloCodex(unittest.TestCase):
         filho.write_text(json.dumps({"type": "session_meta", "payload": {"id": "neto", "source": {"subagent": {
             "thread_spawn": {"parent_thread_id": "filho-1", "agent_path": "/root/cronos_c2/back"}}}}}) + "\n")
         self.assertTrue(reg.ativo({"motor": "codex", "agente": "filho-1", "conversa_do_agente": str(propria)}))
+
+    def test_primeira_escrita_do_cronos_respeita_camada_antes_do_gancho_de_inicio(self):
+        self.raiz = self.raiz.resolve()
+        self.iniciar()
+        arquivo = self.transcricao()
+        pedido = evento("apply_patch", {"command": "*** Begin Patch\n*** Add File: .delta-11/quadro/camada-3/abertura.md\n+nova\n*** End Patch"},
+                        cwd=str(self.raiz), session_id="filho-1", agent_id="filho-1", agent_type="cronos", transcript_path=str(arquivo))
+        self.assertIn("CRONOS novo", self.conferir_na_trava(pedido) or "")
 
     def test_spawn_sem_subagent_start_registra_nome_canonico(self):
         r = self.iniciar()

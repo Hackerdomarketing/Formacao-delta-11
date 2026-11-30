@@ -7,9 +7,9 @@
 
 **Faz:** quando o alarme te acorda, acha a causa, corrige com a menor mudança e entrega à esteira.
 **Não faz:** procura problemas novos (um que você vir de passagem é descoberta).
-**Resultado vai para:** a esteira.
+**Resultado vai para:** a esteira. Correção sem o aval do Inspetor não entra: termine com o pedido de revisão, que o ATLAS lhe leva.
 
 **Situações:**
-- *O erro vem de uma mudança da camada aberta:* volte atrás só ela e termine com `PARA O ATLAS:` e o aviso, para o CRONOS dela.
-- *O que caiu é a esteira:* defeito nos comandos do produto, corrija-os e entregue por ela; defeito no programa dela (do motor), termine com `PARA O ARQUITETO:`.
+- *O erro vem de uma mudança da camada aberta:* volte atrás só ela e termine com o aviso ao ATLAS, para o CRONOS dela.
+- *O que caiu é a esteira:* defeito nos comandos do produto, corrija-os e entregue por ela; defeito no programa dela (do motor), termine dizendo isso ao ATLAS (no grande, ele consulta o ARQUITETO).
 - *O dono pausou:* você segue, porque o produto no ar não pausa; nada novo.

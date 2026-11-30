@@ -1,0 +1,40 @@
+{
+  "name": "produto",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "abrir": "vite",
+    "montar": "tsc --noEmit && vite build",
+    "conferir-tipos": "tsc --noEmit",
+    "testar": "vitest run",
+    "copia-de-seguranca": "node scripts/copia-de-seguranca.mjs",
+    "recuperar-copia": "node scripts/recuperar-copia.mjs",
+    "marcar-versao": "node scripts/marcar-versao.mjs",
+    "padronizar": "biome check --write .",
+    "capturas": "playwright install chromium && playwright test tests/capturas.spec.ts"
+  },
+  "dependencies": {
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "react-router": "8.5.3",
+    "zod": "4.6.7",
+    "react-hook-form": "7.92.0",
+    "@hookform/resolvers": "7.0.9",
+    "radix-ui": "1.8.1",
+    "@tabler/icons-react": "3.52.0"
+  },
+  "devDependencies": {
+    "vite": "8.4.0",
+    "@vitejs/plugin-react": "6.3.0",
+    "typescript": "7.0.2",
+    "tailwindcss": "4.3.5",
+    "@tailwindcss/vite": "4.3.5",
+    "vitest": "5.1.2",
+    "jsdom": "31.0.1",
+    "@biomejs/biome": "2.6.9",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@playwright/test": "1.65.1"
+  }
+}

@@ -1,7 +1,7 @@
 # Linha de <nome>-<n> — <X>
 
 Situação: trabalhando | encerrado | espera o dono | BLOQUEIO (só pelo que é do seu território)
-Atualizado: <data e hora> (refaça a linha a cada passo do brief, e a cada volta de uma esteira em segundo plano; o CRONOS, a cada chamada, a cada retorno e a cada mudança do quadro: parada por `travado_max`, com nada se mexendo no quadro, o vigia troca o agente)
+Atualizado: <data e hora do aviso, da revisão ou do relato>. O motor acompanha a atividade enquanto o agente trabalha. Registre aqui os bloqueios que precisam de decisão, a revisão quando for sua tarefa e o resultado ao terminar.
 
 ## Aviso de produto (Construtor, ao terminar ou encerrar)
 - O que fiz:
@@ -11,8 +11,20 @@ Atualizado: <data e hora> (refaça a linha a cada passo do brief, e a cada volta
 - Numa mudança que só funciona junta com a de outro território, escreva aqui `Entrego junto:` e os seus arquivos.
 - Só o SHIELD: quando um teste que já existe pode mudar, escreva aqui `Aval:` e o teste.
 
+## Revisão do código antes da entrega (só o Inspetor)
+Toda versão de código passa pelo Inspetor. O pedido da esteira, com a versão e os arquivos, fica em `.delta-11/esteira/revisao/`; o CRONOS o entrega ao Inspetor. O Inspetor recebe o critério e os limites da ordem, lê o código e registra a decisão na própria linha. Uma mudança fora do recorte volta para correção mesmo quando funciona. A aprovação de qualquer outro papel não vale para a esteira.
+
+- Arquivos e versão examinados:
+- Critério conferido e prova:
+- Achado (arquivo, trecho, efeito e caso que demonstra o defeito):
+- Decisão: devolver ao autor para correção ou aprovar a versão examinada.
+
+Para devolver, registre `Devolver para correção: <arquivo>` na sua linha. Mantenha o registro até conferir a correção. Se houver defeito, o autor corrige e devolve o código para nova leitura. Para aprovar, confira a diferença entre as duas versões indicadas pela esteira com `git diff <base> <árvore>`. Registre `Versão aprovada: <base>/<árvore>` na sua linha somente depois de conferir essa diferença.
+
 ## Relato (Destruidor e Revisor)
 (cada quebra ou achado com onde e como repetir; ou "não consegui quebrar" / "usei sem travar")
 
 ## Avisos
 PARA <PAPEL>: <o quê, onde, o que falta>
+
+Se substituir outro Inspetor, leia a devolução original. Depois de conferir a correção na diferença exata, registre na sua linha a versão aprovada e, por arquivo resolvido, `Correção conferida: <linha-original.md> <base>/<árvore> <arquivo>`. Cada devolução conserva sua própria prova.

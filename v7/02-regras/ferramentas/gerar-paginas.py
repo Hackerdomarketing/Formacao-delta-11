@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Monta a página de cada papel a partir das fontes (um fato, um lugar).
 
-Cada página = fonte do papel + núcleo + as fontes que a primeira linha do papel pede
+Cada página = fonte do papel + núcleo (+ o núcleo da condução, para quem conduz) + as fontes que a primeira linha do papel pede
 (<!-- inclui: a.md b.md -->). Cada valor citado (`nome`) ganha o número ao lado, tirado de valores.md.
 Uso: python3 gerar-paginas.py   (escreve só em paginas/; não aceita pasta de destino)
 """
@@ -16,6 +16,7 @@ FONTES = RAIZ / "fontes"
 PAPEIS = FONTES / "papeis"
 CABECALHO = "<!-- GERADO por ferramentas/gerar-paginas.py a partir de fontes/. Não edite aqui: edite a fonte. -->\n\n"
 INCLUI = re.compile(r"^<!-- inclui: (.*?) -->\s*$")
+QUEM_CONDUZ = ("ATLAS", "CRONOS", "ARQUITETO", "DOCUMENTADOR")
 
 
 def inclusoes(texto_papel: str) -> list[str]:
@@ -41,8 +42,34 @@ def com_valores(corpo: str) -> str:
 
 def montar(papel: str) -> str:
     texto_papel = (PAPEIS / f"{papel}.md").read_text(encoding="utf-8")
-    partes = [sem_inclusoes(texto_papel), (FONTES / "nucleo.md").read_text(encoding="utf-8").strip()]
-    partes += [(FONTES / extra).read_text(encoding="utf-8").strip() for extra in inclusoes(texto_papel)]
+    extras = inclusoes(texto_papel)
+    partes = [sem_inclusoes(texto_papel)]
+    if "construtor.md" not in extras:
+        partes.append((FONTES / "nucleo.md").read_text(encoding="utf-8").strip())
+        if papel in QUEM_CONDUZ:  # o núcleo da condução só para quem conduz (C11 do PRD 2): quem confere lê só o que usa
+            conducao = (FONTES / "conducao.md").read_text(encoding="utf-8").strip()
+            if papel == "ATLAS":  # o ATLAS não divide nem constrói (Elon, 2026-11-29): sai da página dele o que é trabalho do CRONOS e dos Construtores
+                conducao = "\n".join(l for l in conducao.splitlines() if not re.match(r"- \*\*(Território|Brief|Aviso de produto):\*\*|[23]\. ", l))
+                conducao = conducao.replace("\n4. Descobertas", "\n2. Descobertas")
+            partes.append(conducao)
+    for extra in extras:
+        fonte = (FONTES / extra).read_text(encoding="utf-8").strip()
+        if extra == "carga.md" and papel != "CRONOS":  # cada papel lê só a própria linha da carga; o CRONOS, que chama todos, a lista inteira
+            nome = papel.capitalize()
+            linhas = fonte.splitlines()
+            proprias = [linha for linha in linhas if linha.startswith(f"- **{nome}:**")]
+            if len(proprias) != 1:
+                raise ValueError(f"{papel}: esperada uma linha própria em carga.md")
+            partes.append("\n\n".join([linhas[0], *[l for l in linhas[1:3] if l.strip()], proprias[0]]))
+        elif extra == "territorios.md" and "construtor.md" in extras:
+            linhas = [linha for linha in fonte.splitlines() if linha.startswith("|") and
+                      len(linha.split("|")) == 5 and linha.split("|")[2].strip() == papel]
+            if len(linhas) != 1:
+                raise ValueError(f"{papel}: esperado um território de referência")
+            partes.append("No modelo de sistema na internet, seu território inclui " +
+                          linhas[0].split("|")[3].strip() + ".")
+        else:
+            partes.append(fonte)
     return CABECALHO + com_valores("\n\n---\n\n".join(partes)) + "\n"
 
 

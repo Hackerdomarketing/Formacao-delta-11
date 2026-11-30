@@ -1,0 +1,401 @@
+{
+ "conferido_em": "2026-11-28",
+ "como_ler": "Uma base por tipo de produto. 'base' entra em todo produto daquele tipo; 'quando_precisar' entra só quando a Luz pede aquela parte. 'ja_vem' é da própria linguagem: não se instala. 'context7' vazio: o programa de preparação acha o identificador e o guarda no produto. A versão é exata; trocá-la é mudar o cardápio. 'padrao' é o padronizador (que conserta sozinho) e o conferidor de tipos da base: o BACK os copia para esteira-comandos.txt (`padronizar:` e `conferir-tipos:`). O cardápio é a lista mínima, não o limite (decisão do dono, 2026-11-29): peça de fora entra pela porta de fora do programa de preparação (<território>:<nome>), com os números de 'porta_de_fora'; 'fora' é a lista das barradas.",
+ "porta_de_fora": {
+  "espera_dias": 7,
+  "baixadas_por_semana_min": 5000,
+  "sem_versao_nova_dias_max": 730,
+  "licencas": [
+   "MIT",
+   "ISC",
+   "Apache-2.0",
+   "BSD-2-Clause",
+   "BSD-3-Clause",
+   "0BSD",
+   "MPL-2.0",
+   "Unlicense",
+   "CC0-1.0",
+   "BlueOak-1.0.0",
+   "Python-2.0",
+   "PSF-2.0",
+   "Zlib"
+  ]
+ },
+ "bases": {
+  "site-ou-app-na-internet": {
+   "loja": "npm",
+   "base": [
+    {
+     "nome": "react",
+     "versao": "19.3.1",
+     "licenca": "MIT",
+     "territorio": "front",
+     "para": "as telas",
+     "context7": "/reactjs/react.dev",
+     "pergunta": "componentes com TypeScript, useState, useEffect com useRef para iniciar e destruir uma peça de fora, StrictMode"
+    },
+    {
+     "nome": "react-dom",
+     "versao": "19.3.1",
+     "licenca": "MIT",
+     "territorio": "front",
+     "para": "montar as telas na página",
+     "context7": "/reactjs/react.dev",
+     "pergunta": "createRoot e render com React 19"
+    },
+    {
+     "nome": "react-router",
+     "versao": "8.5.3",
+     "licenca": "MIT",
+     "territorio": "front",
+     "para": "as páginas e os endereços",
+     "context7": "",
+     "pergunta": "rotas declaradas, links, carregar dados por rota, modo de aplicativo com Vite"
+    },
+    {
+     "nome": "vite",
+     "versao": "8.4.0",
+     "licenca": "MIT",
+     "territorio": "back",
+     "para": "montar e abrir o produto",
+     "context7": "/vitejs/vite",
+     "pergunta": "vite.config.ts com @vitejs/plugin-react e o plugin do Tailwind, várias páginas de entrada, pasta public"
+    },
+    {
+     "nome": "@vitejs/plugin-react",
+     "versao": "6.3.0",
+     "licenca": "MIT",
+     "territorio": "back",
+     "para": "o React dentro do Vite",
+     "context7": "/vitejs/vite",
+     "pergunta": "configurar @vitejs/plugin-react"
+    },
+    {
+     "nome": "typescript",
+     "versao": "7.0.2",
+     "licenca": "Apache-2.0",
+     "territorio": "back",
+     "para": "os tipos que evitam erro",
+     "context7": "",
+     "pergunta": "tsconfig para Vite com React, strict"
+    },
+    {
+     "nome": "tailwindcss",
+     "versao": "4.3.5",
+     "licenca": "MIT",
+     "territorio": "pixel",
+     "para": "a aparência",
+     "context7": "/websites/tailwindcss",
+     "pergunta": "Tailwind 4 com @tailwindcss/vite e @import tailwindcss, tema, aspect-video, animações"
+    },
+    {
+     "nome": "@tailwindcss/vite",
+     "versao": "4.3.5",
+     "licenca": "MIT",
+     "territorio": "pixel",
+     "para": "o Tailwind dentro do Vite",
+     "context7": "/websites/tailwindcss",
+     "pergunta": "instalar Tailwind 4 com o plugin do Vite"
+    },
+    {
+     "nome": "zod",
+     "versao": "4.6.7",
+     "licenca": "MIT",
+     "territorio": "form",
+     "para": "validar o que a pessoa digita e o que chega",
+     "context7": "/colinhacks/zod",
+     "pergunta": "z.object, string, email, min, refine, safeParse no Zod 4"
+    },
+    {
+     "nome": "react-hook-form",
+     "versao": "7.92.0",
+     "licenca": "MIT",
+     "territorio": "form",
+     "para": "os formulários",
+     "context7": "/react-hook-form/react-hook-form",
+     "pergunta": "useForm, register, handleSubmit, formState.errors com zodResolver"
+    },
+    {
+     "nome": "@hookform/resolvers",
+     "versao": "7.0.9",
+     "licenca": "MIT",
+     "territorio": "form",
+     "para": "ligar o Zod ao formulário",
+     "context7": "/react-hook-form/resolvers",
+     "pergunta": "zodResolver com Zod 4"
+    },
+    {
+     "nome": "vitest",
+     "versao": "5.1.2",
+     "licenca": "MIT",
+     "territorio": "shield",
+     "para": "os testes",
+     "context7": "/vitest-dev/vitest",
+     "pergunta": "configurar test environment jsdom no vite.config.ts, describe it expect, vi.useFakeTimers, script npm test com vitest run"
+    },
+    {
+     "nome": "jsdom",
+     "versao": "31.0.1",
+     "licenca": "MIT",
+     "territorio": "shield",
+     "para": "a página de mentira dos testes",
+     "context7": "/vitest-dev/vitest",
+     "pergunta": "environment jsdom"
+    },
+    {
+     "nome": "@biomejs/biome",
+     "versao": "2.6.9",
+     "licenca": "MIT OR Apache-2.0",
+     "territorio": "back",
+     "para": "deixar todo o código escrito do mesmo jeito, consertando sozinho (o padronizador desta base); entra provisório, até o teste do plano de testes aprovar",
+     "context7": "",
+     "pergunta": "biome check --write num projeto React com TypeScript, biome.json mínimo"
+    },
+    {
+     "nome": "@types/react",
+     "versao": "19.3.3",
+     "licenca": "MIT",
+     "territorio": "back",
+     "para": "o TypeScript conhecer o React (sem ela, o conferidor de tipos e a montagem recusam todo arquivo .tsx)",
+     "context7": "",
+     "pergunta": "tipos do React 19 para TypeScript: ReactNode, eventos, props de componentes"
+    },
+    {
+     "nome": "@types/react-dom",
+     "versao": "19.3.0",
+     "licenca": "MIT",
+     "territorio": "back",
+     "para": "o TypeScript conhecer o react-dom (a entrada do site em src/main.tsx)",
+     "context7": "",
+     "pergunta": "tipos do react-dom 19: createRoot"
+    },
+    {
+     "nome": "radix-ui",
+     "versao": "1.8.1",
+     "licenca": "MIT",
+     "territorio": "front",
+     "para": "janelas, menus, dicas, abas e botões colados, com teclado e foco prontos",
+     "context7": "",
+     "pergunta": "Dialog, DropdownMenu, Popover, Tooltip, Tabs e ToggleGroup com React 19, estilizados com Tailwind"
+    },
+    {
+     "nome": "@tabler/icons-react",
+     "versao": "3.52.0",
+     "licenca": "MIT",
+     "territorio": "pixel",
+     "para": "os ícones",
+     "context7": "",
+     "pergunta": "importar um ícone por nome, com tamanho e traço, em React 19"
+    },
+    {
+     "nome": "@playwright/test",
+     "versao": "1.65.1",
+     "licenca": "Apache-2.0",
+     "territorio": "shield",
+     "para": "o teste das telas (clica o fluxo, tira as fotos e conta os cliques) e os testes que usam o produto como a pessoa",
+     "context7": "",
+     "pergunta": "teste de ponta a ponta, webServer no config, página e cliques"
+    }
+   ],
+   "quando_precisar": [
+    {
+     "nome": "hono",
+     "versao": "4.13.23",
+     "licenca": "MIT",
+     "territorio": "engine",
+     "para": "o servidor",
+     "context7": "",
+     "pergunta": "rotas, validação com Zod, respostas JSON, rodar no Node e no Cloudflare"
+    },
+    {
+     "nome": "@supabase/supabase-js",
+     "versao": "2.119.2",
+     "licenca": "MIT",
+     "territorio": "vault",
+     "para": "os dados e o login no Supabase grátis",
+     "context7": "",
+     "pergunta": "createClient, login por e-mail, consultas com regras de acesso (RLS)"
+    },
+    {
+     "nome": "drizzle-orm",
+     "versao": "0.45.4",
+     "licenca": "Apache-2.0",
+     "territorio": "vault",
+     "para": "as tabelas e as consultas",
+     "context7": "",
+     "pergunta": "definir tabelas no PostgreSQL, consultas, migrações"
+    },
+    {
+     "nome": "drizzle-kit",
+     "versao": "0.31.11",
+     "licenca": "MIT",
+     "territorio": "vault",
+     "para": "as migrações das tabelas",
+     "context7": "",
+     "pergunta": "drizzle.config.ts, generate e migrate"
+    },
+    {
+     "nome": "dompurify",
+     "versao": "3.5.0",
+     "licenca": "(MPL-2.0 OR Apache-2.0)",
+     "territorio": "shield",
+     "para": "limpar texto com HTML antes de mostrar",
+     "context7": "",
+     "pergunta": "DOMPurify.sanitize no navegador"
+    },
+    {
+     "nome": "react-rnd",
+     "versao": "10.5.3",
+     "licenca": "MIT",
+     "territorio": "front",
+     "para": "arrastar e redimensionar blocos na tela",
+     "context7": "/bokuweb/react-rnd",
+     "pergunta": "Rnd com posição controlada, onDragStop, bounds parent"
+    },
+    {
+     "nome": "html-to-image",
+     "versao": "1.11.13",
+     "licenca": "MIT",
+     "territorio": "front",
+     "para": "transformar uma parte da tela em imagem PNG",
+     "context7": "/bubkoo/html-to-image",
+     "pergunta": "toPng e toBlob com width, height, pixelRatio, canvasWidth, canvasHeight"
+    },
+    {
+     "nome": "jszip",
+     "versao": "3.10.2",
+     "licenca": "(MIT OR GPL-3.0-or-later)",
+     "territorio": "front",
+     "para": "montar um arquivo .zip no navegador",
+     "context7": "/stuk/jszip",
+     "pergunta": "file, folder, generateAsync com type blob, baixar no navegador"
+    },
+    {
+     "nome": "@dnd-kit/core",
+     "versao": "6.3.1",
+     "licenca": "MIT",
+     "territorio": "front",
+     "para": "arrastar para mudar a ordem de listas e cartões, com teclado e toque",
+     "context7": "",
+     "pergunta": "DndContext, sensores de ponteiro, teclado e toque, e anúncios para leitor de tela, em React 19"
+    },
+    {
+     "nome": "@dnd-kit/sortable",
+     "versao": "10.0.0",
+     "licenca": "MIT",
+     "territorio": "front",
+     "para": "arrastar para mudar a ordem de listas e cartões, com teclado e toque",
+     "context7": "",
+     "pergunta": "SortableContext e useSortable para mudar a ordem de uma lista, com teclado, em React 19"
+    }
+   ],
+   "cuidados": [
+    "Num vídeo do YouTube incorporado, ninguém controla a qualidade nem a imagem dentro da imagem: não imite; anote."
+   ],
+   "padrao": {
+    "padronizar": [
+     "npx biome check --write --no-errors-on-unmatched"
+    ],
+    "conferir-tipos": "npx tsc --noEmit",
+    "para": "o código escrito sempre do mesmo jeito (Biome, consertando sozinho) e o erro de tipo achado antes de rodar (TypeScript). O Biome entrou em 2026-11-28 antes de ser testado, por ordem do Rafa (implementar tudo e testar depois): o teste dele está no plano de testes"
+   }
+  },
+  "programa-de-terminal-python": {
+   "loja": "pypi",
+   "base": [
+    {
+     "nome": "argparse",
+     "ja_vem": true,
+     "territorio": "front",
+     "para": "os comandos e as opções"
+    },
+    {
+     "nome": "sqlite3",
+     "ja_vem": true,
+     "territorio": "vault",
+     "para": "os dados (cópia pela API de backup, nunca copiando o arquivo)"
+    },
+    {
+     "nome": "rich",
+     "versao": "15.0.0",
+     "licenca": "MIT",
+     "territorio": "pixel",
+     "para": "o texto bonito no terminal",
+     "context7": "",
+     "pergunta": "Console, print com estilo, Table, Prompt"
+    },
+    {
+     "nome": "pytest",
+     "versao": "9.2.0",
+     "licenca": "MIT",
+     "territorio": "shield",
+     "para": "os testes",
+     "context7": "",
+     "pergunta": "fixtures, tmp_path, monkeypatch, capsys"
+    },
+    {
+     "nome": "ruff",
+     "versao": "0.17.6",
+     "licenca": "MIT",
+     "territorio": "shield",
+     "para": "conferir o estilo e erros comuns",
+     "context7": "",
+     "pergunta": "ruff check e configuração em pyproject.toml"
+    },
+    {
+     "nome": "mypy",
+     "versao": "2.4.1",
+     "licenca": "MIT",
+     "territorio": "shield",
+     "para": "conferir os tipos",
+     "context7": "",
+     "pergunta": "configuração strict em pyproject.toml"
+    }
+   ],
+   "quando_precisar": [
+    {
+     "nome": "click",
+     "versao": "8.5.1",
+     "licenca": "BSD-3-Clause",
+     "territorio": "front",
+     "para": "comandos com muitas opções e subcomandos",
+     "context7": "",
+     "pergunta": "group, command, option, argument, testes com CliRunner"
+    },
+    {
+     "nome": "pydantic",
+     "versao": "2.14.4",
+     "licenca": "MIT",
+     "territorio": "form",
+     "para": "validar dados que chegam",
+     "context7": "",
+     "pergunta": "BaseModel, Field, model_validate, erros de validação"
+    },
+    {
+     "nome": "httpx",
+     "versao": "0.29.0",
+     "licenca": "BSD-3-Clause",
+     "territorio": "engine",
+     "para": "falar com outro serviço pela internet",
+     "context7": "",
+     "pergunta": "Client, timeout, retries, respostas JSON"
+    }
+   ],
+   "cuidados": [],
+   "padrao": {
+    "padronizar": [
+     "ruff format",
+     "ruff check --fix --exit-zero"
+    ],
+    "conferir-tipos": "mypy .",
+    "para": "o código escrito sempre do mesmo jeito (ruff) e o erro de tipo achado antes de rodar (mypy); obrigatórios desde 2026-11-28"
+   }
+  }
+ },
+ "fora": [
+  {
+   "nome": "plyr",
+   "motivo": "em 2026-11-28 a loja (npm) o marca como abandonado: só recebe correção de segurança; o autor indica o Video.js 10 para projeto novo. O substituto entra pela porta de fora, se passar nela."
+  }
+ ]
+}

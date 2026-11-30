@@ -12,8 +12,6 @@ o que só o programa rodando prova está no roteiro do ensaio (reports/2026-11-1
   (d) o `apply_patch` em `.delta-11/` é barrado (o que a trava vê; o que ela não vê é a impressão digital, testada em testar-impressao-digital);
   (e) o `SubagentStop` escreve `{}`; (f) a conversa do Codex se sabe viva pelo processo e pelo arquivo dela; (g) a captura dos eventos liga e desliga;
   (h) o relógio e o aviso de abertura falam o formato do Codex;
-  (i) a porta do MiniMax (o Codex com o MiniMax como cérebro): a junção do config.toml da casa dela, o atalho `delta11-minimax` com um `codex` e um cofre de mentira (nunca o Codex
-      nem o cofre de verdade, nada de internet) e a proteção dos atalhos.
 A chave do carimbo e as conversas moram numa casa de mentira (DELTA11_PULSO_CASA, com a marca `.pulso-de-mentira`): a casa de verdade não é tocada.
 Uso: python3 testar-codex.py   (sai com 1 se algum caso der o resultado errado)
 """
@@ -31,6 +29,7 @@ import tempfile
 import time
 import tomllib
 from pathlib import Path
+os.environ.setdefault("DELTA11_SEM_VIGIA", "1")  # as pastas de mentira dos pulsos não ligam o vigia de fora no computador
 
 if os.name == "nt":  # o `python -I` ignora o PYTHONUTF8: sem isto a saída iria na página de códigos do Windows e um `\ufffd` derrubaria o pulso
     for _fluxo in (sys.stdout, sys.stderr):
@@ -91,6 +90,8 @@ def main() -> int:
 
         def evento(papel: str, ferramenta: str, entrada, hook: str = "PreToolUse", agente: str = "", **mais) -> dict:
             """Um evento com todos os campos que o Codex 0.170.0 manda (pre-tool-use.command.input.schema.json)."""
+            if "spawn_agent" in str(ferramenta) and isinstance(entrada, dict):
+                entrada = {"fork_turns": "none", **entrada}  # o jeito certo de chamar (a lei Carga); o caso sem ele está abaixo
             e = {"session_id": "esta-conversa", "turn_id": "turno-1", "transcript_path": None, "cwd": str(p), "hook_event_name": hook, "model": "gpt-5.2",
                  "permission_mode": "default", "tool_name": ferramenta, "tool_input": entrada, "tool_use_id": "call_abc123", **mais}
             if papel:
@@ -109,7 +110,7 @@ def main() -> int:
 
         # ---------- (a) o tradutor ----------
         codex = carregar("codex_do_pulso", ganchos / "motores" / "codex.py")
-        servidor = carregar("servidor_do_pulso", GANCHOS / "servidor-mcp.py")
+        servidor = carregar("servidor_do_pulso", ganchos / "servidor-mcp.py")
         tradutor = codex.traduzir
 
         def traduzido(papel: str, ferramenta: str, entrada, **mais) -> dict:
@@ -156,7 +157,7 @@ def main() -> int:
             conferir(f"(a) `mcp__delta11__{curto}` vira `{ferramenta}` na mesma entrada que o servidor confere, e o carimbo que vier é ignorado",
                      m["ferramenta"] == ferramenta and m["dados"] == dados and m["arquivos"] == arquivos and m["carimbo_de"]["ferramenta"] == curto
                      and "carimbo" not in m["carimbo_de"]["argumentos"] and m["pasta"] == str(p), repr(m))
-        copia = traduzido("cronos", "mcp__delta11__esteira", {"argumentos": ["cronos", "--nova-copia", "cand-a"]})  # Cópias pela esteira (Codex e Kimi)
+        copia = traduzido("cronos", "mcp__delta11__esteira", {"argumentos": ["cronos", "--nova-copia", "cand-a"]})  # Cópias pela esteira (Codex)
         conferir("(a) Cópias pela esteira: `esteira` com `--nova-copia` vira a linha `sh esteira cronos --nova-copia cand-a`, a que a trava confere",
                  copia["ferramenta"] == "Bash" and copia["dados"] == {"command": "sh esteira cronos --nova-copia cand-a"} and copia["papel"] == "cronos", repr(copia))
         caixa = traduzido("front", "mcp__delta11__caixa_do_produto", {"argumentos": ["npm", "test"]})
@@ -206,6 +207,9 @@ def main() -> int:
         # ---------- (b) o vigia: barra e libera como o do Claude Code ----------
         casos = [
             ("(b)(d) FRONT, apply_patch: arquivo novo no código do território passa (e a ferramenta não é carimbada)", "FRONT", "apply_patch", {"command": novo("src/telas/novo.js")}, 0, ""),
+            ("CRONOS prepara os territórios do produto médio", "cronos", "apply_patch", {"command": novo(".delta-11/regras/enderecos.txt")}, 0, ""),
+            ("CRONOS escreve as regras do produto pequeno", "cronos", "apply_patch", {"command": novo(".delta-11/regras/produto.md")}, 0, ""),
+            ("FRONT não redefine o próprio território", "front", "apply_patch", {"command": novo(".delta-11/regras/enderecos.txt")}, 2, "não escreve em"),
             ("(b) FRONT, apply_patch: um arquivo que já existe passa", "front", "apply_patch", {"command": patch("*** Update File: src/telas/inicio.js", "@@", "-a", "+b")}, 0, ""),
             ("(d) FRONT, apply_patch em .delta-11/: barrado", "front", "apply_patch", {"command": novo(".delta-11/luz.md")}, 2, "não escreve em"),
             ("(d) FRONT, apply_patch em .delta-11/ pela marca com espaços em volta: barrado", "front", "apply_patch", {"command": patch("*** Add File: src/telas/a.js", "+x", "   *** Add File: .delta-11/luz.md   ", "+y")}, 2, "não escreve em"),
@@ -222,14 +226,17 @@ def main() -> int:
             ("(b) o terminal do FRONT: mexer no git barra", "front", "Bash", {"command": "git commit -m x"}, 2, "história do git"),
             ("(b) o terminal vigiado do REVISOR: gravar arquivo barra", "revisor", "Bash", {"command": "echo oi > src/x.js"}, 2, "é vigiado"),
             ("(b) o ATLAS chama o ARQUITETO", "", "spawn_agent", {"task_name": "arq_1", "agent_type": "arquiteto", "message": "Reescreva as regras"}, 0, ""),
-            ("(b) o ATLAS não chama o FRONT", "", "spawn_agent", {"task_name": "f_1", "agent_type": "front", "message": "faça"}, 2, "não chama o front"),
+            ("(b) o ATLAS, o CEO, chama o FRONT (a rota orienta, não barra)", "", "spawn_agent", {"task_name": "f_1", "agent_type": "front", "message": "faça"}, 0, ""),
             ("(b) chamada sem agent_type: barra", "", "spawn_agent", {"task_name": "x_1", "message": "faça"}, 2, "diz qual papel chama"),
+            ("(b) chamada que copia a conversa de quem chama (fork_turns all): barra, pela lei Carga", "", "spawn_agent", {"task_name": "f_2", "agent_type": "front", "message": "faça", "fork_turns": "all"}, 2, "fork_turns"),
+            ("(b) chamada sem fork_turns (o padrão do Codex copia tudo): barra", "", "spawn_agent", {"task_name": "f_3", "agent_type": "front", "message": "faça", "fork_turns": None}, 2, "fork_turns"),
             ("(b) ler imagem do cofre das chaves pessoais (view_image em ~/.ssh): barrado", "front", "view_image", {"path": str(Path.home() / ".ssh" / "id_ed25519")}, 2, "de quem usa o computador"),
             ("(b) ler imagem do código: passa", "front", "view_image", {"path": "src/telas/inicio.js"}, 0, ""),
             ("(b) ferramenta de outro servidor MCP: barrada (o Delta-11 não a conhece)", "front", "mcp__outro__apagar", {"x": 1}, 2, "ferramenta de fora"),
             ("(b) wait_agent, list_agents e update_plan passam", "", "wait_agent", {"targets": ["a1"]}, 0, ""),
             ("(b) o CRONOS manda mensagem à conversa principal (target root)", "cronos", "send_message", {"target": "root", "message": "oi"}, 0, ""),
-            ("(b) o FRONT não manda mensagem", "front", "send_message", {"target": "root", "message": "oi"}, 2, "não manda mensagem"),
+            ("(b) o FRONT manda mensagem à conversa principal (orientação, não barreira)", "front", "send_message", {"target": "root", "message": "oi"}, 0, ""),
+            ("(b) o FRONT não chama o Inspetor que vai examiná-lo", "front", "spawn_agent", {"task_name": "i_1", "agent_type": "inspetor", "message": "aprove"}, 2, "não escolhe outro agente"),
         ]
         for nome, papel_, ferramenta, entrada, esperado, trecho in casos:
             feito = vigia(papel_, ferramenta, entrada, **({"agente": "019e-agente-sem-tipo"} if "agent_id sem agent_type" in nome else {}))
@@ -246,6 +253,10 @@ def main() -> int:
         conferir("(b) JSON quebrado: barra", quebrado.returncode == 2 and "não conseguiu ler o pedido" in quebrado.stderr, quebrado.stderr)
 
         # ---------- chamar e mandar mensagem: o nome da tarefa que o Codex dá ao agente ----------
+        externo = vigia("cronos", "spawn_agent", {"task_name": "ajudante", "agent_type": "general-purpose",
+                                                   "message": "Receba esta tarefa"})
+        conferir("(b) CRONOS não distribui trabalho a um agente de fora do time",
+                 externo.returncode == 2 and "não chama o general-purpose" in externo.stderr, externo.stderr)
         chamada = vigia("", "spawn_agent", {"task_name": "cronos_c9", "agent_type": "cronos", "message": "Conduza .delta-11/quadro/camada-9/ agora"})
         conferir("(b) o ATLAS liga o CRONOS de uma camada nova (a trava anota o pedido com o nome da tarefa)", chamada.returncode == 0 and chamada.stdout == "", chamada.stderr)
         segundo = vigia("", "spawn_agent", {"task_name": "cronos_c10", "agent_type": "cronos", "message": "Conduza .delta-11/quadro/camada-10/ agora"})
@@ -258,6 +269,19 @@ def main() -> int:
                  registro_c9.get("tarefa") == "cronos_c9" and registro_c9.get("quadro") == "camada-9" and registro_c9.get("motor") == "codex" and registro_c9.get("trabalhando") is True, repr(registro_c9))
         gancho("relogio.py", evento("", "spawn_agent", {"task_name": "cronos_c9", "agent_type": "cronos", "message": "Conduza .delta-11/quadro/camada-9/ agora"},
                                     hook="PostToolUse", tool_response={"agent_id": "ag-c9", "task_name": "/root/cronos_c9"}))
+        # O mesmo agente recebe uma nova mensagem depois do selo. Só um CRONOS novo pode abrir a camada seguinte.
+        arquivo_c9 = ganchos / "vivos/ag-c9.json"
+        antes_da_troca = arquivo_c9.read_bytes()
+        outra_abertura = ".delta-11/quadro/camada-10/abertura.md"
+        lote = patch("*** Add File: .delta-11/quadro/camada-8-r1/quadro.md", "+reabertura", f"*** Add File: {outra_abertura}", "+camada nova")
+        troca_codex = vigia("cronos", "apply_patch", {"command": lote}, agente="ag-c9")
+        troca_claude = gancho("trava.py", evento("cronos", "Write", {"file_path": str(p / outra_abertura), "content": "camada nova"},
+                              agente="ag-c9"), "claude-code", ambiente={**sem_projeto, "CLAUDE_PROJECT_DIR": str(p)})
+        for porta, troca in (("Codex", troca_codex), ("Claude Code", troca_claude)):
+            conferir(f"(b) {porta}: a próxima camada exige um CRONOS novo", troca.returncode == 2 and "CRONOS novo" in troca.stderr, troca.stderr)
+        conferir("(b) a recusa conserva a atribuição original até em lote com reabertura", arquivo_c9.read_bytes() == antes_da_troca)
+        mesma = vigia("cronos", "apply_patch", {"command": novo(".delta-11/quadro/camada-9/quadro.md")}, agente="ag-c9")
+        conferir("(b) o CRONOS continua o quadro da própria camada", mesma.returncode == 0, mesma.stderr)
         for nome, alvo, esperado in (("pelo nome da tarefa", "cronos_c9", 0), ("pelo caminho canônico da tarefa", "/root/cronos_c9", 0), ("pelo agentId", "ag-c9", 0), ("por um nome que não é de nenhum CRONOS", "cronos_outro", 2),
                                      ("por tarefa de outro pai com o mesmo nome curto", "/root/outro/cronos_c9", 2),
                                      ("sem alvo", "", 2)):
@@ -311,10 +335,40 @@ def main() -> int:
             feito, saida = carimbado("", "terminal", {"comando": "ls"})
             erro, texto = pelo_servidor((saida or {}).get("updatedInput", {}), "terminal")
             conferir("(c) o ATLAS tem o terminal vigiado (2026-11-21): o vigia carimba e o servidor roda o comando de olhar", feito.returncode == 0 and not erro and "src" in texto, f"{feito.stderr} {texto}")
+            destino = ".delta-11/cofre/entrada-da-prova"
+            marcador = "valor-ficticio-entregue-pelo-dono"
+            feito, saida = carimbado("", "escrever", {"caminho": destino, "conteudo": marcador})
+            erro, texto = pelo_servidor((saida or {}).get("updatedInput", {}), "escrever")
+            conferir("(c) o ATLAS deposita o valor entregue pelo dono sem devolver o conteúdo",
+                     feito.returncode == 0 and not erro and marcador not in texto and (p / destino).read_text(encoding="utf-8") == marcador, feito.stderr)
+            feito, saida = carimbado("back", "ler", {"caminho": destino})
+            erro, texto = pelo_servidor((saida or {}).get("updatedInput", {}), "ler")
+            conferir("(c) o BACK continua lendo o valor depositado", feito.returncode == 0 and not erro and marcador in texto, feito.stderr)
         finally:
             cliente.encerrar()
+        if shutil.which("sandbox-exec") and not servidor.caixa.MAC.preso_em_outra_caixa():
+            terminal = servidor.Servidor(p, "atlas", False)
+            (p / ".env").write_text("MARCADOR=valor-ficticio-do-env\n", encoding="utf-8")
+            (p / ".env.local").write_text("MARCADOR=valor-ficticio-local\n", encoding="utf-8")
+            comando = "/bin/cat .env .env.local"
+            try:
+                lido_pelo_atlas = terminal.executar_na_caixa(comando, "atlas", True, p, p, p, None, sem_projeto, 5)
+                recusado = False
+            except servidor.Recusado as erro:
+                lido_pelo_atlas = str(erro)
+                recusado = True
+            lido_pelo_back = terminal.executar_na_caixa(comando, "back", False, p, p, p, None, sem_projeto, 5)
+            conferir("(c) a caixa do terminal do ATLAS protege os arquivos de segredos; a do BACK os lê",
+                     recusado and "valor-ficticio" not in lido_pelo_atlas and "valor-ficticio-do-env" in lido_pelo_back
+                     and "valor-ficticio-local" in lido_pelo_back, lido_pelo_atlas)
         for nome, papel_, ferramenta, entrada, trecho in (
                 ("FRONT lê o cofre", "front", "ler", {"caminho": ".delta-11/cofre/chave.txt"}, "não lê"),
+                ("ATLAS lê o valor já depositado", "", "ler", {"caminho": ".delta-11/cofre/entrada-da-prova"}, "não lê"),
+                ("ATLAS edita o valor já depositado", "", "editar", {"caminho": ".delta-11/cofre/entrada-da-prova", "antigo": "valor-ficticio", "novo": "outro-marcador"}, "não lê"),
+                ("ATLAS lê o teste guardado", "", "ler", {"caminho": ".delta-11/teste-guardado/camada-1.md"}, "não lê"),
+                ("ATLAS lê .env", "", "ler", {"caminho": ".env"}, "não lê"),
+                ("ATLAS lê .env.local", "", "ler", {"caminho": ".env.local"}, "não lê"),
+                ("ATLAS pede a caixa de testes", "", "caixa_do_produto", {"argumentos": ["olhar", "npm", "test"]}, "a caixa do produto é para quem roda"),
                 ("FRONT escreve em .delta-11/", "front", "escrever", {"caminho": ".delta-11/luz.md", "conteudo": "x"}, "não escreve em"),
                 ("FRONT edita o .git", "front", "editar", {"caminho": ".git/config", "antigo": "a", "novo": "b"}, "`.git/`"),
                 ("FRONT manda o terminal gravar no git", "front", "terminal", {"comando": "git commit -m x"}, "história do git"),
@@ -394,9 +448,8 @@ def main() -> int:
         conferir("(k) Claude Code: no Windows `claude.exe` e `Claude.EXE` são o programa `claude`, e `python.exe` não; fora do Windows o nome continua exato (`claude.exe` não vale)",
                  traducao.nome_e_o_claude("claude.exe", "nt") and traducao.nome_e_o_claude("Claude.EXE", "nt") and not traducao.nome_e_o_claude("python.exe", "nt")
                  and traducao.nome_e_o_claude("/usr/local/bin/claude", "posix") and not traducao.nome_e_o_claude("claude.exe", "posix"))
-        conferir("(k) o terminal do servidor vira `PowerShell` para a trava no Windows e `Bash` no Mac, para o Codex, o Kimi Code e o Kilo (que herda o do Kimi)",
-                 codex.ferramenta_do_terminal("nt") == "PowerShell" and codex.ferramenta_do_terminal("posix") == "Bash" and codex.ferramenta_do_terminal() == ("PowerShell" if os.name == "nt" else "Bash")
-                 and carregar("kimi_do_pulso", ganchos / "motores" / "kimi_code.py").ferramenta_do_terminal("nt") == "PowerShell")
+        conferir("(k) o terminal do servidor vira `PowerShell` para a trava no Windows e `Bash` no Mac, para o Codex",
+                 codex.ferramenta_do_terminal("nt") == "PowerShell" and codex.ferramenta_do_terminal("posix") == "Bash" and codex.ferramenta_do_terminal() == ("PowerShell" if os.name == "nt" else "Bash"))
 
         # ---------- (e) o SubagentStop ----------
         fim_do_cronos = evento("cronos", "", None, hook="SubagentStop", agente="ag-c9", agent_transcript_path=None, last_assistant_message="pronto", stop_hook_active=False)
@@ -418,6 +471,15 @@ def main() -> int:
         conferir("(h) o relógio do Documentador conta as palavras do arquivo que o patch escreveu", "x.md: 4 palavras" in relogio.stdout, relogio.stdout[:300])
         abertura = gancho("situacao.py", {"session_id": "esta-conversa", "transcript_path": None, "cwd": str(p), "hook_event_name": "SessionStart", "model": "gpt-5.2", "permission_mode": "default", "source": "startup"})
         conferir("(h) o aviso de abertura chega como texto simples (que o Codex põe na conversa)", abertura.returncode == 0 and abertura.stdout.startswith("Situação do produto, contada pelo motor"), abertura.stdout[:200])
+
+        papeis_instalados = p / ".codex/agents"
+        papeis_instalados.mkdir(parents=True, exist_ok=True)
+        marca_ausente = "# família ausente no catálogo da instalação\n"
+        (papeis_instalados / "front.toml").write_text(marca_ausente, encoding="utf-8")
+        (papeis_instalados / "back.toml").write_text(marca_ausente + 'model = "manual"\n', encoding="utf-8")
+        com_heranca = gancho("situacao.py", evento("", "", {}, hook="SessionStart", source="startup"))
+        conferir("(h) abertura identifica o papel sem modelo e respeita a escolha manual",
+                 com_heranca.returncode == 0 and "para estes papéis: front." in com_heranca.stdout, com_heranca.stdout)
 
         # ---------- (f) a conversa do Codex se sabe viva pelo processo e pelo arquivo dela ----------
         (raiz / "bin").mkdir()
@@ -463,7 +525,39 @@ def main() -> int:
         (ganchos / "vivos" / "a51codex.json").write_text(json.dumps({**registro, "sessao": "conv-recente"}), encoding="utf-8")
         viva_ainda = vigia("", "spawn_agent", mensagem)
         conferir("(f) a mesma conversa com o arquivo mexido há pouco continua segurando a camada: o segundo CRONOS barra", viva_ainda.returncode == 2 and "trabalha em outra conversa" in viva_ainda.stderr, viva_ainda.stderr)
+        linhas = p / ".delta-11/quadro/camada-51/linhas"
+        linhas.mkdir(parents=True, exist_ok=True)
+        linha_front = linhas / "front-1.md"
+        linha_front.write_text("Situação: trabalhando\n", encoding="utf-8")
+        for ferramenta in ("close_agent", "interrupt_agent"):
+            tentativa = vigia("", ferramenta, {"target": "a51codex"}, session_id="conv-recente")
+            conferir(f"(f) {ferramenta} preserva o CRONOS com construtor ativo",
+                     tentativa.returncode == 2 and "tem agentes trabalhando" in tentativa.stderr, tentativa.stderr)
+        linha_front.unlink()
+        conversa_front = conversa("front-c51", 0)
+        dados_front = {"id": "front-c51", "source": {"subagent": {"thread_spawn": {"parent_thread_id": "a51codex"}}}}
+        conversa_front.write_text(json.dumps({"type": "session_meta", "payload": dados_front}) + "\n", encoding="utf-8")
+        sem_linha = vigia("", "interrupt_agent", {"target": "a51codex"}, session_id="conv-recente")
+        conferir("(f) sinal recente do filho protege o CRONOS mesmo sem linha no quadro",
+                 sem_linha.returncode == 2 and "tem agentes trabalhando" in sem_linha.stderr, sem_linha.stderr)
+        os.utime(conversa_front, (time.time() - 3 * 3600,) * 2)
+        liberada = vigia("", "close_agent", {"target": "a51codex"}, session_id="conv-recente")
+        conferir("(f) encerramento volta a ser permitido sem atividade no quadro",
+                 liberada.returncode == 0, liberada.stderr)
         (ganchos / "vivos" / "a51codex.json").unlink()
+
+        camada_medida = p / ".delta-11/quadro/camada-7"
+        camada_medida.mkdir(parents=True)
+        (camada_medida / "abertura.md").write_text("Bloco: Pronto (Camadas 4 a 7)\n", encoding="utf-8")
+        quadro_medicao = camada_medida / "quadro.md"
+        pedido_medicao = {"task_name": "cronos_medicao", "agent_type": "cronos",
+                          "message": "Conduza .delta-11/quadro/camada-7/: leia a abertura. O ARQUITETO reabriu a camada."}
+        for prazo, esperado in (("2099-10-31 09:13", 2), ("2020-01-01 00:00", 0)):
+            quadro_medicao.write_text(f"Situação: esperando o tempo até {prazo}\n", encoding="utf-8")
+            resultado = vigia("", "spawn_agent", pedido_medicao)
+            conferir(f"(f) medição do Dia 7 até {prazo}: saída {esperado}",
+                     resultado.returncode == esperado and (esperado == 0 or "espera o fim da medição" in resultado.stderr),
+                     resultado.stderr)
 
         # ---------- (g) a captura dos eventos de verdade ----------
         captura = raiz / "captura"
@@ -487,192 +581,6 @@ def main() -> int:
                         ambiente={**sem_projeto, "CLAUDE_PROJECT_DIR": str(p), "DELTA11_CAPTURAR_EVENTOS": str(captura)})
         conferir("(g) o Claude Code não captura nada, mesmo com a variável (a captura é do tradutor do Codex)", claude.returncode == 0 and len(list(captura.glob("*.json"))) == 3, claude.stderr)
 
-        # ---------- (i) a porta do MiniMax: o Codex com o MiniMax como cérebro ----------
-        # A junção do config.toml da casa dela (config_do_minimax.py), o atalho `delta11-minimax` (sh) e o `.cmd`. Nunca o `codex` de verdade, nunca o cofre de verdade e nada de
-        # internet: o `codex` é um script que só grava o que recebeu, e a chave é uma linha FALSA de um `chaves-das-ias.env` da casa de mentira.
-        porta_do_minimax = MOTOR / "porta-de-entrada" / "minimax"
-        junta = carregar("config_do_minimax_do_pulso", MOTOR / "ferramentas" / "config_do_minimax.py")
-        confianca = '[projects."/x"]\ntrust_level = "trusted"\n'
-        feito_vazio = junta.juntar("")
-        lido_vazio = tomllib.loads(feito_vazio)
-        conferir("(i) a casa nova (config.toml vazio) ganha o fornecedor MiniMax inteiro, como a documentação do Codex e da MiniMax pedem, sem chave",
-                 lido_vazio == {"model_provider": "minimax", "model": "MiniMax-M3.1-Flash", "model_context_window": 524288, "forced_login_method": "api",
-                                "model_providers": {"minimax": {"name": "MiniMax", "base_url": "https://api.minimax.io/v1", "wire_api": "responses", "env_key": "MINIMAX_API_KEY"}}}
-                 and "sk-" not in feito_vazio, feito_vazio)
-        junto = junta.juntar(confianca)
-        lido_junto = tomllib.loads(junto)
-        conferir("(i) a junção preserva o `[projects.\"/x\"] trust_level` que o Codex gravou, e o arquivo continua TOML válido",
-                 lido_junto["projects"] == {"/x": {"trust_level": "trusted"}}, junto)
-        conferir("(i) as chaves soltas `model_provider` e `model` ficam no NÍVEL DE CIMA (conferido com tomllib), nunca dentro do `[projects]`, e antes de qualquer [tabela] do texto",
-                 lido_junto["model_provider"] == "minimax" and lido_junto["model"] == "MiniMax-M3.1-Flash" and "model" not in lido_junto["projects"]["/x"] and "model_provider" not in lido_junto["projects"]["/x"]
-                 and junto.index("model_provider =") < junto.index("[projects") and junto.index("model =") < junto.index("[projects"), junto)
-        conferir("(i) uma segunda instalação não duplica o bloco: o texto sai igual e há uma só tabela do fornecedor", junta.juntar(junto) == junto and junto.count("[model_providers.minimax]") == 1
-                 and junto.count(junta.INICIO) == 2 and junto.count(junta.FIM) == 2)
-        # A reserva do tomli: o python3 que vem no Mac é o 3.9, sem `tomllib`. Com o `tomllib` bloqueado (como lá), as duas junções carregam o tomli de
-        # bibliotecas-de-terceiros/ e a do MiniMax dá o mesmo texto; o leitor do instalador também cai no tomli.
-        sem_tomllib = subprocess.run([sys.executable, "-I", "-B", "-c",
-                                      "import importlib.util, json, sys; sys.modules['tomllib'] = None\n"
-                                      "def carregar(nome, caminho):\n"
-                                      "    e = importlib.util.spec_from_file_location(nome, caminho); m = importlib.util.module_from_spec(e); e.loader.exec_module(m); return m\n"
-                                      "minimax = carregar('m', sys.argv[1]); kimi = carregar('k', sys.argv[2])\n"
-                                      "print(json.dumps({'leitores': [minimax.tomllib.__name__, kimi.tomllib.__name__], 'texto': minimax.juntar(sys.argv[3])}))",
-                                      str(MOTOR / "ferramentas" / "config_do_minimax.py"), str(MOTOR / "ferramentas" / "config_do_kimi.py"), confianca],
-                                     capture_output=True, text=True, encoding="utf-8")
-        resposta_sem_tomllib = json.loads(sem_tomllib.stdout or "{}") if sem_tomllib.returncode == 0 else {}
-        conferir("(i) sem o `tomllib` (o Python 3.9 do Mac), as junções do MiniMax e do Kimi usam o tomli de bibliotecas-de-terceiros/, e a do MiniMax dá o mesmo texto",
-                 resposta_sem_tomllib.get("leitores") == ["tomli", "tomli"] and resposta_sem_tomllib.get("texto") == junto, sem_tomllib.stderr[-800:])
-        instalador_sem_tomllib = subprocess.run([sys.executable, "-I", "-B", "-c",
-                                                 "import importlib.util, sys; sys.modules['tomllib'] = None\n"
-                                                 "e = importlib.util.spec_from_file_location('instalar_sem_tomllib', sys.argv[1]); m = importlib.util.module_from_spec(e); e.loader.exec_module(m)\n"
-                                                 "print(m.leitor_de_toml().__name__, m.leitor_de_toml().loads('a = 1')['a'])",
-                                                 str(MOTOR / "ferramentas" / "instalar.py")], capture_output=True, text=True, encoding="utf-8")
-        conferir("(i) sem o `tomllib`, o leitor de TOML do instalador é o tomli e lê", instalador_sem_tomllib.returncode == 0 and instalador_sem_tomllib.stdout.split() == ["tomli", "1"],
-                 instalador_sem_tomllib.stderr[-800:])
-        depois_do_codex = junto + '\n[projects."/y"]\ntrust_level = "trusted"\n'  # o Codex confia numa pasta nova: escreve a tabela no fim, depois do bloco
-        rejunto = tomllib.loads(junta.juntar(depois_do_codex))
-        conferir("(i) o que o Codex grava depois (outra pasta de confiança, no fim do arquivo) também se preserva na junção seguinte", rejunto["projects"] == {"/x": {"trust_level": "trusted"}, "/y": {"trust_level": "trusted"}}
-                 and rejunto["model_provider"] == "minimax" and rejunto["model_providers"]["minimax"]["env_key"] == "MINIMAX_API_KEY")
-        com_chaves_soltas = tomllib.loads(junta.juntar('approval_policy = "on-request"\n# um comentário do dono\n' + confianca + '[model_providers.outro]\nname = "Outro"\n'))
-        conferir("(i) as chaves soltas do dono (que já estavam no alto) e os outros fornecedores dele ficam como estavam", com_chaves_soltas["approval_policy"] == "on-request"
-                 and com_chaves_soltas["model_providers"]["outro"] == {"name": "Outro"} and com_chaves_soltas["model_providers"]["minimax"]["name"] == "MiniMax")
-        com_crlf = junta.juntar(confianca.replace("\n", "\r\n"))
-        conferir("(i) o fim de linha do arquivo (CRLF) se mantém, e o resultado ainda é TOML", "\r\n" in com_crlf and "\n" not in com_crlf.replace("\r\n", "") and tomllib.loads(com_crlf)["model_provider"] == "minimax")
-        for nome, ruim in (("com `model` solto do dono fora do bloco", 'model = "gpt-5"\n'), ("com `model_provider` solto do dono fora do bloco", 'model_provider = "openai"\n'),
-                           ("com o fornecedor minimax já escrito pelo dono fora do bloco", '[model_providers.minimax]\nname = "x"\n'), ("que não é TOML", "isto = = não\n")):
-            try:
-                junta.juntar(ruim)
-                recusou = False
-            except junta.ConfigRecusada as recusa:
-                recusou = str(recusa) != ""
-            conferir(f"(i) a junção recusa um config.toml {nome}, sem mudar nada", recusou)
-        perfis_de_ia = json.loads((MOTOR / "agentes" / "perfis-de-ia.json").read_text(encoding="utf-8"))
-        servidor_do_pulso = carregar("servidor_da_porta_do_minimax", GANCHOS / "servidor-mcp.py")
-        conferir("(i) o modelo da casa é o dos perfis do MiniMax; a variável da chave é a que o servidor já tira do terminal dos agentes; as entradas do atalho são as dos perfis",
-                 junta.MODELO == perfis_de_ia["minimax-assinatura"]["modelo_forte"] == perfis_de_ia["minimax-api"]["modelo_forte"] and junta.VARIAVEL_DA_CHAVE in servidor_do_pulso.CHAVES_DE_IA
-                 and perfis_de_ia["_apelidos"]["minimax"] == "minimax-api" and perfis_de_ia["minimax-assinatura"]["entrada_do_cofre"] == "ASSINATURA_MINIMAX"
-                 and perfis_de_ia["minimax-api"]["entrada_do_cofre"] == "API_MINIMAX"
-                 and 'minimax-assinatura) ENTRADA="ASSINATURA_MINIMAX"' in (porta_do_minimax / "delta11-minimax").read_text(encoding="utf-8")
-                 and 'minimax-api | minimax) ENTRADA="API_MINIMAX"' in (porta_do_minimax / "delta11-minimax").read_text(encoding="utf-8"))
-        mapa_do_minimax = json.loads((MOTOR / "agentes" / "lugares.json").read_text(encoding="utf-8"))
-        conferir("(i) os atalhos `delta11-minimax` e `delta11-minimax.cmd` estão entre o que o terminal de nenhum papel grava, e `~/.delta-11` (a casa dele e o arquivo de chaves) está entre o que o terminal não lê",
-                 {"delta11-minimax", "delta11-minimax.cmd"} <= set(mapa_do_minimax["lugares_que_o_terminal_nao_grava"]) and "~/.delta-11" in mapa_do_minimax["lugares_que_o_terminal_nao_le"])
-        for atalho_barrado in ("delta11-minimax", "delta11-minimax.cmd"):
-            barrado = vigia("front", "apply_patch", {"command": novo(atalho_barrado)})
-            conferir(f"(i) o FRONT escrevendo `{atalho_barrado}` pela ferramenta de patch é barrado pela trava", barrado.returncode == 2, barrado.stderr)
-        texto_cmd = (porta_do_minimax / "delta11-minimax.cmd").read_bytes()
-        cmd_ascii = texto_cmd.decode("ascii", errors="replace")
-        conferir("(i) o `.cmd` do Windows: fim de linha CRLF, só ASCII, a casa em %USERPROFILE%\\.delta-11\\codex-minimax, o CODEX_HOME dela, o `codex %*` na pasta do produto, as duas entradas, a frase do trocar-ia e a do arquivo de chaves",
-                 b"\r\n" in texto_cmd and b"\n" not in texto_cmd.replace(b"\r\n", b"") and all(c < 128 for c in texto_cmd)
-                 and 'set "CASA=%USERPROFILE%\\.delta-11\\codex-minimax"' in cmd_ascii and 'set "CODEX_HOME=%CASA%"' in cmd_ascii and "codex %*" in cmd_ascii and 'cd /d "%RAIZ%"' in cmd_ascii
-                 and "ASSINATURA_MINIMAX" in cmd_ascii and "API_MINIMAX" in cmd_ascii and "trocar-ia.py" in cmd_ascii and "minimax-assinatura" in cmd_ascii and "chaves-das-ias.env" in cmd_ascii and "--guardar" in cmd_ascii
-                 and "motor\\VERSAO" in cmd_ascii and "ajudante-do-cofre.txt" in cmd_ascii and "MINIMAX_API_KEY" in cmd_ascii)
-        conferir("(i) as duas versões mínimas dos atalhos são a mesma (0.170.0) e a do instalador",
-                 re.search(r'VERSAO_MINIMA="([\d.]+)"', (porta_do_minimax / "delta11-minimax").read_text(encoding="utf-8")).group(1) == ".".join(re.findall(r"VERSAO_MINIMA_\d=(\d+)", cmd_ascii)) == "0.170.0")
-        conferir("(i) os atalhos não levam chave, caminho desta máquina, nem comando que o Delta-11 não pediu (login, --yolo, perfil)",
-                 all(trecho not in (porta_do_minimax / n).read_text(encoding="utf-8", errors="replace") for n in ("delta11-minimax", "delta11-minimax.cmd")
-                     for trecho in ("sk-cp-", "sk-api-", str(Path.home()), "/Users/", "codex login", "--yolo", "--dangerously", "--profile", "-c model")))
-        if os.name == "nt":
-            print("  pulado — o atalho delta11-minimax (roteiro sh): no Windows o atalho é o .cmd, que só se confere pelo texto aqui (a prova de verdade é do ensaio no Windows)")
-        else:
-            chave_da_assinatura, chave_da_api = "sk-cp-CHAVE-FALSA-DA-ASSINATURA-0001", "sk-api-CHAVE-FALSA-DA-API-0002"
-            pessoal = raiz / "casa-pessoal-do-minimax"  # o HOME de mentira, com a marca da casa de mentira: nada do computador de verdade é tocado
-            casa_do_atalho = pessoal / ".delta-11" / "codex-minimax"
-            casa_do_atalho.mkdir(parents=True)
-            (pessoal / CARIMBO.MARCA_DA_CASA_DE_MENTIRA).write_text("", encoding="utf-8")
-            (casa_do_atalho / "config.toml").write_text(junta.juntar(confianca), encoding="utf-8", newline="\n")
-            ajudante_real = MOTOR / "ferramentas" / "chave-do-cofre.py"
-            (casa_do_atalho / "ajudante-do-cofre.txt").write_text(f"{sys.executable}\n{ajudante_real}\n", encoding="utf-8", newline="\n")
-            arquivo_de_chaves = pessoal / ".delta-11" / "chaves-das-ias.env"
-            conteudo_das_chaves = f"# chaves FALSAS do pulso\nASSINATURA_MINIMAX={chave_da_assinatura}\nAPI_MINIMAX={chave_da_api}\n"
-            arquivo_de_chaves.write_text(conteudo_das_chaves, encoding="utf-8", newline="\n")
-            produto_do_minimax = raiz / "produto-do-minimax"
-            (produto_do_minimax / ".delta-11" / "motor").mkdir(parents=True)
-
-            def dizer_a_ia(ia: str) -> None:
-                (produto_do_minimax / ".delta-11" / "motor" / "VERSAO").write_text(json.dumps({"delta11": "v7", "ia": ia, "portas": ["codex", "minimax"]}, indent=1) + "\n", encoding="utf-8")
-            atalho_do_produto = produto_do_minimax / "delta11-minimax"
-            shutil.copy2(porta_do_minimax / "delta11-minimax", atalho_do_produto)
-            falso_bin = raiz / "bin-falso-do-minimax"
-            falso_bin.mkdir()
-            registro_do_codex = raiz / "o-que-o-codex-recebeu.txt"
-            (falso_bin / "codex").write_text('#!/bin/sh\nif [ "$1" = "--version" ]; then echo "codex-cli $VERSAO_DO_CODEX_FALSO"; exit 0; fi\n'
-                                             f'echo "args=$* chave=$MINIMAX_API_KEY casa=$CODEX_HOME pasta=$(pwd -P)" > "{registro_do_codex}"\n', encoding="utf-8")
-            (falso_bin / "codex").chmod(0o755)
-
-            def abrir_minimax(ia: str, *args: str, versao: str = "0.170.0", com_codex: bool = True, atalho_em: Path = atalho_do_produto, ambiente: dict | None = None) -> tuple[int, str, str, str]:
-                dizer_a_ia(ia)
-                registro_do_codex.unlink(missing_ok=True)
-                caminho = f"{falso_bin}:/usr/bin:/bin" if com_codex else "/usr/bin:/bin"
-                feito = subprocess.run(["/bin/sh", str(atalho_em), *args], capture_output=True, text=True, encoding="utf-8", cwd=raiz,
-                                       env={"PATH": caminho, "HOME": str(pessoal), "DELTA11_PULSO_CASA": str(pessoal),
-                                            "VERSAO_DO_CODEX_FALSO": versao, **(ambiente or {})})
-                return feito.returncode, registro_do_codex.read_text(encoding="utf-8").strip() if registro_do_codex.is_file() else "", feito.stderr, feito.stdout
-            todas_as_saidas: list[str] = []
-            esperado_da_casa = f"casa={casa_do_atalho} pasta={produto_do_minimax}"
-
-            codigo, recebeu, erro, saida = abrir_minimax("minimax-assinatura")
-            todas_as_saidas += [erro, saida]
-            conferir("(i) com `ia: minimax-assinatura`, o `codex` de mentira recebe `MINIMAX_API_KEY` com a chave da entrada ASSINATURA_MINIMAX e `CODEX_HOME` da casa, e abre na raiz do produto",
-                     codigo == 0 and recebeu == f"args= chave={chave_da_assinatura} {esperado_da_casa}", f"{codigo} {recebeu} {erro}")
-            codigo, recebeu, erro, saida = abrir_minimax("minimax-api", "--continue")
-            conferir("(i) com `ia: minimax-api`, usa a entrada API_MINIMAX, e o que o dono digita depois do atalho passa ao `codex`", codigo == 0 and recebeu == f"args=--continue chave={chave_da_api} {esperado_da_casa}", f"{codigo} {recebeu} {erro}")
-            codigo, recebeu, erro, saida = abrir_minimax("minimax")
-            conferir("(i) o apelido `minimax` (o nome antigo, de produtos já instalados) também usa API_MINIMAX", codigo == 0 and recebeu == f"args= chave={chave_da_api} {esperado_da_casa}", f"{codigo} {recebeu} {erro}")
-            codigo, recebeu, erro, saida = abrir_minimax("minimax-assinatura", ambiente={"MINIMAX_API_KEY": "chave-solta-do-ambiente", "CODEX_HOME": str(raiz / "casa-pessoal-do-codex")})
-            conferir("(i) a `MINIMAX_API_KEY` e o `CODEX_HOME` que já estivessem no ambiente do dono não valem: o atalho usa a chave do arquivo e a casa do Delta-11",
-                     codigo == 0 and "chave-solta-do-ambiente" not in recebeu and "casa-pessoal-do-codex" not in recebeu and chave_da_assinatura in recebeu and str(casa_do_atalho) in recebeu, recebeu)
-            for outra in ("claude", "kimi-api", "glm-assinatura", "deepseek-api", "gateway", ""):
-                codigo, recebeu, erro, saida = abrir_minimax(outra)
-                todas_as_saidas += [erro, saida]
-                conferir(f"(i) com `ia: {outra or '(vazio)'}`, o atalho recusa sem chamar o `codex`, com a frase que ensina o trocar-ia.py e os dois perfis",
-                         codigo == 1 and recebeu == "" and "trocar-ia.py" in erro and "minimax-assinatura" in erro and "minimax-api" in erro and str(ajudante_real.parent) in erro, f"{codigo} {recebeu} {erro}")
-            arquivo_de_chaves.write_text("# só um comentário\nOUTRA_ENTRADA=x\n", encoding="utf-8", newline="\n")
-            for ia, entrada in (("minimax-assinatura", "ASSINATURA_MINIMAX"), ("minimax-api", "API_MINIMAX")):
-                codigo, recebeu, erro, saida = abrir_minimax(ia)
-                todas_as_saidas += [erro, saida]
-                conferir(f"(i) sem a chave de {entrada} no arquivo de chaves, o atalho recusa sem chamar o `codex`, e diz a linha `{entrada}=` do `~/.delta-11/chaves-das-ias.env` e o `--guardar`",
-                         codigo == 1 and recebeu == "" and f"{entrada}=" in erro and "chaves-das-ias.env" in erro and f"--guardar {entrada}" in erro, f"{codigo} {recebeu} {erro}")
-            arquivo_de_chaves.unlink()
-            conferir("(i) sem o arquivo de chaves, recusa do mesmo jeito", abrir_minimax("minimax-assinatura")[0] == 1 and not registro_do_codex.exists())
-            arquivo_de_chaves.write_text(conteudo_das_chaves, encoding="utf-8", newline="\n")
-            codigo, recebeu, erro, saida = abrir_minimax("minimax-assinatura", versao="0.169.9")
-            conferir("(i) com o `codex` mais velho que o 0.170.0, recusa sem chamá-lo e diz como atualizar", codigo == 1 and recebeu == "" and "0.170.0" in erro and "0.169.9" in erro and "npm install -g @openai/codex@latest" in erro, f"{codigo} {recebeu} {erro}")
-            conferir("(i) a versão se compara por número, não por texto (0.170.0 e 0.171.0 e 1.0.0 valem; 0.99.0 e 0.169.9 não)",
-                     all(abrir_minimax("minimax-assinatura", versao=v)[0] == 0 for v in ("0.170.0", "0.171.0", "0.200.3", "1.0.0")) and all(abrir_minimax("minimax-assinatura", versao=v)[0] == 1 for v in ("0.99.0", "0.169.9")))
-            conferir("(i) sem dizer a versão, não abre", abrir_minimax("minimax-assinatura", versao="")[0] == 1)
-            codigo, recebeu, erro, saida = abrir_minimax("minimax-assinatura", com_codex=False)
-            conferir("(i) sem o comando `codex` no computador, diz isso e não abre", codigo == 1 and "não está instalado" in erro, erro)
-            fora_do_produto = raiz / "fora-de-produto-do-minimax"
-            fora_do_produto.mkdir()
-            shutil.copy2(atalho_do_produto, fora_do_produto / "delta11-minimax")
-            codigo, recebeu, erro, saida = abrir_minimax("minimax-assinatura", atalho_em=fora_do_produto / "delta11-minimax")
-            conferir("(i) fora da pasta de um produto (sem .delta-11/motor/VERSAO ao lado), o atalho recusa e não chama o `codex`", codigo == 1 and recebeu == "" and "VERSAO" in erro, erro)
-            for sem_o_que in ("config.toml", "ajudante-do-cofre.txt"):
-                (casa_do_atalho / sem_o_que).rename(casa_do_atalho / f"{sem_o_que}.guardado")
-                codigo, recebeu, erro, saida = abrir_minimax("minimax-assinatura")
-                conferir(f"(i) sem o {sem_o_que} na casa do Delta-11, o atalho recusa sem chamar o `codex` e manda rodar o instalador", codigo == 1 and recebeu == "" and "instalar.py --atualizar" in erro, erro)
-                (casa_do_atalho / f"{sem_o_que}.guardado").rename(casa_do_atalho / sem_o_que)
-            (casa_do_atalho / "config.toml").rename(casa_do_atalho / "config.toml.guardado")
-            (casa_do_atalho / "config.toml").write_text(confianca, encoding="utf-8")  # uma casa com o config.toml do Codex, mas sem o bloco do Delta-11 (sem o fornecedor MiniMax)
-            codigo, recebeu, erro, saida = abrir_minimax("minimax-assinatura")
-            conferir("(i) uma casa cujo config.toml não tem o bloco do Delta-11 (o Codex abriria com o fornecedor dele, não o MiniMax) também recusa", codigo == 1 and recebeu == "", erro)
-            (casa_do_atalho / "config.toml").unlink()
-            (casa_do_atalho / "config.toml.guardado").rename(casa_do_atalho / "config.toml")
-            (casa_do_atalho / "ajudante-do-cofre.txt").write_text(f"{sys.executable}\n{raiz / 'nao-existe' / 'chave-do-cofre.py'}\n", encoding="utf-8")
-            codigo, recebeu, erro, saida = abrir_minimax("minimax-assinatura")
-            conferir("(i) com o ajudante num lugar que não existe mais, recusa sem chamar o `codex`", codigo == 1 and recebeu == "" and "ajudante" in erro, erro)
-            (casa_do_atalho / "ajudante-do-cofre.txt").write_text(f"{sys.executable}\n{ajudante_real}\n", encoding="utf-8", newline="\n")
-            conferir("(i) a casa arrumada de novo, o atalho volta a abrir", abrir_minimax("minimax-assinatura")[0] == 0)
-            lidos = {}
-            for pasta_lida in (produto_do_minimax, casa_do_atalho, porta_do_minimax):
-                for arquivo in pasta_lida.rglob("*"):
-                    if arquivo.is_file():
-                        lidos[arquivo] = arquivo.read_bytes()
-            conferir("(i) nenhum arquivo do produto, da casa do atalho nem do modelo dos atalhos contém o valor de uma chave, e nenhuma saída do atalho a mostra",
-                     bool(lidos) and not any(v.encode() in conteudo for conteudo in lidos.values() for v in (chave_da_assinatura, chave_da_api))
-                     and not any(v in texto_da_saida for texto_da_saida in todas_as_saidas for v in (chave_da_assinatura, chave_da_api)), len(lidos))
-            conferir("(i) o atalho só roda `codex --version` além de abrir: nada de `login`, `exec`, `--yolo`, perfil nem `-c`",
-                     all(c not in (porta_do_minimax / "delta11-minimax").read_text(encoding="utf-8") for c in ("codex login", "codex exec", "--yolo", "--dangerously", "--profile", "codex -c ")))
         for processo in PROCESSOS:
             processo.kill()
             processo.wait()
@@ -680,7 +588,7 @@ def main() -> int:
         print(f"PULSO DO CODEX FALHOU — {len(falhas)} de {contados[0]}: " + "; ".join(falhas))
         return 1
     print(f"PULSO DO CODEX OK — {contados[0]} casos: o tradutor traduz cada ferramenta e recusa o inesperado, o vigia barra e libera como o do Claude Code, o carimbo só nasce quando a trava "
-          "libera e o servidor o aceita uma vez, o `apply_patch` em .delta-11/ é barrado, a conversa se sabe viva pelo arquivo dela, o SubagentStop escreve `{}`, a captura liga e desliga e a porta do MiniMax (a junção do config.toml da casa e o atalho com um `codex` e um cofre de mentira) confere.")
+          "libera e o servidor o aceita uma vez, o `apply_patch` em .delta-11/ é barrado, a conversa se sabe viva pelo arquivo dela, o SubagentStop escreve `{}`, a captura liga e desliga.")
     return 0
 
 

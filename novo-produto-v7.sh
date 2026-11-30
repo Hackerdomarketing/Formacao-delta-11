@@ -8,20 +8,16 @@
 # Passa todos os argumentos para ele, do jeito que vieram.
 #
 # O v7 é outro sistema, separado da v6.4.1 (novo-projeto.sh, d11, sincronizar.sh):
-# no Mac e no Windows direto, com as portas Claude Code, Codex, Kimi e Kilo
-# (Linux e WSL não instalam; outras IAs pelos perfis compatíveis, com --ia), e começa
+# no Mac e no Windows direto, pelo Claude Code (Linux e WSL não instalam), e começa
 # o produto por uma conversa com o ATLAS. O sincronizar.sh NÃO atualiza produtos
 # do v7: para atualizar, use --atualizar.
 #
 # Como usar:
 #   bash novo-produto-v7.sh ~/projetos/meu-produto
 #   bash novo-produto-v7.sh ~/projetos/meu-produto --motor claude-code
-#   bash novo-produto-v7.sh ~/projetos/meu-produto --ia deepseek
 #   bash novo-produto-v7.sh --atualizar ~/projetos/meu-produto
 #   bash novo-produto-v7.sh --passar-do-v6 ~/projetos/projeto-antigo --ensaio
 #
-# --ia aceita: claude (padrão), deepseek, minimax, kimi, glm ou gateway
-# (o gateway pede também --endereco, --modelo-forte, --modelo-medio e --modelo-leve).
 # --passar-do-v6 passa um projeto que já usa o Delta-11 v6 para o v7, com cópia
 # de segurança e volta atrás; --ensaio só mostra o que faria, sem mudar nada.
 # Todas as opções: v7/03-motor/ferramentas/instalar.py (o começo do arquivo explica cada uma).

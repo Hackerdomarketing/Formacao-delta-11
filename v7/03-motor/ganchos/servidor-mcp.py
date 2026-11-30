@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Servidor do Delta-11 v7 (MCP por stdio): as ferramentas de trabalho dos agentes, com a trava e a caixa do Delta-11 dentro.
 
-O que protege o projeto não pode depender do vigia de cada programa de agentes (o do Codex e o do Kimi deixam passar quando
+O que protege o projeto não pode depender do vigia de cada programa de agentes (o do Codex deixa passar quando
 quebram). Este servidor é a porta por onde o terminal e os arquivos passam: ele confere cada pedido na mesma trava dos
 vigias (trava.py, a função `conferir`, com o mesmo lugares.json) e RECUSA o que ela não libera. A recusa volta como resultado
 de ferramenta com `isError: true` e a mesma frase que a trava dá. Qualquer erro inesperado também recusa (falha fechada).
@@ -47,12 +47,12 @@ MAXIMO_DA_BUSCA = 500
 ARQUIVOS_NA_BUSCA = 20000
 SAIDA_MAXIMA = 60_000  # caracteres de saída de um comando que voltam ao agente
 TEMPO_PADRAO, TEMPO_MAXIMO = 120, 600
-# Etapa 4 — Kilo: o Kilo passa o ambiente dele aos servidores sem tirar as chaves das IAs (MINIMAX_API_KEY e as outras); o terminal do agente não as vê.
+# O terminal dos agentes nunca vê as chaves das IAs que estiverem no ambiente.
 # Só as chaves de IA conhecidas saem; o resto do ambiente (inclusive as variáveis do próprio produto) fica como está.
 CHAVES_DE_IA = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "OPENAI_API_KEY", "MINIMAX_API_KEY", "MOONSHOT_API_KEY", "KIMI_API_KEY", "DEEPSEEK_API_KEY", "ZHIPU_API_KEY",
                 "ZAI_API_KEY", "KILO_API_KEY", "OPENROUTER_API_KEY", "GEMINI_API_KEY", "GOOGLE_GENERATIVE_AI_API_KEY", "MISTRAL_API_KEY", "GROQ_API_KEY", "XAI_API_KEY",
                 "TOGETHER_API_KEY", "FIREWORKS_API_KEY", "CEREBRAS_API_KEY",
-                "KIMI_MODEL_API_KEY")  # a variável em que o Kimi Code aceita uma chave só daquele processo: se estiver no ambiente, o terminal dos agentes não a vê
+                "KIMI_MODEL_API_KEY")
 
 
 def sem_chaves_de_ia(ambiente: dict) -> dict:
@@ -353,9 +353,9 @@ class Servidor:
 
     def registrar_na_foto(self, papel: str, ferramenta: str, dados: dict, alvo: Path, pasta: Path) -> str:
         """Depois de uma escrita liberada: o hash novo entra na impressão digital do produto, como o relógio faz no Claude Code e no Codex
-        (`registrar_escritas`, depois da ferramenta). O Kimi Code e o Kilo não têm gancho depois da ferramenta: sem isto, nenhuma escrita do time em
+        (`registrar_escritas`, depois da ferramenta). Um programa sem gancho depois da ferramenta (os que usavam o servidor com `--papel`) não registraria: sem isto, nenhuma escrita do time em
         `.delta-11/` entrava na foto, a nota de aprovação nunca valia e a foto acusava cada escrita. Só com o papel fixo (`--papel`, o servidor de cada
-        papel do Kimi Code e do Kilo): no Codex (`--carimbo`) quem registra é o relógio, e registrar antes dele faria o arquivo novo parecer velho.
+        papel; as portas que o usavam, Kimi Code e Kilo, saíram do Delta-11 em 2026-11-28): no Codex (`--carimbo`) quem registra é o relógio, e registrar antes dele faria o arquivo novo parecer velho.
         Nunca derruba a escrita: o que der errado volta como aviso no resultado. Devolve o que acrescentar ao resultado (vazio, quase sempre)."""
         if not self.papel_fixo:
             return ""
@@ -514,7 +514,7 @@ class Servidor:
             return self.rodar_no_windows(papel, comando, pasta, tempo)
         self.conferir(papel, "Bash", {"command": comando}, [], pasta)
         terminal = self.mapa()["agentes"][papel]["terminal"]
-        nova_copia = bool(trava.NOVA_COPIA.fullmatch(comando.strip()))  # Cópias pela esteira (Codex e Kimi): quem pede cópias (o CRONOS) tem o terminal vigiado, que não chama a esteira; a trava acabou de conferir este pedido
+        nova_copia = bool(trava.NOVA_COPIA.fullmatch(comando.strip()))  # Cópias pela esteira (Codex): quem pede cópias (o CRONOS) tem o terminal vigiado, que não chama a esteira; a trava acabou de conferir este pedido
         if terminal not in ("livre", "vigiado") and not nova_copia:
             raise recusar(f"o {papel} não tem terminal: quem constrói roda o produto; o ATLAS e o CRONOS olham pelo terminal vigiado; os outros pedem a quem tem.")
         cru = trava.sem_marcas_de_aspas(comando)
@@ -552,7 +552,7 @@ class Servidor:
         do app são do Mac. Sem o cercado, o terminal não roda (falha fechada)."""
         self.conferir(papel, "PowerShell", {"command": comando}, [], pasta)
         terminal = self.mapa()["agentes"][papel]["terminal"]
-        nova_copia = bool(trava.NOVA_COPIA.fullmatch(comando.strip()))  # Cópias pela esteira (Codex e Kimi): quem pede cópias (o CRONOS) tem o terminal vigiado, que não chama a esteira; a trava acabou de conferir este pedido
+        nova_copia = bool(trava.NOVA_COPIA.fullmatch(comando.strip()))  # Cópias pela esteira (Codex): quem pede cópias (o CRONOS) tem o terminal vigiado, que não chama a esteira; a trava acabou de conferir este pedido
         if terminal not in ("livre", "vigiado") and not nova_copia:
             raise recusar(f"o {papel} não tem terminal: quem constrói roda o produto; o ATLAS e o CRONOS olham pelo terminal vigiado; os outros pedem a quem tem.")
         cru = trava.sem_marcas_de_aspas(comando)
@@ -633,15 +633,19 @@ class Servidor:
                 ambiente["PATH"] = local["env"]["PATH"]
         except (OSError, ValueError, AttributeError):
             pass
-        return sem_chaves_de_ia(ambiente)  # Etapa 4 — Kilo
+        return sem_chaves_de_ia(ambiente)
 
     def executar_na_caixa(self, comando: str, papel: str, olhar: bool, pasta: Path, base: Path, principal: Path, git: Path | None, ambiente: dict, tempo: int) -> str:
         if self.sistema != "mac":
             raise recusar(f"a caixa do terminal deste sistema ({self.sistema}) ainda não existe: no Windows, a caixa vem da etapa 3W do plano; em outro sistema, o Delta-11 v7 não roda. Sem caixa, o terminal não roda.")  # Etapa 3-nova — o Linux sai
         if caixa.MAC.preso_em_outra_caixa():
             raise recusar(caixa.PRESO)
+        arquivos_privados = ()
+        if papel == "atlas":
+            arquivos_privados = tuple(lugar["fixo"] for lugar in self.mapa()["lugares"]
+                                     if lugar["fixo"] in (".env", ".env.local") and not trava.pode_ler(papel, lugar))
         try:
-            regras = caixa.perfil(base, principal, git, olhar, True)
+            regras = caixa.perfil(base, principal, git, olhar, True, arquivos_privados=arquivos_privados)
         except SystemExit as erro:  # a caixa do produto recusa (um `ambiente:` fora do lugar, por exemplo) com o motivo na saída de erros
             raise recusar("a caixa do terminal recusou este produto: confira esteira-comandos.txt.") from erro
         with tempfile.NamedTemporaryFile("w", suffix=".sb", prefix="delta11-servidor-", delete=False, encoding="utf-8") as arquivo:

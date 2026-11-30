@@ -12,7 +12,7 @@
   },
   "sandbox": {
     "enabled": true,
-    "allowUnsandboxedCommands": false,
+    "allowUnsandboxedCommands": true,
     "failIfUnavailable": true,
     "filesystem": {
       "allowWrite": [
@@ -81,7 +81,7 @@
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "Write|Edit|NotebookEdit|Read|Grep|Glob|Bash|PowerShell|Agent|SendMessage|TaskStop|WebSearch|WebFetch|mcp__.*",
+        "matcher": "Write|Edit|NotebookEdit|Read|Grep|Glob|Bash|PowerShell|Agent|SendMessage|TaskStop|WebSearch|WebFetch|AskUserQuestion|PushNotification|mcp__.*",
         "hooks": [
           {
             "type": "command",
@@ -161,8 +161,8 @@
     "allow": [
       "Agent",
       "Bash(python3 -I -B .claude/hooks/delta-11/caixa-do-produto.py *)",
-      "Bash(python3 -I -B .claude/hooks/delta-11/tela-do-app.py *)",
       "Bash(python3 -I -B .claude/hooks/delta-11/portas-do-atlas.py *)",
+      "Bash(python3 -I -B .claude/hooks/delta-11/tela-do-app.py *)",
       "Bash(sh esteira *)",
       "CronCreate",
       "CronDelete",
@@ -173,7 +173,9 @@
       "NotebookEdit",
       "Read",
       "SendMessage",
+      "Skill",
       "TaskStop",
+      "ToolSearch",
       "WebFetch",
       "WebSearch",
       "Write",

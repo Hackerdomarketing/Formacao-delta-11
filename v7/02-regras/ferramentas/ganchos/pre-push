@@ -31,17 +31,12 @@ while read -r REF_LOCAL SHA_LOCAL REF_REMOTO SHA_REMOTO; do
       pulso -I -B "$COPIA/v7/03-motor/ferramentas/testar-instalador.py" >"$COPIA/.saida-do-pulso" 2>&1 || { grep -v '^  ok' "$COPIA/.saida-do-pulso" | tail -15; echo "Envio travado: o pulso do instalador falhou em $REF_LOCAL."; FALHOU_AQUI=1; }
       pulso -I -B "$COPIA/v7/03-motor/ferramentas/testar-motores.py" >"$COPIA/.saida-do-pulso" 2>&1 || { grep -v '^  ok' "$COPIA/.saida-do-pulso" | tail -15; echo "Envio travado: o pulso dos motores falhou em $REF_LOCAL."; FALHOU_AQUI=1; }
       pulso -I -B "$COPIA/v7/03-motor/ferramentas/testar-servidor.py" >"$COPIA/.saida-do-pulso" 2>&1 || { grep -v '^  ok' "$COPIA/.saida-do-pulso" | tail -15; echo "Envio travado: o pulso do servidor do Delta-11 falhou em $REF_LOCAL."; FALHOU_AQUI=1; }
-      # Etapa 2 — Kimi Code
-      pulso -I -B "$COPIA/v7/03-motor/ferramentas/testar-kimi.py" >"$COPIA/.saida-do-pulso" 2>&1 || { grep -v '^  ok' "$COPIA/.saida-do-pulso" | tail -15; echo "Envio travado: o pulso da porta do Kimi Code falhou em $REF_LOCAL."; FALHOU_AQUI=1; }
       pulso -I -B "$COPIA/v7/03-motor/ferramentas/testar-passagem.py" >"$COPIA/.saida-do-pulso" 2>&1 || { grep -v '^  ok' "$COPIA/.saida-do-pulso" | tail -15; echo "Envio travado: o pulso da passagem do v6 falhou em $REF_LOCAL."; FALHOU_AQUI=1; }
-      pulso -I -B "$COPIA/v7/03-motor/ferramentas/testar-codex.py" >"$COPIA/.saida-do-pulso" 2>&1 || { grep -v '^  ok' "$COPIA/.saida-do-pulso" | tail -15; echo "Envio travado: o pulso do Codex falhou em $REF_LOCAL."; FALHOU_AQUI=1; }  # Etapa 1 — Codex
-      for TESTE in testar-config-codex.py testar-codex-agentes.py testar-cua-repl.py; do
+      for TESTE in testar-cua-repl.py testar-conferencia.py; do  # os testes só do Codex saíram do dia a dia em 2026-11-28 (o Codex está no backlog)
         pulso -I -B "$COPIA/v7/03-motor/ferramentas/$TESTE" >"$COPIA/.saida-do-pulso" 2>&1 || { tail -20 "$COPIA/.saida-do-pulso"; echo "Envio travado: $TESTE falhou em $REF_LOCAL."; FALHOU_AQUI=1; }
       done
       pulso -I -B "$COPIA/v7/03-motor/ferramentas/testar-impressao-digital.py" >"$COPIA/.saida-do-pulso" 2>&1 || { grep -v '^  ok' "$COPIA/.saida-do-pulso" | tail -15; echo "Envio travado: o pulso da impressão digital falhou em $REF_LOCAL."; FALHOU_AQUI=1; }  # Etapa 1 — Codex
       pulso -I -B "$COPIA/v7/03-motor/ferramentas/testar-portas-do-atlas.py" >"$COPIA/.saida-do-pulso" 2>&1 || { grep -v '^  ok' "$COPIA/.saida-do-pulso" | tail -15; echo "Envio travado: o pulso das portas do ATLAS falhou em $REF_LOCAL."; FALHOU_AQUI=1; }  # as portas do ATLAS (2026-11-22)
-      # Etapa 4 — Kilo
-      pulso -I -B "$COPIA/v7/03-motor/ferramentas/testar-kilo.py" >"$COPIA/.saida-do-pulso" 2>&1 || { grep -v '^  ok' "$COPIA/.saida-do-pulso" | tail -15; echo "Envio travado: o pulso da porta do Kilo Code falhou em $REF_LOCAL (rode testar-kilo.py)."; FALHOU_AQUI=1; }
     fi
   fi
   rm -rf "$COPIA"

@@ -63,10 +63,15 @@ def traduzir(evento: dict) -> dict:
     return pedido
 
 
+ACERTA_A_CHAMADA = True  # o vigia devolve os dados acertados em `updatedInput` (ver `liberar`)
+
 def liberar(pedido: dict, raiz_da_pasta: Path) -> str | None:
     """O que o vigia escreve quando a trava liberou o pedido: numa ferramenta do servidor do Delta-11, o carimbo (`allow` com `updatedInput` igual aos
     argumentos mais o carimbo assinado com a chave do produto, que mora fora da pasta). Nas outras ferramentas, nada (o Claude Code segue como
     sempre). Sem chave, o carimbo não nasce e a trava barra."""
+    if pedido.get("corrigir"):  # a trava acertou o jeito da chamada: o Claude Code roda com os dados corrigidos, sem recusa
+        return json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "allow",
+                                                  "updatedInput": {**pedido["dados"], **pedido["corrigir"]}}}, ensure_ascii=False)
     if not pedido.get("carimbo_de"):  # fora das ferramentas do servidor do Delta-11 (no Mac, sempre): nada a dizer, sem nem carregar o tradutor do Codex
         return None
     return tradutor_do_codex().liberar(pedido, raiz_da_pasta)

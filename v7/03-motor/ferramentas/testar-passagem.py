@@ -31,6 +31,7 @@ import sys
 import tempfile
 import time
 from pathlib import Path
+os.environ.setdefault("DELTA11_SEM_VIGIA", "1")  # as pastas de mentira dos pulsos não ligam o vigia de fora no computador
 
 if os.name == "nt":  # o `python -I` ignora o PYTHONUTF8: sem isto a saída iria na página de códigos do Windows e um `\ufffd` derrubaria o pulso
     for _fluxo in (sys.stdout, sys.stderr):

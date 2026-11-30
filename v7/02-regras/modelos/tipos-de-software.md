@@ -1,6 +1,6 @@
 # Guia dos tipos de software
 
-Preferir sempre o que o dono já tem (a Luz lista) e o plano sem custo que aguente o teste supremo. Os exemplos são exemplos: vale o que o dono tiver. Regras de lojas e planos mudam: confira na hora de escolher.
+Preferir sempre o que o dono já tem (a Luz lista) e o plano sem custo que aguente o produto rodando sozinho. Os exemplos são exemplos: vale o que o dono tiver. Regras de lojas e planos mudam: confira na hora de escolher.
 
 | Tipo | Onde roda | Ambiente do dono (momento 2) | Como volta atrás | Alarme e sinal de vida | Custo provável |
 |---|---|---|---|---|---|
@@ -11,6 +11,8 @@ Preferir sempre o que o dono já tem (a Luz lista) e o plano sem custo que aguen
 | Automação ou robô | Serviço que fica ligado ou roda por agenda (por exemplo funções agendadas na Cloudflare, ou a agenda do repositório) | Uma cópia que roda só com os dados de teste do dono | Igual ao site | Verificador de batimento de outro serviço, que avisa quando uma execução falha ou deixa de acontecer | Igual ao site |
 | Interface para outros sistemas | Serviço de funções na internet | Um endereço de prévia | Igual ao site | Verificador de fora e relato de erros | Igual ao site |
 
+**Tipos com tela** (site ou aplicativo, programa de computador): a cara do produto entra na Luz, e a Experiência, na Camada 2.
+
 **A esteira** é o programa do motor, instalado no repositório (o produto escreve só os comandos dela): roda a cada entrega, aqui, para a mudança entrar, e a cada envio, na automação do repositório (por exemplo GitHub Actions), que confere de novo sem depender deste computador. O navegador de teste roda pela biblioteca de testes (por exemplo o Playwright): chamado direto, pela caixa, ele fica sem a sessão de tela e não abre.
 
 **Programa de Mac (o app de Mac só existe no Mac):** os comandos da esteira dizem `ambiente:` (onde o app é instalado e guarda os dados), `app:` e `atalho:`; o SwiftPM monta pela caixa com `--disable-sandbox`; a automação do repositório roda em `macos-latest`; só o Revisor usa a janela, pela tela do app. As regras do produto (Camada 2) copiam daqui os itens abaixo, para os briefs os levarem.
@@ -20,11 +22,11 @@ Preferir sempre o que o dono já tem (a Luz lista) e o plano sem custo que aguen
 
 **Os agentes depois do Dia 7:** o SCOUT roda na automação do repositório (por exemplo a ação do Claude Code), ligado pelo alarme, com a credencial do Claude guardada no cofre do repositório; ela custa (assinatura ou uso pago) e, sem estar combinada na Luz, é algo que só o dono dá. O caminho de um pedido roda onde o dono conversa com o ATLAS.
 
-**Cuidado com planos sem custo que pausam ou desligam sozinhos:** banco gratuito que pausa depois de alguns dias sem uso (o verificador de fora precisa consultá-lo); agenda de um repositório público que se desliga depois de muito tempo sem atividade no repositório (acessar o produto não conta: use agenda de outro serviço, ou o plano não serve para o teste supremo).
+**Cuidado com planos sem custo que pausam ou desligam sozinhos:** banco gratuito que pausa depois de alguns dias sem uso (o verificador de fora precisa consultá-lo); agenda de um repositório público que se desliga depois de muito tempo sem atividade no repositório (acessar o produto não conta: use agenda de outro serviço, ou o plano não serve para o produto rodar sozinho).
 
-**Todo programa que guarda dados na máquina** já pede, nas regras da Camada 2, o que fazer com: a cópia de segurança com o arquivo em uso, o dado escrito durante uma atualização do app, o processo morto no meio da gravação, a máquina dormindo e o tempo de guardar (um limite em segundos). A regra que protege os dados se prova onde o comando roda (no banco: o autorizador, o gatilho, a permissão), nunca lendo o texto do código.
+**Todo programa que guarda dados na máquina:** as regras da Camada 2 pedem, numa frase só, que nenhum dado guardado se perca ou mude em silêncio. Como o código trata cada falha (a cópia de segurança com o arquivo em uso, a atualização do app, o processo morto no meio da gravação, a máquina dormindo) é da Camada 3, conferido pelo Inspetor e pelo Destruidor. A regra que protege os dados se prova onde o comando roda (no banco: o autorizador, o gatilho, a permissão), nunca lendo o texto do código.
 
-**A guarda que quebra de novo** (a mesma guarda, quebrada `correcao_repetida_max`): não é rachadura de uma camada de baixo. O ARQUITETO reabre a própria camada e escreve na abertura, para o CRONOS dar em briefs:
+**A guarda que quebra de novo** (a mesma guarda, quebrada `correcao_repetida_max`): não é rachadura de uma camada de baixo. O CRONOS reabre a própria camada, consulta o ARQUITETO se o desenho de um produto grande precisar mudar e registra na abertura o que as ordens de trabalho devem cobrir:
 1. o que sai do código da camada, por o critério dela não pedir, e que a guarda teria de vigiar;
 2. a lista de todos os jeitos de a ferramenta fazer o que a guarda proíbe (os comandos, as funções da biblioteca, outros programas, o sistema de arquivos), cada um fechado ou no decidido não fazer: o próximo Destruidor, que carrega a abertura, ataca por ela;
 3. onde a guarda fica: onde o comando roda; sobre o código, no que o compilador monta (a lista de fontes do alvo e os símbolos montados), com os testes pelo alvo, nunca por um padrão de pasta;

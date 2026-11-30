@@ -11,6 +11,7 @@ import os
 import re
 import shutil
 import subprocess
+import time
 from pathlib import Path
 
 NOME = "mac"
@@ -131,7 +132,7 @@ def dentro_de(caminho: Path, pastas: set[Path]) -> bool:
 
 
 def perfil_do_sandbox_exec(raiz: Path, principal: Path, git: Path | None, olhar: bool, sem_ambiente: bool, *, mapa: dict,
-                           caches: list[Path], temporarios: list[Path], ataque: bool) -> str:
+                           caches: list[Path], temporarios: list[Path], ataque: bool, arquivos_privados: tuple[str, ...] = ()) -> str:
     """Na caixa do Mac vale a última regra que bate: libera, depois proíbe a pasta principal (quando roda noutra pasta),
     libera de novo a pasta em que roda, e por fim proíbe os lugares de controle das duas (e, no modo de olhar, o que já existe).
     Quem chama (a caixa do produto) traz o que não é do Mac: o mapa da trava, os caches das ferramentas, os temporários e se
@@ -171,4 +172,57 @@ def perfil_do_sandbox_exec(raiz: Path, principal: Path, git: Path | None, olhar:
     # Os segredos da pasta: o conteúdo dos arquivos, não a pasta (quem varre a raiz, como uma ferramenta de teste, passa por ela).
     for pasta in sorted(set(nao_le) - set(pessoais)):
         linhas.append(f'(deny file-read-data (require-all (regex #"^{em_regex(pasta)}/") (vnode-type REGULAR-FILE)))')
+    for nome in arquivos_privados:
+        linhas.append(f'(deny file-read-data (regex #"/{em_regex(nome)}$"))')
     return "\n".join(linhas) + "\n"
+
+
+# O vigia de fora (Camada 4, o ritmo): o sistema o roda de tempos em tempos, com a conversa aberta ou fechada; ele avisa o dono pela
+# notificação do Mac e abre a página de estado. Nada disto roda pela caixa do produto (ela nega o `launchctl`, o `open` e o `osascript`):
+# só o instalador liga e desliga, e só o vigia avisa e abre. Fora da lista FUNCOES de propósito: o Windows está congelado nesta fase.
+PASTA_DOS_LIGADOS = Path.home() / "Library" / "LaunchAgents"
+
+
+def nome_do_vigia(raiz: Path) -> str:
+    import hashlib
+    return "com.delta-11.vigia." + hashlib.sha256(str(raiz.resolve()).encode("utf-8")).hexdigest()[:12]
+
+
+def avisar_o_dono(titulo: str, texto: str) -> bool:
+    """A notificação do Mac (o canto de cima da tela), com som. O texto vai como argumento, nunca dentro do script."""
+    script = ["-e", "on run argv", "-e", 'display notification (item 2 of argv) with title (item 1 of argv) sound name "Glass"', "-e", "end run"]
+    try:
+        feito = subprocess.run(["/usr/bin/osascript", *script, titulo[:120], texto[:240]], capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return feito.returncode == 0
+
+
+def abrir_a_pagina(pagina: Path) -> bool:
+    try:
+        feito = subprocess.run(["/usr/bin/open", str(pagina)], capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return feito.returncode == 0
+
+
+def ligar_o_vigia(raiz: Path, comando: list[str], intervalo_segundos: int, registro: Path) -> str:
+    """Grava o LaunchAgent do vigia deste produto e o liga já (substituindo o de antes, se havia). Devolve o caminho do .plist."""
+    import plistlib
+    nome = nome_do_vigia(raiz)
+    PASTA_DOS_LIGADOS.mkdir(parents=True, exist_ok=True)
+    arquivo = PASTA_DOS_LIGADOS / f"{nome}.plist"
+    alvo = f"gui/{os.getuid()}"
+    subprocess.run(["/bin/launchctl", "bootout", f"{alvo}/{nome}"], capture_output=True)
+    with arquivo.open("wb") as saida:
+        plistlib.dump({"Label": nome, "ProgramArguments": comando, "StartInterval": int(intervalo_segundos), "RunAtLoad": True,
+                       "ProcessType": "Background", "StandardOutPath": str(registro), "StandardErrorPath": str(registro)}, saida)
+    for _ in range(10):  # logo depois do bootout, o launchd ainda pode estar tirando o antigo (erro 5): tenta de novo
+        feito = subprocess.run(["/bin/launchctl", "bootstrap", alvo, str(arquivo)], capture_output=True, text=True)
+        if feito.returncode == 0:
+            break
+        time.sleep(0.5)
+    if feito.returncode != 0:
+        raise OSError(f"o Mac não ligou o vigia de fora ({feito.stderr.strip() or feito.returncode})")
+    return str(arquivo)
+

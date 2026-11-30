@@ -54,8 +54,13 @@ ALIASES_DE_AGENTES = {prefixo + nome: nome for prefixo in ("collaboration", "col
 
 
 def nome_da_ferramenta(nome: str) -> str:
-    """Aliases conhecidos do Codex; nunca remove um namespace MCP ou de outro servidor."""
-    return ALIASES_DE_AGENTES.get(nome, nome)
+    """Aliases conhecidos do Codex; nunca remove um namespace MCP ou de outro servidor. Qualquer outro nome que termine em
+    `spawn_agent` (o V1 com prefixo colado, um prefixo novo) também é a chamada de agente, para a trava conferir igual."""
+    if nome in ALIASES_DE_AGENTES:
+        return ALIASES_DE_AGENTES[nome]
+    if not nome.startswith("mcp__") and nome != "spawn_agent" and nome.endswith("spawn_agent"):
+        return "spawn_agent"
+    return nome
 # Cada ferramenta do servidor: os argumentos que ela aceita (o servidor-mcp.py é a fonte; o pulso confere que as duas listas são iguais).
 ARGUMENTOS_DO_SERVIDOR = {
     "ler": {"caminho", "inicio", "limite", "pasta"},
@@ -235,6 +240,9 @@ def traduzir(evento: dict) -> dict:
     if not isinstance(evento, dict):
         raise PedidoInvalido("o evento do vigia do Codex não é um objeto JSON.")
     nome = nome_da_ferramenta(evento.get("tool_name") or "")
+    if "spawn" in nome.lower() and nome != "spawn_agent" and not nome.startswith("mcp__") and (EVENTOS.get(evento.get("hook_event_name") or "") == "antes"):
+        raise PedidoInvalido(f"`{nome}` cria agente por um caminho que o Delta-11 não confere: chame o papel com `spawn_agent` "
+                             "(com `agent_type`, `task_name`, `message` e `fork_turns: \"none\"`).")
     entrada = evento.get("tool_input")
     agente, tipo = evento.get("agent_id") or "", evento.get("agent_type") or ""
     # A conversa principal não traz agent_type: é o ATLAS. Um agente chamado sempre traz (o `default` quando não tem papel): sem ele, sem papel.
@@ -297,6 +305,13 @@ def traduzir(evento: dict) -> dict:
         pedido["dados"] = {"command": texto_do((entrada or {}).get("command") if isinstance(entrada, dict) else None, "command", True)}
     elif nome == "spawn_agent":
         dados = entrada if isinstance(entrada, dict) else {}
+        # A lei Carga: o V2 copia a conversa de quem chama sem `fork_turns: "none"` (medido: 80 a 98 mil tokens ao nascer); o V1, com
+        # `fork_context: true`. Só na hora de chamar (o "depois" do Codex pode vir com a entrada mudada, e já não há o que barrar).
+        copia_v1 = dados.get("fork_context") not in (None, False)
+        sem_copia = dados.get("fork_turns") == "none" or ("fork_turns" not in dados and dados.get("fork_context") is False)
+        if pedido["evento"] == "antes" and (copia_v1 or not sem_copia):
+            raise PedidoInvalido("chame o agente com `fork_turns: \"none\"`: ele começa só com a ordem na `message`, sem a conversa de quem chamou "
+                                 "(a lei Carga do Delta-11; sem isso, o Codex copia a conversa inteira para o agente novo).")
         mensagem = dados.get("message") if isinstance(dados.get("message"), str) else ""
         itens = " ".join(i.get("text", "") for i in dados.get("items", []) if isinstance(i, dict) and isinstance(i.get("text"), str)) if isinstance(dados.get("items"), list) else ""
         pedido["ferramenta"] = "Agent"
@@ -430,7 +445,7 @@ def identidade_do_agente(agente: str, conversa: str = "") -> dict:
     return dados if dados.get("id") == agente else {}
 
 
-def sinais_do_agente(registro: dict) -> list[float]:
+def sinais_do_agente(registro: dict, *, incluir_proprio: bool = True) -> list[float]:
     """Somente o agente e seus descendentes: outras conversas na mesma pasta diária não dão sinal por ele."""
     propria = Path(registro["conversa_do_agente"]) if registro.get("conversa_do_agente") else arquivo_da_conversa(registro.get("agente", ""))
     pasta = pasta_das_conversas()
@@ -446,13 +461,16 @@ def sinais_do_agente(registro: dict) -> list[float]:
             ids.add(dados.get("id"))
             propria = a
     ids.discard(None)
+    coordenadores = ids.copy()
     while True:
         novos = {d.get("id") for d in metadados.values() if d.get("pai") in ids and d.get("id")}
         if novos <= ids:
             break
         ids.update(novos)
+    if not incluir_proprio:
+        ids.difference_update(coordenadores)
     sinais = [a.stat().st_mtime for a, dados in metadados.items() if dados.get("id") in ids]
-    if propria and propria.is_file():
+    if incluir_proprio and propria and propria.is_file():
         sinais.append(propria.stat().st_mtime)
     return sinais
 

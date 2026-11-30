@@ -28,31 +28,16 @@ TEXTOS_DO_MOTOR = ["lugares.md", "rotas.md", "agentes.md", "corpo-do-leitor-do-t
 # Tabelas que repetem de propósito dentro de si (uma linha por território, por lugar, por rota): só a repetição com outro arquivo conta.
 SEM_CONFERIR_REPETICAO = {"agentes.md", "lugares.md", "rotas.md"}
 FONTES_PARA_QUEM_MANTEM = {"principios.md", "leis-do-processo.md"}
-# O descuido honesto de adiar com outras palavras (a lista oficial de palavras proibidas está no núcleo).
+# As palavras proibidas: conferidas por este programa (saíram do texto do núcleo em 2026-11-28). A única saída é o "decidido não fazer".
+PALAVRAS_PROIBIDAS = ("lacuna", "dívida", "ressalva", "pendência", "pendente", "backlog", "próximo ciclo", "para depois", "pra depois", "mais tarde",
+                      "adiado", "adiada", "adiar", "adiamento", "em aberto", "por enquanto", "futuramente")
+# O descuido honesto de adiar com outras palavras.
 MARCAS_DE_ADIAR = re.compile(r"\badi(?!ant)[aoe]\w*|\bprovisori\w*|\btemporariamente\b|\ba definir\b|\bficam? para a proxima\b"
                              r"|\bposteriormente\b|\boportunamente\b|\b(?:em|n)outro momento\b|\boutra hora\b|\bquando der\b|\bmais pra frente\b"
                              r"|\betapa seguinte\b|\bversao futura\b|\bitem a fazer\b|\bpr[ao] uma proxima\b|\bposterg\w*"
                              r"|\bassim que possivel\b|\bficou faltando\b|\bnum segundo momento\b|\bfica\w* de lado\b|\bvira tarefa d[ao] proxim\w*"
                              r"|\bdeix\w* para (?:a|o) (?:proxim\w*|(?:camada|rodada|fase|etapa|ciclo) seguinte)\b")
-# Quantidade por extenso conta como número, com ou sem unidade depois ("uma dezena de telas").
-QUANTIDADE_SOLTA = re.compile(r"\b(dezenas?|centenas?|duzias?|quinzenas?|decadas?|um par de|um quarto de hora|e poucos|e poucas)\b"
-                              # ordinal ou fração que é um limite: "na quarta tentativa", "depois da segunda recusa", "metade das vezes"
-                              r"|\b(segund|terceir|quart|quint|sext|setim|oitav|non|decim)[ao]s? (vez|vezes|tentativas?|recusas?|rodadas?|tentativa)\b"
-                              r"|\bmetade d[aeo]s? (vezes|tentativas|recusas|rodadas)\b")
 FORMATO_VALOR = re.compile(r"^- `([a-z_]+)`: (\d+) (\S+) — .+$")
-NUMEROS_POR_EXTENSO = (
-    "um uma dois duas três tres quatro cinco seis sete oito nove dez onze doze treze catorze quatorze quinze "
-    "dezesseis dezessete dezoito dezenove vinte trinta quarenta cinquenta sessenta setenta oitenta noventa "
-    "cem cento duzentos duzentas trezentos trezentas quatrocentos quinhentos quinhentas seiscentos mil meia meio"
-).split()
-UNIDADES_EXTRAS = (
-    "token tokens tok página páginas pagina paginas pág pag pg pgs linha linhas vez vezes hora horas h hr min minuto "
-    "minutos seg segundo segundos dia dias semana semanas quinzena quinzenas mês mes meses situação situações palavra palavras "
-    "caractere caracteres tentativa tentativas"
-).split()
-# Unidades que só contam depois de um número escrito com algarismos ("uma pessoa" é texto comum, "100 pessoas" é número).
-UNIDADES_SO_COM_ALGARISMO = "ano anos real reais dolar dolares euro euros usuario usuarios usuaria usuarias pessoa pessoas item itens tela telas mb gb kb".split()
-QUANTIDADES_POR_EXTENSO = "dezena dezenas centena centenas duzia duzias".split()
 INCLUI = re.compile(r"^<!-- inclui: .*? -->\s*$", re.MULTILINE)
 CARACTERES_PERMITIDOS = set("—–“”‘’·→÷×…≠≤≥")
 PARA_QUEM_MANTEM = "(para quem mantém o Delta-11"
@@ -84,7 +69,6 @@ def conferir_lugares(falhas: list[str]) -> None:
             primeira = p.read_text(encoding="utf-8", errors="ignore").split("\n", 1)[0]
             if not (primeira.startswith(MARCA_DO_REGISTRO) and NAO_VALE in primeira):
                 falhas.append(f"{p.relative_to(RAIZ)}: registro tem de dizer que não vale na primeira linha")
-FRASES_PERMITIDAS = ["uma vez por camada"]
 
 
 def normalizar(texto: str) -> str:
@@ -112,27 +96,19 @@ def ler_valores(falhas: list[str]) -> dict[str, tuple[int, str]]:
 
 
 def conferir_numeros(textos: dict[Path, str], valores: dict[str, tuple[int, str]], falhas: list[str]) -> None:
-    unidades = {sem_acento(u) for u in UNIDADES_EXTRAS} | {sem_acento(u) for _, u in valores.values()}
-    numero = r"\d+(?:[.,]\d+)?|" + "|".join(sorted(map(sem_acento, NUMEROS_POR_EXTENSO + QUANTIDADES_POR_EXTENSO), key=len, reverse=True))
-    lista = "|".join(sorted(map(re.escape, unidades), key=len, reverse=True))
-    so_algarismo = "|".join(sorted(map(re.escape, UNIDADES_SO_COM_ALGARISMO), key=len, reverse=True))
-    # Papéis e telas: "um agente", "uma tela" e "dois agentes no mesmo papel" são palavras, não limites; algarismo ou três para cima, sim.
-    de_papel = r"(?<![\w])(\d+|tres|quatro|cinco|seis|sete|oito|nove|dez)\s+(agentes|construtores|telas|candidatas)\b"
-    padrao = re.compile(de_papel + "|" + 
-        rf"(?<![\w])({numero})[\s-]*(?:de\s+)?({lista})(?![a-z])"           # 6 páginas, uma dezena de tentativas
-        rf"|(?<![\w])\d+(?:[.,]\d+)?[\s-]*({so_algarismo})(?![a-z])"        # 100 usuários, 50 reais, 2 anos
-        rf"|(?<![\w])({numero})\s+por\s*cento\b|(?<![\w])\d+\s*%"          # cinquenta por cento, 30%
-        rf"|(?<![\w])(?!dia\s+7\b)({lista})(?:\s*[:=]\s*|\s)\d+(?![\w./-])|(?<![\w])\d+x(?![a-z])")  # páginas: 6, minutos 30, 3x
+    """Um limite conferido por programa mora em valores.md e não aparece com outro valor em nenhuma página: numa linha que cita
+    `nome`, um número com a unidade desse limite tem de ser o número de valores.md (decisão de 2026-11-28: sai a obrigação de todo
+    número estar em valores.md)."""
     for p, t in textos.items():
         if p.name == "valores.md":
             continue
         for n, linha in enumerate(t.splitlines(), 1):
-            limpa = sem_acento(linha).replace("|", " ")  # número e unidade em colunas vizinhas de uma tabela
-            for frase in FRASES_PERMITIDAS:
-                limpa = limpa.replace(frase, "")
-            m = padrao.search(limpa) or QUANTIDADE_SOLTA.search(limpa)
-            if m:
-                falhas.append(f"número com unidade fora de valores.md em {nome_de(p)}:{n}: \"{m.group(0)}\" (use o nome do valor)")
+            for nome, (numero, unidade) in valores.items():
+                if f"`{nome}`" not in linha:
+                    continue
+                for achado in re.finditer(rf"(?<![\w.,])(\d+)\s*{re.escape(unidade)}\b", linha):
+                    if int(achado.group(1)) != numero:
+                        falhas.append(f"`{nome}` aparece com outro valor em {nome_de(p)}:{n}: \"{achado.group(0)}\" (em valores.md: {numero} {unidade})")
 
 
 def palavras_de(texto: str) -> list[str]:
@@ -229,15 +205,9 @@ def conferir_caracteres(textos: dict[Path, str], falhas: list[str]) -> None:
 
 
 def conferir_proibidas(textos: dict[Path, str], falhas: list[str]) -> None:
-    linha_lista = next((l for l in (FONTES / "nucleo.md").read_text(encoding="utf-8").splitlines() if l.startswith("Palavras proibidas:")), "")
-    proibidas = [sem_acento(p) for p in re.findall(r'"([^"]+)"', linha_lista)]
-    if not proibidas:
-        falhas.append("nucleo.md sem a linha 'Palavras proibidas:'")
-        return
+    proibidas = [sem_acento(palavra) for palavra in PALAVRAS_PROIBIDAS]
     for p, t in textos.items():
         for n, linha in enumerate(t.splitlines(), 1):
-            if linha == linha_lista:
-                continue
             limpa = sem_acento(linha)
             for palavra in proibidas:
                 if re.search(rf"\b{re.escape(palavra)}s?\b", limpa):
@@ -255,7 +225,7 @@ def conferir_paginas(valores: dict[str, tuple[int, str]], falhas: list[str]) -> 
     spec = importlib.util.spec_from_file_location("gerar", Path(__file__).with_name("gerar-paginas.py"))
     gerar = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(gerar)
-    incluidas_por_alguem = {"nucleo.md", "valores.md"}
+    incluidas_por_alguem = {"nucleo.md", "conducao.md", "valores.md"}
     for papel in sorted((FONTES / "papeis").glob("*.md")):
         lista = gerar.inclusoes(papel.read_text(encoding="utf-8"))
         if len(lista) != len(set(lista)):
@@ -296,7 +266,9 @@ def conferir_paginas(valores: dict[str, tuple[int, str]], falhas: list[str]) -> 
         incluidas = {"nucleo.md", "valores.md", *gerar.inclusoes(papel)}
         if "construtor.md" in incluidas and palavras / por_pagina + brief > leitura:
             falhas.append(f"página {nome} ({palavras / por_pagina:.1f} páginas) + brief_max ({brief}) passa de leitura_max ({leitura})")
-        if nucleo not in texto:
+        if "construtor.md" in incluidas and palavras > por_pagina:
+            falhas.append(f"página {nome} excede uma página de construtor ({palavras} palavras)")
+        if "construtor.md" not in incluidas and nucleo not in texto:
             falhas.append(f"página {nome} sem o núcleo inteiro")
         corpo = texto.replace(gerar.CABECALHO, "")
         regras = {p.name.lower() for p in FONTES.rglob("*.md")} | ({p.name.lower() for p in MODELOS.rglob("*.md")} if MODELOS.is_dir() else set())
@@ -411,7 +383,10 @@ def main() -> int:
             print("  -", f)
         return 1
     aviso = "" if conferiu_nomes else " (sem lista de nomes de projeto nesta máquina: nomes NÃO conferidos)"
-    print(f"OK — {len(textos)} fontes, {len(list(PAGINAS.glob('*.md')))} páginas, nenhum problema.{aviso}")
+    regras = sorted([*FONTES.rglob("*.md"), *(RAIZ / "modelos").glob("*.md")])
+    print(f"OK — {len(textos)} fontes, {len(list(PAGINAS.glob('*.md')))} páginas, nenhum problema.{aviso} "
+          f"Saldo das regras (fontes e modelos): {sum(len(r.read_text(encoding='utf-8').split()) for r in regras)} palavras "
+          "(regra 11 do PRD 2: toda correção diz o que apagou).")
     return 0
 
 

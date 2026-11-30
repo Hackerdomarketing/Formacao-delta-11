@@ -144,6 +144,33 @@ def copia_de_ataque(principal: Path, nome: str) -> None:
     print(f"cópia de ataque pronta: {destino} (rode nela pela caixa: `python3 -I -B .claude/hooks/delta-11/caixa-do-produto.py olhar --raiz {destino} <comando>`)")
 
 
+def recorte_do_fruto(raiz: Path, camada: str) -> str:
+    """O teste do fruto recortado para uma camada (passo 5 do PRD 2, C11): a linha da tabela daquela camada, os parágrafos que valem para
+    toda camada (a lista fechada do que bloqueia o selo incluída) e os parágrafos daquela camada. O texto continua num lugar só, o modelo
+    `.delta-11/motor/modelos/testes-do-fruto.md`; o programa só recorta."""
+    if not re.fullmatch(r"[1-7]", camada):
+        sair("diga a camada (1 a 7): `olhar fruto <camada>`.")
+    modelo = raiz / ".delta-11" / "motor" / "modelos" / "testes-do-fruto.md"
+    if not modelo.is_file():
+        sair("falta o modelo do teste do fruto (.delta-11/motor/modelos/testes-do-fruto.md): rode o instalador com --atualizar.")
+    blocos = re.split(r"\n\s*\n", modelo.read_text(encoding="utf-8"))
+    saida = []
+    for bloco in blocos:
+        primeira = bloco.lstrip().splitlines()[0] if bloco.strip() else ""
+        if primeira.startswith("# "):
+            saida.append(primeira + f" — recorte da Camada {camada}")
+        elif primeira.startswith("| Camada"):
+            linhas = bloco.strip().splitlines()
+            saida.append("\n".join([*linhas[:2], *[l for l in linhas[2:] if l.startswith(f"| {camada}.")]]))
+        else:
+            titulo = re.match(r"\*\*([^*]+)\*\*", primeira.strip())
+            nome = titulo.group(1) if titulo else ""
+            camadas_do_titulo = set(re.findall(r"\d", re.sub(r"\bDia 7\b", "", nome))) if re.search(r"Camada", nome) else set()
+            if not camadas_do_titulo or camada in camadas_do_titulo:
+                saida.append(bloco.strip())
+    return "\n\n".join(saida) + "\n"
+
+
 def relato_da_copia(nome: str) -> None:
     """O último relato da esteira na cópia de ataque `nome` (o Destruidor não lê o .delta-11 de nenhuma outra pasta)."""
     if not re.fullmatch(r"[a-z0-9-]{1,40}", nome or ""):
@@ -173,14 +200,15 @@ def caches_liberados(principal: Path) -> list[Path]:
     return motor.caches_liberados(principal)
 
 
-def perfil(raiz: Path, principal: Path, git: Path | None, olhar: bool, sem_ambiente: bool = False) -> str:
+def perfil(raiz: Path, principal: Path, git: Path | None, olhar: bool, sem_ambiente: bool = False, *,
+           arquivos_privados: tuple[str, ...] = ()) -> str:
     """O perfil da caixa do Mac (o `sandbox-exec`), montado pela gaveta do Mac com o que não é do Mac: o mapa da trava, os caches
     das ferramentas, os temporários e se a pasta é uma cópia de ataque."""
     mapa = json.loads((principal / ".claude" / "hooks" / "delta-11" / "lugares.json").read_text(encoding="utf-8"))
     caches = caches_liberados(principal)
     try:
         return MAC.perfil_do_sandbox_exec(raiz, principal, git, olhar, sem_ambiente, mapa=mapa, caches=caches, temporarios=temporarios(),
-                                          ataque=e_copia_de_ataque(raiz))
+                                          ataque=e_copia_de_ataque(raiz), arquivos_privados=arquivos_privados)
     except MAC.Recusa as recusa:
         sair(str(recusa))
 
@@ -214,6 +242,21 @@ def main() -> None:
     if args[:1] == ["copia-de-ataque"]:
         copia_de_ataque(principal, args[1] if len(args) > 1 else "")
         return
+    if args[:1] == ["conferencia"]:  # a conferência por programa da camada (só lê): o Selador não refaz à mão o que ela verifica
+        import importlib.util
+        especificacao = importlib.util.spec_from_file_location("conferencia_do_delta11", AQUI / "conferencia.py")
+        conferencia = importlib.util.module_from_spec(especificacao)
+        especificacao.loader.exec_module(conferencia)
+        sys.exit(conferencia.main(args[1:], principal))
+    if args[:1] == ["fruto"]:  # o recorte do teste do fruto de uma camada (só lê): o Selador e o Destruidor carregam só o que julgam
+        print(recorte_do_fruto(principal, args[1] if len(args) > 1 else ""), end="")
+        return
+    if args[:1] == ["pecas"]:  # a preparação das peças prontas (o CRONOS): confere na loja, busca o manual e grava só em .delta-11/pecas/
+        import importlib.util
+        especificacao = importlib.util.spec_from_file_location("pecas_do_delta11", AQUI / "pecas.py")
+        pecas = importlib.util.module_from_spec(especificacao)
+        especificacao.loader.exec_module(pecas)
+        sys.exit(pecas.main(args[1:], principal))
     if args[:1] == ["relato-da-copia"]:
         relato_da_copia(args[1] if len(args) > 1 else "")
         return

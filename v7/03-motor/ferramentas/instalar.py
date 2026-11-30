@@ -7,29 +7,18 @@ Uso: python3 instalar.py <pasta-do-produto>               (produto novo, ou prod
                           sem perder nada e com volta atrás; --ensaio só mostra o que faria, sem mudar nada; detalhes em passagem_do_v6.py)
      --motor <programa>   o programa de agentes que roda o produto: claude-code (o padrão; na atualização, o que a pasta já tem).
                           Fica gravado em .delta-11/motor/VERSAO e no fim do comando de cada gancho: o motor nunca o adivinha.
-     --portas <lista>     as portas por onde programas de agentes entram no produto, separadas por vírgula (`claude-code`, `codex`, `kimi`, `kilo` e `minimax`, as cinco por padrão;
-                          na atualização, as que a pasta já tem; para acrescentar uma: --atualizar --portas claude-code,codex,kimi,kilo,minimax). Ficam em
-                          .delta-11/motor/VERSAO (campo portas). A do Codex escreve `.codex/` (fora do git) e grava a impressão digital do produto;
-                          pede o Codex 0.170.0 ou mais (recusa um mais velho só quando a porta foi pedida aqui). A do Kimi Code põe `.kimi-code/`,
-                          os atalhos `delta11-kimi` e a casa ~/.delta-11/kimi. A do Kilo Code põe `.kilo/` (páginas, kilo.jsonc e o plugin da trava)
-                          e os atalhos `delta11-kilo`; pede o Kilo 7.8.27 ou mais (como o Codex: recusa um mais velho só quando a porta foi pedida aqui).
-                          A do MiniMax (`minimax`) é o Codex com o MiniMax como cérebro, sem o Claude Code e sem o Kilo: põe os atalhos `delta11-minimax` e a casa
-                          ~/.delta-11/codex-minimax (o CODEX_HOME do atalho: o config.toml com o fornecedor MiniMax e o caminho do ajudante que tira a chave; a chave
-                          nunca vai para lá). Precisa da porta do Codex: pedida sem ela, o instalador acrescenta a do Codex, com aviso; pede o Codex 0.170.0 ou mais
-                          (recusa um mais velho quando a porta foi pedida aqui). Quem paga o MiniMax é o campo `ia` da VERSAO (minimax-assinatura ou minimax-api).
+     --portas <lista>     as portas por onde programas de agentes entram no produto, separadas por vírgula (`claude-code` e `codex`, as duas por padrão;
+                          na atualização, as que a pasta já tem). Ficam em .delta-11/motor/VERSAO (campo portas). A do Codex escreve `.codex/` (fora do git)
+                          e grava a impressão digital do produto; pede o Codex 0.170.0 ou mais (recusa um mais velho só quando a porta foi pedida aqui).
+                          As portas Kimi, Kilo e MiniMax saíram do Delta-11 em 2026-11-28: a atualização de um produto que as tinha só avisa do que
+                          ficou velho na pasta; não apaga nada do projeto.
      --automacao          o modo de automação: grava `automacao: sim` na VERSAO e instala o fluxo da esteira do repositório (.github/workflows/esteira.yml).
                           Só nele a caixa do produto aceita uma pasta instalada em outro sistema (a automação do repositório roda, num Linux sem `sandbox-exec`,
                           um produto instalado no Mac). Sem ele, a divergência de sistema recusa. Na atualização, a pasta mantém o modo que já tem.
      --sem-automacao      (só com --atualizar) desliga o modo de automação de uma pasta que o tinha: tira `automacao: sim` da VERSAO. O fluxo
                           .github/workflows/esteira.yml, que já está no git do produto, fica; apague-o se não o quer mais.
-     --ia <perfil>        a IA (o "cérebro") do produto, pela assinatura ou pela chave da API (agentes/perfis-de-ia.json): claude (o padrão: o login
-                          do próprio Claude Code, que aceita a assinatura ou a conta do Console), minimax-assinatura ou minimax-api, kimi-assinatura
-                          ou kimi-api, glm-assinatura, deepseek-api ou gateway (os nomes antigos minimax, kimi, glm e deepseek continuam valendo).
-                          A chave fica em ~/.delta-11/chaves-das-ias.env, fora dos produtos (chave-do-cofre.py --guardar <NOME>).
-                          Escreve a IA em .claude/settings.local.json (fora do git; a chave vem na hora do arquivo de chaves do Delta-11, fora do produto) e o
-                          perfil em .delta-11/motor/VERSAO (campo ia). Na atualização, sem --ia, a pasta mantém a IA que já tem.
-                          O gateway pede também --endereco, --modelo-forte, --modelo-medio e --modelo-leve (e, se quiser, --entrada-do-cofre).
-                          Para trocar a IA de um produto já instalado, sem atualizar o motor: ferramentas/trocar-ia.py.
+     A IA do produto é sempre o Claude, pelo login do próprio Claude Code (a assinatura ou a conta do Console). A troca de IA
+                          (perfis de outras IAs) saiu do Delta-11 em 2026-11-28.
 
 Nunca toca na fonte da v6.4.1, na fonte do v7, nem numa subpasta de outro repositório. Junta a configuração que a
 pasta já tiver (guardando uma cópia), em vez de mantê-la sem a trava. Só instala agentes, trava e esteira que passaram
@@ -60,12 +49,12 @@ FONTE_V7 = V7.parent
 FONTE_V6 = Path.home() / "Documents" / "VSCODE" / "Formacao-delta-11"  # onde o dono guarda a fonte da v6.4.1; no computador de um aluno, quem diz é fontes_da_v6()
 MARCA_CLAUDE_MD = "<!-- delta-11 v7"
 TRAVA_NA_CONFIGURACAO = "/.claude/hooks/delta-11/"
-VAI_PARA_AS_COPIAS = [".env", ".env.local"]
+VAI_PARA_AS_COPIAS = [".env", ".env.local", ".delta-11/pecas/"]  # as peças preparadas (lista e manuais) ficam fora do git e vão para as cópias das candidatas
 # Fora do git: as cópias das candidatas, a configuração de quem usa o computador, o registro de CRONOS, os segredos
 # (os lugares que o terminal não lê, do mapa da trava) e o .env.
 IGNORAR_NO_GIT = [".claude/worktrees/", ".codex/", ".claude/settings.local.json", ".claude/settings.json.antes-do-delta-11", ".claude/hooks/delta-11/vivos/",
                   *(l + "/" for l in json.loads((MOTOR / "agentes" / "lugares.json").read_text(encoding="utf-8"))["lugares_que_o_terminal_nao_le"]
-                    if not l.startswith("~")), ".delta-11/esteira/", ".rascunho/", "test-results/", "playwright-report/", "coverage/", *VAI_PARA_AS_COPIAS]
+                    if not l.startswith("~")), ".delta-11/esteira/", ".delta-11/estado.html", ".delta-11/painel/", ".rascunho/", "test-results/", "playwright-report/", "coverage/", *VAI_PARA_AS_COPIAS]
 # Chaves que, na configuração local (que vale mais que a do projeto), desligariam a trava, a caixa de areia ou o ATLAS.
 LOCAL_QUE_DESLIGA = ["disableAllHooks", "agent", "outputStyle", "worktree"]
 PASTAS_PESSOAIS = {"documents", "desktop", "downloads", "pictures", "movies", "music", "library", "public", "applications",
@@ -102,10 +91,13 @@ COMO_ATUALIZAR_O_CODEX = ("Atualizar o Codex é do dono, pelo mesmo jeito que o 
 MARCA_DO_CODEX_DO_DELTA11 = "# delta-11 v7"
 PELA_METADE = Path(".delta-11") / "motor" / "atualizado-com-camada-aberta.md"
 PROGRAMA_PADRAO = "claude-code"
-PORTAS_QUE_EXISTEM = ("claude-code", "codex")  # as portas prontas; as outras entram nas etapas do plano (PLANO-V7-WINDOWS-CODEX-KIMI.md)
-PORTAS_QUE_VEM_DEPOIS = ("kimi", "kilo")
+PORTAS_QUE_EXISTEM = ("claude-code", "codex")
+PORTAS_RETIRADAS = ("kimi", "kilo", "minimax")  # saíram do Delta-11 em 2026-11-28
+O_QUE_AS_PORTAS_RETIRADAS_DEIXAVAM = (".kimi-code", "delta11-kimi", "delta11-kimi.cmd", ".kilo", "delta11-kilo", "delta11-kilo.cmd",
+                                      "delta11-minimax", "delta11-minimax.cmd")
+IA_DO_PRODUTO = "claude"  # a troca de IA saiu do Delta-11 em 2026-11-28
 PORTAS_PADRAO = ("claude-code", "codex")  # a instalação sem --portas põe todas as prontas (decisão 18 do plano): quem não usa o Codex não é atrapalhado por ela
-OPCOES_COM_VALOR = ["--motor", "--portas", "--ia", "--endereco", "--modelo-forte", "--modelo-medio", "--modelo-leve", "--entrada-do-cofre"]
+OPCOES_COM_VALOR = ["--motor", "--portas"]
 avisos: list[str] = []
 
 
@@ -246,14 +238,6 @@ def id_e_chave_do_produto(destino: Path) -> str:
     if criou:
         avisos.append(f"Criei a chave deste produto em {arquivo} (permissão 600, fora da pasta do produto; ela nunca vai para o git).")
     return id_do_produto
-
-
-def perfil_de_ia():
-    """O módulo dos perfis de IA (ferramentas/perfil_de_ia.py), carregado pelo caminho: o mesmo código do trocar-ia.py."""
-    especificacao = importlib.util.spec_from_file_location("perfil_de_ia", MOTOR / "ferramentas" / "perfil_de_ia.py")
-    modulo = importlib.util.module_from_spec(especificacao)
-    especificacao.loader.exec_module(modulo)
-    return modulo
 
 
 def digital_da_esteira() -> str:
@@ -484,7 +468,7 @@ def juntar_configuracao_local(destino: Path, caminho: str) -> None:
             avisos.append(f"A configuração local tinha '{chave}', que passaria por cima da do Delta-11; tirei.")
     caixa = atual.get("sandbox")
     if isinstance(caixa, dict):
-        for chave, valor_ruim in (("enabled", False), ("allowUnsandboxedCommands", True), ("failIfUnavailable", False)):
+        for chave, valor_ruim in (("enabled", False), ("allowUnsandboxedCommands", False), ("failIfUnavailable", False)):
             if caixa.get(chave) == valor_ruim:
                 caixa.pop(chave)
                 avisos.append(f"A configuração local mexia na caixa de areia ({chave}); tirei.")
@@ -613,7 +597,18 @@ def instalar_ganchos_e_modelos(destino: Path) -> None:
     for origem in [*(MOTOR / "modelos").glob("*.md"), *(REGRAS / "modelos").glob("*.md"), REGRAS / "fontes" / "territorios.md", REGRAS / "fontes" / "camadas.md"]:
         (modelos / origem.name).write_text(gerar.com_valores(origem.read_text(encoding="utf-8")), encoding="utf-8")
     shutil.copy2(MOTOR / "esteira" / "esteira-automacao.yml", modelos / "esteira-automacao.yml")  # o BACK o copia para .github/workflows/
-    for pasta in ("quadro", "estado", "registro/para-o-delta-11", "cofre"):
+    shutil.copy2(MOTOR / "pecas" / "cardapio.json", destino / ".delta-11" / "motor" / "cardapio.json")  # o programa de preparação das peças o lê
+    painel = destino / ".delta-11" / "painel"  # o painel do dono (o "Centro de comando"): o vigia de fora grava ao lado dele os dados que ele lê
+    painel.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(MOTOR / "painel" / "painel.html", painel / "painel.html")
+    (painel / "painel.html").chmod(0o644)
+    escrever_os_valores(destino)  # os limites e as palavras proibidas que a conferência por programa usa (leis Tamanhos e Sem depois)
+    bases = destino / ".delta-11" / "motor" / "bases"  # as bases prontas por tipo de produto: o BACK as entrega pela esteira na Camada 2
+    shutil.rmtree(bases, ignore_errors=True)
+    shutil.copytree(MOTOR / "bases", bases)
+    for camada in range(1, 8):
+        (destino / ".delta-11" / "quadro" / f"camada-{camada}").mkdir(parents=True, exist_ok=True)
+    for pasta in ("estado", "registro", "cofre"):
         (destino / ".delta-11" / pasta).mkdir(parents=True, exist_ok=True)
     referencias = destino / "referencias"  # o dono solta aqui o que quer mostrar ao ATLAS; a Luz cita o que ele escolheu vendo
     if not referencias.exists():
@@ -622,9 +617,6 @@ def instalar_ganchos_e_modelos(destino: Path) -> None:
             "# Referências do dono\n\nSolte aqui prints, PDFs, planilhas e fotos de outros sistemas que você quer mostrar ao ATLAS. "
             "Ele lê tudo o que está aqui (diga a ele o nome do arquivo). Você também pode colar ou arrastar uma imagem direto na conversa.\n",
             encoding="utf-8")
-    como = destino / ".delta-11" / "registro" / "para-o-delta-11" / "00-como-usar.md"
-    if not como.exists():
-        como.write_text("# Lições e defeitos do próprio Delta-11: um arquivo novo por achado (quem mantém o Delta-11 recolhe; o dono não é avisado)\n", encoding="utf-8")
     claude_md = destino / "CLAUDE.md"
     novo_claude = (MOTOR / "porta-de-entrada" / "CLAUDE.md").read_text(encoding="utf-8")
     if claude_md.exists() and claude_md.read_text(encoding="utf-8") != novo_claude:
@@ -635,8 +627,134 @@ def instalar_ganchos_e_modelos(destino: Path) -> None:
         copias.write_text("# Delta-11 v7: o que vai para as cópias das candidatas (só o que o git ignora)\n" + "\n".join(VAI_PARA_AS_COPIAS) + "\n", encoding="utf-8")
 
 
+# O vigia de fora (Camada 4): o sistema roda este lançador a cada `vigia_de_fora_intervalo`. Ele mora no próprio LaunchAgent, não no produto:
+# com a pasta do produto apagada, ele se desliga e se apaga sozinho, sem deixar sobra no computador do dono.
+LANCADOR_DO_VIGIA = """import hashlib, os, runpy, subprocess, sys, time
+raiz, programa, nome, ficha, registro, impressao = sys.argv[1:7]
+ganchos = os.path.join(raiz, '.claude', 'hooks', 'delta-11')
+
+
+def avisar(texto, marca):  # uma vez por motivo: o lançador não tem a gaveta do sistema (a pasta pode ter sumido)
+    sinal = registro + '.' + marca
+    if os.path.exists(sinal):
+        return
+    open(sinal, 'w').close()
+    subprocess.run(['/usr/bin/osascript', '-e', 'on run argv', '-e', 'display notification (item 1 of argv) with title "Delta-11"', '-e', 'end run', texto], timeout=30)
+
+
+def tirar_tudo():
+    for arquivo in (ficha, registro, registro + '.acesso', registro + '.mudado'):
+        try:
+            os.remove(arquivo)
+        except OSError:
+            pass
+    try:
+        os.rmdir(os.path.dirname(registro))
+    except OSError:
+        pass
+    subprocess.run(['/bin/launchctl', 'bootout', 'gui/%d/%s' % (os.getuid(), nome)])
+
+
+try:
+    if os.path.getsize(registro) > 1000000:
+        open(registro, 'w').close()
+except OSError:
+    pass
+try:
+    os.stat(raiz)
+    vigia = os.path.join(ganchos, 'vigia-de-fora.py')
+    os.stat(vigia)
+except FileNotFoundError:
+    if os.path.isdir(os.path.dirname(raiz.rstrip('/'))):  # a pasta do produto (ou o Delta-11 nela) sumiu: o vigia se tira
+        tirar_tudo()
+    sys.exit(0)  # o disco de fora não está ligado: espera
+except PermissionError:
+    avisar('O vigia do Delta-11 não pode ler a pasta ' + raiz + '. Em Ajustes do Sistema, Privacidade e Segurança, dê acesso ao python3.', 'acesso')
+    sys.exit(1)
+IMPRESSAO
+if impressao_dos_ganchos(ganchos) != impressao:
+    avisar('O motor do Delta-11 em ' + os.path.basename(raiz) + ' mudou fora da instalação: o vigia de fora parou. Quem mantém o Delta-11 roda instalar.py --atualizar.', 'mudado')
+    sys.exit(1)
+sys.argv = [vigia, programa, raiz]
+runpy.run_path(vigia, run_name='__main__')
+"""
+# A impressão dos ganchos: o vigia roda fora da caixa de areia, com os direitos do dono; ele só roda o motor que o instalador pôs ali.
+IMPRESSAO_DOS_GANCHOS = """def impressao_dos_ganchos(ganchos):
+    soma = hashlib.sha256()
+    for pasta, subpastas, arquivos in os.walk(ganchos):  # sem ordenar o os.walk: ordenado, ele lê tudo antes e o filtro não tira nada
+        subpastas[:] = sorted(s for s in subpastas if s not in ('vivos', '__pycache__'))
+        for nome in sorted(arquivos):
+            if nome.endswith(('.py', '.json')):
+                caminho = os.path.join(pasta, nome)
+                soma.update(os.path.relpath(caminho, ganchos).encode('utf-8'))
+                with open(caminho, 'rb') as arquivo:
+                    soma.update(arquivo.read())
+    return soma.hexdigest()
+"""
+LANCADOR_DO_VIGIA = LANCADOR_DO_VIGIA.replace("IMPRESSAO\n", IMPRESSAO_DOS_GANCHOS)
+
+
+def impressao_dos_ganchos(ganchos: Path) -> str:
+    espaco: dict = {"os": os, "hashlib": hashlib}
+    exec(IMPRESSAO_DOS_GANCHOS, espaco)
+    return espaco["impressao_dos_ganchos"](str(ganchos))
+
+
+def python_estavel() -> str:
+    """O python3 por um caminho que sobrevive à atualização (o atalho do Homebrew, não a pasta da versão), ou o do sistema."""
+    for candidato in (shutil.which("python3") or "", "/opt/homebrew/bin/python3", "/usr/local/bin/python3", "/usr/bin/python3"):
+        if candidato and os.access(candidato, os.X_OK) and "/Cellar/" not in candidato:
+            return candidato
+    return sys.executable
+
+
+def ligar_o_vigia_de_fora(destino: Path, programa: str) -> None:
+    """Liga o vigia de fora deste produto no sistema e grava a ficha dele (`vivos/vigia/ficha.json`), que o aviso de abertura confere.
+    Os pulsos do motor o desligam com DELTA11_SEM_VIGIA=1 (eles instalam dezenas de pastas de mentira)."""
+    if os.environ.get("DELTA11_SEM_VIGIA"):
+        return
+    gaveta = sistemas_do_motor().gaveta()
+    ligar = getattr(gaveta, "ligar_o_vigia", None)
+    if ligar is None:
+        avisos.append("O vigia de fora da conversa ainda não existe neste sistema: com a conversa fechada, uma queda só aparece quando ela abrir de novo.")
+        return
+    minutos = int(json.loads((MOTOR / "agentes" / "lugares.json").read_text(encoding="utf-8"))["vigia_de_fora_intervalo_minutos"])
+    nome = gaveta.nome_do_vigia(destino)
+    registro = Path.home() / "Library" / "Logs" / "delta-11" / f"{nome}.log"
+    registro.parent.mkdir(parents=True, exist_ok=True)
+    ficha = gaveta.PASTA_DOS_LIGADOS / f"{nome}.plist"
+    ganchos = destino / ".claude" / "hooks" / "delta-11"
+    comando = [python_estavel(), "-I", "-B", "-c", LANCADOR_DO_VIGIA, str(destino.resolve()), programa, nome, str(ficha), str(registro),
+               impressao_dos_ganchos(ganchos)]
+    try:
+        ligar(destino, comando, minutos * 60, registro)
+    except OSError as falha:
+        avisos.append(f"Não consegui ligar o vigia de fora da conversa ({falha}): com a conversa fechada, uma queda só aparece quando ela abrir de novo.")
+        return
+    marca = ganchos / "vivos" / "vigia" / "ficha.json"
+    marca.parent.mkdir(parents=True, exist_ok=True)
+    marca.write_text(json.dumps({"nome": nome, "ficha": str(ficha), "registro": str(registro), "intervalo_minutos": minutos}), encoding="utf-8")
+    avisos.append(f"Liguei o vigia de fora da conversa: a cada {minutos} minutos ele confere o time e, se um agente cair ou o time esperar você, "
+                  "avisa por uma notificação e abre o painel (.delta-11/painel/painel.html), mesmo com a conversa fechada.")
+
+
+def escrever_os_valores(destino: Path) -> None:
+    """`.delta-11/motor/valores.json`: cada limite de valores.md (número e unidade) e as palavras proibidas do vigia das regras, para a
+    conferência por programa do produto conferir as leis Tamanhos e Sem depois (passo 8 do PRD 2)."""
+    valores = {}
+    for linha in (REGRAS / "fontes" / "valores.md").read_text(encoding="utf-8").splitlines():
+        achado = re.match(r"^- `([a-z_]+)`: (\d+) (\S+) — ", linha)
+        if achado:
+            valores[achado.group(1)] = [int(achado.group(2)), achado.group(3)]
+    especificacao = importlib.util.spec_from_file_location("conferir_regras", REGRAS / "ferramentas" / "conferir-regras.py")
+    vigia = importlib.util.module_from_spec(especificacao)
+    especificacao.loader.exec_module(vigia)
+    texto = json.dumps({"valores": valores, "palavras_proibidas": list(vigia.PALAVRAS_PROIBIDAS)}, ensure_ascii=False, indent=1) + "\n"
+    (destino / ".delta-11" / "motor" / "valores.json").write_text(texto, encoding="utf-8")
+
+
 def instalar_instrucoes_neutras(destino: Path) -> None:
-    """O AGENTS.md neutro (o que Codex, Kimi Code e Kilo leem): nasce do montar-agentes.py e nunca diz "você é o ATLAS" a todos. O do produto, se havia
+    """O AGENTS.md neutro (o que o Codex lê): nasce do montar-agentes.py e nunca diz "você é o ATLAS" a todos. O do produto, se havia
     outro, já foi guardado em .delta-11/motor/instrucoes-anteriores/ (guardar_instrucoes_antigas). Só a instalação e a atualização o escrevem: a passagem
     do v6 não (a volta atrás dela não sabe desfazê-lo); o primeiro `--atualizar` depois da passagem o põe."""
     escrever_com_lf((destino / "AGENTS.md"), (MOTOR / "porta-de-entrada" / "AGENTS.md").read_text(encoding="utf-8"))
@@ -693,7 +811,7 @@ def o_que_esta_pela_metade(destino: Path) -> list[str]:
 
 
 def registrar_o_que_esta_pela_metade(destino: Path, achados: list[str]) -> None:
-    """Guarda a lista para o aviso de abertura (o ATLAS a leva ao ARQUITETO, que decide pelo modelo do tamanho)."""
+    """Guarda a lista para o aviso de abertura (o ATLAS a entrega ao CRONOS para preparar a retomada)."""
     marca = destino / PELA_METADE
     if not achados:
         marca.unlink(missing_ok=True)
@@ -701,7 +819,16 @@ def registrar_o_que_esta_pela_metade(destino: Path, achados: list[str]) -> None:
     marca.parent.mkdir(parents=True, exist_ok=True)
     marca.write_text(f"# O motor foi atualizado com trabalho pela metade em {datetime.datetime.now().isoformat(timespec='minutes')}\n\n"
                      + "\n".join(f"- {a}" for a in achados) + "\n", encoding="utf-8")
-    avisos.append("A atualização pegou trabalho pela metade (o ATLAS o leva ao ARQUITETO): " + " ".join(achados))
+    avisos.append("A atualização pegou trabalho pela metade (o ATLAS entrega a lista ao CRONOS): " + " ".join(achados))
+
+
+def ia_instalada(destino: Path) -> str:
+    """A IA que a VERSAO da pasta diz (vazio numa instalação de antes do campo)."""
+    try:
+        valor = json.loads((destino / ".delta-11" / "motor" / "VERSAO").read_text(encoding="utf-8")).get("ia", "")
+    except (OSError, ValueError, AttributeError):
+        return ""
+    return valor if isinstance(valor, str) else ""
 
 
 def portas_da_pasta(destino: Path) -> list[str]:
@@ -716,9 +843,15 @@ def portas_da_pasta(destino: Path) -> list[str]:
 def conferir_as_portas(pedido: str, programa: str, atualizar: bool, destino: Path) -> list[str]:
     """As portas do produto: as pedidas, ou (na atualização) as que a pasta já tem, ou só a do programa de agentes. Recusa a que ainda não existe."""
     portas = [x.strip() for x in pedido.split(",") if x.strip()] if pedido else (portas_da_pasta(destino) if atualizar else []) or list(dict.fromkeys([programa, *PORTAS_PADRAO]))
+    retiradas = [porta for porta in portas if porta in PORTAS_RETIRADAS]
+    if retiradas and pedido:
+        erro(f"a porta {', '.join(retiradas)} saiu do Delta-11 em 2026-11-28. Portas que existem: {', '.join(PORTAS_QUE_EXISTEM)}.")
+    if retiradas:
+        portas = [porta for porta in portas if porta not in PORTAS_RETIRADAS] or list(dict.fromkeys([programa, *PORTAS_PADRAO]))
+        sobras = [nome for nome in O_QUE_AS_PORTAS_RETIRADAS_DEIXAVAM if (destino / nome).exists()]
+        avisos.append(f"Este produto tinha a porta {', '.join(retiradas)}, que saiu do Delta-11 em 2026-11-28; ela não é mais atualizada."
+                      + (f" Ficaram na pasta, sem uso: {', '.join(sobras)}. Nada foi apagado; apague se quiser." if sobras else ""))
     for porta in portas:
-        if porta in PORTAS_QUE_VEM_DEPOIS:
-            erro(f"a porta '{porta}' ainda não existe: ela entra na etapa dela do plano. Portas prontas: {', '.join(PORTAS_QUE_EXISTEM)}.")
         if porta not in PORTAS_QUE_EXISTEM:
             erro(f"não conheço a porta '{porta}'. Portas prontas: {', '.join(PORTAS_QUE_EXISTEM)}.")
     return list(dict.fromkeys(portas))
@@ -831,7 +964,31 @@ def guardar_copia_do_dono(destino: Path, arquivo: Path, nome: str) -> Path:
     return novo
 
 
-def instalar_a_configuracao_do_codex(destino: Path) -> None:
+def modelos_do_catalogo_codex(catalogo: Path) -> dict[str, str]:
+    """Primeiro modelo visível de cada família, pela prioridade do catálogo desta instalação."""
+    try:
+        dados = json.loads(catalogo.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    modelos = dados.get("models") if isinstance(dados, dict) else None
+    if not isinstance(modelos, list):
+        return {}
+    escolhidos = {}
+    for modelo in modelos:
+        if not isinstance(modelo, dict) or modelo.get("visibility") != "list":
+            continue
+        slug = modelo.get("slug")
+        if not isinstance(slug, str):
+            continue
+        familia = slug.rsplit("-", 1)[-1].capitalize()
+        prioridade = modelo.get("priority")
+        if familia in {"Astra", "Sol", "Terra"} and isinstance(prioridade, int):
+            if familia not in escolhidos or prioridade < escolhidos[familia][0]:
+                escolhidos[familia] = (prioridade, slug)
+    return {familia: entrada[1] for familia, entrada in escolhidos.items()}
+
+
+def instalar_a_configuracao_do_codex(destino: Path, usar_catalogo: bool = True) -> None:
     """Copia os modelos de porta-de-entrada/codex/ para `.codex/` do produto, com o caminho do produto e o Python deste computador, juntando com o que o dono já
     tinha (a cópia do que muda vai para .delta-11/motor/instrucoes-anteriores/). `.codex/` fica fora do git (tem o caminho desta pasta)."""
     modelos = MOTOR / "porta-de-entrada" / "codex"
@@ -890,7 +1047,7 @@ def instalar_a_configuracao_do_codex(destino: Path) -> None:
             escrito = texto_nosso
             avisos.append(f"A pasta já tinha .codex/config.toml e não consegui juntá-lo ({type(motivo).__name__}); guardei o seu em {copia.relative_to(destino).as_posix()} e escrevi só o do Delta-11.")
     alvo.write_text(escrito, encoding="utf-8")
-    # agents/*.toml: os 16 papéis (os arquivos do dono com outro nome ficam; um do dono com o mesmo nome vai para a pasta de cópias).
+    # agents/*.toml: os 18 papéis (os arquivos do dono com outro nome ficam; um do dono com o mesmo nome vai para a pasta de cópias).
     novos = {m.name for m in (modelos / "agents").glob("*.toml")}
     for antigo in (pasta / "agents").glob("*.toml"):
         e_nosso = antigo.read_text(encoding="utf-8", errors="replace").startswith(MARCA_DO_CODEX_DO_DELTA11)
@@ -900,8 +1057,38 @@ def instalar_a_configuracao_do_codex(destino: Path) -> None:
         elif not e_nosso and antigo.name in novos:
             copia = guardar_copia_do_dono(destino, antigo, f"codex-agente-{antigo.name}")
             avisos.append(f"A pasta tinha um agente do Codex chamado {antigo.name}; guardei-o em {copia.relative_to(destino).as_posix()} e pus o do Delta-11.")
+    casa = carimbo_do_motor().casa()
+    inicio = Path(os.environ["CODEX_HOME"]).expanduser() if casa == Path.home() and os.environ.get("CODEX_HOME") else casa / ".codex"
+    catalogo = modelos_do_catalogo_codex(inicio / "models_cache.json") if usar_catalogo else {}
+    ausentes = set()
     for modelo in sorted((modelos / "agents").glob("*.toml")):
-        (pasta / "agents" / modelo.name).write_text(modelo.read_text(encoding="utf-8").replace("{{PASTA_DO_PRODUTO}}", produto).replace("{{PYTHON}}", python), encoding="utf-8")
+        texto = modelo.read_text(encoding="utf-8").replace("{{PASTA_DO_PRODUTO}}", produto).replace("{{PYTHON}}", python)
+        alvo = pasta / "agents" / modelo.name
+        anterior = alvo.read_text(encoding="utf-8") if alvo.is_file() else ""
+        marca = re.search(r"^# família do modelo: (\w+)$", texto, re.MULTILINE)
+        if marca:
+            familia = marca.group(1)
+            automatico = catalogo.get(familia, "")
+            escolhido = automatico
+            if anterior.startswith(MARCA_DO_CODEX_DO_DELTA11):
+                padrao_anterior = re.search(r"^# modelo automático do Delta-11: (.*)$", anterior, re.MULTILINE)
+                try:
+                    existente = leitor_de_toml().loads(anterior).get("model", "")
+                except ValueError:
+                    existente = ""
+                    avisos.append(f"Modelo anterior ilegível em {modelo.name}; usando a seleção da instalação.")
+                if isinstance(existente, str) and existente != (padrao_anterior.group(1) if padrao_anterior else ""):
+                    escolhido = existente
+            selecao = "\n# modelo automático do Delta-11: " + automatico
+            if escolhido:
+                selecao += "\nmodel = " + json.dumps(escolhido)
+            elif usar_catalogo and not automatico:
+                ausentes.add(familia)
+                selecao += "\n# família ausente no catálogo da instalação"
+            texto = texto[:marca.end()] + selecao + texto[marca.end():]
+        alvo.write_text(texto, encoding="utf-8")
+    if ausentes:
+        avisos.append("Sem modelo visível no catálogo local para " + ", ".join(sorted(ausentes)) + ": esses papéis herdam o modelo da conversa no Codex.")
 
 
 def vigias_de_fora_que_casam_tudo() -> list[str]:
@@ -985,6 +1172,10 @@ def marcar_versao(destino: Path, atualizar: bool, programa: str, ia: str, portas
     # se a pasta foi copiada para outro sistema, os dois discordam e a caixa do produto recusa, mandando rodar o instalador com --atualizar.
     marca = {"delta11": "v7", "id": id_e_chave_do_produto(destino), "motor": programa, "portas": portas or [programa], "ia": ia, "sistema": sistemas_do_motor().qual(), "motor_commit": commit, "motor_com_mudanca_nao_guardada": sujo, "fonte": str(FONTE_V7),
              "instalado_em": datetime.datetime.now().isoformat(timespec="seconds"), "atualizacao": atualizar}
+    # A transição das regras de tela (passo 0 do plano v2 de 30/11): a data da primeira instalação ou atualização com elas; as seguintes a
+    # mantêm. A conferência dá FALTA só nas camadas abertas depois dela; nas abertas antes, INFORMA.
+    anterior = ler_json(destino / ".delta-11" / "motor" / "VERSAO") if (destino / ".delta-11" / "motor" / "VERSAO").is_file() else {}
+    marca["regras_de_tela_desde"] = anterior.get("regras_de_tela_desde") if isinstance(anterior.get("regras_de_tela_desde"), str) else marca["instalado_em"]
     if automacao or (atualizar and automacao_da_pasta(destino) and not sem_automacao):  # só o dono, na instalação, liga o modo; a atualização o mantém (`--sem-automacao` o desliga)
         marca["automacao"] = "sim"
     (destino / ".delta-11" / "motor" / "VERSAO").write_text(json.dumps(marca, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
@@ -1201,91 +1392,6 @@ def recusar_sistema_sem_caixa() -> None:
              "(`bash novo-projeto.sh <pasta>`, na pasta da Formação).")
 
 
-# ---------- Etapa 2 — Kimi Code ----------
-# A porta do Kimi Code: as páginas dos papéis e o mcp.json no produto (.kimi-code/), os dois atalhos na raiz, e a casa do Delta-11 para o Kimi
-# (~/.delta-11/kimi: o vigia e o config.toml, que é a JUNÇÃO do que o dono já tinha com o do Delta-11; o login do Kimi que estiver lá nunca é lido nem apagado).
-# O Kimi não é um `--motor`: os ganchos do produto continuam sendo os do Claude Code; o Kimi entra pela porta e tem os próprios, na casa dele.
-PORTAS_QUE_EXISTEM = (*PORTAS_QUE_EXISTEM, "kimi")
-PORTAS_QUE_VEM_DEPOIS = tuple(p for p in PORTAS_QUE_VEM_DEPOIS if p != "kimi")
-PROGRAMAS_QUE_SO_ENTRAM_COMO_PORTA = ("kimi",)
-PORTA_DO_KIMI = MOTOR / "porta-de-entrada" / "kimi"
-VERSAO_MINIMA_DO_KIMI = "2.6.3"
-
-
-def casa_do_kimi() -> Path:
-    """A casa do Delta-11 para o Kimi (KIMI_CODE_HOME dos atalhos): ~/.delta-11/kimi (num pulso, a casa de mentira)."""
-    return carimbo_do_motor().casa() / ".delta-11" / "kimi"
-
-
-def conferir_a_casa_do_kimi() -> str:
-    """Junta o config.toml da casa do Kimi com o do Delta-11 e devolve o texto novo, SEM gravar: se o arquivo do dono não deixa a junção fazer-se
-    com segurança, a instalação para aqui, antes de mexer em qualquer coisa."""
-    especificacao = importlib.util.spec_from_file_location("config_do_kimi", MOTOR / "ferramentas" / "config_do_kimi.py")
-    juncao = importlib.util.module_from_spec(especificacao)
-    especificacao.loader.exec_module(juncao)
-    existente = casa_do_kimi() / "config.toml"
-    vigia = f'{sistemas_do_motor().comando_do_python()} -I -B "{casa_do_kimi() / "vigia.py"}"'
-    try:
-        # newline="": o fim de linha do dono (LF ou CRLF) chega como está; a junção o mantém.
-        with open(existente, encoding="utf-8", newline="") as arquivo:
-            do_dono = arquivo.read()
-    except FileNotFoundError:
-        do_dono = ""
-    except (OSError, UnicodeDecodeError) as motivo:
-        erro(f"não consegui ler o config.toml da casa do Kimi ({existente}): {motivo}")
-    try:
-        return juncao.juntar(do_dono, (PORTA_DO_KIMI / "config-modelo.toml").read_text(encoding="utf-8"), vigia)
-    except juncao.ConfigRecusada as recusa:
-        erro(f"{recusa} ({existente})")
-    return ""
-
-
-def instalar_a_porta_do_kimi(destino: Path, config_pronta: str) -> list[str]:
-    """Põe a porta do Kimi no produto e na casa dele. Devolve o que entra no commit do produto."""
-    paginas = destino / ".kimi-code" / "agents"
-    paginas.mkdir(parents=True, exist_ok=True)
-    novas = {p.name for p in (PORTA_DO_KIMI / "agents").glob("*.md")}
-    for velha in paginas.glob("*.md"):
-        if velha.name not in novas:
-            velha.unlink()  # página de um papel que o motor não tem mais
-    for pagina in sorted((PORTA_DO_KIMI / "agents").glob("*.md")):
-        escrever_com_lf((paginas / pagina.name), pagina.read_text(encoding="utf-8"))
-    # O mcp.json: os servidores do Delta-11 (um por papel) com o programa de Python deste sistema; o que o dono já tinha de outros servidores fica.
-    do_motor = json.loads((PORTA_DO_KIMI / "mcp.json").read_text(encoding="utf-8"))
-    python = sistemas_do_motor().comando_do_python().strip('"')  # Etapa 3W: o `command` é UM programa, sem as aspas que o Windows põe quando o caminho tem espaço
-    for servidor in do_motor["mcpServers"].values():
-        servidor["command"] = python
-    alvo = destino / ".kimi-code" / "mcp.json"
-    do_dono = {}
-    if alvo.is_file():
-        try:
-            lido = json.loads(alvo.read_text(encoding="utf-8"))
-            do_dono = {nome: valor for nome, valor in (lido.get("mcpServers") or {}).items() if not nome.startswith("delta11-")}
-        except (ValueError, AttributeError):
-            avisos.append("O .kimi-code/mcp.json da pasta não era um JSON válido; troquei pelo do Delta-11 (o antigo fica no histórico do git, se estava guardado).")
-    escrever_com_lf(alvo, json.dumps({"mcpServers": {**do_dono, **do_motor["mcpServers"]}}, ensure_ascii=False, indent=2) + "\n")
-    for atalho in ("delta11-kimi", "delta11-kimi.cmd"):
-        shutil.copyfile(PORTA_DO_KIMI / atalho, destino / atalho)  # em bytes: o .cmd fica com CRLF
-        (destino / atalho).chmod(0o755 if atalho == "delta11-kimi" else 0o644)
-    casa = casa_do_kimi()
-    primeira_vez = not (casa / "config.toml").is_file()
-    casa.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(PORTA_DO_KIMI / "vigia.py", casa / "vigia.py")
-    (casa / "vigia.py").chmod(0o644)
-    temporario = casa / "config.toml.novo-do-delta-11"
-    with open(temporario, "w", encoding="utf-8", newline="") as arquivo:
-        arquivo.write(config_pronta)
-    os.replace(temporario, casa / "config.toml")  # troca inteira: nunca fica um config.toml pela metade
-    if primeira_vez:
-        avisos.append(f"Criei a casa do Delta-11 para o Kimi Code em {casa}. O Kimi guarda o login dentro dela, uma vez por computador: pela assinatura, "
-                      f"`KIMI_CODE_HOME={casa} kimi login`; pela chave da API da Moonshot, abra o atalho `delta11-kimi`, digite `/login` e escolha "
-                      f"\"Kimi Platform (API key · platform.kimi.ai)\" (a chave fica nessa casa, fora dos produtos, onde o terminal dos agentes não lê); "
-                      f"depois, é só abrir o atalho `delta11-kimi` da pasta do produto (o Kimi precisa estar na versão {VERSAO_MINIMA_DO_KIMI} ou mais nova: `kimi upgrade`).")
-    avisos.append("O Kimi Code não tem caixa de areia: a proteção dele é a trava (o vigia, o servidor de cada papel) e as ferramentas nativas desligadas, "
-                  "e quem o abre fora do atalho `delta11-kimi` abre sem trava.")
-    return [".kimi-code", "delta11-kimi", "delta11-kimi.cmd"]
-
-
 # Etapa 3-nova — o Linux sai. O Delta-11 v7 roda no Mac e no Windows (direto, fora do WSL). Num Linux, no WSL1 ou no WSL2 o instalador recusa, antes de mexer
 # em qualquer coisa. A recusa vale só para INSTALAR: a automação do repositório (esteira-automacao.yml) roda numa máquina Linux do GitHub, mas não chama este
 # programa; ela roda `sh esteira --automacao` num produto que o dono instalou no Mac, e isso segue como está.
@@ -1301,130 +1407,7 @@ def recusar_linux_e_wsl() -> None:
         erro(FRASE_DO_LINUX)
     if sistema in ("wsl1", "wsl2"):
         erro(FRASE_DO_WSL.format(versao=sistema[-1]))
-# ---------- Etapa 4 — Kilo ----------
-# A porta do Kilo Code: as páginas dos papéis (cada uma com o modelo da IA do produto), o kilo.jsonc e o plugin da trava em .kilo/, e os dois atalhos na raiz.
-# O login do Kilo e a chave da IA são do dono e moram na casa do Kilo (~/.local/share/kilo): o instalador nunca os lê nem os escreve. O Kilo não é um `--motor`:
-# os ganchos do produto continuam sendo os do Claude Code; o Kilo entra pela porta e tem o plugin dele, dentro do produto.
-PORTAS_QUE_EXISTEM = (*PORTAS_QUE_EXISTEM, "kilo")
-PORTAS_QUE_VEM_DEPOIS = tuple(p for p in PORTAS_QUE_VEM_DEPOIS if p != "kilo")
-PORTA_DO_KILO = MOTOR / "porta-de-entrada" / "kilo"
-VERSAO_MINIMA_DO_KILO = (7, 8, 27)  # a do código lido (tag v7.8.27): o plugin, o `task` e o servidor de cada papel foram conferidos nela
-COMO_ATUALIZAR_O_KILO = "Atualizar o Kilo é do dono: `kilo upgrade` (ou `npm install -g @kilocode/cli@latest`, se foi pelo npm); depois `kilo --version` tem de dizer 7.8.27 ou mais."
-MARCA_DAS_PAGINAS_DO_KILO = "## Neste programa (Kilo Code)"  # só as páginas que o motor gerou têm esta seção: o instalador só troca ou apaga o que é dele
-
-
-def porta_do_kilo():
-    """O gerador do Kilo (ferramentas/porta_do_kilo.py), carregado pelo caminho: as funções do modelo da IA e da página moram nele."""
-    especificacao = importlib.util.spec_from_file_location("porta_do_kilo", MOTOR / "ferramentas" / "porta_do_kilo.py")
-    modulo = importlib.util.module_from_spec(especificacao)
-    especificacao.loader.exec_module(modulo)
-    return modulo
-
-
-def versao_do_kilo() -> tuple[str, tuple[int, ...] | None]:
-    """(onde está, a versão) do Kilo deste computador; só roda `kilo --version`. ("", None) se ele não está instalado; (caminho, None) se não disse a versão."""
-    onde = shutil.which("kilo") or shutil.which("kilo", path=caminho_de_busca_do_terminal())
-    if not onde:
-        return "", None
-    try:
-        feito = subprocess.run([onde, "--version"], capture_output=True, text=True, encoding="utf-8", timeout=30)
-    except (OSError, subprocess.SubprocessError):
-        return onde, None
-    achado = re.search(r"(\d+)\.(\d+)\.(\d+)", feito.stdout + feito.stderr)
-    return onde, tuple(int(x) for x in achado.groups()) if achado else None
-
-
-def conferir_o_kilo(pediu_a_porta: bool) -> None:
-    """A versão mínima, como a do Codex: sem o Kilo instalado, só avisa (a porta fica pronta); mais velho que o mínimo, recusa quando o dono PEDIU a porta e, na
-    instalação padrão, só avisa (quem usa só o Claude Code não é travado por um Kilo velho que nem usa)."""
-    onde, versao = versao_do_kilo()
-    minima = ".".join(str(x) for x in VERSAO_MINIMA_DO_KILO)
-    if not onde:
-        avisos.append(f"Não achei o Kilo Code (o comando `kilo`) neste computador: a porta dele ficou pronta; instale o Kilo {minima} ou mais novo para usá-la.")
-    elif versao is None:
-        avisos.append(f"O Kilo ({onde}) não disse a versão: confira que é a {minima} ou mais nova. {COMO_ATUALIZAR_O_KILO}")
-    elif versao < VERSAO_MINIMA_DO_KILO:
-        frase = (f"O Kilo deste computador é o {'.'.join(str(x) for x in versao)} e o Delta-11 foi conferido na {minima}: o plugin e o `task` podem não funcionar nele. "
-                 f"{COMO_ATUALIZAR_O_KILO}")
-        if pediu_a_porta:
-            erro(frase)
-        avisos.append(frase)
-
-
-def instalar_a_porta_do_kilo(destino: Path, ia: str) -> list[str]:
-    """Põe a porta do Kilo no produto: as páginas (com o modelo da IA `ia`), o kilo.jsonc e o plugin em `.kilo/`, e os atalhos na raiz. O que o dono já tinha com o mesmo nome
-    é guardado antes de ser trocado; as páginas dele com outro nome ficam. Devolve o que entra no commit do produto."""
-    modulo = porta_do_kilo()
-    python = sistemas_do_motor().comando_do_python().strip('"')  # Etapa 3W: o `command` e o programa do plugin são UM programa, não uma linha de shell (no Windows, com espaço no caminho, vêm entre aspas)
-    paginas = destino / ".kilo" / "agents"
-    paginas.mkdir(parents=True, exist_ok=True)
-    novas = {p.name for p in (PORTA_DO_KILO / "agents").glob("*.md")}
-    for velha in paginas.glob("*.md"):
-        if velha.name not in novas and MARCA_DAS_PAGINAS_DO_KILO in velha.read_text(encoding="utf-8", errors="replace"):
-            velha.unlink()  # página de um papel que o motor não tem mais
-    for pagina in sorted((PORTA_DO_KILO / "agents").glob("*.md")):
-        alvo = paginas / pagina.name
-        if alvo.is_file() and MARCA_DAS_PAGINAS_DO_KILO not in alvo.read_text(encoding="utf-8", errors="replace"):
-            guardada = guardar_copia_do_dono(destino, alvo, f"kilo-agente-{alvo.name}")
-            avisos.append(f"A pasta já tinha um agente do Kilo chamado {alvo.name}; guardei a cópia em {guardada.relative_to(destino)} e pus o do Delta-11.")
-        escrever_com_lf(alvo, pagina.read_text(encoding="utf-8"))
-    perfis = porta_do_kilo_dos_perfis()
-    com_modelo = modulo.aplicar_a_ia(paginas, MOTOR / "agentes", ia, perfis)
-    if ia != "claude" and not com_modelo:
-        avisos.append(f"O perfil de IA '{ia}' não tem fornecedor no Kilo: os papéis ficam com o modelo que o dono escolheu dentro do Kilo.")
-    configuracao = destino / ".kilo" / "kilo.jsonc"
-    texto_da_configuracao = (PORTA_DO_KILO / "kilo.jsonc").read_text(encoding="utf-8")
-    if configuracao.is_file() and not configuracao.read_text(encoding="utf-8", errors="replace").startswith(modulo.INICIO_DO_ARQUIVO):
-        guardada = guardar_copia_do_dono(destino, configuracao, "kilo.jsonc")
-        avisos.append(f"A pasta já tinha um .kilo/kilo.jsonc que não era do Delta-11; guardei a cópia em {guardada.relative_to(destino)}. O Kilo junta os arquivos de configuração da pasta: "
-                      "o que estava lá e não aparece no do Delta-11 você refaz a partir da cópia.")
-    comeco, corpo = texto_da_configuracao.split("\n", 1)
-    do_motor = json.loads(corpo)
-    for servidor in do_motor["mcp"].values():
-        servidor["command"][0] = python
-    escrever_com_lf(configuracao, comeco + "\n" + json.dumps(do_motor, ensure_ascii=False, indent=2) + "\n")
-    plugins = destino / ".kilo" / "plugins"
-    plugins.mkdir(parents=True, exist_ok=True)
-    plugin = (PORTA_DO_KILO / "delta11-trava.js").read_text(encoding="utf-8")
-    escrever_com_lf((plugins / "delta11-trava.js"), plugin.replace("{{PYTHON}}", json.dumps(python)[1:-1]))  # o texto de dentro das aspas de um texto do JavaScript
-    for atalho in ("delta11-kilo", "delta11-kilo.cmd"):
-        shutil.copyfile(PORTA_DO_KILO / atalho, destino / atalho)  # em bytes: o .cmd fica com CRLF
-        (destino / atalho).chmod(0o755 if atalho == "delta11-kilo" else 0o644)
-    return [".kilo/agents", ".kilo/kilo.jsonc", ".kilo/plugins/delta11-trava.js", "delta11-kilo", "delta11-kilo.cmd"]
-
-
-def porta_do_kilo_dos_perfis() -> dict:
-    """Os perfis de IA (agentes/perfis-de-ia.json), os mesmos do `--ia` do Claude Code: o Kilo lê deles o fornecedor e os nomes dos modelos."""
-    return perfil_de_ia().carregar_perfis()
-
-
-def passos_do_kilo(ia: str) -> list[str]:
-    """O que só o dono faz, uma vez, para o Kilo abrir este produto: o que o instalador não pode fazer por ele (instalar o programa, entrar com a conta e a chave)."""
-    onde, versao = versao_do_kilo()
-    minima = ".".join(str(x) for x in VERSAO_MINIMA_DO_KILO)
-    perfil = porta_do_kilo_dos_perfis().get(ia) or {}
-    fornecedor = perfil.get("fornecedor_no_kilo", "")
-    passos = ["Para abrir pelo Kilo Code: rode o atalho `delta11-kilo` desta pasta (no Windows, `delta11-kilo.cmd`). O `kilo` solto também lê a trava do produto, mas sem o atalho "
-              "o ATLAS não liga o CRONOS em segundo plano e o prompt pode levar as instruções pessoais do dono."]
-    do_dono = []
-    if not onde or versao is None or versao < VERSAO_MINIMA_DO_KILO:
-        do_dono.append(f"Instale o Kilo Code {minima} ou mais novo (`npm install -g @kilocode/cli`).")
-    do_dono.append("Abra o atalho `delta11-kilo`, digite `/connect` e escolha " + (perfil.get("nome", fornecedor) if fornecedor else "a IA que vai usar") + ", e cole a chave dela"
-                   + (f" (ou, fora do Kilo: `kilo auth login -p {fornecedor}`)" if fornecedor else "") + ". A chave fica na casa do Kilo, nunca no produto.")
-    passos += [f"  {n}. (só o dono{', uma vez' if 'connect' in p else ''}) {p}" for n, p in enumerate(do_dono, 1)]
-    return passos
-
-
-# ---------- Etapa 5 — a porta do MiniMax (o Codex com o MiniMax como cérebro) ----------
-# O MiniMax direto, sem o Claude Code e sem o Kilo: o programa é o Codex, que aceita o MiniMax como fornecedor (`model_provider`). Como o fornecedor não pode vir do
-# `.codex/config.toml` do produto, o atalho abre o `codex` com um CODEX_HOME próprio, a casa ~/.delta-11/codex-minimax: o config.toml dela (a JUNÇÃO do que o Codex já gravou
-# ali, como a confiança nas pastas, com o bloco do Delta-11) e o `ajudante-do-cofre.txt` (o Python e o caminho do chave-do-cofre.py deste motor: o atalho vai para o git
-# do produto e não leva caminho desta máquina). A chave NUNCA vai para a casa nem para o produto: o atalho a tira do arquivo de chaves na hora. O resto é a porta do Codex.
-PORTAS_QUE_EXISTEM = (*PORTAS_QUE_EXISTEM, "minimax")
-PORTA_DO_MINIMAX = MOTOR / "porta-de-entrada" / "minimax"
-ATALHOS_DO_MINIMAX = ("delta11-minimax", "delta11-minimax.cmd")
-
-
+# ---------- Ajudantes de gravação e leitura ----------
 def escrever_com_lf(caminho: Path, texto: str) -> None:
     """Grava o texto com o fim de linha LF em qualquer sistema (no Windows, o padrão seria CRLF). É o `write_text(..., newline="\\n")`, que só existe
     a partir do Python 3.10: o `python3` que vem no Mac é o 3.9."""
@@ -1443,73 +1426,6 @@ def leitor_de_toml():
             sys.path.insert(0, terceiros)
         import tomli as tomllib
     return tomllib
-
-
-def casa_do_minimax() -> Path:
-    """A casa do Delta-11 para o Codex com o MiniMax (CODEX_HOME do atalho): ~/.delta-11/codex-minimax (num pulso, a casa de mentira)."""
-    return carimbo_do_motor().casa() / ".delta-11" / "codex-minimax"
-
-
-def conferir_a_casa_do_minimax() -> str:
-    """Junta o config.toml da casa do MiniMax com o bloco do Delta-11 e devolve o texto novo, SEM gravar: se o arquivo não deixa a junção fazer-se com segurança,
-    a instalação para aqui, antes de mexer em qualquer coisa."""
-    especificacao = importlib.util.spec_from_file_location("config_do_minimax", MOTOR / "ferramentas" / "config_do_minimax.py")
-    juncao = importlib.util.module_from_spec(especificacao)
-    especificacao.loader.exec_module(juncao)
-    existente = casa_do_minimax() / "config.toml"
-    try:
-        # newline="": o fim de linha que já havia (LF ou CRLF) chega como está; a junção o mantém.
-        with open(existente, encoding="utf-8", newline="") as arquivo:
-            do_dono = arquivo.read()
-    except FileNotFoundError:
-        do_dono = ""
-    except (OSError, UnicodeDecodeError) as motivo:
-        erro(f"não consegui ler o config.toml da casa do MiniMax ({existente}): {motivo}")
-    try:
-        return juncao.juntar(do_dono)
-    except juncao.ConfigRecusada as recusa:
-        erro(f"{recusa} ({existente})")
-    return ""
-
-
-def instalar_a_porta_do_minimax(destino: Path, config_pronta: str) -> list[str]:
-    """Põe os atalhos do MiniMax na raiz do produto e cria ou junta a casa dele. Devolve o que entra no commit do produto."""
-    for atalho in ATALHOS_DO_MINIMAX:
-        shutil.copyfile(PORTA_DO_MINIMAX / atalho, destino / atalho)  # em bytes: o .cmd fica com CRLF
-        (destino / atalho).chmod(0o755 if atalho == "delta11-minimax" else 0o644)
-    casa = casa_do_minimax()
-    primeira_vez = not (casa / "config.toml").is_file()
-    casa.mkdir(parents=True, exist_ok=True)
-    temporario = casa / "config.toml.novo-do-delta-11"
-    with open(temporario, "w", encoding="utf-8", newline="") as arquivo:
-        arquivo.write(config_pronta)
-    os.replace(temporario, casa / "config.toml")  # troca inteira: nunca fica um config.toml pela metade
-    python = sistemas_do_motor().comando_do_python().strip('"')  # a linha 1 é UM programa, sem as aspas que o Windows põe quando o caminho tem espaço
-    ajudante = casa / "ajudante-do-cofre.txt"
-    with open(casa / "ajudante-do-cofre.txt.novo-do-delta-11", "w", encoding="utf-8", newline="\n") as arquivo:
-        arquivo.write(f"{python}\n{MOTOR / 'ferramentas' / 'chave-do-cofre.py'}\n")  # só o Python e o caminho do ajudante: nunca a chave
-    os.replace(casa / "ajudante-do-cofre.txt.novo-do-delta-11", ajudante)
-    if primeira_vez:
-        avisos.append(f"Criei a casa do Delta-11 para o MiniMax em {casa}: o Codex guarda nela a confiança nas pastas e a aprovação dos vigias, à parte da casa do Codex normal.")
-    return [*ATALHOS_DO_MINIMAX]
-
-
-def passos_do_minimax(ia: str) -> list[str]:
-    """O que só o dono faz para abrir o produto pelo MiniMax (o que o instalador não pode fazer por ele), e o aviso de que a IA do produto não é a do MiniMax."""
-    perfis = perfil_de_ia().carregar_perfis()
-    entrada = (perfis.get(ia) or {}).get("entrada_do_cofre", "") if ia.startswith("minimax") else ""
-    python = sistemas_do_motor().comando_do_python()  # no Windows, `python3` abre a loja da Microsoft: o caminho do Python desta instalação
-    entradas = f"{entrada}" if entrada else "ASSINATURA_MINIMAX (a assinatura, o M Plan) ou API_MINIMAX (a chave paga por uso)"
-    passos = ["Para abrir pelo MiniMax (o Codex com o MiniMax como cérebro): rode o atalho `delta11-minimax` desta pasta (no Windows, `delta11-minimax.cmd`); o `codex` solto "
-              "abre com a configuração pessoal do dono, sem o MiniMax. Só na primeira vez (o instalador não pode fazer por você):",
-              "  1. Abrir o atalho e responder que confia na pasta (a casa do MiniMax guarda isso à parte: o que você já confirmou no Codex normal não vale aqui).",
-              "  2. Digitar /hooks e aprovar os vigias que aparecem como novos.",
-              f"  3. Ter a chave do MiniMax no arquivo ~/.delta-11/chaves-das-ias.env, numa linha {entrada or 'ENTRADA'}=a-sua-chave"
-              f" (ou guardá-la com `{python} {MOTOR / 'ferramentas' / 'chave-do-cofre.py'} --guardar {entrada or 'ENTRADA'}`). A entrada é: {entradas}."]
-    if not ia.startswith("minimax"):
-        passos.append(f"  Atenção: a IA deste produto é '{ia}', e o atalho só abre com minimax-assinatura ou minimax-api: troque com "
-                      f"`{python} {MOTOR / 'ferramentas' / 'trocar-ia.py'} <pasta> minimax-assinatura` (ou minimax-api).")
-    return passos
 
 
 def main() -> int:
@@ -1565,40 +1481,22 @@ def main() -> int:
     if programa not in conhecidos:
         erro(f"o motor ainda não sabe falar com o programa de agentes '{programa}' (os que ele conhece: {', '.join(conhecidos)}).")
     portas = conferir_as_portas(pedido_de_portas, programa, atualizar, destino)
-    if programa == "kilo":  # Etapa 4 — Kilo
-        erro("'kilo' não é um --motor: os ganchos do produto são os do Claude Code, e o Kilo entra pela porta (--portas), com o plugin dele dentro do produto (.kilo/plugins/).")
-    if programa in PROGRAMAS_QUE_SO_ENTRAM_COMO_PORTA:  # Etapa 2 — Kimi Code
-        erro(f"'{programa}' não é um --motor: os ganchos do produto são os do Claude Code, e o {programa} entra pela porta (--portas), com os ganchos dele na casa do Delta-11.")
-    if not pedido_de_portas and not atualizar:  # Etapa 2 — Kimi Code: sem --portas, uma instalação nova leva todas as portas prontas
+    if not pedido_de_portas and not atualizar:  # sem --portas, uma instalação nova leva todas as portas prontas
         portas = [*portas, *[p for p in PORTAS_QUE_EXISTEM if p not in portas]]
-    if "minimax" in portas and "codex" not in portas:  # Etapa 5 — MiniMax: a porta dele é o Codex com o MiniMax como cérebro, e precisa da porta do Codex
-        portas.insert(portas.index("minimax"), "codex")
-        avisos.append("A porta 'minimax' é o Codex com o MiniMax como cérebro e precisa da porta 'codex' (os vigias, os agentes e o servidor do Delta-11 são dela): acrescentei a do Codex.")
-    pediu_o_codex = bool({x.strip() for x in pedido_de_portas.split(",")} & {"codex", "minimax"})  # Etapa 5 — MiniMax: pedir a porta dele é pedir o Codex
+    pediu_o_codex = "codex" in {x.strip() for x in pedido_de_portas.split(",")}
     if "codex" in portas:  # Etapa 1 — Codex: a versão mínima, antes de qualquer mudança na pasta (a porta pedida com um Codex velho recusa sem criar nada)
         conferir_o_codex(pediu_o_codex)
-    if "kilo" in portas:  # Etapa 4 — Kilo: a versão mínima, antes de qualquer mudança na pasta (a porta pedida com um Kilo velho recusa sem criar nada)
-        conferir_o_kilo("kilo" in pedido_de_portas)
-    # A IA do produto: a pedida, ou (na atualização) a que a pasta já tem, ou o Claude. O pedido é conferido aqui (perfil conhecido, o que o
-    # gateway pede, a chave no cofre), antes de qualquer mudança na pasta.
-    modulo_de_ia = perfil_de_ia()
-    ia_pedida = pedidos.get("--ia", "")
-    ia_da_pasta = modulo_de_ia.ia_instalada(destino) if atualizar else ""
-    ia = ia_pedida or ia_da_pasta or modulo_de_ia.PERFIL_PADRAO
-    argumentos_da_ia = (pedidos.get("--endereco", ""), pedidos.get("--modelo-forte", ""), pedidos.get("--modelo-medio", ""),
-                        pedidos.get("--modelo-leve", ""), pedidos.get("--entrada-do-cofre", ""))
-    if ia_pedida or any(argumentos_da_ia):
-        try:
-            modulo_de_ia.preparar_perfil(ia, *argumentos_da_ia)
-        except modulo_de_ia.RecusaDePerfil as recusa:
-            erro(str(recusa))
+    # A IA do produto é sempre o Claude. Uma pasta que usava outra IA só é avisada: nada do projeto é apagado.
+    ia = IA_DO_PRODUTO
+    ia_da_pasta = ia_instalada(destino) if atualizar else ""
+    if ia_da_pasta not in ("", IA_DO_PRODUTO):
+        avisos.append(f"Este produto usava a IA '{ia_da_pasta}'. A troca de IA saiu do Delta-11 em 2026-11-28 e o produto passa a ser marcado com o Claude. "
+                      "Se o arquivo .claude/settings.local.json da pasta ainda tem as variáveis daquela IA, o Claude Code continua usando-a até você apagá-las.")
     caminho = caminho_de_busca_do_terminal()
     conferir_dependencias(caminho)
     conferir_motor()
     if e_windows():
         conferir_o_windows()  # Etapa 3W: o teste de verdade do cercado, antes de mexer em qualquer coisa
-    config_do_kimi_pronta = conferir_a_casa_do_kimi() if "kimi" in portas else ""  # Etapa 2 — Kimi Code: a junção é conferida antes de mexer em qualquer coisa
-    config_do_minimax_pronta = conferir_a_casa_do_minimax() if "minimax" in portas else ""  # Etapa 5 — MiniMax: idem
     if destino.exists():
         conferir_antes_de_mexer(destino, atualizar)
     if atualizar:
@@ -1622,32 +1520,16 @@ def main() -> int:
     passos_do_codex = []
     if "codex" in portas:  # Etapa 1 — Codex
         instalar_a_configuracao_do_codex(destino)
-        passos_do_codex = avisar_do_codex(destino, "codex" in pedido_de_portas)
+        if "codex" in pedido_de_portas:  # o Codex está no backlog desde 2026-11-28: os avisos e os passos dele só saem para quem o pediu (`--portas codex`)
+            passos_do_codex = avisar_do_codex(destino, True)
     da_esteira = instalar_esteira(destino)
-    if "kimi" in portas:  # Etapa 2 — Kimi Code
-        da_esteira = [*da_esteira, *instalar_a_porta_do_kimi(destino, config_do_kimi_pronta)]
-    if "kilo" in portas:  # Etapa 4 — Kilo
-        da_esteira = [*da_esteira, *instalar_a_porta_do_kilo(destino, ia)]
-    if "minimax" in portas:  # Etapa 5 — MiniMax
-        da_esteira = [*da_esteira, *instalar_a_porta_do_minimax(destino, config_do_minimax_pronta)]
     if atualizar:
         registrar_o_que_esta_pela_metade(destino, pela_metade)
     juntar_configuracao(destino)
     juntar_configuracao_local(destino, caminho)
-    # O perfil claude é a instalação de sempre (não escreve nada). Outra IA, ou a volta ao Claude numa pasta que tinha outra, escreve (ou tira)
-    # as variáveis e o comando da chave; sem --ia, a atualização deixa a IA da pasta como está (a configuração local sobrevive à junção acima).
-    if ia_pedida and (ia_pedida != modulo_de_ia.PERFIL_PADRAO or ia_da_pasta not in ("", modulo_de_ia.PERFIL_PADRAO)):
-        try:
-            resumo_da_ia = modulo_de_ia.aplicar_perfil_de_ia(destino, ia, *argumentos_da_ia)
-        except modulo_de_ia.RecusaDePerfil as recusa:
-            erro(f"{recusa} (a pasta já tinha sido mexida; rode de novo)")
-        avisos.extend(resumo_da_ia["avisos"])
-        if ia != modulo_de_ia.PERFIL_PADRAO:
-            avisos.append(f"A IA deste produto é {resumo_da_ia['nome']}: a chave vem na hora do arquivo de chaves do Delta-11 (~/.delta-11/chaves-das-ias.env, entrada {resumo_da_ia['entrada_do_cofre']}), fora do produto, e nada dela foi gravado no produto. "
-                          + modulo_de_ia.LEMBRETE_DO_LIMITE)
     if e_windows():
         preparar_o_windows(destino)  # Etapa 3W
-        da_esteira = [*da_esteira, ".mcp.json"]  # Junção do Windows: o servidor do Delta-11 para o Claude Code entra no commit, como o `mcp.json` do Kimi
+        da_esteira = [*da_esteira, ".mcp.json"]  # Junção do Windows: o servidor do Delta-11 para o Claude Code entra no commit
     desligou_a_automacao = sem_automacao and automacao_da_pasta(destino)  # Etapa 3-nova — o Linux sai
     marcar_versao(destino, atualizar, programa, ia, portas, automacao, sem_automacao)
     if desligou_a_automacao:
@@ -1657,20 +1539,13 @@ def main() -> int:
     if automacao or (atualizar and automacao_da_pasta(destino)):
         da_esteira = [*da_esteira, *instalar_o_fluxo_da_automacao(destino)]
     guardar_no_git(destino, atualizar, da_esteira)
+    ligar_o_vigia_de_fora(destino, programa)
     print(f"OK — Delta-11 v7 {'atualizado' if atualizar else 'instalado'} em {destino} ({quantos} agentes, trava, esteira e aviso de abertura ligados;"
           f" programa de agentes: {programa}; portas: {', '.join(portas)}; ia: {ia}{'; modo de automação' if automacao_da_pasta(destino) else ''}).")
     for aviso in avisos:
         print(f"  Aviso: {aviso}")
     for passo in passos_do_codex:
         print(passo)
-    if "kimi" in portas:  # Etapa 2 — Kimi Code
-        print("Para abrir pelo Kimi Code: rode o atalho `delta11-kimi` desta pasta (no Windows, `delta11-kimi.cmd`); abrir o `kimi` solto abre sem a trava do Delta-11.")
-    if "kilo" in portas:  # Etapa 4 — Kilo
-        for passo in passos_do_kilo(ia):
-            print(passo)
-    if "minimax" in portas:  # Etapa 5 — MiniMax
-        for passo in passos_do_minimax(ia):
-            print(passo)
     if "claude-code" in portas:
         print("Para abrir pelo Claude Code: abra esta pasta no VSCode, abra o painel do Claude e aceite a pergunta de confiança na pasta, se aparecer.")
     print("Abra uma conversa nova pelo programa escolhido para carregar a instalação atualizada. Quem responde é o ATLAS. "

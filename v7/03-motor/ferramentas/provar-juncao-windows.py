@@ -1,17 +1,15 @@
 #!/usr/bin/env python3
 """Prova da junção do Windows (Delta-11 v7): o que os pulsos do Mac não alcançam, rodado de verdade numa máquina Windows (o `windows-latest` do GitHub).
 
-Instala o motor num produto descartável de nome difícil (`Meu Produto Açaí`: espaço e acento), com a casa de mentira (DELTA11_PULSO_CASA: a chave, a foto e a casa do
-Kimi não saem dela) e confere, em ordem:
+Instala o motor num produto descartável de nome difícil (`Meu Produto Açaí`: espaço e acento), com a casa de mentira (DELTA11_PULSO_CASA: a chave e a foto não saem dela) e confere, em ordem:
   1. a instalação de verdade (`instalar.py`) acaba com 0 e põe o que a junção promete: o vigia do Claude Code em forma de argumentos, o `.mcp.json` no git, o
-     `commandWindows` do Codex, o Python em cada porta, os dois atalhos `.cmd` (e o que eles fazem quando rodados de verdade, com um `kimi` e um `kilo` de mentira);
+     `commandWindows` do Codex e o Python em cada porta;
   2. o vigia do Claude Code, no comando EXATO que o `settings.json` do Windows escreve (sem shell, sem PYTHONUTF8): barra o que deve barrar, libera com o carimbo
      o que deve liberar, o Python certo é o que roda, o caminho com acento passa inteiro, e a pergunta "está vivo?" não mata ninguém;
   3. o servidor do Delta-11 como o `.mcp.json` o abre: o pedido carimbado pelo vigia entra uma vez só (repetido, adulterado ou sem carimbo, não), escreve um arquivo com
      acento, e o terminal roda no PowerShell dentro do cercado;
   4. a esteira sem `sh`: o servidor a roda pelo Python, e uma entrega pequena (escrever, entregar, montar a cópia limpa, testar pelo PowerShell, entrar) acaba em ENTROU;
   5. a impressão digital: a foto existe para o produto do Claude Code, e renomear `.delta-11` DE FORA é percebido pelo aviso de abertura e pelo relógio;
-  6. a chave de uma IA: guardada no Gerenciador de Credenciais (a pergunta sem eco é a `getpass`, trocada aqui por uma resposta de mentira) e lida de volta pelo ajudante.
 Só roda no Windows; nos outros sistemas diz que pulou e sai com 0 (as partes que são texto puro estão nos pulsos do Mac).
 Uso: python provar-juncao-windows.py   (sai com 1 se algum caso der o resultado errado)
 """
@@ -123,35 +121,6 @@ def main() -> int:
         config_do_codex = tomllib.loads((produto / ".codex" / "config.toml").read_text(encoding="utf-8"))
         conferir("o `config.toml` do Codex se lê como TOML e o servidor dele usa o Python de quem instalou", config_do_codex["mcp_servers"]["delta11"]["command"] == sys.executable,
                  config_do_codex.get("mcp_servers"))
-        mcp_do_kimi = json.loads((produto / ".kimi-code" / "mcp.json").read_text(encoding="utf-8"))["mcpServers"]
-        config_do_kimi = tomllib.loads((casa / ".delta-11" / "kimi" / "config.toml").read_text(encoding="utf-8"))
-        conferir("o Kimi: o `mcp.json` usa o Python de quem instalou e o `config.toml` da casa dele tem os três vigias com o mesmo Python, e se lê como TOML",
-                 all(m["command"] == sys.executable for m in mcp_do_kimi.values()) and len(config_do_kimi["hooks"]) == 3
-                 and all(Path(h["command"].split(" -I -B ")[0].strip('"')).name == Path(sys.executable).name for h in config_do_kimi["hooks"]), config_do_kimi.get("hooks"))
-        kilo = (produto / ".kilo" / "kilo.jsonc").read_text(encoding="utf-8")
-        conferir("o Kilo: o `kilo.jsonc` e o plugin dizem o Python de quem instalou (barras escapadas no texto do JavaScript)",
-                 json.dumps(sys.executable) in kilo and json.dumps(sys.executable)[1:-1] in (produto / ".kilo" / "plugins" / "delta11-trava.js").read_text(encoding="utf-8"))
-
-        # os dois atalhos de verdade, com um `kimi` e um `kilo` de mentira no caminho de busca
-        falsos = raiz / "programas falsos"
-        falsos.mkdir()
-        for programa, minima in (("kimi", "2.6.3"), ("kilo", "7.8.27")):
-            (falsos / f"{programa}.cmd").write_bytes((f"@echo off\r\nif \"%1\"==\"--version\" (echo {minima}& exit /b 0)\r\necho ARGUMENTOS=%*\r\necho CASA_DO_KIMI=%KIMI_CODE_HOME%\r\n"
-                                                      f"echo KILO_BACKGROUND=%KILO_EXPERIMENTAL_BACKGROUND_SUBAGENTS%\r\ncd\r\n").encode("ascii"))
-        ambiente_dos_atalhos = {**ambiente, "PATH": str(falsos) + os.pathsep + ambiente.get("PATH", ""), "USERPROFILE": str(casa)}
-        for programa in ("kimi", "kilo"):
-            atalho = produto / f"delta11-{programa}.cmd"
-            texto = atalho.read_bytes()
-            feito = subprocess.run(["cmd.exe", "/d", "/c", str(atalho), "um-argumento"], capture_output=True, env=ambiente_dos_atalhos, timeout=60, cwd=raiz)
-            saida = feito.stdout.decode("cp850", errors="replace") + feito.stderr.decode("cp850", errors="replace")
-            conferir(f"o atalho `delta11-{programa}.cmd` real: CRLF intacto, roda o programa como o ATLAS na pasta do produto, com os argumentos do usuário"
-                     + (" e a casa do Delta-11 do Kimi" if programa == "kimi" else " e as duas variáveis do Kilo"),
-                     feito.returncode == 0 and b"\r\n" in texto and b"\n" not in texto.replace(b"\r\n", b"") and "ARGUMENTOS=--agent atlas um-argumento" in saida
-                     and (("CASA_DO_KIMI=" + str(casa / ".delta-11" / "kimi")) in saida if programa == "kimi" else "KILO_BACKGROUND=true" in saida) and "Meu Produto" in saida, saida[-500:])
-        saida_antiga = subprocess.run(["cmd.exe", "/d", "/c", str(produto / "delta11-kimi.cmd")], capture_output=True, env={**ambiente, "PATH": ambiente.get("PATH", "")}, timeout=60, cwd=raiz)
-        conferir("o atalho do Kimi sem o programa `kimi` no computador diz isso em português e sai com 1 (nunca abre o Kimi sem a trava)",
-                 saida_antiga.returncode == 1 and (b"nao esta instalado" in saida_antiga.stderr or shutil.which("kimi") is not None), saida_antiga.stderr[-300:])
-
         # ---------------------------------------------------------------- 2. o vigia do Claude Code, no comando exato do settings.json
         def vigia_de(evento_do_programa: str) -> list[str]:
             """O comando que o `settings.json` escreve para o evento (o primeiro vigia dele), exatamente: o programa e os argumentos, sem shell."""
@@ -300,27 +269,6 @@ def main() -> int:
         volta = subprocess.run([sys.executable, "-I", "-B", str(ganchos / "impressao_digital.py"), "--comparar", str(produto)], capture_output=True, text=True, encoding="utf-8", env=ambiente)
         conferir("com o nome de volta, a comparação não vê mais a ausência de `.delta-11`", ".delta-11 sumiu" not in volta.stdout, volta.stdout[-400:])
 
-        # ---------------------------------------------------------------- 6. a chave de uma IA no Gerenciador de Credenciais
-        ajudante = carregar("ajudante_do_cofre_da_prova", FERRAMENTAS / "chave-do-cofre.py")
-        entrada = f"PULSO_JUNCAO_{os.getpid()}"
-        segredo = "chave-de-mentira-" + os.urandom(6).hex()
-        try:
-            codigo_de_guardar = ajudante.guardar_a_chave(entrada, gaveta=win, perguntar=lambda _pergunta: segredo)
-            ambiente_do_cofre = dict(ambiente)
-            existe = subprocess.run([sys.executable, "-I", "-B", str(FERRAMENTAS / "chave-do-cofre.py"), "--existe", entrada], capture_output=True, text=True, encoding="utf-8", env=ambiente_do_cofre)
-            falta = subprocess.run([sys.executable, "-I", "-B", str(FERRAMENTAS / "chave-do-cofre.py"), "--existe", entrada + "_NAO"], capture_output=True, text=True, encoding="utf-8", env=ambiente_do_cofre)
-            lida = subprocess.run([sys.executable, "-I", "-B", str(FERRAMENTAS / "chave-do-cofre.py"), entrada], capture_output=True, text=True, encoding="utf-8", env=ambiente_do_cofre)
-            conferir("a chave guardada no Gerenciador de Credenciais é achada (`--existe`: 0; entrada que não existe: 1) e o ajudante a imprime inteira, sem mais nada",
-                     codigo_de_guardar == 0 and existe.returncode == 0 and falta.returncode == 1 and lida.returncode == 0 and lida.stdout == segredo + "\n" and not lida.stderr.strip(),
-                     (codigo_de_guardar, existe.returncode, falta.returncode, lida.returncode, lida.stderr[-200:]))
-            vazia = ajudante.guardar_a_chave(entrada + "_VAZIA", gaveta=win, perguntar=lambda _pergunta: "   ")
-            conferir("uma chave em branco não é guardada", vazia == 2 and win.ler_chave_da_ia(entrada + "_VAZIA") == "")
-        finally:
-            win.apagar_credencial(win.alvo_da_chave_da_ia(entrada))
-        perfil = carregar("perfil_de_ia_da_prova", FERRAMENTAS / "perfil_de_ia.py")
-        comando = perfil.comando_da_chave("API_X")
-        conferir("o comando da chave no Windows leva aspas duplas e barras normais (o shell do Claude Code lá é o Git Bash; as aspas simples do `shlex.quote` não valem)",
-                 comando.startswith('"') and '"' in comando[1:] and "\\" not in comando and comando.endswith(" API_X") and "'" not in comando, comando)
 
     print(f"\n{len(falhas)} caso(s) errado(s); {time.monotonic() - inicio:.0f} s")
     return 1 if falhas else 0

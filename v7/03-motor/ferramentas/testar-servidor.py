@@ -228,10 +228,12 @@ def main() -> int:
 
             # ---------- o terminal ----------
             erro, texto = servidor.chamar("terminal", {"comando": "echo oi"}, papel="atlas")
-            conferir("o ATLAS tem o terminal vigiado (2026-11-21): um comando de olhar roda", not erro and "oi" in texto, texto)
-            erro, texto = servidor.chamar("terminal", {"comando": "echo conserto > src/telas/inicio.js"}, papel="atlas")
-            conferir("mas o terminal do ATLAS não grava arquivo: recusa com a frase do vigia, e o arquivo fica como estava",
-                     erro and "vigiado" in texto and "TRAVA DO DELTA-11" in texto and "conserto" not in (p / "src/telas/inicio.js").read_text(encoding="utf-8"), texto)
+            conferir("o ATLAS tem o terminal livre (2026-11-28): um comando roda", not erro and "oi" in texto, texto)
+            erro, texto = servidor.chamar("terminal", {"comando": "echo anotacao > anotacao-do-atlas.txt"}, papel="atlas")
+            conferir("o terminal livre do ATLAS grava na pasta do produto", not erro and (p / "anotacao-do-atlas.txt").is_file(), texto)
+            (p / "anotacao-do-atlas.txt").unlink(missing_ok=True)
+            erro, texto = servidor.chamar("terminal", {"comando": "git commit -am x"}, papel="atlas")
+            conferir("mas o ATLAS não mexe na história do git: recusa com a frase da trava", erro and "TRAVA DO DELTA-11" in texto and "história do git" in texto, texto)
             portas = "python3 -I -B .claude/hooks/delta-11/portas-do-atlas.py"
             erro, texto = servidor.chamar("terminal", {"comando": f"{portas} acao-que-nao-existe"}, papel="atlas")
             conferir("as portas do ATLAS rodam pelo terminal dele, fora do cercado: a resposta é a das portas (a ação que não existe diz as que existem)",
@@ -381,7 +383,7 @@ def main() -> int:
             certo = "só existe no Mac" in str(recusa)
         conferir("fora do Mac a função da tela do app recusa com a frase \"só existe no Mac\" (nada roda)", certo)
 
-        # ---------- Cópias pela esteira (Codex e Kimi): o CRONOS pede a cópia pelo servidor, e a cópia nova tem a proteção das cópias do Claude Code ----------
+        # ---------- Cópias pela esteira (Codex): o CRONOS pede a cópia pelo servidor, e a cópia nova tem a proteção das cópias do Claude Code ----------
         # Um produto à parte, com um git de verdade e a esteira de verdade (a esteira do `p` acima é a de mentira, que só diz "entrou").
         q = raiz / "da-esteira" / "produto"  # a pasta de cima é só dele (o `preparar` põe um processo falso ao lado do produto)
         q.mkdir(parents=True)

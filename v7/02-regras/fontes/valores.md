@@ -1,17 +1,18 @@
 # Valores (os outros textos citam só o nome)
 
-- `estado_max`: 500 tokens — um arquivo de estado.
+- `estado_max`: 500 tokens — referência de tamanho para o arquivo de estado; preserve o sentido das decisões e o critério literal.
 - `estados_carregados`: 2 arquivos — os arquivos de estado mais recentes que o CRONOS carrega.
 - `produto_max`: 300 tokens — um aviso de produto.
 - `aviso_max`: 5 linhas — um aviso.
 - `brief_max`: 3 páginas — um brief.
+- `regras_pequeno_max`: 500 palavras — as regras de um produto pequeno (Camada 2), referência de tamanho.
 - `leitura_max`: 8 páginas — o que um Construtor recebe ao começar: a página, o que o motor acrescenta e o brief.
-- `leitura_alerta`: 6 páginas — o que um Construtor lê no meio do trabalho, além do que recebeu ao começar; passou, encerra.
+- `leitura_alerta`: 6 páginas — referência para o motor medir a leitura adicional durante o trabalho.
 - `luz_max`: 4 páginas — a Luz do produto.
-- `luz_compacta_max`: 1 página — a Luz compacta.
 - `regras_produto_max`: 4 páginas — as regras do produto.
-- `bloqueios_max`: 3 vezes — o mesmo critério bloqueado seguidamente.
+- `bloqueios_max`: 3 vezes — a mesma camada bloqueada seguidamente, por um critério ou por vários.
 - `propostas_luz_max`: 3 vezes — propostas de mudança da Luz que o Destruidor quebra seguidamente.
+- `rotas_min`: 7 rotas — caminhos diferentes que o ATLAS tenta, ao bater num não, antes de chamar o dono.
 - `estado_reprovado_max`: 3 vezes — o mesmo arquivo de estado reprovado seguidamente.
 - `externo_espera`: 4 horas — um serviço externo fora do ar.
 - `correcoes_producao_max`: 3 vezes — tentativas de corrigir o mesmo erro em produção.
@@ -20,8 +21,8 @@
 - `tela_liberada_max`: 4 horas — o mais longe que vai uma hora liberada da tela do computador do dono (no Mac) (motor).
 - `silencio_max`: 30 minutos — um agente sem dar sinal no quadro.
 - `travado_max`: 90 minutos — um agente dando sinal sem avançar.
+- `vigia_de_fora_intervalo`: 2 minutos — de quanto em quanto tempo o vigia de fora da conversa confere o time (motor).
 - `peso_altas_seguidas`: 2 vezes — subidas seguidas do peso da camada.
-- `teste_supremo`: 2 semanas — o produto rodando sozinho na Camada 7.
 - `pequeno_primeira_versao_max`: 30 minutos — produto pequeno, até a primeira versão funcionar.
 - `pequeno_pronto_max`: 4 horas — produto pequeno, até ficar pronto.
 - `medio_primeira_versao_max`: 2 horas — produto médio, a primeira versão.
@@ -31,7 +32,6 @@
 - `sinais_medio_max`: 2 sinais — do modelo do tamanho, num produto médio.
 - `luz_teste_situacoes`: 3 situações — o teste da Luz.
 - `palavras_por_pagina`: 500 palavras — uma página.
-- `pagina_papel_min`: 2 páginas — o menor tamanho da página de um papel.
 - `pagina_papel_max`: 4 páginas — a página montada de um papel.
 - `motor_max`: 2 páginas — o que o motor acrescenta à página de um papel no agente dele (endereços e rotas; não é regra).
 - `frase_repetida_palavras`: 7 palavras — trecho igual que o vigia trava.
@@ -39,11 +39,11 @@
 - `coracao_candidatas_min`: 3 candidatas — versões do componente mais crítico do coração, no mínimo.
 - `coracao_candidatas_max`: 7 candidatas — o teto dessas versões.
 - `primeira_versao_max`: 72 horas — até a primeira candidata do coração funcionar.
-- `vocabulario_min`: 15 termos — o vocabulário da Luz (mínimo).
-- `vocabulario_max`: 30 termos — o vocabulário da Luz (máximo).
+- `vocabulario_max`: 10 termos — as palavras do produto na Luz, quando houver (máximo).
+- `direcoes_min`: 3 direções — o mínimo de propostas visuais que o PIXEL leva ao dono na primeira rodada da Camada 1, para escolher.
+- `direcoes_max`: 5 direções — o teto dessas propostas na primeira rodada (depois, o dono pede quantas quiser).
 - `padroes_min`: 3 padrões — o mínimo, de cada lado, antes de mudar uma regra pelo uso.
 - `correcao_repetida_max`: 2 vezes — a mesma correção numa camada.
 - `painel_leitura_max`: 30 segundos — o tempo para ler o painel de saúde.
-- `recursos_min`: 3 recursos — o que o dono já tem, na entrada.
 - `intervencoes_mes_max`: 1 vez — intervenções por mês depois do Dia 7, que a lei do contador conta.
 - `pedido_pequeno_max`: 30 minutos — um pedido pequeno, do pedido ao resultado, na Camada 7.

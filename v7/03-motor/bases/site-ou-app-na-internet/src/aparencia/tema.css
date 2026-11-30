@@ -1,0 +1,78 @@
+/* O sistema visual do produto (território do PIXEL): neutro, para qualquer produto, e ajustado à cara escolhida na Luz.
+   Cada cor tem um papel só. A cor de ação é uma variável só (--color-acao): o PIXEL a troca pela direção escolhida, e a ação
+   clara sai dela sozinha. Tudo fica exposto ao Tailwind 4 por @theme: bg-fundo, text-texto, rounded-medio, shadow-flutuante... */
+@theme {
+  /* Cores, pelo papel */
+  --color-fundo: #f7f7f8;
+  --color-superficie: #ffffff;
+  --color-linha: #e3e3e8;
+  --color-texto: #1b1b1f;
+  --color-texto-secundario: #5c5c66;
+  --color-acao: #2f5bea;
+  --color-acao-clara: color-mix(in oklab, var(--color-acao) 12%, white);
+  --color-sucesso: #1f7a4d;
+  --color-sucesso-claro: #e3f4ea;
+  --color-aviso: #9a5b00;
+  --color-aviso-claro: #fdf1dc;
+  --color-perigo: #c02d2d;
+  --color-perigo-claro: #fbe5e5;
+
+  /* Tipografia: cinco tamanhos e três pesos */
+  --text-legenda: 12px;
+  --text-legenda--line-height: 16px;
+  --text-pequeno: 14px;
+  --text-pequeno--line-height: 20px;
+  --text-corpo: 16px;
+  --text-corpo--line-height: 24px;
+  --text-titulo: 20px;
+  --text-titulo--line-height: 28px;
+  --text-destaque: 28px;
+  --text-destaque--line-height: 36px;
+  --font-weight-normal: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+
+  /* Espaço de 4 em 4 (p-1 = 4px, p-2 = 8px, p-4 = 16px...) */
+  --spacing: 4px;
+
+  /* Cantos */
+  --radius-pequeno: 6px;
+  --radius-medio: 10px;
+  --radius-grande: 14px;
+
+  /* Sombra: só no que flutua (menu, janela, gaveta, dica, aviso flutuante) */
+  --shadow-flutuante: 0 8px 24px rgb(0 0 0 / 0.12), 0 2px 6px rgb(0 0 0 / 0.08);
+
+  /* Movimento */
+  --default-transition-duration: 150ms;
+  --default-transition-timing-function: cubic-bezier(0.2, 0, 0, 1);
+}
+
+@layer base {
+  body {
+    background-color: var(--color-fundo);
+    color: var(--color-texto);
+    font-size: var(--text-corpo);
+    line-height: var(--text-corpo--line-height);
+  }
+
+  /* O anel de foco: sempre visível para quem usa o teclado */
+  :focus-visible {
+    outline: 2px solid var(--color-acao);
+    outline-offset: 2px;
+  }
+
+  /* Quem pede menos movimento recebe o mesmo retorno, sem deslocamento */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      /* biome-ignore lint/complexity/noImportantStyles: o pedido de menos movimento vence qualquer transição das peças */
+      animation-duration: 0.01ms !important;
+      /* biome-ignore lint/complexity/noImportantStyles: idem */
+      animation-iteration-count: 1 !important;
+      /* biome-ignore lint/complexity/noImportantStyles: idem */
+      transition-duration: 0.01ms !important;
+    }
+  }
+}

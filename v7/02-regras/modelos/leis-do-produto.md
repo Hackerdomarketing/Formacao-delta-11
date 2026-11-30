@@ -9,6 +9,7 @@ Toda lei do produto roda onde o produto roda, ou num serviço que roda sozinho; 
 | Territórios | Mudança fora da pasta do território de quem a fez (com a exceção que a tabela de territórios dá) | 2 |
 | Segredo fora do código | Senha ou chave escrita no código em vez de chamada do cofre | 2 |
 | Ambiente do dono | A esteira publica cada mudança no ambiente do dono; trava publicação ao público antes do selo da Camada 4 (produto já público: vai ao público o que passou no ambiente do dono) | 2 |
+| Ritmo | Ciclo da tabela dos ciclos (cópia de segurança, renovação do que expira, conferência das integrações, limpeza) que não rodou no seu tempo, sem aviso | 4 |
 | Alarme e relato de erros | Erro em produção, ou esteira fora do ar, que não acorda o SCOUT nem chega ao canal de avisos; o alarme repete enquanto o erro continuar | 4 |
 | Volta atrás | Versão publicada quebrada que continua no ar; migração sem caminho de volta | 4 |
 | Registro de eventos | Evento importante que não fica registrado de forma consultável | 4 |

@@ -65,7 +65,7 @@ CERCADOS = ("mxc", "srt-win")
 # Cada item: (de onde parte, caminho). "casa" = perfil do usuário, "appdata" = AppData\Roaming, "localappdata" = AppData\Local.
 LEITURA_PROIBIDA = (
     ("casa", ".ssh"), ("casa", ".aws"), ("casa", ".azure"), ("casa", ".config/gh"), ("casa", ".config/gcloud"), ("casa", ".docker"),
-    ("casa", ".npmrc"), ("casa", ".netrc"), ("casa", ".gnupg"), ("casa", ".claude"), ("casa", ".codex"), ("casa", ".kimi-code"),
+    ("casa", ".npmrc"), ("casa", ".netrc"), ("casa", ".gnupg"), ("casa", ".claude"), ("casa", ".codex"),
     ("casa", ".delta-11"), ("casa", ".secretctl"), ("casa", ".kube"), ("casa", ".git-credentials"), ("casa", ".pypirc"),
     ("casa", ".cargo/credentials.toml"), ("casa", "NTUSER.DAT*"),
     # as lojas de senhas do próprio Windows (README: "Windows' own stores")
@@ -881,8 +881,7 @@ def comando_do_python() -> str:
 def comando_do_vigia(programa: str, vigia: str, pasta_do_produto: str | Path, python: str | None = None, motor_comum: str = ".claude/hooks/delta-11") -> str:
     """O comando completo de um vigia no Windows, sem depender de `$CLAUDE_PROJECT_DIR`, de `$(git rev-parse ...)` nem do Git Bash: o caminho
     inteiro do Python e do vigia, e o programa dito no fim (`trava.py claude-code`). Quem o usa é o Codex, que roda o vigia pelo `cmd`
-    (o `commandWindows`, por `comando_do_codex_no_windows`). O Claude Code usa a forma de argumentos (`vigia_em_forma_de_argumentos`), e o
-    Kimi e o Kilo montam o comando deles com `comando_do_python()` (o instalador).
+    (o `commandWindows`, por `comando_do_codex_no_windows`). O Claude Code usa a forma de argumentos (`vigia_em_forma_de_argumentos`).
 
     FATO (código do Codex, tag `rust-v0.170.0`, `codex-rs/hooks/src/engine/command_runner.rs`, https://github.com/openai/codex/blob/rust-v0.170.0/codex-rs/hooks/src/engine/command_runner.rs):
     no Windows, sem programa de terminal configurado, o Codex roda `cmd.exe /C` e entrega a linha embrulhada em mais um par de aspas (`raw_arg`), de modo que
@@ -908,6 +907,18 @@ def vigia_em_forma_de_argumentos(programa: str, vigia: str, pasta_do_produto: st
 def comando_do_codex_no_windows(vigia: str, pasta_do_produto: str | Path, python: str | None = None) -> str:
     """O valor do `commandWindows` do vigia do Codex (Etapa 1; a ligação acontece na junção): o Codex roda o vigia pelo `cmd` no Windows."""
     return comando_do_vigia("codex", vigia, pasta_do_produto, python)
+
+
+def abrir_a_pagina(pagina: Path) -> bool:
+    """Abre uma página (o painel do dono) no navegador padrão, como dois cliques no arquivo: `os.startfile`, sem shell.
+    FATO (https://docs.python.org/3/library/os.html#os.startfile): só existe no Windows. Fora dele, não abre (devolve False)."""
+    if os.name != "nt":
+        return False
+    try:
+        os.startfile(str(pagina))  # noqa: S606 (o caminho é do próprio motor, nunca de fora)
+    except OSError:
+        return False
+    return True
 
 
 # ----------------------------------------------------------------------------------------------------------------------------

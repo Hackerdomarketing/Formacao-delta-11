@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Relógio do motor (gancho depois de cada ferramenta): dá a hora a quem não tem terminal (ARQUITETO, Documentador) e a quem conduz
+"""Relógio do motor (gancho depois de cada ferramenta): dá a hora a quem não tem terminal (ARQUITETO, PESQUISADOR, Documentador) e a quem conduz
 (ATLAS, CRONOS, com o terminal vigiado só para olhar), para medir as esperas das regras e anotar o tempo no quadro. Ao ATLAS, diz também o que o motor sabe
 de cada CRONOS desta conversa: com sinal (a conversa dele, ou a dos agentes que ele chamou, mudou há menos de
 `silencio_max`) ou sem sinal, e travado (a linha de um agente dele parada há mais de `travado_max`); é por isso, e não
@@ -8,7 +8,7 @@ pelo quadro, que o vigia decide se um CRONOS caiu. Ao CRONOS e ao ATLAS, diz o t
 os quadros, também os selados, para o limite que sobra a cada bloco. Todo tempo é o do Mac acordado: depois de um sono, diz ao
 ATLAS quanto o Mac dormiu, para ele conferir o vigia na hora; e diz a ele o quadro com linhas "trabalhando" sem CRONOS vivo
 (o trabalho parado no meio). Ao Documentador, que não tem terminal, diz quantas palavras e tokens tem o arquivo que ele
-acabou de escrever, para `estado_max` e `luz_compacta_max`."""
+acabou de escrever, para a referência `estado_max`."""
 import json
 import sys
 import time
@@ -81,10 +81,9 @@ try:
                 if not reg.ativo(r):
                     return "trabalhando, SEM SINAL há silencio_max: caiu"
                 parados = reg.travados(r, raiz)
-                if parados and reg.quadro_se_mexe(r, raiz):
-                    return (f"trabalhando, com agente parado ({', '.join(parados)}) e outros vivos: mande ao CRONOS, por mensagem, que troque só esse "
-                            "agente; não pare o CRONOS (pará-lo para os agentes vivos dele)")
-                return f"trabalhando, TRAVADO (linha parada há mais de travado_max: {', '.join(parados)}): caiu" if parados else "trabalhando, com sinal"
+                if parados:
+                    return f"trabalhando, com sinal. Linha antiga ({', '.join(parados)}): confira a atividade do agente antes de decidir se precisa de substituição"
+                return "trabalhando, com sinal"
             estados = [f"{r.get('quadro')} (agentId {r.get('agente')}): " + estado(r)
                        for r in reg.registros() if r.get("sessao") == sessao and r.get("agente") and r.get("trabalhando") and reg.roda(r.get("pid", 0), r.get("motor", ""), r.get("sessao", ""))]
             if estados:

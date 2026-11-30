@@ -1004,8 +1004,8 @@ def instalar_o_v7(destino: Path, programa: str, caminho: str, instalador, volta:
         da_esteira = instalador.instalar_esteira(destino)
         instalador.juntar_configuracao(destino)
         instalador.juntar_configuracao_local(destino, caminho)
-        # A passagem instala com a IA padrão (o Claude, que não escreve nada na configuração local); outra IA, depois, com trocar-ia.py.
-        instalador.marcar_versao(destino, False, programa, instalador.perfil_de_ia().PERFIL_PADRAO)
+        # A passagem instala com a IA do produto, o Claude (a troca de IA saiu do Delta-11 em 2026-11-28).
+        instalador.marcar_versao(destino, False, programa, instalador.IA_DO_PRODUTO)
     except SystemExit as saida:
         raise Falhou("o instalador do v7 recusou a instalação (o motivo está acima)") from saida
     relato["agentes"] = quantos

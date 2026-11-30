@@ -69,6 +69,39 @@ def de_fora(raiz: Path) -> tuple[list[str], set[str], list[str]]:
     return saida, remotos, pendentes
 
 
+def vigia_de_fora(raiz: Path, mapa: dict) -> list[str]:
+    """O que o vigia de fora da conversa (vigia-de-fora.py) achou, e se ele mesmo parou de dar sinal ou foi desligado (a lei "Sinal de vida").
+    Só fala de um vigia que o instalador ligou (a ficha `vivos/vigia/ficha.json`)."""
+    pasta = AQUI / "vivos" / "vigia"
+    try:
+        ficha = json.loads((pasta / "ficha.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    frases = []
+    if ficha.get("ficha") and not Path(ficha["ficha"]).is_file():
+        frases.append("- O vigia de fora da conversa foi desligado deste computador: com a conversa fechada, uma queda não chega ao dono. "
+                      "Avise o dono; quem mantém o Delta-11 roda `instalar.py --atualizar <pasta do produto>`.")
+    try:
+        dado = json.loads((pasta / "sinal.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        dado = {}
+    intervalo = int(ficha.get("intervalo_minutos") or mapa.get("vigia_de_fora_intervalo_minutos") or 0)
+    parado = reg.acordado_desde(float(dado.get("quando") or (pasta / "ficha.json").stat().st_mtime)) / 60
+    if intervalo and parado > 3 * intervalo and not frases:
+        frases.append(f"- O vigia de fora da conversa parou de dar sinal há {int(parado)} minutos: com a conversa fechada, uma queda não chega ao dono. "
+                      f"Avise o dono; o registro dele está em {ficha.get('registro', '?')}.")
+    for falha in dado.get("falhas") or []:
+        frases.append(f"- O vigia de fora não conseguiu conferir uma parte ({falha}).")
+    for queda in dado.get("quedas") or []:
+        frases.append(f"- O vigia de fora viu: {queda}")
+    if (raiz / ".delta-11" / "painel" / "painel.html").is_file():
+        frases.append("- O painel do dono está em `.delta-11/painel/painel.html` (o vigia de fora refaz os dados dele sozinho; a página de estado, "
+                      "`.delta-11/estado.html`, continua gravada).")
+    elif (raiz / ".delta-11" / "estado.html").is_file():
+        frases.append("- A página de estado do dono está em `.delta-11/estado.html` (o vigia de fora a refaz sozinho).")
+    return frases
+
+
 def main() -> None:
     try:
         pedido = motor.ler(aceita_vazio=True)  # pelo tradutor do programa dito no comando
@@ -98,6 +131,23 @@ def main() -> None:
     else:
         cabeca = "Situação do produto, contada pelo motor do Delta-11 ao abrir esta conversa (nenhum CRONOS desta conversa está vivo):"
     linhas = [cabeca]
+    if pedido.get("motor") == "codex":
+        herdados = []
+        for nome in sorted(mapa["agentes"]):
+            papel = raiz / ".codex" / "agents" / f"{nome}.toml"
+            if not papel.is_file() or papel.is_symlink():
+                continue
+            try:
+                with papel.open(encoding="utf-8") as arquivo:
+                    cabecalho = arquivo.read(4096).partition("developer_instructions =")[0]
+            except (OSError, UnicodeError):
+                continue
+            if ("# família ausente no catálogo da instalação" in cabecalho.splitlines()
+                    and not re.search(r"^\s*model\s*=", cabecalho, flags=re.MULTILINE)):
+                herdados.append(nome)
+        if herdados:
+            linhas.append("- Na instalação, faltou a família de modelo no catálogo do Codex para estes papéis: "
+                          + ", ".join(herdados) + ". Eles usam o modelo da conversa.")
     for vivo in desta:
         linhas.append(f"- O CRONOS de {vivo.get('quadro')} trabalha nesta conversa: agentId {vivo.get('agente')} (fale com ele por mensagem).")
     if origem in ("clear", "compact"):  # a mesma conversa: o CRONOS que terminou nela ainda acorda por mensagem
@@ -125,19 +175,19 @@ def main() -> None:
         abertura = (pasta / "abertura.md").read_text(encoding="utf-8") if (pasta / "abertura.md").is_file() else ""
         chamada = re.search(r"^chamada ao dono\W*:\s*(.+)$", abertura, re.IGNORECASE | re.MULTILINE)
         if chamada and situacao.startswith("esperando o dono"):
-            linhas.append(f"  Chamada ao dono que o ARQUITETO deixou na abertura: {chamada.group(1).strip()}")
+            linhas.append(f"  Chamada ao dono registrada na abertura: {chamada.group(1).strip()}")
     if not abertos:
         linhas.append("- Nenhuma camada ou pedido aberto no quadro.")
     for frase in reg.parados_no_meio(raiz):  # a conversa fechou com agentes trabalhando: "esperando o dono" não esconde isso
         linhas.append(f"- Trabalho parado no meio em {frase}: ligue um CRONOS do quadro, que segue por ele.")
+    linhas += vigia_de_fora(raiz, mapa)  # a lei "Sinal de vida": o vigia de fora que parou de dar sinal é dito aqui
     atualizado = raiz / ".delta-11" / "motor" / "atualizado-com-camada-aberta.md"
-    aberturas = [a.stat().st_mtime for a in quadro.glob("*/abertura.md")] if quadro.is_dir() else []
     tratada = any(a.stat().st_mtime > atualizado.stat().st_mtime and "motor atualizado: tratado" in a.read_text(encoding="utf-8", errors="replace").lower()
                   for a in quadro.glob("*/abertura.md")) if atualizado.is_file() and quadro.is_dir() else False
     if atualizado.is_file() and not tratada:
         resumo = " / ".join(l.strip("- ").strip() for l in atualizado.read_text(encoding="utf-8").splitlines()[1:8] if l.strip())
-        linhas.append("- O motor foi atualizado com trabalho pela metade; leve ao ARQUITETO o que ficou pela metade (ele decide pelo modelo do tamanho "
-                      f"e abre a camada no caminho novo): {resumo}")
+        linhas.append("- O motor foi atualizado com trabalho pela metade. A lista descreve o instante da atualização. Para retomar, leve ao CRONOS a lista e os recibos posteriores. Ele confere o que ainda falta, consulta o ARQUITETO se o produto for grande "
+                      f"e registra a retomada na camada atual ou, se o caminho mudou, na reabertura: {resumo}")
     if (raiz / ".delta-11" / "anterior-v6" / "PONTO-DE-PARTIDA.md").is_file() and not (raiz / ".delta-11" / "luz.md").is_file():
         linhas.append("Este produto veio do Delta-11 antigo. Antes de começar a Luz, leia `.delta-11/anterior-v6/PONTO-DE-PARTIDA.md` e comece a conversa da Luz "
                       "pelo meio: mostre ao dono, em poucas linhas, o que o produto é e onde parou, e peça que ele confirme ou corrija.")
@@ -145,7 +195,7 @@ def main() -> None:
     dos_comandos = comandos.read_text(encoding="utf-8", errors="replace").splitlines() if comandos.is_file() else []
     if not all(any(re.match(rf"\s*{chave}\s*:\s*\S", l) for l in dos_comandos) for chave in ("testar", "testes")):
         linhas.append("- esteira-comandos.txt ainda não tem as linhas `testar:` e `testes:`: a esteira recusa tudo até os comandos serem escritos "
-                      "(quem os escreve: o BACK, ou o Construtor único do caminho pequeno).")
+                      "(quem os escreve: o BACK).")
         if (raiz / ".delta-11" / "motor" / "esteira-propria-trocada.md").is_file():
             linhas.append("- A esteira que o produto tinha construído foi trocada pela do motor: os testes e pulsos antigos dela continuam no código "
                           "(um pedido os tira, ou o `testar:` os chama).")
@@ -176,7 +226,7 @@ def main() -> None:
                 linhas.insert(1, "- " + digital.frase_do_aviso(mudou))
     except Exception as erro:
         linhas.insert(1, f"- Não deu para conferir a impressão digital do produto ({type(erro).__name__}: {erro}): avise o dono antes de seguir.")
-    # Cópias pela esteira (Codex e Kimi): as cópias órfãs que a esteira criou saem (a esteira, com o programa dela, diz o que tirou e o que ficou esperando decisão)
+    # Cópias pela esteira (Codex): as cópias órfãs que a esteira criou saem (a esteira, com o programa dela, diz o que tirou e o que ficou esperando decisão)
     sinais_de_copias = raiz / ".delta-11" / "esteira" / "copias"
     if sinais_de_copias.is_dir() and any(sinais_de_copias.glob("*.json")) and (AQUI / "esteira.py").is_file():
         try:
@@ -186,6 +236,11 @@ def main() -> None:
             pass
     linhas.append(f"Hora agora: {time.strftime('%Y-%m-%d %H:%M %z')}. (silencio_max = {silencio} minutos)")
     print("\n".join(linhas))
+    try:  # o painel do dono abre no navegador ao começar a conversa, no máximo uma vez a cada 8 horas (painel.py); nunca falha a conversa
+        import painel
+        painel.abrir_na_conversa(raiz, motor.gaveta_do_sistema())
+    except Exception:
+        pass
 
 
 if __name__ == "__main__":

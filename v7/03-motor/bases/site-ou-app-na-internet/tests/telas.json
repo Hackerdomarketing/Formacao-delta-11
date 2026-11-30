@@ -1,0 +1,12 @@
+{
+  "telas": [
+    {
+      "nome": "inicio",
+      "endereco": "/",
+      "estados": [],
+      "tem_de_aparecer": ["Produto"]
+    }
+  ],
+  "ligacoes": [],
+  "tarefas": []
+}

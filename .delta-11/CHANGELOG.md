@@ -19,6 +19,68 @@
 
 ---
 
+## Delta-11 v7.1.0 (2026-11-30) — o design é o produto, o ATLAS resolve o caminho e só o Claude Code
+
+### Por que existe
+
+A v7.0 levava o produto pelas 7 camadas, mas o primeiro produto real mostrou três problemas. O time parava esperando o
+dono em passos que ele já tinha decidido. As telas saíam funcionando, mas abaixo do que um cliente aceita, e design não
+é detalhe: design é o produto. E o sistema pesava com portas de IA que quase ninguém usava. A v7.1 corrige os três.
+
+### O que mudou
+
+- **Só o Claude Code.** Saíram as portas do Kimi, do Kilo e do MiniMax e a troca de IA (`--ia` e os perfis de outras
+  IAs). A porta do Codex continua instalada, parada até uma próxima versão. Num produto que tinha as portas velhas, a
+  atualização avisa o que ficou velho na pasta e não apaga nada do projeto.
+- **O ATLAS resolve o próprio caminho.** Ao bater num "não", ele tenta outros caminhos antes de chamar você. O que você
+  aprova, ele roda: você não digita comando. Ele conta o andamento em três linhas, só quando há novidade. Só ele roda
+  fora da caixa de areia e lê o cofre e os `.env` do produto; os construtores continuam presos nela.
+- **Peças prontas.** Cada tipo de produto tem uma base pronta e um cardápio de peças. O papel novo PESQUISADOR procura a
+  peça mais usada hoje para o que a base não cobre.
+- **O design é o produto.** O PIXEL é o dono da experiência. Na primeira conversa (a Luz), num produto com tela, ele faz
+  de 3 a 5 protótipos que funcionam, feitos com as mesmas peças do produto, e o ATLAS os abre no seu navegador: você
+  escolhe vendo e pede mudanças na hora, como numa conversa de desenho. A direção aprovada vira o começo do produto, sem
+  ser refeita: na Camada 2 ela entra pela esteira, revisada pelo Inspetor. Num produto que já existe, os protótipos
+  nascem de uma cópia dele, e só as telas que mudaram entram.
+- **O teste das telas.** Da Camada 3 em diante, a esteira clica cada tela, tira fotos no computador e no celular e conta
+  os cliques de cada tarefa.
+- **O painel volta.** O "Centro de comando" abre ao começar a conversa e quando algo pede você.
+- **"Pronto" é o automático ligado e você testou**, sem tempo de espera fixo.
+- **Menos regra.** O Selador bloqueia só por uma lista fechada de seis casos; todo outro relato é achado. As regras do
+  time foram cortadas pelo que é fronteira, resultado ou separação de papéis.
+
+### O que precisa
+
+- O **Node** (22.12 ou mais nova) já na primeira conversa de um produto com tela: é nele que o ATLAS instala, uma vez só,
+  as peças dos protótipos.
+
+### Como testar e atualizar
+
+A v7.1.0 passou em todos os testes automáticos do Delta-11 no Mac: o vigia das regras (57 fontes, 17 páginas), a
+montagem dos 18 agentes, a conferência (62 casos), o vigia (79 quebras plantadas), a trava (468 casos), a esteira, o
+instalador, os motores e o servidor. Também passou por uma simulação de ponta a ponta dos protótipos: a instalação única,
+três direções, uma tela com dados de exemplo e a direção escolhida montando dentro do produto.
+
+**Ainda sem prova:** o Windows de verdade na v7.1, e a esteira recebendo uma direção inteira num produto real. Estas
+duas provas vêm na próxima versão.
+
+Para atualizar um produto do v7, depois de atualizar esta pasta:
+
+```bash
+cd ~/Documents/VSCODE/Formacao-delta-11
+git pull
+bash novo-produto-v7.sh --atualizar <pasta-do-produto>
+```
+
+Depois, abra uma conversa nova no produto.
+
+### Commits desta versão
+
+O commit que acrescenta esta entrada publica as pastas `v7/02-regras` e `v7/03-motor` e leva a marca `v7.1.0`. A origem
+é a oficina `construcao-delta-11`; o hash da fonte está na mensagem do commit.
+
+---
+
 ## Atualização do v7 (2026-11-25) — Codex como ATLAS, no Orca e na linha de comando
 
 ### Por que existe

@@ -16,6 +16,8 @@ Você é um agente novo, sem histórico, chamado pelo Selador para um teste. Voc
 **Não faz:** adivinha; procura fora dessa pasta (a trava barra); pede as respostas.
 **Resultado vai para:** o Selador, na sua resposta final: cada pergunta, a sua resposta e o trecho que a apoia.
 
+Modelos previstos para este papel: Sonnet no Claude Code e Terra no Codex.
+
 ---
 
 ## Onde você escreve e lê (o motor do Delta-11)

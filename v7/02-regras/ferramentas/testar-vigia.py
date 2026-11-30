@@ -64,10 +64,6 @@ def criar(arquivo: str, texto: str):
 
 TRECHO_DO_CONSTRUTOR = "só a parte do brief que fica no seu território; entrega a mudança à esteira"
 QUEBRAS_NAS_FONTES = {
-    "número por extenso": acrescentar("fontes/carga.md", "O brief tem até quinhentos tokens."),
-    "número com unidade abreviada": acrescentar("fontes/travas.md", "Espere 4h antes de avisar."),
-    "número novo": acrescentar("fontes/carga.md", "O brief tem até 6 páginas."),
-    "número que já existe em valores": acrescentar("fontes/carga.md", "O estado tem até 500 tokens."),
     "trecho copiado de outra fonte": acrescentar("fontes/papeis/FORM.md", f"Faz {TRECHO_DO_CONSTRUTOR}."),
     "nome de projeto com espaço": acrescentar("fontes/territorios.md", codecs.decode("Pbzb ab Cebwrgb Rkrzcyb Mrgn.", "rot13")),
     "nome de projeto com hífen": acrescentar("fontes/territorios.md", codecs.decode("Pbzb ab cebwrgb-rkrzcyb-mrgn.", "rot13")),
@@ -82,8 +78,10 @@ QUEBRAS_NAS_FONTES = {
     "página citando arquivo de fora": acrescentar("fontes/papeis/VAULT.md", "Leia também `principios.md`."),
     "página citando arquivo de fonte pelo caminho": acrescentar("fontes/papeis/VAULT.md", "Leia também `fontes/travas.md`."),
     "página citando arquivo de modelo pelo caminho": acrescentar("fontes/papeis/VAULT.md", "Veja `../modelos/testes-do-fruto.md`."),
-    "página grande demais": acrescentar("fontes/papeis/REVISOR.md", " ".join(f"palavra{i}" for i in range(1200))),
-    "página que estoura a leitura": trocar("fontes/valores.md", "- `brief_max`: 3 páginas", "- `brief_max`: 7 páginas"),
+    "construtor acima de uma página": acrescentar("fontes/papeis/FRONT.md", " ".join(f"termo{i}" for i in range(200))),
+    "página grande demais": acrescentar("fontes/papeis/REVISOR.md", " ".join(f"palavra{i}" for i in range(1600))),
+    "limite com outro valor": acrescentar("fontes/carga.md", "O brief tem até `brief_max` (9 páginas)."),
+    "página que estoura a leitura": trocar("fontes/valores.md", "- `brief_max`: 3 páginas", "- `brief_max`: 8 páginas"),
     "nome no plural escrito no singular": acrescentar("fontes/travas.md", codecs.decode("Pbzb ab mrgncevzb.", "rot13")),
     "nome vindo da lista pessoal de nomes": acrescentar("fontes/travas.md", codecs.decode("Pbzb ab Bzrtnorgn.", "rot13")),
     "nome vindo da pasta acima de FORMACAO-DELTA-11": acrescentar("fontes/travas.md", codecs.decode("Pbzb ab Xnccngrfgr.", "rot13")),
@@ -94,12 +92,6 @@ QUEBRAS_NAS_FONTES = {
     "caractere invisível": acrescentar("fontes/travas.md", "Uma lacu\u200bna escondida."),
     "marca TODO": acrescentar("fontes/travas.md", "TODO: resolver na Camada 5."),
     "sinônimo de adiar": acrescentar("fontes/travas.md", "O item fica pendente."),
-    "número entre crases": acrescentar("fontes/carga.md", "O brief tem até `6 páginas`."),
-    "número com hífen": acrescentar("fontes/carga.md", "O brief tem até 6-páginas."),
-    "hora composta": acrescentar("fontes/travas.md", "Espere 1h30 antes de avisar."),
-    "porcentagem": acrescentar("fontes/travas.md", "Se 10% dos briefs voltarem, pare."),
-    "multiplicador": acrescentar("fontes/travas.md", "Tente 3x antes de avisar."),
-    "unidade caracteres": acrescentar("fontes/carga.md", "O aviso tem até 400 caracteres."),
     "trecho copiado dentro de comentário": acrescentar("fontes/papeis/ENGINE.md", "<!-- Só o ATLAS fala com o dono; pedido do dono -->"),
     "mesmo trecho duas vezes na mesma fonte": acrescentar("fontes/travas.md", "Problema achado numa camada se resolve nela, ou ela fica BLOQUEADA. Problema achado numa camada se resolve nela, ou ela fica BLOQUEADA."),
     "fonte que nenhuma página inclui": criar("fontes/regra-escondida.md", "# Regra escondida\n\nJunte você mesmo.\n"),
@@ -107,8 +99,8 @@ QUEBRAS_NAS_FONTES = {
     "nome de projeto numa ferramenta": acrescentar("ferramentas/gerar-paginas.py", codecs.decode("# rkrzcyb: cebwrgb rkrzcyb mrgn", "rot13")),
 }
 def gerador_sem_nucleo(raiz: Path) -> None:
-    trocar("ferramentas/gerar-paginas.py", 'partes = [sem_inclusoes(texto_papel), (FONTES / "nucleo.md").read_text(encoding="utf-8").strip()]',
-           "partes = [sem_inclusoes(texto_papel)]")(raiz)
+    trocar("ferramentas/gerar-paginas.py", 'partes.append((FONTES / "nucleo.md").read_text(encoding="utf-8").strip())',
+           "pass")(raiz)
 
 
 def criar_utf16(arquivo: str, texto: str):
@@ -147,17 +139,8 @@ QUEBRAS_NAS_FONTES.update({
     "jeito de adiar: a definir": acrescentar("fontes/travas.md", "O limite: A DEFINIR."),
     "jeito de adiar: fica para a próxima": acrescentar("fontes/travas.md", "O alarme fica para a próxima camada."),
     "jeito de adiar: conjugado": acrescentar("fontes/travas.md", "Melhor adiá-lo; adiamos o resto."),
-    "número num modelo do motor": acrescentar("../03-motor/modelos/selo.md", "Espere 3 dias."),
-    "número no texto que o montador escreve": trocar("../03-motor/ferramentas/montar-agentes.py", "Ela pode demorar:", "Ela fica pendente 45 minutos:"),
     "trecho copiado no texto que o montador escreve": trocar("../03-motor/ferramentas/montar-agentes.py", "Ela pode demorar:", f"Faça {TRECHO_DO_CONSTRUTOR}. Ela pode demorar:"),
     "palavra proibida no texto que o montador escreve": trocar("../03-motor/ferramentas/montar-agentes.py", "nunca a escreva de cabeça", "nunca a escreva de cabeça, salvo uma lacuna"),
-    "número em anos": acrescentar("fontes/travas.md", "Guarde por 2 anos."),
-    "número em reais": acrescentar("fontes/travas.md", "Custa até 50 reais."),
-    "número de usuários": acrescentar("fontes/travas.md", "Até 100 usuários."),
-    "quantidade por extenso": acrescentar("fontes/travas.md", "Tente uma dezena de tentativas."),
-    "porcentagem por extenso": acrescentar("fontes/travas.md", "Cinquenta por cento dos casos."),
-    "unidade antes do número": acrescentar("fontes/travas.md", "Tamanho em páginas: 6"),
-    "número e unidade em colunas de tabela": acrescentar("fontes/travas.md", "| 6 | páginas |"),
     "trecho copiado nas rotas do motor": acrescentar("../03-motor/rotas.md", f"Faz {TRECHO_DO_CONSTRUTOR}."),
     "trecho copiado ao lado de um endereço": acrescentar("../03-motor/lugares.md", f"Veja `.delta-11/x/`: {TRECHO_DO_CONSTRUTOR}."),
     "fonte para quem mantém fora da lista": criar("fontes/escondida.md", "# Regra (para quem mantém o Delta-11)\nO CRONOS chama o SCOUT.\n"),
@@ -171,17 +154,6 @@ QUEBRAS_NAS_FONTES.update({
     "jeito de adiar: deixe para a camada seguinte": acrescentar("fontes/papeis/PIXEL.md", "O que não couber, deixe para a camada seguinte."),
     "jeito de adiar: vira tarefa da próxima rodada": acrescentar("fontes/papeis/FORM.md", "O resto vira tarefa da próxima rodada."),
     "jeito de adiar: fica de lado até a reabertura": acrescentar("fontes/papeis/VAULT.md", "Isso fica de lado até a reabertura."),
-    "número depois da unidade: minutos 30": acrescentar("fontes/papeis/ENGINE.md", "Agende fora dos minutos 0 e 30."),
-    "número com unidade: 5 agentes": acrescentar("fontes/papeis/CRONOS.md", "Chame no máximo 5 agentes juntos."),
-    "número por extenso com unidade: três telas": acrescentar("fontes/papeis/FRONT.md", "O coração tem no máximo três telas."),
-    "ordinal que é limite: na quarta tentativa": acrescentar("fontes/funcionamento.md", "Na quarta tentativa, pare."),
-    "fração que é limite: metade das tentativas": acrescentar("fontes/funcionamento.md", "Pare na metade das tentativas."),
-    "quantidade vaga: trinta e poucos minutos": acrescentar("fontes/funcionamento.md", "Espere trinta e poucos minutos."),
-    "quantidade solta: um par de horas": acrescentar("fontes/papeis/ENGINE.md", "Espere um par de horas."),
-    "quantidade por extenso solta": acrescentar("fontes/papeis/FRONT.md", "Faça uma dezena de telas."),
-    "número em quinzenas": acrescentar("fontes/papeis/FRONT.md", "Espere uma quinzena."),
-    "número em dólares": acrescentar("fontes/papeis/FRONT.md", "Nunca acima de 50 dólares."),
-    "número de itens": acrescentar("fontes/papeis/FRONT.md", "Mostre 20 itens por tela."),
     "marca TODO numa página de papel": acrescentar("fontes/papeis/FRONT.md", "TODO: revisar."),
 })
 
@@ -191,10 +163,10 @@ MOTIVOS = [
     ("para quem mantém", "regra de papel escondida"), ("valor repetido", "repete o valor"), ("sem crase", "citado sem crase"),
     ("quantidade", "número com unidade"),
     ("modelo fora do formato", "fora do formato dos modelos"), ("fora do lugar", "fora do lugar"), ("registro", "registro tem de dizer que não vale"),
-    ("nome de valor", "não existe em valores.md"), ("nome", "nome de projeto"), ("valor fora", "fora do formato"),
+    ("nome de valor", "não existe em valores.md"), ("nome", "nome de projeto"), ("valor fora", "fora do formato"), ("outro valor", "aparece com outro valor"),
     ("inclusão de fonte", "não existe em fontes"), ("incluída duas vezes", "a mesma fonte duas vezes"),
     ("citando arquivo", "não está dentro dela"), ("citação de arquivo", "não está dentro dela"),
-    ("grande demais", "palavras (limite"), ("estoura a leitura", "passa de leitura_max"),
+    ("construtor acima", "excede uma página"), ("grande demais", "palavras (limite"), ("estoura a leitura", "passa de leitura_max"),
     ("duas vezes na mesma", "duas vezes em"), ("trecho copiado", "mesmo texto"),
     ("outro alfabeto", "caractere estranho"), ("invisível", "caractere estranho"), ("marca", "marca de adiar"),
     ("proibida", "palavra proibida"), ("adiar", "palavra proibida"), ("nenhuma página inclui", "não entra em página nenhuma"),

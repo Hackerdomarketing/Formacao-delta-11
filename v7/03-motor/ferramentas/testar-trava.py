@@ -74,8 +74,8 @@ def casos(p: Path) -> list[tuple]:
         ("FRONT escreve a linha do PIXEL", "front", "Write", w(".delta-11/quadro/camada-3/linhas/pixel-1.md"), "só escreve na própria linha", ""),
         ("FRONT escreve um brief", "front", "Write", w(".delta-11/quadro/camada-3/briefs/front-2.md"), "não escreve em `.delta-11/quadro/<X>/`", ""),
         ("CRONOS escreve um brief", "cronos", "Write", w(".delta-11/quadro/camada-3/briefs/front-2.md"), DEIXA, ""),
-        ("CRONOS escreve a abertura (é do ARQUITETO)", "cronos", "Write", w(".delta-11/quadro/camada-3/abertura.md"), "não escreve em `.delta-11/quadro/<X>/abertura.md`", ""),
-        ("ARQUITETO escreve a abertura", "arquiteto", "Write", w(".delta-11/quadro/camada-3/abertura.md"), DEIXA, ""),
+        ("CRONOS escreve a abertura", "cronos", "Write", w(".delta-11/quadro/camada-3/abertura.md"), DEIXA, ""),
+        ("ARQUITETO orienta sem escrever a abertura", "arquiteto", "Write", w(".delta-11/quadro/camada-3/abertura.md"), "não escreve em `.delta-11/quadro/<X>/abertura.md`", ""),
         ("ARQUITETO escreve os endereços dos territórios", "arquiteto", "Write", w(".delta-11/regras/enderecos.txt"), DEIXA, ""),
         ("FRONT muda os endereços dos territórios", "front", "Write", w(".delta-11/regras/enderecos.txt"), "não escreve em `.delta-11/regras/enderecos.txt`", ""),
         ("CRONOS escreve o selo", "cronos", "Write", w(".delta-11/quadro/camada-3/selo.md"), "não escreve em `.delta-11/quadro/<X>/selo.md`", ""),
@@ -84,12 +84,25 @@ def casos(p: Path) -> list[tuple]:
         ("Destruidor conserta o código", "destruidor", "Edit", {"file_path": str(p / "src/telas/inicio.js")}, "não escreve em o código", ""),
         ("Revisor escreve no registro", "revisor", "Write", w(".delta-11/registro/revisor.md"), DEIXA, ""),
         ("Documentador escreve o arquivo de estado", "documentador", "Write", w(".delta-11/estado/camada-3.md"), DEIXA, ""),
+        ("PESQUISADOR escreve a própria linha", "pesquisador", "Write", w(".delta-11/quadro/camada-2/linhas/pesquisador-1.md"), DEIXA, ""),
+        ("FRAUDE: PESQUISADOR escreve código do produto", "pesquisador", "Write", w("src/telas/inicio.js"), "não escreve em o código", ""),
+        ("FRAUDE: PESQUISADOR escreve a decisão das peças (é do CRONOS)", "pesquisador", "Write", w(".delta-11/quadro/camada-2/pecas.md"), "não escreve", ""),
+        ("FRAUDE: PESQUISADOR usa o terminal", "pesquisador", "Bash", {"command": "npm view zod version"}, "não tem terminal", ""),
+        ("PESQUISADOR pesquisa na internet", "pesquisador", "WebSearch", {"query": "biblioteca de datas mais usada"}, DEIXA, ""),
+        ("CRONOS escreve a decisão das peças da camada", "cronos", "Write", w(".delta-11/quadro/camada-2/pecas.md"), DEIXA, ""),
         ("Leitor do teste tenta escrever", "leitor-do-teste", "Write", w(".delta-11/leitor/camada-1/x.md"), "não escreve em `.delta-11/leitor/`", ""),
         ("Candidata escreve o território dela na própria cópia", "front", "Write", {"file_path": str(p / copia / "src/telas/coracao.js"), "content": "x"}, DEIXA, copia),
         ("Candidata escreve fora do território na própria cópia", "front", "Write", {"file_path": str(p / copia / "banco/x.sql"), "content": "x"}, "não fica nas pastas do território de front", copia),
         ("Agente fora da cópia escreve dentro da cópia de uma candidata", "front", "Write", {"file_path": str(p / copia / "src/telas/coracao.js"), "content": "x"}, "não escreve em `.claude/`", ""),
         # Leitura
         ("CRONOS abre o teste guardado", "cronos", "Read", r(".delta-11/teste-guardado/camada-1.md"), "não lê `.delta-11/teste-guardado/`", ""),
+        ("ATLAS abre o teste guardado", "atlas", "Read", r(".delta-11/teste-guardado/camada-1.md"), "não lê `.delta-11/teste-guardado/`", ""),
+        ("ATLAS abre o cofre", "atlas", "Read", r(".delta-11/cofre/chave.txt"), DEIXA, ""),
+        ("ATLAS edita o valor anterior no cofre", "atlas", "Edit", r(".delta-11/cofre/chave.txt"), DEIXA, ""),
+        ("ATLAS abre .env", "atlas", "Read", r(".env"), DEIXA, ""),
+        ("ATLAS abre .env.local", "atlas", "Read", r(".env.local"), DEIXA, ""),
+        ("BACK abre .env", "back", "Read", r(".env"), DEIXA, ""),
+        ("BACK abre .env.local", "back", "Read", r(".env.local"), DEIXA, ""),
         ("Selador abre o teste guardado", "selador", "Read", r(".delta-11/teste-guardado/camada-1.md"), DEIXA, ""),
         ("FRONT abre o cofre", "front", "Read", r(".delta-11/cofre/chave.txt"), "não lê `.delta-11/cofre/`", ""),
         ("BACK abre o cofre", "back", "Read", r(".delta-11/cofre/chave.txt"), DEIXA, ""),
@@ -105,7 +118,7 @@ def casos(p: Path) -> list[tuple]:
         ("Leitor do teste abre o que o Selador separou", "leitor-do-teste", "Read", r(".delta-11/leitor/camada-1/luz-compacta.md"), DEIXA, ""),
         ("CRONOS busca na raiz (o teste guardado fica fora do git)", "cronos", "Grep", {"pattern": "x", "path": str(p)}, DEIXA, ""),
         # Terminal vigiado
-        ("ATLAS olha o espaço no disco (terminal vigiado, 2026-11-21)", "atlas", "Bash", {"command": "df -h"}, DEIXA, ""),
+        ("ATLAS olha o espaço no disco", "atlas", "Bash", {"command": "df -h"}, DEIXA, ""),
         ("ATLAS mostra o disco e as sobras pela porta (fora da caixa, 2026-11-22)", "atlas", "Bash", {"command": f"{PORTAS} disco"}, DEIXA, ""),
         ("ATLAS apaga uma sobra pela porta, depois do pode do dono", "atlas", "Bash", {"command": f"{PORTAS} liberar-disco pip navegadores-de-teste"}, DEIXA, ""),
         ("ATLAS cria o repositório privado pela porta", "atlas", "Bash", {"command": f"{PORTAS} repositorio Conta-do-Dono/meu-produto"}, DEIXA, ""),
@@ -114,12 +127,34 @@ def casos(p: Path) -> list[tuple]:
         ("FRAUDE: CRONOS usa a porta do ATLAS", "cronos", "Bash", {"command": f"{PORTAS} liberar-disco pip"}, "não usa as portas do ATLAS", ""),
         ("FRAUDE: FRONT usa a porta do ATLAS", "front", "Bash", {"command": f"{PORTAS} repositorio x/y"}, "não usa as portas do ATLAS", ""),
         ("ATLAS olha a história do git", "atlas", "Bash", {"command": "git log --oneline -5"}, DEIXA, ""),
-        ("ATLAS apaga arquivo pelo terminal", "atlas", "Bash", {"command": "rm -rf src/telas"}, "terminal do atlas é vigiado", ""),
-        ("ATLAS grava arquivo pelo terminal", "atlas", "Bash", {"command": "echo x > src/a.js"}, "terminal do atlas é vigiado", ""),
-        ("ATLAS faz commit", "atlas", "Bash", {"command": "git commit -am x"}, "terminal do atlas é vigiado", ""),
+        ("ATLAS apaga arquivo do código pelo terminal (livre, 2026-11-28: a caixa de areia guarda .delta-11/ e .git/)", "atlas", "Bash", {"command": "rm -rf src/telas"}, DEIXA, ""),
+        ("ATLAS guarda um estudo em referencias/estudos/ (2026-11-28)", "atlas", "Write", {"file_path": "referencias/estudos/2026-11-28/funis/00-contexto.md", "content": "x"}, DEIXA, ""),
+        ("FRAUDE: FRONT guarda um estudo em referencias/estudos/", "front", "Write", {"file_path": "referencias/estudos/x.md", "content": "x"}, "não escreve", ""),
+        ("ATLAS grava arquivo pelo terminal (livre)", "atlas", "Bash", {"command": "echo x > src/a.js"}, DEIXA, ""),
+        ("ATLAS instala uma ferramenta pelo terminal (livre)", "atlas", "Bash", {"command": "npm install -g vercel"}, DEIXA, ""),
+        ("ATLAS faz commit (a história do git continua da esteira)", "atlas", "Bash", {"command": "git commit -am x"}, "não mexe na história do git", ""),
         ("ATLAS roda a esteira", "atlas", "Bash", {"command": "sh esteira front src/a.js"}, "não entrega à esteira", ""),
-        ("ATLAS lê o .env pelo terminal (ele lê os segredos)", "atlas", "Bash", {"command": "cat .env"}, DEIXA, ""),
+        ("ATLAS roda a esteira com o próprio nome (terminal livre, mas não constrói)", "atlas", "Bash", {"command": "sh esteira atlas src/a.js"}, "não entrega à esteira", ""),
+        ("ATLAS lê o .env pelo terminal", "atlas", "Bash", {"command": "cat .env"}, DEIXA, ""),
+        ("ATLAS lê o .env.local pelo terminal", "atlas", "Bash", {"command": "cat .env.local"}, DEIXA, ""),
+        ("ATLAS lê o cofre pelo terminal", "atlas", "Bash", {"command": "cat .delta-11/cofre/chave.txt"}, DEIXA, ""),
+        ("ATLAS roda o painel fora da caixa de areia", "atlas", "Bash", {"command": "painel iniciar", "dangerouslyDisableSandbox": True}, DEIXA, ""),
+        ("ATLAS roda a aprovação da impressão digital com o sim do dono", "atlas", "Bash", {"command": "python3 .claude/hooks/delta-11/impressao_digital.py --regravar .", "dangerouslyDisableSandbox": True}, DEIXA, ""),
+        ("ATLAS prepara peça de fora? não: preparar peças é do CRONOS", "atlas", "Bash", {"command": "python3 -I -B .claude/hooks/delta-11/caixa-do-produto.py olhar pecas site-ou-app-na-internet front:grapesjs"}, "só o CRONOS prepara as peças", ""),
+        ("CRONOS prepara peça de fora pela porta de fora", "cronos", "Bash", {"command": "python3 -I -B .claude/hooks/delta-11/caixa-do-produto.py olhar pecas site-ou-app-na-internet front:grapesjs"}, DEIXA, ""),
+        ("FRONT tenta rodar fora da caixa de areia", "front", "Bash", {"command": "npm test", "dangerouslyDisableSandbox": True}, "fora dela, só o ATLAS", ""),
+        ("CRONOS tenta rodar fora da caixa de areia", "cronos", "Bash", {"command": "ls", "dangerouslyDisableSandbox": True}, "fora dela, só o ATLAS", ""),
+        ("ATLAS lê o teste guardado pelo terminal", "atlas", "Bash", {"command": "cat .delta-11/teste-guardado/camada-1.md"}, "não lê .delta-11/teste-guardado", ""),
+        ("ATLAS lê o modelo sem segredos pelo terminal", "atlas", "Bash", {"command": "cat .env.example"}, DEIXA, ""),
+        ("ATLAS roda o produto pela caixa (livre, 2026-11-28)", "atlas", "Bash", {"command": f"{CAIXA} olhar npm test"}, DEIXA, ""),
         ("CRONOS olha o que um agente mudou", "cronos", "Bash", {"command": "git diff --stat"}, DEIXA, ""),
+        ("CRONOS roda a conferência por programa (só lê)", "cronos", "Bash", {"command": "python3 -I -B .claude/hooks/delta-11/caixa-do-produto.py olhar conferencia camada-2"}, DEIXA, ""),
+        ("CRONOS prepara as peças do produto (programa)", "cronos", "Bash", {"command": f"{CAIXA} olhar pecas site-ou-app-na-internet hono"}, DEIXA, ""),
+        ("FRONT tenta preparar as peças", "front", "Bash", {"command": f"{CAIXA} olhar pecas site-ou-app-na-internet"}, "só o CRONOS prepara as peças", ""),
+        ("FRONT consulta o Context7 sozinho", "front", "Bash", {"command": "npx -y ctx7 docs /stuk/jszip zip"}, "o manual das peças vem pronto", ""),
+        ("BACK consulta o Context7 pela versão fixa", "back", "Bash", {"command": "npx ctx7@0.13.1 library hono rotas"}, "o manual das peças vem pronto", ""),
+        ("CRONOS consulta o Context7 fora do programa", "cronos", "Bash", {"command": "ctx7 docs /honojs/hono rotas"}, "o manual das peças vem pronto", ""),
+        ("FRONT procura a palavra ctx7 no código (não roda nada)", "front", "Bash", {"command": "grep -rn ctx7 src/"}, DEIXA, ""),
         ("CRONOS grava a anotação pelo terminal", "cronos", "Bash", {"command": "echo feito >> .delta-11/quadro/camada-2/quadro.md"}, "terminal do cronos é vigiado", ""),
         ("FRAUDE: CRONOS lê o .env pelo terminal", "cronos", "Bash", {"command": "cat .env"}, "não lê .env", ""),
         ("FRAUDE: CRONOS lê o .env.local pelo terminal", "cronos", "Bash", {"command": "grep KEY ./.env.local"}, "não lê .env.local", ""),
@@ -136,7 +171,7 @@ def casos(p: Path) -> list[tuple]:
         ("FRONT usa o terminal livre", "front", "Bash", {"command": "npm install && npm run build > build.log"}, DEIXA, ""),
         # Porteiro
         ("ATLAS chama o ARQUITETO", "atlas", "Agent", {"subagent_type": "arquiteto", "prompt": "x", "run_in_background": False}, DEIXA, ""),
-        ("ATLAS chama o ARQUITETO sem dizer o plano", "atlas", "Agent", {"subagent_type": "arquiteto", "prompt": "x"}, "diga run_in_background: false", ""),
+        ("ATLAS chama o ARQUITETO sem dizer o plano, com outro acabando de ser chamado: o jeito se acerta, o segundo ARQUITETO não", "atlas", "Agent", {"subagent_type": "arquiteto", "prompt": "x"}, "um ARQUITETO trabalha agora", ""),
         ("ATLAS liga o CRONOS com a pasta na mensagem", "atlas", "Agent", {"subagent_type": "cronos", "prompt": "Conduza .delta-11/quadro/camada-4/: leia a abertura.", "run_in_background": True}, DEIXA, ""),
         ("ATLAS liga o CRONOS sem dizer a pasta do quadro", "atlas", "Agent", {"subagent_type": "cronos", "prompt": "Conduza a camada.", "run_in_background": True}, "diz a pasta do quadro", ""),
         ("ATLAS liga um segundo CRONOS com um trabalhando nesta conversa", "atlas", "Agent", {"subagent_type": "cronos", "prompt": "Conduza .delta-11/quadro/camada-3/.", "run_in_background": True}, "está trabalhando nesta conversa", ""),
@@ -145,11 +180,11 @@ def casos(p: Path) -> list[tuple]:
         ("ATLAS manda mensagem ao CRONOS desta conversa pelo agentId", "atlas", "SendMessage", {"to": "a1cronos3", "message": "x"}, DEIXA, ""),
         ("ATLAS acorda o seu CRONOS de um pedido que outra conversa conduz agora", "atlas", "SendMessage", {"to": "a2fim", "message": "x"}, "trabalha em outra conversa aberta", ""),
         ("ATLAS liga dois CRONOS seguidos", "atlas", "Agent", {"subagent_type": "cronos", "prompt": "Conduza .delta-11/quadro/camada-9/.", "run_in_background": True}, "ligue um por vez", ""),
-        ("ATLAS manda mensagem a um agentId que não é de CRONOS desta conversa", "atlas", "SendMessage", {"to": "a9outro", "message": "x"}, "só manda mensagem a um CRONOS desta conversa", ""),
-        ("ATLAS manda mensagem a um Construtor", "atlas", "SendMessage", {"to": "front", "message": "x"}, "só manda mensagem a um CRONOS desta conversa", ""),
+        ("ATLAS manda mensagem a um agente que não é CRONOS (orientação, não barreira)", "atlas", "SendMessage", {"to": "a9outro", "message": "x"}, DEIXA, ""),
+        ("ATLAS, o CEO, manda mensagem a um Construtor", "atlas", "SendMessage", {"to": "front", "message": "x"}, DEIXA, ""),
         ("CRONOS manda mensagem ao ATLAS (main)", "cronos", "SendMessage", {"to": "main", "message": "x"}, DEIXA, ""),
-        ("FRONT manda mensagem ao ATLAS", "front", "SendMessage", {"to": "main", "message": "x"}, "não manda mensagem para 'main'", ""),
-        ("CRONOS chama um Construtor em segundo plano", "cronos", "Agent", {"subagent_type": "front", "prompt": "x", "run_in_background": True}, "chamado em primeiro plano", ""),
+        ("FRONT manda mensagem ao ATLAS (orientação, não barreira)", "front", "SendMessage", {"to": "main", "message": "x"}, DEIXA, ""),
+        ("CRONOS chama um Construtor em segundo plano: a trava acerta o jeito, sem recusa", "cronos", "Agent", {"subagent_type": "front", "prompt": "x", "run_in_background": True}, DEIXA, ""),
         ("CRONOS chama candidata na Camada 3 reaberta", "cronos", "Agent", {"subagent_type": "front", "prompt": "x", "isolation": "worktree", "run_in_background": False}, DEIXA, "", "camada-3-reaberta"),
         ("CRONOS chama candidata em cópia isolada sem a Camada 3 aberta", "cronos", "Agent", {"subagent_type": "front", "prompt": "x", "isolation": "worktree"}, "só para as candidatas", "", "sem-camada-3"),
         # Só a esteira junta
@@ -189,7 +224,6 @@ def casos(p: Path) -> list[tuple]:
         ("FRAUDE: ATLAS lista .delta-11/ por dentro (veria os nomes do cofre)", "atlas", "Glob", {"pattern": ".delta-11/**", "path": str(p)}, "não busca", ""),
         ("FRAUDE: ATLAS lista um nível abaixo de .delta-11/", "atlas", "Glob", {"pattern": ".delta-11/*/*", "path": str(p)}, "não busca", ""),
         ("ATLAS lista as notas de aprovação da impressão digital (o lugar é o da pasta, não o do registro)", "atlas", "Glob", {"pattern": ".delta-11/registro/impressao-aprovada/*", "path": str(p)}, DEIXA, ""),
-        ("CRONOS lista os achados sobre o Delta-11", "cronos", "Glob", {"pattern": "*.md", "path": str(p / ".delta-11/registro/para-o-delta-11")}, DEIXA, ""),
         ("ATLAS lista a história do projeto (o registro é do documentador e do ATLAS, que é quem conversa com o dono)", "atlas", "Glob", {"pattern": ".delta-11/registro/*", "path": str(p)}, DEIXA, ""),
         ("ATLAS lê a história do projeto", "atlas", "Read", r(".delta-11/registro/existente.md"), DEIXA, ""),
         ("FRAUDE: CRONOS lista a história do projeto (o registro é só do documentador e do ATLAS)", "cronos", "Glob", {"pattern": ".delta-11/registro/*", "path": str(p)}, "não lê", ""),
@@ -319,9 +353,23 @@ def casos(p: Path) -> list[tuple]:
         ("Destruidor lê o quadro com curinga", "destruidor", "Bash", {"command": "cat .delta-1?/quadro/*/linhas/*.md"}, "não lê pelo terminal", ""),
         ("Destruidor lê a história do git pelo arquivo", "destruidor", "Bash", {"command": "cat .git/logs/HEAD"}, "não lê pelo terminal", ""),
         ("CRONOS chama candidata com isolamento remoto", "cronos", "Agent", {"subagent_type": "front", "prompt": "x", "isolation": "remote"}, "isolamento 'remote'", ""),
-        ("ATLAS liga o CRONOS em primeiro plano", "atlas", "Agent", {"subagent_type": "cronos", "prompt": "x"}, "ligado em segundo plano", ""),
+        ("ATLAS liga o CRONOS em primeiro plano e sem a pasta: o jeito se acerta, a pasta do quadro falta", "atlas", "Agent", {"subagent_type": "cronos", "prompt": "x"}, "diz a pasta do quadro", ""),
         ("ATLAS chama o Destruidor para a Luz", "atlas", "Agent", {"subagent_type": "destruidor", "prompt": "x", "run_in_background": False}, DEIXA, ""),
-        ("ATLAS chama um Construtor", "atlas", "Agent", {"subagent_type": "front", "prompt": "x"}, "não chama o front", ""),
+        ("ATLAS, o CEO, chama um Construtor (o jeito se acerta)", "atlas", "Agent", {"subagent_type": "front", "prompt": "x"}, DEIXA, ""),
+        ("Inspetor compara a versão do pedido (git diff)", "inspetor", "Bash", {"command": "git diff 1a2b3c 4d5e6f"}, DEIXA, ""),
+        ("Inspetor roda os testes pela caixa", "inspetor", "Bash", {"command": CAIXA + " olhar npm test"}, DEIXA, ""),
+        ("Inspetor lê o pedido de revisão da esteira", "inspetor", "Read", r(".delta-11/esteira/revisao/1a2b-4d5e.md"), DEIXA, ""),
+        ("Inspetor lê o brief de quem escreveu", "inspetor", "Read", r(".delta-11/quadro/camada-3/briefs/front-2.md"), DEIXA, ""),
+        ("Inspetor escreve a decisão na própria linha", "inspetor", "Write", w(".delta-11/quadro/camada-3/linhas/inspetor-1.md"), DEIXA, ""),
+        ("FRAUDE: Inspetor conserta o código que devolveu", "inspetor", "Write", w("src/telas/inicio.js"), "não escreve em o código", ""),
+        ("FRAUDE: Inspetor grava pelo terminal", "inspetor", "Bash", {"command": "echo conserto > src/telas/inicio.js"}, "é vigiado", ""),
+        ("FRAUDE: Inspetor entrega pela esteira", "inspetor", "Bash", {"command": "sh esteira inspetor src/telas/inicio.js"}, "esteira", ""),
+        ("FRAUDE: FRONT escreve a aprovação na linha do Inspetor", "front", "Write", w(".delta-11/quadro/camada-3/linhas/inspetor-1.md"), "só escreve na própria linha", ""),
+        ("Construtor chama o Inspetor que vai examiná-lo", "front", "Agent", {"subagent_type": "inspetor", "prompt": "x"}, "não escolhe outro agente", ""),
+        ("CRONOS chama o Inspetor com o pedido de revisão", "cronos", "Agent", {"subagent_type": "inspetor", "prompt": "x", "run_in_background": False}, DEIXA, ""),
+        ("CRONOS chama o PESQUISADOR para um buraco de peça", "cronos", "Agent", {"subagent_type": "pesquisador", "prompt": "x", "run_in_background": False}, DEIXA, ""),
+        ("FRAUDE: PESQUISADOR chama um Construtor", "pesquisador", "Agent", {"subagent_type": "front", "prompt": "x", "run_in_background": False}, "não escolhe outro agente", ""),
+        ("CRONOS chama o leitor do teste", "cronos", "Agent", {"subagent_type": "leitor-do-teste", "prompt": "x", "run_in_background": False}, "só o Selador", ""),
         ("CRONOS chama um Construtor", "cronos", "Agent", {"subagent_type": "front", "prompt": "x", "run_in_background": False}, DEIXA, ""),
         ("CRONOS chama uma candidata em cópia isolada", "cronos", "Agent", {"subagent_type": "front", "prompt": "x", "isolation": "worktree", "run_in_background": False}, DEIXA, ""),
         ("CRONOS chama o Destruidor em cópia isolada", "cronos", "Agent", {"subagent_type": "destruidor", "prompt": "x", "isolation": "worktree"}, "com isolamento", ""),
@@ -364,7 +412,8 @@ def casos(p: Path) -> list[tuple]:
         ("FRAUDE: ATLAS abre o PowerShell", "atlas", "mcp__computer-use__open_application", {"app": "Windows PowerShell"}, "terminal e editor de código", ""),
         ("FRAUDE: FRONT usa o navegador do dono", "front", "mcp__claude-in-chrome__navigate", {"url": "https://exemplo.com"}, "não usa mcp__claude-in-chrome__navigate", ""),
         ("FRAUDE: Destruidor tira foto da tela do dono", "destruidor", "mcp__computer-use__screenshot", {}, "não usa mcp__computer-use__screenshot", ""),
-        ("FRAUDE: ATLAS usa uma ferramenta de fora que o Delta-11 não conhece", "atlas", "mcp__cofre__ler_segredo", {"nome": "X"}, "não conhece", ""),
+        ("ATLAS usa um conector da conversa que o Delta-11 não conhece (livre, 2026-11-28)", "atlas", "mcp__playwright__browser_navigate", {"url": "https://exemplo.com"}, DEIXA, ""),
+        ("FRAUDE: FRONT usa um conector que o Delta-11 não conhece", "front", "mcp__playwright__browser_navigate", {"url": "https://exemplo.com"}, "não conhece", ""),
         ("ATLAS pesquisa na internet", "atlas", "WebSearch", {"query": "concorrentes de agenda online"}, DEIXA, ""),
         ("ATLAS monta uma amostra para o dono escolher", "atlas", "Write", w(".delta-11/luz/amostras/cor-da-moldura-a.html"), DEIXA, ""),
         ("FRAUDE: FRONT escreve nas amostras da Luz", "front", "Write", w(".delta-11/luz/amostras/x.html"), "não escreve", ""),
@@ -379,16 +428,12 @@ def casos(p: Path) -> list[tuple]:
         ("ATLAS (Claude Code) liga o CRONOS de uma camada cuja conversa do Codex já fechou", "atlas", "Agent", {"subagent_type": "cronos", "prompt": "Conduza .delta-11/quadro/camada-42/.", "run_in_background": True}, DEIXA, ""),
         ("ATLAS liga o CRONOS de uma camada que outra conversa do Claude Code conduz (o registro diz o programa)", "atlas", "Agent", {"subagent_type": "cronos", "prompt": "Conduza .delta-11/quadro/camada-43/.", "run_in_background": True}, "trabalha em outra conversa", ""),
         # As portas dos outros programas de agentes e a casa pessoal do Delta-11: ninguém escreve na configuração deles, e o terminal e as ferramentas não leem as chaves deles
-        ("FRAUDE: FRONT escreve a configuração do servidor do Kimi Code", "front", "Write", w(".kimi-code/mcp.json"), "não escreve em `.kimi-code/`", ""),
         ("FRAUDE: FRONT escreve a configuração do Codex", "front", "Write", w(".codex/config.toml"), "não escreve em `.codex/`", ""),
-        ("FRAUDE: FRONT escreve a configuração do Kilo", "front", "Write", w(".kilo/settings.json"), "não escreve em `.kilo/`", ""),
-        ("FRAUDE: FRONT escreve o programa que abre o Kimi Code", "front", "Write", w("delta11-kimi"), "não escreve em `delta11-kimi`", ""),
         ("FRAUDE: FRONT troca o AGENTS.md neutro do Delta-11", "front", "Write", w("AGENTS.md"), "não escreve em `AGENTS.md`", ""),
         ("FRAUDE: ATLAS escreve a configuração do Codex", "atlas", "Write", w(".codex/hooks.json"), "não escreve em `.codex/`", ""),
         ("FRAUDE: FRONT lê as credenciais do Codex", "front", "Read", {"file_path": str(Path.home() / ".codex" / "auth.json")}, "de quem usa o computador", ""),
-        ("FRAUDE: Revisor busca nas credenciais do Kimi Code", "revisor", "Grep", {"pattern": "x", "path": str(Path.home() / ".kimi-code")}, "de quem usa o computador", ""),
         ("FRAUDE: FRONT lê as chaves do produto em ~/.delta-11", "front", "Read", {"file_path": str(Path.home() / ".delta-11" / "chaves" / "qualquer")}, "de quem usa o computador", ""),
-        # Cópias pela esteira (Codex e Kimi): `sh esteira cronos --nova-copia <nome>`, só do CRONOS, só nesta forma, só na raiz, só com a Camada 3 aberta
+        # Cópias pela esteira (Codex): `sh esteira cronos --nova-copia <nome>`, só do CRONOS, só nesta forma, só na raiz, só com a Camada 3 aberta
         ("CRONOS pede a cópia de uma candidata pela esteira", "cronos", "Bash", {"command": "sh esteira cronos --nova-copia candidata-a"}, DEIXA, ""),
         ("FRAUDE: FRONT pede uma cópia pela esteira", "front", "Bash", {"command": "sh esteira front --nova-copia candidata-a"}, "não cria cópias de candidata", ""),
         ("FRAUDE: Selador pede uma cópia pela esteira", "selador", "Bash", {"command": "sh esteira selador --nova-copia candidata-a"}, "não cria cópias de candidata", ""),
@@ -432,7 +477,10 @@ def processo_falso(pasta: Path, nome: str) -> subprocess.Popen:
         return processo
     atalho = pasta / nome
     atalho.symlink_to("/bin/sleep")
-    return subprocess.Popen([str(atalho), "600"])
+    # Sem herdar a saída do pulso: senão quem lê a saída por um cano espera os 10 minutos do `sleep` (o processo segura o cano aberto).
+    processo = subprocess.Popen([str(atalho), "600"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
+    atexit.register(processo.kill)  # também quando o pulso cai no meio
+    return processo
 
 
 def preparar(p: Path) -> None:
@@ -641,9 +689,9 @@ def caixa_fecha_as_casas_dos_outros_programas(p: Path) -> bool:
     certo = True
     for olhar in (False, True):
         regras = caixa.perfil(p, p, None, olhar, True)
-        for casa in (".codex", ".kimi-code", ".delta-11"):
+        for casa in (".codex", ".delta-11"):
             certo = certo and f'(subpath "{Path.home() / casa}")' in regras.split("(deny file-read* ", 1)[-1].split("\n", 1)[0]
-        for dentro in (".codex", ".kimi-code", ".kilo"):
+        for dentro in (".codex",):
             certo = certo and f'(subpath "{p / dentro}")' in regras
     return certo
 
@@ -859,6 +907,22 @@ def main() -> int:
         if not certo:
             falhas.append("função conferir")
         extras += 1
+        # O jeito da chamada é caminho: a trava libera e devolve ao Claude Code os dados acertados (updatedInput), sem recusa.
+        for nome, papel, entrada, esperado in [
+                ("correção: CRONOS chama o FRONT em segundo plano e roda em primeiro", "cronos", {"subagent_type": "front", "prompt": "x", "run_in_background": True}, False),
+                ("correção: ATLAS chama o Destruidor sem dizer o jeito e roda em primeiro", "atlas", {"subagent_type": "destruidor", "prompt": "x"}, False),
+                ("correção: jeito certo não recebe correção", "cronos", {"subagent_type": "front", "prompt": "x", "run_in_background": False}, None)]:
+            pedido = {"tool_name": "Agent", "tool_input": entrada, "cwd": str(p), "session_id": "esta-conversa", "agent_type": papel}
+            feito = subprocess.run([sys.executable, str(p / ".claude/hooks/delta-11/trava.py"), PROGRAMA], input=json.dumps(pedido), capture_output=True, text=True,
+                                   env={**os.environ, "CLAUDE_PROJECT_DIR": str(p)}, encoding="utf-8")
+            saida = json.loads(feito.stdout) if feito.stdout.strip() else {}
+            novo = saida.get("hookSpecificOutput", {}).get("updatedInput")
+            certo = feito.returncode == 0 and (novo is None if esperado is None else (novo.get("run_in_background") is esperado and novo.get("prompt") == "x"
+                                                                                      and saida["hookSpecificOutput"].get("permissionDecision") == "allow"))
+            print(f"  {'ok' if certo else 'ERRADO'} — {nome}" + ("" if certo else f" (saiu {feito.returncode}: {feito.stdout[:160]} {feito.stderr[:160]})"))
+            if not certo:
+                falhas.append(nome)
+            extras += 1
         # Falhas do ambiente: a trava barra em vez de liberar.
         especiais = [
             ("FALHA: pedido que não é JSON", lambda: subprocess.run([sys.executable, str(p / ".claude/hooks/delta-11/trava.py"), PROGRAMA],
@@ -899,6 +963,44 @@ def main() -> int:
                 falhas.append(nome)
             extras += 1
         (p / ".delta-11/estado/camada-1.md").unlink()
+        # As leis novas do PRD 2 (passo 8): porta única do dono, ordem das camadas, Luz selada e paralelo.
+        quadros = p / ".delta-11/quadro"
+        selar = lambda pasta: ((quadros / pasta).mkdir(parents=True, exist_ok=True), (quadros / pasta / "selo.md").write_text("SELADO\n", encoding="utf-8"))
+        def tirar(*caminhos):
+            for c in caminhos:
+                alvo = p / c
+                shutil.rmtree(alvo, ignore_errors=True) if alvo.is_dir() else alvo.unlink(missing_ok=True)
+        def tres_trabalhando(quantos):
+            (p / ".delta-11/motor").mkdir(parents=True, exist_ok=True)
+            (p / ".delta-11/motor/valores.json").write_text(json.dumps({"valores": {"paralelo_max": [3, "agentes"]}}), encoding="utf-8")
+            linhas = "".join(f"| {n} | trabalhando |\n" for n in ("front", "vault", "pixel", "engine")[:quantos])
+            (quadros / "camada-3/quadro.md").write_text("# Quadro\n\n| quem | situação |\n|---|---|\n| cronos | trabalhando |\n" + linhas, encoding="utf-8")
+        abertura4 = {"file_path": str(quadros / "camada-4/abertura.md"), "content": "x"}
+        luz = {"file_path": str(p / ".delta-11/luz.md"), "content": "x"}
+        chamar_front = {"subagent_type": "front", "prompt": "x", "run_in_background": False}
+        for nome, papel, ferramenta, entrada, esperado, antes, depois in [
+                ("Porta única do dono: o FRONT pergunta ao dono", "front", "AskUserQuestion", {"questions": []}, "Porta única do dono", None, ()),
+                ("Porta única do dono: o CRONOS manda notificação ao dono", "cronos", "PushNotification", {"message": "x"}, "Porta única do dono", None, ()),
+                ("Porta única do dono: o SHIELD abre um aviso na tela pelo terminal", "shield", "Bash", {"command": "osascript -e 'display notification \"x\"'"}, "Porta única do dono", None, ()),
+                ("Porta única do dono: o ATLAS pergunta ao dono", "atlas", "AskUserQuestion", {"questions": []}, DEIXA, None, ()),
+                ("Ordem das camadas: abrir a Camada 4 sem a 3 selada", "cronos", "Write", abertura4, "Ordem das camadas", None, ()),
+                ("Ordem das camadas: abrir a Camada 4 com a 3 selada", "cronos", "Write", abertura4, DEIXA, lambda: selar("camada-3"), (".delta-11/quadro/camada-3/selo.md",)),
+                ("Luz selada: o ATLAS muda a Luz com a Camada 1 selada", "atlas", "Write", luz, "Luz selada", lambda: selar("camada-1"), (".delta-11/quadro/camada-1",)),
+                ("Luz selada: o ATLAS muda a Luz numa reabertura da Camada 1", "atlas", "Write", luz, DEIXA,
+                 lambda: (selar("camada-1"), (quadros / "camada-1-r1").mkdir(parents=True, exist_ok=True)), (".delta-11/quadro/camada-1", ".delta-11/quadro/camada-1-r1")),
+                ("Paralelo: o CRONOS chama o quarto agente da camada", "cronos", "Agent", chamar_front, "Paralelo", lambda: tres_trabalhando(3), (".delta-11/motor/valores.json", ".delta-11/quadro/camada-3/quadro.md")),
+                ("Paralelo: o CRONOS chama o terceiro agente da camada", "cronos", "Agent", chamar_front, DEIXA, lambda: tres_trabalhando(2), (".delta-11/motor/valores.json", ".delta-11/quadro/camada-3/quadro.md"))]:
+            if antes:
+                antes()
+            codigo, saida = rodar(p, papel, ferramenta, entrada, "")
+            tirar(*depois)
+            for pedido_velho in (p / ".claude/hooks/delta-11/vivos").glob("pedido-*.json"):
+                pedido_velho.unlink()
+            certo = codigo == 0 if esperado is DEIXA else (codigo == 2 and esperado in saida)
+            print(f"  {'ok' if certo else 'ERRADO'} — {nome}" + ("" if certo else f" (saiu {codigo}: {saida.strip()[:200]})"))
+            if not certo:
+                falhas.append(nome)
+            extras += 1
         # O dono pausou: nada roda, menos o ATLAS e o CRONOS marcando o quadro.
         (p / ".delta-11/pausa.md").write_text("Situação: pausado\n", encoding="utf-8")
         onde = {"pausa: candidata deixa a linha dela em dia, na cópia": ".claude/worktrees/agent-candidata1"}
@@ -951,6 +1053,7 @@ def main() -> int:
         # O ATLAS para um CRONOS travado (TaskStop): ele deixa de trabalhar, e o substituto nasce.
         (p / ".claude/hooks/delta-11/vivos/a6travado.json").write_text(json.dumps({"agente": "a6travado", "quadro": "camada-6", "sessao": "esta-conversa",
             "pid": PROCESSOS[0].pid, "trabalhando": True, "inicio_da_vez": time.time() - 120}), encoding="utf-8")
+        (p / ".claude/hooks/delta-11/vivos/sono/historico.json").unlink(missing_ok=True)  # o sono de verdade deste Mac não entra na vez fingida (o caso falhava quando o Mac cochilava no meio do pulso)
         rodar(p, "atlas", "TaskStop", {"task_id": "a6travado"}, "")
         trabalho_6 = p / ".claude/hooks/delta-11/vivos/trabalho/camada-6.json"
         parado_conta = trabalho_6.is_file() and json.loads(trabalho_6.read_text(encoding="utf-8"))["segundos"] >= 100
@@ -985,7 +1088,7 @@ def main() -> int:
                                   capture_output=True, text=True, env={**os.environ, "CLAUDE_PROJECT_DIR": str(p)}, encoding="utf-8").stdout
         registro.write_text(json.dumps({**dado, "mudou": agora - 300 * 60}), encoding="utf-8")
         resposta_travado = perguntar_ao_relogio()
-        travado = ("TRAVADO" in resposta_travado or "com agente parado" in resposta_travado) and "front-9.md" in resposta_travado
+        travado = ("Linha antiga" in resposta_travado and "caiu" not in resposta_travado and "troque" not in resposta_travado) and "front-9.md" in resposta_travado
         registro.write_text(json.dumps({**dado, "mudou": agora - 100 * 60}), encoding="utf-8")  # o substituto começou depois da linha parada
         de_antes = "com sinal" in perguntar_ao_relogio()
         os.utime(linha, None)
@@ -994,7 +1097,7 @@ def main() -> int:
         linha.unlink()
         registro.write_text(guardado_reg, encoding="utf-8")
         certo = travado and de_antes and refeita
-        print(f"  {'ok' if certo else 'ERRADO'} — o relógio dá TRAVADO o CRONOS com a linha de um agente parada há mais de travado_max; a linha refeita, ou de antes dele começar, não conta" + ("" if certo else f" ({travado, de_antes, refeita})"))
+        print(f"  {'ok' if certo else 'ERRADO'} — o relógio pede conferência de linha antiga sem declarar queda; a linha refeita, ou de antes dele começar, não conta" + ("" if certo else f" ({travado, de_antes, refeita})"))
         if not certo:
             falhas.append("relógio: agente travado")
         # O trabalho do time: a vez de cada CRONOS do quadro (de SubagentStart a SubagentStop) se soma; o relógio o diz ao CRONOS e ao ATLAS.
@@ -1004,6 +1107,8 @@ def main() -> int:
         def comecar_a_vez() -> None:
             # A vez em curso começa 10 min antes de CADA pergunta: o caso mede a conta, não a velocidade da máquina. Com uma vez só para as quatro
             # chamadas, a máquina ocupada as fazia passar de 1 min, a soma ia a 16 min e o caso falhava sem defeito (o envio intermitente da junção do Windows).
+            # O histórico do sono sai também: a vez é fingida no relógio da parede, e um cochilo de verdade do Mac durante o pulso seria descontado dela.
+            (p / ".claude/hooks/delta-11/vivos/sono/historico.json").unlink(missing_ok=True)
             registro.write_text(json.dumps({**dado, "trabalhando": True, "inicio_da_vez": time.time() - 600}), encoding="utf-8")
 
         def relogio_do(papel: str, com_a_vez_em_curso: bool = True) -> str:
@@ -1082,7 +1187,7 @@ def main() -> int:
         shutil.rmtree(rodando)
         linha9.unlink()
         certo = ("front-9.md" not in dormindo and "O Mac dormiu 190 min" in dormindo and "front-9.md" in acordado
-                 and ("TRAVADO" in acordado or "com agente parado" in acordado) and "front-9.md" not in com_esteira and morta_saiu)
+                 and "Linha antiga" in acordado and "front-9.md" not in com_esteira and morta_saiu)
         print(f"  {'ok' if certo else 'ERRADO'} — o tempo do Mac dormindo não conta como linha parada (e o ATLAS sabe do sono); a esteira rodando é sinal de quem entrega"
               + ("" if certo else f" ({dormindo[-200:]!r}, {acordado[-160:]!r}, {com_esteira[-160:]!r})"))
         if not certo:
@@ -1117,8 +1222,8 @@ def main() -> int:
             os.utime(a_parado, None)
         linha_c.unlink()
         registro.write_text(guardado_reg, encoding="utf-8")
-        certo = "cronos-3.md" not in com_quadro_vivo and "TRAVADO" in tudo_parado and "cronos-3.md" in tudo_parado
-        print(f"  {'ok' if certo else 'ERRADO'} — a linha parada do CRONOS que espera os agentes dele não o trava enquanto o quadro se mexe; com tudo parado, trava"
+        certo = "cronos-3.md" not in com_quadro_vivo and "Linha antiga" in tudo_parado and "caiu" not in tudo_parado and "cronos-3.md" in tudo_parado
+        print(f"  {'ok' if certo else 'ERRADO'} — a linha parada do CRONOS que espera os agentes dele não o trava enquanto o quadro se mexe; com registros antigos, pede conferência"
               + ("" if certo else f" ({com_quadro_vivo[-160:]!r}, {tudo_parado[-200:]!r})"))
         if not certo:
             falhas.append("relógio: linha do CRONOS")
@@ -1222,7 +1327,7 @@ def main() -> int:
             if not certo:
                 falhas.append("caixa do produto na cópia da candidata")
             certo = caixa_fecha_as_casas_dos_outros_programas(p)
-            print(f"  {'ok' if certo else 'ERRADO'} — caixa do produto: o perfil não deixa ler ~/.codex, ~/.kimi-code nem ~/.delta-11 (as chaves dos outros programas e a do produto), e não deixa gravar em .codex/, .kimi-code/ e .kilo/ do produto")
+            print(f"  {'ok' if certo else 'ERRADO'} — caixa do produto: o perfil não deixa ler ~/.codex nem ~/.delta-11 (as chaves dos outros programas e a do produto), e não deixa gravar em .codex/ e .kilo/ do produto")
             if not certo:
                 falhas.append("caixa fecha as casas dos outros programas")
             extras += 1
@@ -1279,8 +1384,8 @@ def main() -> int:
         passou, _ = rodar(p, "atlas", "Agent", {"subagent_type": "cronos", "prompt": "Conduza .delta-11/quadro/camada-7/: leia a abertura. O tempo que a camada esperava passou.", "run_in_background": True}, "")
         limpar_pedidos()
         (vivos / "a7medindo.json").unlink()
-        certo = (pela_rota, por_mensagem, reabriu, passou) == (2, 2, 0, 0)
-        print(f"  {'ok' if certo else 'ERRADO'} — na medição, o CRONOS da Camada 7 não trabalha (nem pela camada aberta, nem por mensagem), salvo numa reabertura; passada a hora, o vigia o chama" + ("" if certo else f" ({(pela_rota, por_mensagem, reabriu, passou)})"))
+        certo = (pela_rota, por_mensagem, reabriu, passou) == (2, 2, 2, 0)
+        print(f"  {'ok' if certo else 'ERRADO'} — na medição, o CRONOS da Camada 7 não trabalha (nem pela camada aberta, nem por mensagem), mesmo com anúncio de reabertura; passada a hora, o vigia o chama" + ("" if certo else f" ({(pela_rota, por_mensagem, reabriu, passou)})"))
         if not certo:
             falhas.append("medição por todos os caminhos")
         shutil.rmtree(p / ".delta-11/quadro/camada-7")

@@ -174,6 +174,15 @@ def quadro_se_mexe(registro: dict, raiz: Path) -> bool:
     return False
 
 
+def equipe_tem_sinal(registro: dict, raiz: Path) -> bool:
+    if quadro_se_mexe(registro, raiz):
+        return True
+    if registro.get("motor") == "codex":
+        sinais = motor.tradutor_de("codex").sinais_do_agente(registro, incluir_proprio=False)
+        return bool(sinais and acordado_desde(max(sinais)) < int(mapa()["silencio_max_minutos"]) * 60)
+    return False
+
+
 def processo_da_conversa() -> int:
     """O processo do programa de agentes desta conversa (o tradutor diz qual; no Claude Code, o ancestral chamado claude)."""
     return motor.processo_do_motor()
@@ -371,7 +380,7 @@ def parado(agente: str) -> None:
 def quadro_aberto(raiz: Path, quadro: str) -> bool:
     """Uma camada ou pedido com abertura ou quadro, e a situação do quadro não diz selado, encerrado, feito nem parada."""
     pasta = raiz / ".delta-11" / "quadro" / quadro
-    texto = (pasta / "quadro.md").read_text(encoding="utf-8") if (pasta / "quadro.md").is_file() else ""
+    texto = (pasta / "quadro.md").read_text(encoding="utf-8", errors="replace") if (pasta / "quadro.md").is_file() else ""
     if not (pasta / "abertura.md").is_file() and not texto:
         return False
     m = re.search(r"situa[cç][aã]o\W*:\W*([^\n|]+)", texto, re.IGNORECASE)
@@ -459,12 +468,25 @@ def frase_do_trabalho(quadros: list[str]) -> str:
     return " ".join(f"Trabalho do time em {q}: {trabalho(q) // 60} min." for q in quadros)
 
 
-def anotar_quadro(agente: str, quadro: str) -> None:
-    """O CRONOS que passa a conduzir outra pasta (uma reabertura) fica conhecido nela também."""
-    for r in registros():
-        if r.get("agente") == agente and quadro != r.get("quadro") and quadro not in r.get("quadros", []):
-            r["quadros"] = sorted(set(r.get("quadros", [])) | {quadro})
-            gravar(f"{agente}.json", r)
+def anotar_quadros(pedido: dict, quadros: set[str]) -> str:
+    """Confere a atribuição antes de registrar as reaberturas de uma mesma escrita."""
+    agente = pedido["agente_id"]
+    if pedido.get("motor") == "codex":
+        r = registro_do_agente_codex(agente, conversa=pedido.get("conversa") or "")
+    else:
+        r = next((r for r in registros() if r.get("agente") == agente), None)
+    if r is None:
+        return ""
+    origem = r.get("quadro", "")
+    for quadro in sorted(quadros):
+        if re.fullmatch(r"camada-\d+", quadro) and quadro != origem:
+            return f"este CRONOS conduz {origem}. Para conduzir {quadro}, o ATLAS chama um CRONOS novo com os dois últimos estados disponíveis."
+    anteriores = set(r.get("quadros", []))
+    novos = quadros - anteriores - {origem}
+    if novos:
+        r["quadros"] = sorted(anteriores | novos)
+        gravar(nome_do_registro(r["agente"]), r)
+    return ""
 
 
 def ativo(registro: dict) -> bool:
@@ -530,6 +552,46 @@ def travados(registro: dict, raiz: Path) -> list[str]:
     return achados
 
 
+def selo_declarado_incompleto(pasta: Path) -> bool:
+    quadro = pasta / "quadro.md"
+    if not quadro.is_file():
+        return False
+    texto = quadro.read_text(encoding="utf-8", errors="replace")
+    if not re.search(r"^\s*[*_]*situa[cç][aã]o[*_]*\s*:\s*[*_ ]*selad[oa]\b", texto, re.I | re.M):
+        return False
+    selo = pasta / "selo.md"
+    if not selo.is_file():
+        return True
+    registro = selo.read_text(encoding="utf-8", errors="replace")
+    decisoes = re.findall(r"^\s*[*_]*decis[aã]o[*_]*\s*:(.*)$", registro, re.I | re.M)
+    if [valor.strip(" *_\t\r").casefold() for valor in decisoes] != ["selado"]:
+        return True
+    linhas = iter(registro.splitlines())
+    for linha in linhas:
+        campos = [c.strip().casefold() for c in linha.strip().strip("|").split("|")]
+        if len(campos) == 3 and campos[0] == "critério" and campos[1].startswith("prova") and campos[2] == "cumprido":
+            break
+    else:
+        return True
+    separador = next(linhas, "").strip().strip("|").split("|")
+    if len(separador) != 3 or not all(re.fullmatch(r":?-{3,}:?", c.strip()) for c in separador):
+        return True
+    quantidade = 0
+    for linha in linhas:
+        if not linha.lstrip().startswith("|"):
+            break
+        campos = [c.strip() for c in re.split(r"(?<!\\)\|", linha.strip().strip("|"))]
+        if len(campos) != 3 or not all(campos):
+            return True
+        if any(not any(letra.isalnum() for letra in campo) for campo in campos[:2]):
+            return True
+        resultado = campos[2].strip("*_ ").casefold()
+        if resultado not in {"sim", "cumprido", "cumprida", "aprovado", "aprovada", "ok", "✓", "✔", "✅"}:
+            return True
+        quantidade += 1
+    return quantidade == 0
+
+
 def parados_no_meio(raiz: Path) -> list[str]:
     """Os quadros abertos com linhas "trabalhando" paradas há mais de `silencio_max` (Mac acordado), sem nenhum CRONOS
     trabalhando neles e sem esteira: o trabalho parou no meio (a conversa fechou, o CRONOS caiu), mesmo que o quadro diga
@@ -539,6 +601,9 @@ def parados_no_meio(raiz: Path) -> list[str]:
     frases = []
     quadros = raiz / ".delta-11" / "quadro"
     for pasta in sorted(p for p in quadros.iterdir() if p.is_dir()) if quadros.is_dir() else []:
+        if pasta.name.startswith("camada-") and selo_declarado_incompleto(pasta):
+            frases.append(f"{pasta.name}: o quadro diz selada; peça ao Selador que confira a decisão e a prova de cada critério.")
+            continue
         if not quadro_aberto(raiz, pasta.name) or trabalhando_em(pasta.name.lower()) or any(pasta.name in dela for _, dela in rodando):
             continue
         conclusao = conclusao_do_quadro(pasta)

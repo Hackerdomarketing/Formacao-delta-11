@@ -1,0 +1,8 @@
+# Os comandos do produto para a esteira do Delta-11 (do BACK).
+instalar: npm install
+montar: npm run montar
+padronizar: npx biome check --write --no-errors-on-unmatched
+conferir-tipos: npx tsc --noEmit
+testar: npm run testar
+testes: tests/ *.test.ts *.test.tsx *.spec.ts
+capturas: npm run capturas

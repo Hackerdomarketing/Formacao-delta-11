@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """As portas do ATLAS: o que a caixa de areia não deixa terminal nenhum fazer (fora da pasta do produto, o login guardado no sistema), feito
-pelo motor. Roda FORA da caixa (o Claude Code a põe em `excludedCommands`; no Codex e no Kimi, o servidor do Delta-11 a roda fora do cercado),
+pelo motor. Roda FORA da caixa (o Claude Code a põe em `excludedCommands`; no Codex, o servidor do Delta-11 a roda fora do cercado),
 e a trava só a deixa ao ATLAS, sozinha na linha, na raiz do produto, e só esta cópia, igual à do motor (decisão do Rafa, 2026-11-22: o time não
 pede ao dono o que ele mesmo pode fazer). Neutra: vale em qualquer Mac ou Windows, com o que existir nele; nada de programa só de um computador.
 

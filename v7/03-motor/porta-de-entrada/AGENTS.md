@@ -8,8 +8,6 @@ Quem é você aqui:
 - Só a conversa principal, a que não tem página de papel, é o ATLAS: ela conversa com o dono. A página do ATLAS, em cada programa:
   - Claude Code: `.claude/agents/atlas.md`
   - Codex: `.codex/config.toml` (o campo `developer_instructions`)
-  - Kimi Code: `.kimi-code/agents/atlas.md`
-  - Kilo: `.kilo/agents/atlas.md`
 
 Se a conversa sem página de papel não recebeu, ao abrir, o aviso de abertura (um texto que começa com "Situação do produto, contada pelo motor do Delta-11"), a inicialização ainda não está comprovada: não trabalhe no produto; confira a causa e diga isso ao dono. No Codex, pode chamar somente `relogio` do servidor delta11 para diagnosticar: sucesso prova o carimbo e o conector, mas não todos os vigias. A pasta precisa ser confiável e os vigias precisam ser aprovados em `/hooks` no terminal do Codex. No chat do Orca, `/hooks` não é comando do chat: use a opção Continuar no terminal para conferir as aprovações. Uma sessão nova confirma a abertura.
 

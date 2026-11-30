@@ -26,14 +26,12 @@ PAGINAS = REGRAS / "paginas"
 SAIDA = MOTOR / "agentes"
 MAPA = SAIDA / "lugares.json"
 AGENTS_MD = MOTOR / "porta-de-entrada" / "AGENTS.md"
-PORTA_DO_KIMI = MOTOR / "porta-de-entrada" / "kimi"  # Etapa 2 — Kimi Code: o que se gera para ele; vigia.py e os atalhos moram aqui, escritos à mão
-PORTA_DO_KILO = MOTOR / "porta-de-entrada" / "kilo"  # Etapa 4 — Kilo: o que se gera para ele; o plugin e os atalhos moram aqui, escritos à mão
 CONSTRUTORES = ["vault", "engine", "front", "pixel", "form", "back", "shield"]
 CODIGO_E_COPIAS = "o código do produto e as cópias das candidatas (`.claude/worktrees/`)"
-SO_OLHAM = ("atlas", "cronos")  # terminal vigiado só para conferir (decisão do Rafa, 2026-11-21)
+SO_OLHAM = ("cronos",)  # terminal vigiado só para conferir (decisão do Rafa, 2026-11-21; o ATLAS saiu daqui em 2026-11-28: terminal livre)
 # Quem mexe no código lê só o brief, o código e estes lugares (a carga dele); listar o resto só gastaria leitura.
 # A caixa de areia barra o terminal de todos aqui (relativo à raiz do produto); a configuração da pasta usa esta lista.
-NAO_GRAVA_PELO_TERMINAL = [".delta-11", ".git", "esteira", "CLAUDE.md", "CLAUDE.local.md", "AGENTS.md", ".mcp.json", ".gitignore", ".worktreeinclude", ".claude/rules", ".claude/CLAUDE.md", ".codex", ".kimi-code", ".kilo", "delta11-kimi", "delta11-kimi.cmd",
+NAO_GRAVA_PELO_TERMINAL = [".delta-11", ".git", "esteira", "CLAUDE.md", "CLAUDE.local.md", "AGENTS.md", ".mcp.json", ".gitignore", ".worktreeinclude", ".claude/rules", ".claude/CLAUDE.md", ".codex", 
                            ".claude/worktrees/*/.claude", ".claude/worktrees/*/.delta-11"]  # nas cópias das candidatas, a trava e as linhas delas
 # Segredos e o teste guardado: o terminal de ninguém os lê (a ferramenta de ler, a trava confere quem pode).
 # O jeito de rodar o produto: o único comando, além da esteira, que roda fora da caixa de areia do Claude Code.
@@ -44,22 +42,19 @@ PORTAS_DO_ATLAS = "python3 -I -B .claude/hooks/delta-11/portas-do-atlas.py"
 USAM_AS_PORTAS = ["atlas"]  # o disco e o GitHub, que a caixa não alcança (decisão do Rafa, 2026-11-22)
 USAM_A_TELA = ["revisor"]  # a tela do Mac do dono: só quem confere usando, na hora que ele libera; quem constrói prova pelo código
 # Também as chaves pessoais de quem usa o computador: a rede da caixa do produto é livre.
-NAO_LE_PELO_TERMINAL = [".delta-11/teste-guardado", ".delta-11/cofre", ".delta-11/leitor", "~/.claude", "~/.ssh", "~/.aws", "~/.gnupg", "~/.netrc", "~/.docker/config.json", "~/.secretctl", "~/.codex", "~/.kimi-code", "~/.delta-11"]
-# Etapa 4 — Kilo: os atalhos dele ninguém grava; o login, a configuração pessoal e as conversas dele (a chave da IA fica lá) o terminal de ninguém lê.
-NAO_GRAVA_PELO_TERMINAL += ["delta11-kilo", "delta11-kilo.cmd"]
-# A porta do MiniMax (o Codex com o MiniMax): os atalhos dela ninguém grava (a casa dela, ~/.delta-11/codex-minimax, já está em "o terminal não lê", pelo ~/.delta-11).
-NAO_GRAVA_PELO_TERMINAL += ["delta11-minimax", "delta11-minimax.cmd"]
-NAO_LE_PELO_TERMINAL += ["~/.local/share/kilo", "~/.config/kilo", "~/.kilocode", "~/.kilo"]
+NAO_LE_PELO_TERMINAL = [".delta-11/teste-guardado", ".delta-11/cofre", ".delta-11/leitor", "~/.claude", "~/.ssh", "~/.aws", "~/.gnupg", "~/.netrc", "~/.docker/config.json", "~/.secretctl", "~/.codex", "~/.delta-11"]
 LE_QUEM_MEXE_NO_CODIGO = {"`.delta-11/esteira/`", "`.delta-11/regras/enderecos.txt`", "`.delta-11/regras/`", "`.delta-11/estado/`", "`.delta-11/motor/`", "`.delta-11/cofre/`", "`.delta-11/quadro/<X>/`"}
+# Quem constrói a tela (o FRONT, que a constrói fiel, e o PIXEL, que a desenha) lê também a Experiência, a Luz com a cara do produto, as
+# amostras da direção escolhida e o que o dono mostrou (passo 8 do plano v2 de 30/11).
+LE_QUEM_MEXE_NA_TELA = {"`.delta-11/experiencia/`", "`.delta-11/experiencia/tarefas.md`", "`.delta-11/luz.md`", "`.delta-11/luz/amostras/`", "`referencias/`"}
+MEXEM_NA_TELA = ("front", "pixel")
 # As portas por onde um programa de agentes entra no produto, e onde cada uma instala a página do ATLAS (a conversa principal, sem página de papel).
-# Hoje só o Claude Code; o Codex, o Kimi Code e o Kilo entram nas etapas deles (o instalador recusa as que ainda não existem).
+# O Claude Code e o Codex (o Codex parado desde 2026-11-28, no backlog). Kimi, Kilo e MiniMax saíram do Delta-11 em 2026-11-28.
 PORTAS = {"claude-code": ("Claude Code", ".claude/agents/atlas.md"),
           "codex": ("Codex", ".codex/config.toml")}  # Etapa 1 — Codex
-PORTAS["kimi"] = ("Kimi Code", ".kimi-code/agents/atlas.md")  # Etapa 2 — Kimi Code
-PORTAS["kilo"] = ("Kilo", ".kilo/agents/atlas.md")  # Etapa 4 — Kilo
-PROGRAMAS_QUE_VEM_DEPOIS = ("Codex", "Kimi Code", "Kilo")
+PROGRAMAS_QUE_VEM_DEPOIS = ("Codex",)
 INICIO_DO_AVISO_DE_ABERTURA = "Situação do produto, contada pelo motor do Delta-11"  # como situacao.py abre o aviso que o ATLAS recebe ao abrir a conversa
-CABECALHO_CORPO = "Você é o {papel} do Delta-11 v7. A sua página está abaixo: siga só ela. Os números estão ao lado de cada nome, entre parênteses; cada página tem {palavras} palavras (conte as do que você escreve).\n\n"
+CABECALHO_CORPO = "Você é o {papel} do Delta-11 v7. A sua página está abaixo: siga só ela. Os números estão ao lado de cada nome, entre parênteses; a referência é de {palavras} palavras por página. O motor conta o que você escreve.\n\n"
 
 _spec = importlib.util.spec_from_file_location("gerar", REGRAS / "ferramentas" / "gerar-paginas.py")
 gerar = importlib.util.module_from_spec(_spec)
@@ -67,7 +62,7 @@ _spec.loader.exec_module(gerar)
 
 
 def texto_do_agents_md() -> str:
-    """O AGENTS.md neutro do produto (o que Codex, Kimi Code e Kilo leem): o instalador o escreve em todo produto, em `porta-de-entrada/`.
+    """O AGENTS.md neutro do produto (o que o Codex lê): o instalador o escreve em todo produto, em `porta-de-entrada/`.
     Nunca diz "você é o ATLAS" a todos: só a conversa principal, sem página de papel, é o ATLAS; quem tem página de papel segue só ela."""
     paginas = "\n".join(f"  - {nome}: `{pagina}`" + (" (o campo `developer_instructions`)" if nome == "Codex" else "") for nome, pagina in PORTAS.values())
     faltam = [n for n in PROGRAMAS_QUE_VEM_DEPOIS if n not in {nome for nome, _ in PORTAS.values()}]
@@ -183,7 +178,7 @@ def pode_ler(nome: str, lugar: dict) -> bool:
 def trecho_do_motor(agente: dict, lugares: list[dict], rotas: list[dict]) -> str:
     nome = agente["nome"]
     linhas = ["## Onde você escreve e lê (o motor do Delta-11)"]
-    marcas = re.search(r"^\*\*Marcas:\*\*.*$", (MOTOR / "rotas.md").read_text(encoding="utf-8"), re.M).group(0)
+    marcas = re.search(r"^\*\*Pelo fato, não pela palavra:\*\*.*$", (MOTOR / "rotas.md").read_text(encoding="utf-8"), re.M).group(0)
     if agente["só lê em"] != "—":
         linhas.append(f"Você só lê dentro de {agente['só lê em']} e não escreve em lugar nenhum; a trava barra o resto.")
     else:
@@ -200,16 +195,17 @@ def trecho_do_motor(agente: dict, lugares: list[dict], rotas: list[dict]) -> str
                     escreve.append(f"- {l['lugar']}: {l['o_que_e']} (só arquivo novo{da_nota}).")
                 elif l["lugar"] == "o código do produto":
                     escreve.append("- o código do produto, " + ("em qualquer território." if nome == "scout" else
-                                   "só nas pastas do seu território (`.delta-11/regras/enderecos.txt`; sem esse arquivo, todo o código, `.gitignore` inclusive)."))
+                                   "só nas pastas do seu território (`.delta-11/regras/enderecos.txt`; antes de o CRONOS escrever esse arquivo, todo o código, `.gitignore` inclusive)."))
                 else:
                     escreve.append(f"- {l['lugar']}: {l['o_que_e']}.")
             elif pode_ler(nome, l) and l["lugar"] not in ("o código do produto", "`.delta-11/`", "`.claude/`", "`.git/`") and (
-                    nome not in CONSTRUTORES + ["scout"] or l["lugar"] in LE_QUEM_MEXE_NO_CODIGO):
+                    nome not in CONSTRUTORES + ["scout"] or l["lugar"] in LE_QUEM_MEXE_NO_CODIGO
+                    or (nome in MEXEM_NA_TELA and l["lugar"] in LE_QUEM_MEXE_NA_TELA)):
                 le.append(l["lugar"])
         linhas += ["Você escreve só em (a trava barra o resto):", *escreve]
         # Quem lê quase tudo (o ATLAS, o CRONOS...): a lista curta do que NÃO lê diz o mesmo em menos palavras. Só quando alcança as três pastas
         # que as listas pulam (`.delta-11/`, `.claude/`, `.git/`) e o código, senão "todo o resto" seria mentira.
-        nao_le = [l["lugar"] for l in lugares if not pode_escrever(nome, l) and not pode_ler(nome, l)]
+        nao_le = [l["lugar"] for l in lugares if not pode_ler(nome, l)]
         especiais = [l for l in lugares if l["lugar"] in ("o código do produto", "`.delta-11/`", "`.claude/`", "`.git/`")]
         if nome not in CONSTRUTORES + ["scout"] and all(pode_ler(nome, l) for l in especiais) and len(nao_le) * 3 < len(le):
             linhas.append("Fora daí, você lê tudo (o código e `.claude/worktrees/` inclusive) menos " + ", ".join(nao_le) + "; a trava os barra.")
@@ -220,20 +216,23 @@ def trecho_do_motor(agente: dict, lugares: list[dict], rotas: list[dict]) -> str
                 linhas.append("Você lê também: " + ", ".join(le) + ".")
             if any(not pode_ler(nome, l) for l in lugares):
                 linhas.append("A trava barra a leitura do que não está nestas listas" + (", fora o código." if nome in CONSTRUTORES + ["scout"] else "."))
-    if nome in SO_OLHAM:  # o ATLAS e o CRONOS: o terminal vigiado só para conferir, sem rodar o produto (as linhas longas da caixa não são para eles)
-        linhas.append("Terminal vigiado, só para olhar (a trava barra gravar, apagar e o git; no Mac, busque com `grep -rn`)."
-                      + (f" Fora da caixa, sozinho na linha, na raiz, rode você: `{PORTAS_DO_ATLAS}` `disco`, `liberar-disco <sobra>` (após o \"pode\" do dono), "
-                         "`repositorio <conta>/<nome>`." if nome in USAM_AS_PORTAS else ""))
+    if nome == "atlas" and agente["terminal"] == "livre":  # decisão do Rafa, 2026-11-28: o ATLAS livre
+        linhas.append("Você herda cada ferramenta da conversa (skills, rede, conectores, o cofre). Terminal livre: instale, rode, pesquise; "
+                      "se a caixa de areia barrar (pasta, site, painel, navegador), rode de novo fora dela (`dangerouslyDisableSandbox`). "
+                      "O commit fica com a esteira; o código do produto é do time. Para rodar o produto: `" + CAIXA_DO_PRODUTO + " <comando>`."
+                      + f" Fora da caixa, sozinho na linha, na raiz: `{PORTAS_DO_ATLAS}` `disco`, `liberar-disco <sobra>` (após o \"pode\" do dono), `repositorio <conta>/<nome>`.")
+    elif nome in SO_OLHAM:  # o CRONOS: o terminal vigiado só para conferir, sem rodar o produto (as linhas longas da caixa não são para ele)
+        linhas.append("Terminal vigiado, só para olhar (a trava barra gravar, apagar e o git; no Mac, busque com `grep -rn`).")
     elif agente["terminal"] in ("vigiado", "livre"):
         linhas.append("A hora da sua linha (Atualizado), tire-a do terminal (`date '+%Y-%m-%d %H:%M'`); nunca a escreva de cabeça.")
         linhas.append("No Mac, quem tem terminal não tem as ferramentas Grep e Glob: busque pelo terminal, com o caminho de uma pasta do código (`grep -rn texto src/`).")
-    if nome in SO_OLHAM:
+    if nome in SO_OLHAM or nome == "atlas":
         pass
     elif agente["terminal"] == "vigiado":
         linhas.append("Pelo terminal, a trava barra gravar arquivo e mexer no git" + (" e tocar em `.delta-11/`" if nome in ("revisor", "destruidor") else "") + "; testes e o produto rodam à vontade.")
     elif agente["terminal"] == "livre":
         linhas.append("O terminal grava só no código do produto e nos caches das ferramentas (a caixa de areia barra `.delta-11/` e os arquivos de controle da raiz).")
-    if agente["terminal"] in ("vigiado", "livre") and nome not in SO_OLHAM:
+    if agente["terminal"] in ("vigiado", "livre") and nome not in SO_OLHAM and nome != "atlas":
         olhar = " olhar" if agente["terminal"] == "vigiado" else ""
         linhas.append("Rodar o produto (testes, navegador de teste, servidor, banco, as ferramentas dos serviços como `gh` e `supabase`): sozinho na linha, na pasta em que você trabalha, `" + CAIXA_DO_PRODUTO + olhar + " <comando>` (para encadear, o comando é `sh -c '<comandos>'`); a cópia de uma candidata, da raiz: `" + CAIXA_DO_PRODUTO + olhar + " --raiz .claude/worktrees/<cópia> <comando>`, que roda dentro dela. Fora dela o navegador não abre e o banco não conecta; dentro, ela lê o `.env` e nunca grava em `.git/`, `.delta-11/` nem `.claude/`. O `ps` não roda em caixa nenhuma: `pgrep -fl` e `pkill -f` pela caixa.")
         if olhar:
@@ -264,9 +263,14 @@ def trecho_do_motor(agente: dict, lugares: list[dict], rotas: list[dict]) -> str
 
 
 def montar(agente: dict, lugares: list[dict], rotas: list[dict]) -> tuple[str, int, int]:
+    if agente["modelo"] not in {"fable", "opus", "sonnet"}:
+        raise SystemExit(f"{agente['nome']}: família do Claude Code inválida em agentes.md: {agente['modelo']}")
+    familia = agente["família no Codex"]
+    if familia not in ESFORCO_DO_CODEX:
+        raise SystemExit(f"{agente['nome']}: família do Codex inválida em agentes.md: {familia}")
     principal = agente["nome"] == "atlas"
     frente = ["---", f"name: {agente['nome']}", f"description: {json.dumps(agente['quando usar'], ensure_ascii=False)}",
-              f"tools: {agente['ferramentas']}", f"model: {agente['modelo']}"]
+              *([] if agente["ferramentas"] == "todas" else [f"tools: {agente['ferramentas']}"]), f"model: {agente['modelo']}"]  # `todas`: sem a lista, herda tudo da conversa
     if not principal:
         frente += ["permissionMode: auto", "omitClaudeMd: true"]
     frente += [f"color: {agente['cor']}", "---"]
@@ -276,6 +280,7 @@ def montar(agente: dict, lugares: list[dict], rotas: list[dict]) -> tuple[str, i
         corpo = CABECALHO_CORPO.format(papel=agente["papel"], palavras=valores()["palavras_por_pagina"][0]) + pagina.rstrip()
     else:
         corpo = (MOTOR / f"corpo-do-{agente['nome']}.md").read_text(encoding="utf-8").rstrip()
+    corpo += f"\n\nModelos previstos para este papel: {agente['modelo'].capitalize()} no Claude Code e {familia} no Codex."
     extra = trecho_do_motor(agente, lugares, rotas)
     texto = "\n".join(frente) + "\n\n" + corpo + "\n\n---\n\n" + extra + "\n"
     cabecalho = len(CABECALHO_CORPO.format(papel=agente["papel"], palavras=valores()["palavras_por_pagina"][0]).split()) if papel_arquivo.is_file() else 0
@@ -289,6 +294,9 @@ def ferramentas_de_fora(agentes: list[dict]) -> dict:
     for a in agentes:
         for servidor in re.findall(r"mcp__([a-z0-9_-]+)__\*", a["ferramentas"]):
             servidores.setdefault(servidor, []).append(a["nome"])
+    livres = [a["nome"] for a in agentes if a["ferramentas"] == "todas"]  # o ATLAS (2026-11-28): todo conector da conversa, a tela do dono inclusive
+    for servidor in ("claude-in-chrome", "computer-use", "cua_repl"):
+        servidores.setdefault(servidor, []).extend(n for n in livres if n not in servidores[servidor])
     texto = (MOTOR / "agentes.md").read_text(encoding="utf-8").split("## Ferramentas de fora", 1)
     if len(texto) != 2:
         raise SystemExit("agentes.md: falta a seção \"Ferramentas de fora\"")
@@ -296,7 +304,7 @@ def ferramentas_de_fora(agentes: list[dict]) -> dict:
     for chave in ("ver", "ver_pelo_computer_do_navegador", "programas_proibidos"):
         if not listas.get(chave):
             raise SystemExit(f"agentes.md: a seção \"Ferramentas de fora\" não traz a lista **{chave.replace('_', ' ')}:**")
-    return {"servidores": servidores, **{k: listas[k] for k in ("ver", "ver_pelo_computer_do_navegador", "programas_proibidos")}}
+    return {"servidores": servidores, "livres": livres, **{k: listas[k] for k in ("ver", "ver_pelo_computer_do_navegador", "programas_proibidos")}}
 
 
 def mapa(agentes: list[dict], lugares: list[dict], rotas: list[dict]) -> str:
@@ -310,6 +318,7 @@ def mapa(agentes: list[dict], lugares: list[dict], rotas: list[dict]) -> str:
         "lugares_que_o_terminal_nao_grava": NAO_GRAVA_PELO_TERMINAL,
         "silencio_max_minutos": v["silencio_max"][0],
         "travado_max_minutos": v["travado_max"][0],
+        "vigia_de_fora_intervalo_minutos": v["vigia_de_fora_intervalo"][0],
         "cronos_nascer_max_segundos": v["cronos_nascer_max"][0],
         "espaco_livre_min_gb": v["espaco_livre_min"][0],
         "tela_liberada_max_horas": v["tela_liberada_max"][0],
@@ -329,18 +338,18 @@ def mapa(agentes: list[dict], lugares: list[dict], rotas: list[dict]) -> str:
 # `agents.max_depth` (só V1), `agents.max_concurrent_threads_per_session`, `mcp_servers.<id>.{command,args,cwd,default_tools_approval_mode,startup_timeout_sec,tool_timeout_sec}` em
 # https://github.com/openai/codex/blob/rust-v0.170.0/codex-rs/core/config.schema.json ; o formato do `hooks.json` em https://learn.chatgpt.com/docs/hooks .
 PORTA_DO_CODEX = MOTOR / "porta-de-entrada" / "codex"
-ESFORCO_DO_CODEX = {"opus": "high", "sonnet": "medium"}  # o modelo (`model`) não é fixado: o agente herda o que o dono configurou no Codex
+ESFORCO_DO_CODEX = {"Astra": "high", "Sol": "medium", "Terra": "medium"}
 PASTA_NO_MODELO, PYTHON_NO_MODELO = "{{PASTA_DO_PRODUTO}}", "{{PYTHON}}"
 CODEX_ADENDO = (
     "\n\n---\n\n## No Codex (o motor do Delta-11)\n"
     "As ferramentas desta página têm outro nome no Codex; o terminal do Codex está desligado e tudo passa pelo servidor `delta11` (o vigia carimba cada pedido):\n"
     "- Read, Grep, Glob, Write, Edit: `ler`, `buscar`, `listar`, `escrever`, `editar` do servidor `delta11` (`caminho`, `padrao`...). Para mudar arquivos de texto existentes, `apply_patch` também vale, na mesma regra de lugar.\n"
     "- Bash: `terminal` (`comando`). `sh esteira <papel> <arquivos>`: `esteira` com `argumentos` (a lista, um por item). A caixa do produto e a tela do app: `caixa_do_produto` e `tela_do_app`, também com `argumentos`.\n"
-    "- Agent (chamar um papel): `spawn_agent` com `agent_type` (o nome do papel, como `cronos`), `task_name` (um nome curto sem espaço) e `message`. Guarde o identificador devolvido. Esperar: `wait_agent`. SendMessage: `send_message`; para acordar agente encerrado, `followup_task`; `target` é o identificador ou nome completo devolvido. Parar: `interrupt_agent` (V2) ou `close_agent` quando existir (V1). Use os nomes e argumentos expostos pela ferramenta deste Codex.\n"
-    "- Ao chamar CRONOS, declare o quadro no `task_name`: `quadro_<pasta_com_sublinhados>__<identificador>`, por exemplo `quadro_camada_2__retomada` para `.delta-11/quadro/camada-2/`. A pasta precisa existir; troque cada hífen por sublinhado e use letras minúsculas/números no identificador. Mantenha também a pasta na mensagem. O Codex V2 cifra a mensagem antes do vigia: este nome explícito permite conferir e acompanhar o alvo. Texto legível divergente recusa; todas as permissões continuam valendo. Durante a medição da Camada 7, mensagem cifrada não comprova a exceção de reabertura pelo ARQUITETO.\n"
+    "- Agent (chamar um papel): `spawn_agent` com `agent_type` (o nome do papel, como `cronos`), `task_name` (um nome curto sem espaço), `message` (a ordem inteira: o agente não vê esta conversa) e `fork_turns: \"none\"` (sem ele, a trava barra). Guarde o identificador devolvido. Esperar: `wait_agent`. SendMessage: `send_message`; para acordar agente encerrado, `followup_task`; `target` é o identificador ou nome completo devolvido. Parar: `interrupt_agent` (V2) ou `close_agent` quando existir (V1). Use os nomes e argumentos expostos pela ferramenta deste Codex.\n"
+    "- Ao chamar CRONOS, declare o quadro no `task_name`: `quadro_<pasta_com_sublinhados>__<identificador>`, por exemplo `quadro_camada_2__retomada` para `.delta-11/quadro/camada-2/`. A pasta precisa existir; troque cada hífen por sublinhado e use letras minúsculas/números no identificador. Mantenha também a pasta na mensagem. O Codex V2 cifra a mensagem antes do vigia: este nome explícito permite conferir e acompanhar o alvo. Texto legível divergente recusa; todas as permissões continuam valendo. Na medição da Camada 7, o CRONOS da reaberta segue a decisão registrada conforme o modelo de abertura. Para a partida cifrada, use `quadro_<destino_com_sublinhados>__reabertura`. Em mensagem legível, envie só o caminho da decisão ou um link para ele. Uma retomada cifrada sem finalidade verificável aguarda.\n"
     "- O relógio: o `relogio` do servidor dá a hora do motor, e cada ferramenta depois dela também a traz. A trava barra o que o papel não pode, com a frase do motivo: não tente outro caminho.\n"
 )
-# Cópias pela esteira (Codex e Kimi): o Codex não cria a cópia isolada de um agente chamado; quem a cria é a esteira, e quem a pede é quem chama candidatas (rotas.md; hoje, o CRONOS).
+# Cópias pela esteira (Codex): o Codex não cria a cópia isolada de um agente chamado; quem a cria é a esteira, e quem a pede é quem chama candidatas (rotas.md; hoje, o CRONOS).
 CODEX_COPIAS = ("- A cópia de cada candidata: `esteira` com `argumentos` = `[\"{papel}\", \"--nova-copia\", \"<nome>\"]` (nome com letras, números e hífen); ela devolve `CAMINHO: .claude/worktrees/<nome>`. "
                 "Chame a candidata com `spawn_agent` e passe esse caminho: ela trabalha pelo servidor com `pasta` = o caminho.\n")
 ATLAS_ALERTA_DO_CODEX = (
@@ -413,12 +422,14 @@ def texto_do_config_do_codex(atlas: dict, lugares: list[dict], rotas: list[dict]
 
 def texto_do_agente_do_codex(agente: dict, lugares: list[dict], rotas: list[dict]) -> str:
     """`.codex/agents/<papel>.toml`: name, description, a página (`developer_instructions`), o esforço e o terminal do Codex desligado."""
+    corpo = corpo_do_agente(agente, lugares, rotas)
     return (
         "# delta-11 v7: escrito pelo instalador do motor; o --atualizar o troca.\n"
         f"name = {toml_curto(agente['nome'])}\n"
         f"description = {toml_curto(agente['quando usar'])}\n"
-        f"model_reasoning_effort = {toml_curto(ESFORCO_DO_CODEX[agente['modelo']])}\n"
-        f"developer_instructions = {toml_de_texto(corpo_do_agente(agente, lugares, rotas) + CODEX_ADENDO + (CODEX_COPIAS.replace('{papel}', agente['nome']) if agente['nome'] in {r['quem'] for r in rotas if r['jeito'] == 'cópia isolada'} else ''))}\n\n"
+        f"# família do modelo: {agente['família no Codex']}\n"
+        f"model_reasoning_effort = {toml_curto(ESFORCO_DO_CODEX[agente['família no Codex']])}\n"
+        f"developer_instructions = {toml_de_texto(corpo + CODEX_ADENDO + (CODEX_COPIAS.replace('{papel}', agente['nome']) if agente['nome'] in {r['quem'] for r in rotas if r['jeito'] == 'cópia isolada'} else ''))}\n\n"
         "[features]\n"
         "shell_tool = false\n")
 
@@ -443,9 +454,8 @@ def main() -> int:
     por_pagina = v["palavras_por_pagina"][0]
     limite_pagina, limite_motor = v["pagina_papel_max"][0] * por_pagina, v["motor_max"][0] * por_pagina
     leitura, brief = v["leitura_max"][0] * por_pagina, v["brief_max"][0] * por_pagina
-    # perfis-de-ia.json mora nesta pasta mas é fonte escrita à mão (as IAs que um produto pode usar), não gerada: não é sobra.
-    problemas, esperados = [], {"lugares.json", "perfis-de-ia.json"}
-    # O brief do BACK e do SHIELD leva a Luz compacta, o contrato da esteira e as linhas das leis da camada (carga.md):
+    problemas, esperados = [], {"lugares.json"}
+    # O brief do BACK e do SHIELD leva um recorte da Luz, o contrato da esteira e as linhas das leis da camada (carga.md):
     # para o trabalho, sobra ao menos meia página na camada que tem mais linhas.
     contrato = len((MOTOR / "modelos" / "esteira.md").read_text(encoding="utf-8").split())
     por_camada: dict[str, int] = {}
@@ -455,9 +465,9 @@ def main() -> int:
             for camada in re.findall(r"\d+", celulas[2]):
                 por_camada[camada] = por_camada.get(camada, 0) + len(linha.split())
     leis = max(por_camada.values(), default=0)
-    sobra = brief - contrato - v["luz_compacta_max"][0] * por_pagina - leis
+    sobra = brief - contrato - leis
     if sobra < por_pagina // 2:
-        problemas.append(f"brief do BACK e do SHIELD: contrato ({contrato}) + Luz compacta + linhas das leis ({leis}) deixam {sobra} palavras do brief_max para o trabalho")
+        problemas.append(f"brief do BACK e do SHIELD: contrato ({contrato}) + linhas das leis ({leis}) deixam {sobra} palavras do brief_max para o recorte da Luz e o trabalho")
     for a in agentes:
         nome = f"{a['nome']}.md"
         esperados.add(nome)
@@ -482,44 +492,6 @@ def main() -> int:
             problemas.append("porta-de-entrada/AGENTS.md desatualizado (rode montar-agentes.py)")
     else:
         AGENTS_MD.write_text(texto_agents, encoding="utf-8")
-    # Etapa 2 — Kimi Code: as páginas no formato do Kimi, o mcp.json e o modelo do config.toml (porta_do_kimi.py).
-    kimi = importlib.util.module_from_spec(importlib.util.spec_from_file_location("porta_do_kimi", MOTOR / "ferramentas" / "porta_do_kimi.py"))
-    kimi.__spec__.loader.exec_module(kimi)
-    arquivos_do_kimi, palavras_do_kimi = kimi.gerar(types.SimpleNamespace(**globals()), agentes, lugares, rotas)
-    for nome_do_agente, palavras in palavras_do_kimi.items():
-        if palavras > limite_motor:
-            problemas.append(f"kimi/agents/{nome_do_agente}.md: o motor acrescenta {palavras} palavras (limite motor_max, {limite_motor})")
-    for relativo, conteudo in arquivos_do_kimi.items():
-        destino = PORTA_DO_KIMI / relativo
-        if conferir:
-            if not destino.is_file() or destino.read_text(encoding="utf-8") != conteudo:
-                problemas.append(f"porta-de-entrada/kimi/{relativo} desatualizado (rode montar-agentes.py)")
-        else:
-            destino.parent.mkdir(parents=True, exist_ok=True)
-            with open(destino, "w", encoding="utf-8", newline="\n") as arquivo:  # o write_text(newline=) só existe a partir do Python 3.10
-                arquivo.write(conteudo)
-    paginas_do_kimi = PORTA_DO_KIMI / kimi.PASTA_DAS_PAGINAS
-    problemas += [f"porta-de-entrada/kimi/agents/{p.name} sem agente em agentes.md" for p in sorted(paginas_do_kimi.iterdir())
-                  if paginas_do_kimi.is_dir() and f"agents/{p.name}" not in arquivos_do_kimi]
-    # Etapa 4 — Kilo: as páginas no formato do Kilo e o kilo.jsonc (porta_do_kilo.py).
-    kilo = importlib.util.module_from_spec(importlib.util.spec_from_file_location("porta_do_kilo", MOTOR / "ferramentas" / "porta_do_kilo.py"))
-    kilo.__spec__.loader.exec_module(kilo)
-    arquivos_do_kilo, palavras_do_kilo = kilo.gerar(types.SimpleNamespace(**globals()), agentes, lugares, rotas)
-    for nome_do_agente, palavras in palavras_do_kilo.items():
-        if palavras > limite_motor:
-            problemas.append(f"kilo/agents/{nome_do_agente}.md: o motor acrescenta {palavras} palavras (limite motor_max, {limite_motor})")
-    for relativo, conteudo in arquivos_do_kilo.items():
-        destino = PORTA_DO_KILO / relativo
-        if conferir:
-            if not destino.is_file() or destino.read_text(encoding="utf-8") != conteudo:
-                problemas.append(f"porta-de-entrada/kilo/{relativo} desatualizado (rode montar-agentes.py)")
-        else:
-            destino.parent.mkdir(parents=True, exist_ok=True)
-            with open(destino, "w", encoding="utf-8", newline="\n") as arquivo:  # o write_text(newline=) só existe a partir do Python 3.10
-                arquivo.write(conteudo)
-    paginas_do_kilo = PORTA_DO_KILO / kilo.PASTA_DAS_PAGINAS
-    problemas += [f"porta-de-entrada/kilo/agents/{p.name} sem agente em agentes.md" for p in sorted(paginas_do_kilo.iterdir())
-                  if paginas_do_kilo.is_dir() and f"agents/{p.name}" not in arquivos_do_kilo]
     texto_mapa = mapa(agentes, lugares, rotas)
     if conferir:
         if not MAPA.is_file() or MAPA.read_text(encoding="utf-8") != texto_mapa:

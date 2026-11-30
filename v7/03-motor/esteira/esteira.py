@@ -11,12 +11,13 @@ import json
 import os
 import posixpath
 import re
+import shlex
 import shutil
 import signal
 import subprocess
 import sys
 import tempfile
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 
 try:
     import fcntl  # Mac e Linux: a trava de arquivo das cópias isoladas; no Windows não existe e as funções de trava usam o msvcrt (Etapa 3W)
@@ -44,15 +45,15 @@ MARCA_DO_INSTALADOR = "Delta-11: instalado"
 CAIXA = ".claude/hooks/delta-11/caixa-do-produto.py"
 MAPA = ".claude/hooks/delta-11/lugares.json"
 COMANDOS = "esteira-comandos.txt"
-CHAVES = ("instalar", "montar", "testar", "testes", "vermelho", "publicar", "fluxo-principal", "ambiente", "app", "atalho")
-REPETIVEIS = ("ambiente",)  # uma linha por lugar
+CHAVES = ("instalar", "montar", "testar", "testes", "vermelho", "publicar", "fluxo-principal", "ambiente", "app", "atalho", "padronizar", "conferir-tipos", "capturas")
+REPETIVEIS = ("ambiente", "padronizar")  # uma linha por lugar; uma linha por padronizador
 # Mudar um destes (ou tirar um padrão de `testes:`) pode apagar ou desligar testes na cópia: pede o aval.
-COMANDOS_QUE_PEDEM_AVAL = ("instalar", "montar", "testar", "vermelho", "fluxo-principal")
-FORMATO = ("o formato de esteira-comandos.txt (na raiz, do BACK ou do Construtor único; uma linha por comando): `instalar: <comando>` e "
+COMANDOS_QUE_PEDEM_AVAL = ("instalar", "montar", "testar", "vermelho", "fluxo-principal", "conferir-tipos", "capturas")
+FORMATO = ("o formato de esteira-comandos.txt (na raiz, do BACK; uma linha por comando): `instalar: <comando>` e "
            "`montar: <comando>` (opcionais), `testar: <comando que roda todos os testes>`, `testes: <padrões dos arquivos de teste, ex.: tests/ *.test.js>`, "
            "e opcionais `vermelho: <comando que roda os testes com o sentinela, o teste que só falha com $DELTA11_VERMELHO, dizendo-a>`, "
            "`publicar: <comando>`, `fluxo-principal: <comando>`, `ambiente: <onde o app grava no Mac do dono>` (uma por lugar), "
-           "`app: <nome do app de Mac>` e `atalho: <a combinação global dele>`; `#` começa um comentário")
+           "`app: <nome do app de Mac>` e `atalho: <a combinação global dele>`, `padronizar: <o padronizador da base, no modo que conserta sozinho; a esteira põe os arquivos entregues no fim>` (um por linha) e `conferir-tipos: <o conferidor de tipos da base>` (os dois vêm do cardápio, campo `padrao`), e `capturas: <o teste que clica o fluxo e tira as fotos das telas em test-results/capturas/>` (numa porta livre que a esteira dá em $PORTA_DAS_CAPTURAS); `#` começa um comentário")
 CONTROLE = {"esteira", "claude.md", "claude.local.md", "agents.md", ".mcp.json", ".worktreeinclude"}
 # Uma linha que confere (assert, expect, XCTAssert, #expect e parecidos; nos roteiros sh, test, [ e grep -q): mudá-la ou tirá-la
 # num teste que já existe pede o aval; comentá-la, ou abrir um bloco que desliga o que vem embaixo, também.
@@ -83,7 +84,7 @@ def raiz_do_repositorio():
     return os.path.realpath(feito.stdout.strip()) if feito.returncode == 0 and feito.stdout.strip() else os.path.realpath(os.getcwd())
 
 
-PARTIU_DE = os.path.realpath(os.getcwd())  # Cópias pela esteira (Codex e Kimi): de onde a esteira foi chamada, antes de ir para a raiz
+PARTIU_DE = os.path.realpath(os.getcwd())  # Cópias pela esteira (Codex): de onde a esteira foi chamada, antes de ir para a raiz
 RAIZ = raiz_do_repositorio()
 os.chdir(RAIZ)
 
@@ -341,10 +342,10 @@ def enderecos():
 
 
 def dono_de(arquivo, tabela):
-    """O território mais específico que contém o arquivo; fora de todos, o do BACK."""
+    """O território mais específico declarado para o arquivo."""
     a = arquivo.lower()
     donos = sorted(((len(p), dono) for p, dono in tabela if (a.startswith(p) if p.endswith("/") else a == p)), reverse=True)
-    return donos[0][1] if donos else "back"
+    return donos[0][1] if donos else None
 
 
 def situacao(pasta):
@@ -366,7 +367,7 @@ def camadas_abertas():
     return sorted(n for n in (os.listdir(quadro) if os.path.isdir(quadro) else []) if os.path.isdir(os.path.join(quadro, n)) and camada_aberta(n))
 
 
-def listados(nome, marca):
+def listados(nome, marca, caminho_inteiro=False):
     """Os arquivos que `nome` escreveu depois de `<marca>:` na própria linha, numa camada aberta."""
     achados = set()
     for camada in camadas_abertas():
@@ -377,12 +378,55 @@ def listados(nome, marca):
             for linha in open(os.path.join(pasta, linha_do_agente), encoding="utf-8", errors="replace"):
                 achado = re.match(r"^\W*" + marca + r"\s*:(.*)$", linha.strip(), re.IGNORECASE)
                 if achado:
+                    if caminho_inteiro:
+                        achados.add(achado.group(1).strip().strip("`"))
+                        continue
                     texto = re.sub(r"\([^)]*\)", " ", achado.group(1).replace("`", "").replace("'", "").replace('"', ""))
                     for parte in re.split(r"[\s,;]+", texto):  # a nota entre parênteses e a pontuação do fim não são do nome
                         parte = parte.rstrip(".:;,!?")
                         if parte and not parte.startswith("<"):
                             achados.add(posixpath.normpath(parte))
     return achados
+
+
+# Quem revisa o código: um papel só, o Inspetor. A aprovação ou a devolução de qualquer outro papel não vale aqui.
+REVISOR_DO_CODIGO = "inspetor"
+PEDIDOS_DE_REVISAO = ".delta-11/esteira/revisao"
+
+
+def pedir_revisao(nomes, arquivos, versao):
+    """Deixa o pedido de revisão da versão exata (o fato que o CRONOS leva ao Inspetor) e devolve o caminho dele, relativo à raiz."""
+    base, arvore = versao.split("/")
+    relativo = "%s/%s-%s.md" % (PEDIDOS_DE_REVISAO, base[:12], arvore[:12])
+    os.makedirs(os.path.join(RAIZ, PEDIDOS_DE_REVISAO), exist_ok=True)
+    with open(os.path.join(RAIZ, relativo), "w", encoding="utf-8") as pedido:
+        pedido.write("# Pedido de revisão do código\n\nVersão: %s\nAutor: %s\nCamada: %s\nArquivos:\n%s\n\n"
+                     "Confira com `git diff %s %s`. Aprove com `Versão aprovada: %s` ou devolva com `Devolver para correção: <arquivo>`, na linha do Inspetor.\n"
+                     % (versao, ", ".join(nomes), ", ".join(camadas_abertas()) or "nenhuma aberta", "\n".join("- " + a for a in arquivos), base, arvore, versao))
+    return relativo
+
+
+def conferir_devolucoes(nomes, arquivos, versao):
+    for camada in camadas_abertas():
+        pasta = Path(RAIZ, ".delta-11/quadro", camada, "linhas")
+        for revisor in [REVISOR_DO_CODIGO]:
+            devolucoes = []
+            conferidas = set()
+            for ficha in pasta.glob(revisor + "-*.md"):
+                if not re.fullmatch(re.escape(revisor) + r"-\d+\.md", ficha.name):
+                    continue
+                texto = ficha.read_text(encoding="utf-8", errors="replace")
+                for linha in texto.splitlines():
+                    marca = re.match(r"^\W*devolver para correção\s*:(.*)$", linha.strip(), re.I)
+                    if marca:
+                        arquivo = marca[1].strip().strip("`")
+                        if arquivo in arquivos:
+                            devolucoes.append((ficha.name, arquivo))
+                if re.search(r"^\W*versão aprovada:[ \t]*" + re.escape(versao) + r"[ \t]*$", texto, re.I | re.M):
+                    conferidas.update(re.findall(r"^Correção conferida: (\S+) " + re.escape(versao) + r" (.+)$", texto, re.M))
+            for origem, arquivo in devolucoes:
+                if (origem, arquivo) not in conferidas:
+                    recusar("o Inspetor devolveu para correção: %s (linha %s). Versão para conferir: %s" % (arquivo, origem, versao))
 
 
 def parar_do_dono():
@@ -473,9 +517,20 @@ def conferir_donos(nomes, arquivos, fonte, parar, dependencias=()):
             recusar("%s é do motor do Delta-11 (o instalador o põe e o troca): nenhuma entrega o muda" % a)
         if baixo == ".gitignore" and not set(nomes) & {"back", "scout"} and enderecos() is not None:
             recusar(".gitignore é do BACK (e do SCOUT); sem enderecos.txt, de qualquer Construtor")
+    tabela = enderecos()
+    if tabela is None:
+        lista = Path(RAIZ, ".delta-11/regras/estrutura.txt")
+        caminhos = lista.read_text(encoding="utf-8").splitlines() if lista.is_file() else []
+        declarados = [c.strip() for c in caminhos if c.strip() and not c.lstrip().startswith("#")]
+        for a in arquivos:
+            if a in {".gitignore", "esteira-comandos.txt"} or a.lower().startswith(".delta-11/alarmes/"):
+                continue
+            if git("cat-file", "-e", "HEAD:" + a)[0] == 0:
+                continue
+            if not any(a.startswith(c) if c.endswith("/") else a == c for c in declarados):
+                recusar("%s sem endereço declarado: peça ao CRONOS para registrar o caminho em estrutura.txt" % a)
     if scout:
         return
-    tabela = enderecos()
     apaga_no_parar = parar and "back" in nomes
     por_dono = {}
     for a in arquivos:
@@ -484,6 +539,10 @@ def conferir_donos(nomes, arquivos, fonte, parar, dependencias=()):
         if tabela is None:
             continue
         dono = dono_de(a, tabela)
+        if dono is None:
+            if a not in {".gitignore", "esteira-comandos.txt"} and git("cat-file", "-e", "HEAD:" + a)[0] != 0:
+                recusar("%s sem endereço declarado: peça ao CRONOS a definição do território antes de entregar" % a)
+            dono = "back"  # compatibilidade com arquivos já gravados antes da declaração de territórios
         if dono not in nomes:
             recusar("%s é do território de %s, não de %s (.delta-11/regras/enderecos.txt): só entra o arquivo de quem entrega, "
                     "ou de um nome da entrega conjunta que o listou em `Entrego junto:`" % (a, dono, ",".join(nomes)))
@@ -542,8 +601,12 @@ def reposto(arquivo, dados):
     return False
 
 
-def avais():
-    """Os `Aval:` da linha do SHIELD numa camada aberta; sem enderecos.txt (o caminho pequeno, sem SHIELD), também os do Revisor."""
+def avais(nomes=()):
+    """Os `Aval:` de quem pode dar o aval numa camada aberta: o SHIELD; para um teste que o próprio SHIELD entrega (ninguém autoriza a
+    mudança do próprio teste), só o Revisor; sem enderecos.txt (produto antigo, sem territórios), também o Revisor. Quem chama passa
+    `nomes` só para os testes: o aval dos comandos da esteira (que são do BACK) segue sendo do SHIELD mesmo numa entrega com ele."""
+    if "shield" in nomes:
+        return listados("revisor", "aval")
     return listados("shield", "aval") | (listados("revisor", "aval") if enderecos() is None else set())
 
 
@@ -559,11 +622,12 @@ def conferir_testes(nomes, arquivos, fonte, head, parar):
     caminho_novo = os.path.join(fonte, COMANDOS)
     depois = ler_comandos(open(caminho_novo, encoding="utf-8", errors="replace").read(), tolerante=True) if os.path.isfile(caminho_novo) else {}
     padroes = set(padroes_de_teste(antes)) | set(padroes_de_teste(depois))
-    com_aval = avais()
+    com_aval = avais(nomes)  # para os testes que o próprio SHIELD entrega, só o Revisor
+    aval_dos_comandos = avais()  # os comandos são do BACK: o aval do SHIELD vale também numa entrega conjunta com ele
     faltas = []
     mudados = [c for c in COMANDOS_QUE_PEDEM_AVAL if depois.get(c) != antes.get(c)]
     if COMANDOS in arquivos and antes.get("testar") and (mudados or set(padroes_de_teste(antes)) - set(padroes_de_teste(depois))):
-        if COMANDOS not in com_aval:
+        if COMANDOS not in aval_dos_comandos:
             faltas.append("%s (muda %s)" % (COMANDOS, " ".join("o `%s:`" % c for c in mudados) if mudados else "o `testes:`, tirando um padrão"))
     for a in arquivos:
         caminho_dele = os.path.join(fonte, a)
@@ -611,7 +675,7 @@ def conferir_testes(nomes, arquivos, fonte, head, parar):
             continue
         faltas.append("%s (%s)" % (a, motivo))
     if faltas:
-        recusar("teste que some ou afrouxa sem o aval do SHIELD: %s. O SHIELD (sem enderecos.txt, o Revisor) escreve `Aval: <teste>` "
+        recusar("teste que some ou afrouxa sem o aval do SHIELD: %s. O SHIELD (o Revisor, quando quem entrega é o SHIELD) escreve `Aval: <teste>` "
                 "na linha dele, numa camada aberta" % "; ".join(faltas))
 
 
@@ -635,22 +699,15 @@ def cofre():
     return valores
 
 
-def montar_copia(head, arquivos, fonte, destino):
+def montar_copia(arvore, destino):
     """3 do contrato: numa pasta nova do temporário, o último commit mais só esses arquivos, e o .env daqui."""
     shutil.rmtree(destino, ignore_errors=True)
     os.makedirs(destino)
     env = dict(SEM_GIT, GIT_INDEX_FILE=os.path.join(RODADA, "indice-da-copia"))
-    if subprocess.run(["git", "read-tree", head], cwd=RAIZ, env=env, capture_output=True).returncode != 0 or \
+    if subprocess.run(["git", "read-tree", arvore], cwd=RAIZ, env=env, capture_output=True).returncode != 0 or \
             subprocess.run(["git", "checkout-index", "-a", "-f", "--prefix=" + destino.rstrip("/") + "/"], cwd=RAIZ, env=env, capture_output=True).returncode != 0:
         recusar("não consegui montar a cópia limpa do último commit")
     os.remove(env["GIT_INDEX_FILE"])
-    for a in arquivos:
-        origem, alvo = os.path.join(fonte, a), os.path.join(destino, a)
-        if os.path.lexists(alvo) and not os.path.isdir(alvo):
-            os.remove(alvo)
-        if os.path.lexists(origem):
-            os.makedirs(os.path.dirname(alvo) or destino, exist_ok=True)
-            shutil.copy2(origem, alvo, follow_symlinks=False)
     for segredo in (".env", ".env.local"):
         if os.path.isfile(os.path.join(RAIZ, segredo)):
             shutil.copy2(os.path.join(RAIZ, segredo), os.path.join(destino, segredo))
@@ -698,7 +755,9 @@ def montar_e_testar(copia, comandos):
         recusar("o Mac está sem espaço para montar (%.1f GB livres; o mínimo, `espaco_livre_min`, é %g GB): nada entrou. Escreva na sua linha "
                 "`PARA CRONOS:` falta espaço no Mac (é a chamada 2: só o dono libera) e encerre com o aviso de produto"
                 % (livre / 1024 ** 3, minimo / 1024 ** 3))
-    etapas = [("instalar", "a instalação das dependências falhou"), ("montar", "não monta"), ("testar", "teste vermelho")]
+    etapas = [("instalar", "a instalação das dependências falhou"), ("montar", "não monta"),
+              ("conferir-tipos", "o conferidor de tipos achou erro: volta ao autor"), ("testar", "teste vermelho"),
+              ("capturas", "o teste das telas falhou (o clique, a marca data-tela, um erro da página, um texto que tem de aparecer, o toque ou o Tab)")]
     if not comandos.get("publicar"):
         etapas.append(("fluxo-principal", "o teste do fluxo principal falhou"))
     for chave, falha in etapas:
@@ -706,11 +765,87 @@ def montar_e_testar(copia, comandos):
         if not comando:
             continue
         dizer("%s, na cópia limpa e pela caixa do produto: %s" % (chave, comando))
-        codigo, saida = na_caixa(copia, comando, ambiente_do_produto())
+        env = dict(ambiente_do_produto(), PORTA_DAS_CAPTURAS=str(porta_livre())) if chave == "capturas" else ambiente_do_produto()
+        if chave == "capturas":
+            shutil.rmtree(os.path.join(copia, "test-results", "capturas"), ignore_errors=True)
+        codigo, saida = na_caixa(copia, comando, env)
         if codigo != 0:  # a causa antes do comando: o resumo curto corta o fim
-            recusar("%s: %s (%s: %s)" % (falha, ultima_linha(saida), chave, comando[:80]))
+            achado = re.search(r"^\s*Error:\s*(\S.*)$", saida, re.M) if chave == "capturas" else None  # o teste das telas diz a causa no primeiro `Error:`
+            if chave == "capturas" and os.name == "nt":  # o navegador das fotos ainda sem prova num Windows: lá, só avisa (a conferência dá INFORMA)
+                dizer("ALERTA: o teste das telas falhou no Windows, onde ainda não tem prova; a entrega segue sem fotos novas: %s"
+                      % (achado.group(1)[:300] if achado else ultima_linha(saida)))
+                shutil.rmtree(os.path.join(copia, "test-results", "capturas"), ignore_errors=True)
+                continue
+            recusar("%s: %s (%s: %s)" % (falha, achado.group(1)[:300] if achado else ultima_linha(saida), chave, comando[:80]))
         if chave == "testar" and comandos.get("vermelho"):
             conferir_o_vermelho(copia, comandos["vermelho"])
+
+
+def porta_livre():
+    """Uma porta livre a cada rodada, para o servidor das fotos: nunca a de outro servidor que já roda neste computador."""
+    import socket
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as tomada:
+        tomada.bind(("127.0.0.1", 0))
+        return tomada.getsockname()[1]
+
+
+def versao_do_codigo(arvore):
+    """A versão do código de uma árvore, sem contar `.delta-11/` (o registro do time não muda a versão). A conferência faz a mesma
+    conta (`conferencia.py`, `versao_do_codigo`) para saber se as fotos são da versão que entrou por último: as duas ficam iguais."""
+    import hashlib
+    feito = subprocess.run(["git", "ls-tree", "-r", "-z", "--full-tree", arvore], cwd=RAIZ, env=SEM_GIT, capture_output=True)
+    linhas = [l for l in feito.stdout.split(b"\0") if l and not l.split(b"\t", 1)[-1].startswith(b".delta-11/")]
+    return hashlib.sha1(b"\n".join(linhas)).hexdigest() if feito.returncode == 0 else ""
+
+
+def guardar_as_capturas(copia, arvore):
+    """As fotos que provam (passo 8 do plano v2 de 30/11): a cópia é apagada no fim e a caixa não deixa o teste gravar em `.delta-11/`;
+    por isso a esteira, fora da caixa, guarda em `.delta-11/esteira/capturas/` as fotos e os cliques de cada tarefa que o teste
+    deixou em `test-results/capturas/`, com a versão do código que entrou (`versao.txt`). Os cliques da entrega anterior vão para
+    `anterior/`, para a conferência comparar."""
+    origem = os.path.join(copia, "test-results", "capturas")
+    if not os.path.isdir(origem):
+        return
+    destino = os.path.join(RAIZ, ".delta-11", "esteira", "capturas")
+    if os.path.isdir(destino):
+        velhos = [n for n in os.listdir(destino) if n.startswith("cliques-") and n.endswith(".json")]
+        if velhos:
+            shutil.rmtree(os.path.join(destino, "anterior"), ignore_errors=True)
+            os.makedirs(os.path.join(destino, "anterior"))
+            for nome in velhos:
+                shutil.move(os.path.join(destino, nome), os.path.join(destino, "anterior", nome))
+        for nome in os.listdir(destino):
+            if os.path.isfile(os.path.join(destino, nome)):
+                os.remove(os.path.join(destino, nome))
+    os.makedirs(destino, exist_ok=True)
+    guardadas = 0
+    for nome in sorted(os.listdir(origem)):
+        if nome.endswith((".png", ".json")) and os.path.isfile(os.path.join(origem, nome)) and not os.path.islink(os.path.join(origem, nome)):
+            shutil.copy2(os.path.join(origem, nome), os.path.join(destino, nome))
+            guardadas += 1
+    versao = versao_do_codigo(arvore)
+    with open(os.path.join(destino, "versao.txt"), "w", encoding="utf-8") as arquivo:
+        arquivo.write(versao + "\n")
+    dizer("fotos das telas: %d arquivo(s) guardado(s) em .delta-11/esteira/capturas/ (versão %s)" % (guardadas, versao[:12]))
+
+
+def padronizar(fonte, arquivos):
+    """Q2 do PRD 2: o padronizador da base roda no modo que conserta sozinho, sobre os arquivos entregues, ANTES de a versão ir ao
+    Inspetor (a aprovação dele vale só para o par exato de versões que ele viu). O que ele não conserta, a conferência de tipos e o
+    Inspetor pegam depois; um padronizador que falha não recusa a entrega: só avisa."""
+    caminho = os.path.join(fonte, COMANDOS)
+    if not os.path.isfile(caminho):
+        return
+    comandos = ler_comandos(open(caminho, encoding="utf-8", errors="replace").read(), tolerante=True)
+    existentes = [a for a in arquivos if os.path.isfile(os.path.join(fonte, a))]
+    if not existentes:
+        return
+    for comando in comandos.get("padronizar", []):
+        linha = comando + " " + " ".join(shlex.quote(a) for a in existentes)
+        dizer("padronizar, na pasta de quem entregou, pela caixa do produto: %s" % comando)
+        codigo, saida = na_caixa(fonte, linha, ambiente_do_produto())
+        if codigo != 0:
+            dizer("o padronizador não consertou tudo (%s): segue para a conferência de tipos e para o Inspetor" % ultima_linha(saida))
 
 
 def conferir_o_vermelho(copia, comando):
@@ -855,6 +990,39 @@ def arvore_com(head, arquivos, fonte):
     return arvore.strip()
 
 
+ANOTACOES_DO_DELTA_11 = ".delta-11/"
+
+
+def mudados(de, para):
+    return {nome for nome in git("diff", "--name-only", "--no-renames", "-z", de, para)[1].split("\0") if nome}
+
+
+def versao_aprovada_que_vale(versao):
+    """A versão que o Inspetor aprovou e que vale para esta entrega: a exata, ou uma anterior quando, desde ela, só entraram
+    anotações do Delta-11 (`.delta-11/`, como o registro) e a entrega muda os mesmos arquivos, com o mesmo conteúdo.
+    O registro gravado não zera a revisão do código (pedido do dono, 30/11). None: nenhuma vale."""
+    aprovadas = listados(REVISOR_DO_CODIGO, "versão aprovada", caminho_inteiro=True)
+    if versao in aprovadas:
+        return versao
+    head, arvore = versao.split("/")
+    entrega = mudados(head, arvore)
+    for antiga in sorted(aprovadas):
+        partes = antiga.split("/")
+        if len(partes) != 2 or not all(re.fullmatch(r"[0-9a-f]{40,64}", parte) for parte in partes):
+            continue
+        base_antiga, arvore_antiga = partes
+        if git("merge-base", "--is-ancestor", base_antiga, head)[0] != 0:
+            continue
+        if any(not nome.startswith(ANOTACOES_DO_DELTA_11) for nome in mudados(base_antiga, head)):
+            continue
+        if mudados(base_antiga, arvore_antiga) != entrega:
+            continue
+        if all(git("rev-parse", "-q", "--verify", "%s:%s" % (arvore_antiga, nome))[1].strip()
+               == git("rev-parse", "-q", "--verify", "%s:%s" % (arvore, nome))[1].strip() for nome in entrega):
+            return antiga
+    return None
+
+
 class TravaDoCommit:
     """Duas esteiras ao mesmo tempo: uma faz o commit por vez (o `git update-ref` com o antigo segura o resto)."""
 
@@ -874,6 +1042,12 @@ def commitar(head, arvore, nomes, arquivos, fonte):
     with TravaDoCommit():
         if head_atual() != head:
             return None
+        versao = head + "/" + arvore
+        aprovada = versao_aprovada_que_vale(versao)
+        conferir_devolucoes(nomes, arquivos, aprovada or versao)
+        if not aprovada:
+            pedido = pedir_revisao(nomes, arquivos, versao)
+            recusar("falta a revisão do Inspetor desta versão. Pedido de revisão: %s (o CRONOS o entrega ao Inspetor). Versão para conferir: %s" % (pedido, versao))
         codigo, novo = git("commit-tree", arvore, "-p", head, "-m", "%s: %s\n\n%s" % (",".join(nomes), resumo, MARCA), env=identidade())
         if codigo != 0:
             recusar("não consegui fazer o commit")
@@ -993,12 +1167,12 @@ def guardar_linhas_e_apagar(copias):
             git("branch", "-D", do_ramo)
     git("worktree", "prune")
     dizer("descartou %d cópia(s) de candidata (as linhas delas foram para candidatas/)" % len(copias))
-    tirar_copias_orfas(dizer)  # Cópias pela esteira (Codex e Kimi): o sinal das que acabaram de sair, e as órfãs
+    tirar_copias_orfas(dizer)  # Cópias pela esteira (Codex): o sinal das que acabaram de sair, e as órfãs
 
 
-# ---------------------------------------------------------------- Cópias pela esteira (Codex e Kimi)
+# ---------------------------------------------------------------- Cópias pela esteira (Codex)
 # O Claude Code cria sozinho a cópia de cada candidata (`isolation: worktree`: `.claude/worktrees/<nome>`, ramo `worktree-<nome>`, a partir do HEAD da pasta
-# principal, porque a configuração do produto põe `worktree.baseRef: "head"`). O Codex e o Kimi Code não têm isso: `sh esteira <papel> --nova-copia <nome>` cria a
+# principal, porque a configuração do produto põe `worktree.baseRef: "head"`). O Codex não tem isso: `sh esteira <papel> --nova-copia <nome>` cria a
 # mesma cópia. Cada cópia criada aqui deixa um sinal em `.delta-11/esteira/copias/<nome>.json` (fora do git, fora do alcance dos agentes), que é como a esteira e
 # o aviso de abertura sabem quais cópias são dela.
 NOME_DE_COPIA = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]{0,62}")
@@ -1228,6 +1402,58 @@ def comando_nova_copia(papel, resto):
 
 
 # ---------------------------------------------------------------- uma entrega
+def nomes_e_versoes(caminho, texto):
+    """As peças que um manifesto declara: {nome: versão como está escrita}. package.json (dependencies e devDependencies) e
+    requirements.txt; o resto não é conferido aqui."""
+    if not texto:
+        return {}
+    if caminho.endswith("package.json"):
+        try:
+            dados = json.loads(texto)
+        except ValueError:
+            recusar("%s não é JSON válido" % caminho)
+        pecas = {}
+        for chave in ("dependencies", "devDependencies", "optionalDependencies", "peerDependencies"):
+            pecas.update({n: str(v) for n, v in (dados.get(chave) or {}).items()})
+        return pecas
+    pecas = {}
+    for linha in texto.splitlines():
+        linha = linha.split("#", 1)[0].strip()
+        m = re.match(r"([A-Za-z0-9][A-Za-z0-9._-]*)\s*(?:\[[^\]]*\])?\s*(?:==\s*([^;\s]+))?", linha)
+        if linha and not linha.startswith("-") and m:
+            pecas[m.group(1).lower().replace("_", "-")] = m.group(2) or ""
+    return pecas
+
+
+def conferir_pecas(arquivos, fonte, head):
+    """Com a lista do programa de preparação (.delta-11/pecas/preparadas.json), um manifesto do produto só declara peça da lista,
+    na versão exata dela; peça que já estava no manifesto antes desta entrega continua (a entrega não a acrescentou)."""
+    lista_arquivo = os.path.join(RAIZ, ".delta-11", "pecas", "preparadas.json")
+    if not os.path.isfile(lista_arquivo):
+        return
+    try:
+        with open(lista_arquivo, encoding="utf-8") as f:
+            lista = {p["nome"].lower(): p.get("versao", "") for p in json.load(f).get("pecas", []) if not p.get("ja_vem")}
+    except (OSError, ValueError, KeyError):
+        recusar(".delta-11/pecas/preparadas.json está ilegível: o CRONOS roda a preparação das peças de novo")
+    for a in arquivos:
+        if os.path.basename(a) not in ("package.json", "requirements.txt"):
+            continue
+        caminho = os.path.join(fonte, a)
+        agora = nomes_e_versoes(a, open(caminho, encoding="utf-8").read() if os.path.isfile(caminho) else "")
+        antes = nomes_e_versoes(a, (conteudo_no(head, a) or b"").decode("utf-8", "replace"))
+        for nome, versao in agora.items():
+            if antes.get(nome) == versao:
+                continue  # já estava assim antes desta entrega
+            chave = nome.lower()
+            if chave not in lista:
+                recusar("%s acrescenta a peça %s, que não está na lista preparada (.delta-11/pecas/preparadas.json): só entra a peça "
+                        "preparada; se ela faz falta, avise o CRONOS na sua linha (ele a prepara, do cardápio ou pela porta de fora)" % (a, nome))
+            exata = re.sub(r"^(?:npm:)?=?\s*", "", versao.strip())
+            if lista[chave] and exata != lista[chave]:
+                recusar("%s pede %s %s, e a lista preparada fixa a versão %s: use a versão exata da lista" % (a, nome, versao, lista[chave]))
+
+
 def entregar(nomes, arquivos, fonte, apagar=(), candidata=None, base=None, dependencias=()):
     head = head_atual()
     ramo()
@@ -1238,7 +1464,10 @@ def entregar(nomes, arquivos, fonte, apagar=(), candidata=None, base=None, depen
     conferir_arquivos(arquivos, fonte, head)
     parar = parar_do_dono()
     conferir_donos(nomes, arquivos, fonte, parar, dependencias)
+    conferir_pecas(arquivos, fonte, head)
     so_apaga = parar and "back" in nomes and not any(os.path.lexists(os.path.join(fonte, a)) for a in arquivos)
+    if not so_apaga and candidata is None:
+        padronizar(fonte, arquivos)
     trazer_remoto()
     no_comeco = {a: conteudo_no(head_atual(), a) for a in arquivos}
     origem = fonte
@@ -1260,12 +1489,14 @@ def entregar(nomes, arquivos, fonte, apagar=(), candidata=None, base=None, depen
             dizer("Parar do dono: a entrega que só apaga não monta, não testa nem publica")
             comandos, copia = {}, None
         else:
-            copia = montar_copia(head, arquivos, fonte, os.path.join(RODADA, "copia"))
+            copia = montar_copia(arvore, os.path.join(RODADA, "copia"))
             comandos = comandos_de(copia)
             montar_e_testar(copia, comandos)
         novo = commitar(head, arvore, nomes, arquivos, fonte)
         if novo is None:
             continue
+        if copia and comandos.get("capturas"):
+            guardar_as_capturas(copia, arvore)
         if apagar:
             guardar_linhas_e_apagar(apagar)
         enviar()
@@ -1400,7 +1631,7 @@ def principal(args):
     if not args or args[0] in ("-h", "--help"):
         print("RECUSOU: uso: sh esteira <nome> <arquivos> (o contrato: .delta-11/motor/modelos/esteira.md)")
         return 1
-    if args == ["--varrer-copias"]:  # Cópias pela esteira (Codex e Kimi): o aviso de abertura pede a limpeza das órfãs (sem relato: roda a cada abertura de conversa)
+    if args == ["--varrer-copias"]:  # Cópias pela esteira (Codex): o aviso de abertura pede a limpeza das órfãs (sem relato: roda a cada abertura de conversa)
         try:
             tirar_copias_orfas(lambda texto: print(texto if texto.startswith("- ") else "- " + texto, flush=True))
         except Exception:
@@ -1414,7 +1645,7 @@ def principal(args):
             comando_automacao(args[1])
         elif len(args) >= 2 and args[1] == "--remoto":
             comando_remoto([n for n in args[0].lower().split(",") if n], args[2] if len(args) > 2 else "")
-        elif len(args) >= 2 and args[1] == "--nova-copia":  # Cópias pela esteira (Codex e Kimi)
+        elif len(args) >= 2 and args[1] == "--nova-copia":  # Cópias pela esteira (Codex)
             comando_nova_copia(args[0].lower(), args[2:])
         elif args[0].startswith("-"):
             recusar("o primeiro é o nome de quem entrega: sh esteira <nome> <arquivos>")

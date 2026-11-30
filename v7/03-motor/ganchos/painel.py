@@ -1,0 +1,453 @@
+#!/usr/bin/env python3
+"""O painel do dono ("Δ-11 · Centro de comando", o do v6 de volta): traduz o que o v7 já grava para os três arquivos que o painel lê.
+
+Nenhum agente escreve nada a mais para isto: o painel só lê o que o time já deixa no quadro. Quem chama é o motor: o vigia de fora
+(a cada rodada) e o aviso de abertura (antes de abrir o painel). Os três arquivos ficam ao lado do painel, em `.delta-11/painel/`:
+
+  kanban-data.js   (window.KANBAN_DATA)  a camada aberta, a situação do quadro (a "transmissão do gerente") e as tarefas de cada papel:
+                   uma por linha da tabela de briefs do `quadro.md`, mais as linhas dos agentes que a tabela não cita;
+  pulsos-data.js   (window.D11_PULSOS)   o último sinal de cada agente que trabalha agora (a linha dele e a conversa dele, quando o motor a acha);
+  monitor-data.js  (window.D11_MONITOR)  os alertas que o vigia de fora achou (quedas, agente travado, trabalho parado, espera do dono).
+
+Cada arquivo é gravado num temporário e trocado de uma vez: o painel nunca lê meio arquivo. Um estado que não dá para saber com
+segurança fica de fora (melhor mostrar menos que inventar). Só biblioteca padrão; vale no Mac e no Windows.
+"""
+from __future__ import annotations
+
+import datetime
+import json
+import os
+import re
+import time
+from pathlib import Path
+
+AQUI = Path(__file__).resolve().parent
+PASTA = Path(".delta-11") / "painel"
+PAGINA = "painel.html"
+MARCA_DE_ABERTURA = AQUI / "vivos" / "vigia" / "painel-aberto"  # a última vez que o aviso de abertura abriu o painel (como o `.painel-aberto` do v6)
+ABRIR_DE_NOVO_EM = 8 * 3600
+# O fruto de cada camada (02-regras/fontes/camadas.md), em poucas palavras.
+NOMES_DAS_CAMADAS = {1: "Orientação", 2: "Coesão", 3: "Coração", 4: "Ritmo", 5: "Funcionalidades", 6: "Governo e uso real", 7: "Automático ligado"}
+PAPEIS = ("atlas", "cronos", "arquiteto", "front", "pixel", "form", "back", "engine", "vault", "shield", "pesquisador",
+          "destruidor", "revisor", "inspetor", "selador", "documentador", "scout")
+FINAL = re.compile(r"[`*_ ]*(encerrad|conclu[ií]d|feit[oa]\b|selad|aprovad|entrou|pront[oa]\b|devolv|versão aprovada)", re.IGNORECASE)  # no começo da situação
+ESPERA = re.compile(r"^(esperando|na fila|por fazer|a fazer)", re.IGNORECASE)
+BLOQUEIO = re.compile(r"^(bloquead|barrad|travad)", re.IGNORECASE)
+
+
+def ler(arquivo: Path) -> str:
+    try:
+        return arquivo.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return ""
+
+
+def iso(quando: float | None) -> str | None:
+    if not quando:
+        return None
+    return datetime.datetime.fromtimestamp(quando).astimezone().isoformat(timespec="seconds")
+
+
+def mudou_em(arquivo: Path) -> float:
+    try:
+        return arquivo.stat().st_mtime
+    except OSError:
+        return 0.0
+
+
+def situacao(texto: str) -> str:
+    """A primeira linha `Situação: ...` de um quadro ou de uma linha, como está escrita."""
+    m = re.search(r"^\s*[*_]*situa[cç][aã]o[*_]*\s*:\s*(.+)$", texto, re.IGNORECASE | re.MULTILINE)
+    return m.group(1).strip(" *_") if m else ""
+
+
+def limpo(texto: str, tamanho: int = 160) -> str:
+    """Sem crases, sem caminhos de brief e de linha, sem espaço sobrando; cortado numa frase curta."""
+    texto = re.sub(r"(?:[\w.-]+/)*(?:briefs|linhas)/[\w.-]+\.md", "", texto)
+    texto = re.sub(r"[;,]\s*\)", ")", re.sub(r"\s\(\s*[;,]?\s*\)", "", texto))  # o que sobra de um parêntese que só citava o arquivo
+    texto = re.sub(r"\s+", " ", texto.replace("`", "").replace("**", "")).strip(" -—·:;,")
+    if texto.startswith("(") and texto.endswith(")"):
+        texto = texto[1:-1].strip()
+    elif texto.count("(") > texto.count(")"):
+        texto += ")"
+    return texto if len(texto) <= tamanho else texto[: tamanho - 1].rstrip() + "…"
+
+
+def primeira_frase(texto: str) -> str:
+    texto = limpo(texto, 400)
+    m = re.match(r"(.+?[.!?])(\s|$)", texto)
+    return limpo(m.group(1) if m else texto)
+
+
+# O território de cada Construtor (o "Sustenta:" de cada papel em 02-regras/fontes/papeis/): a coluna Território do quadro.
+TERRITORIOS = {"estrutura da tela": "front", "experiência e aparência": "pixel", "aparência": "pixel", "formulários": "form", "leis do produto": "back", "servidor": "engine",
+               "dados": "vault", "contratos, pulsos e provas": "shield"}
+
+
+def papeis_de(texto: str) -> list[str]:
+    """Os papéis do começo de um pedaço do quadro: `linhas/back-3.md`, `briefs/engine-1.md`, `vault-2 (...)`, `Inspetor`, um território
+    (`Dados`) ou uma lista (`engine-2, form-1, pixel-1 (...)`). O que só aparece no meio do texto não conta (é citação, não dono)."""
+    texto = texto.strip().strip("`*_ ")
+    m = re.match(r"(?:[\w-]+/)?(?:linhas|briefs)/([a-z]+)-", texto)
+    if m and m.group(1) in PAPEIS:
+        return [m.group(1)]
+    if texto.lower() in TERRITORIOS:
+        return [TERRITORIOS[texto.lower()]]
+    m = re.match(r"([A-Za-zÀ-ú]+(?:-\d+)?(?:\s*,\s*[A-Za-zÀ-ú]+(?:-\d+)?)*)(?=\s|\(|$)", texto)
+    nomes = [re.sub(r"-\d+$", "", n.strip()).lower() for n in m.group(1).split(",")] if m else []
+    return nomes if nomes and all(n in PAPEIS for n in nomes) else []
+
+
+def papel_de(texto: str) -> str:
+    achados = papeis_de(texto)
+    return achados[0] if len(achados) == 1 else ""
+
+
+def nome_da_camada(nome: str) -> str:
+    m = re.fullmatch(r"camadas?-(\d+)(?:-(\d+))?(?:-r(\d+))?", nome)
+    if m:
+        primeira, ultima, reaberta = int(m.group(1)), int(m.group(2) or m.group(1)), m.group(3)
+        if primeira == ultima:
+            texto = f"Camada {primeira} · {NOMES_DAS_CAMADAS.get(primeira, '')}".rstrip(" ·")
+        else:
+            texto = f"Camadas {primeira} a {ultima}"
+        return texto + (f" · reaberta {reaberta}x" if reaberta else "")
+    m = re.fullmatch(r"pedido-(\d+)", nome)
+    return f"Pedido {m.group(1)}" if m else nome
+
+
+def quadros_abertos(raiz: Path, reg) -> list[Path]:
+    pasta = raiz / ".delta-11" / "quadro"
+    return [p for p in sorted(pasta.iterdir()) if p.is_dir() and reg.quadro_aberto(raiz, p.name)] if pasta.is_dir() else []
+
+
+def mexido_em(pasta: Path) -> float:
+    return max([mudou_em(pasta / "quadro.md"), mudou_em(pasta / "abertura.md"), *(mudou_em(l) for l in (pasta / "linhas").glob("*.md"))])
+
+
+def camada_aberta(raiz: Path, reg) -> Path | None:
+    """A camada ou o pedido aberto que o time mexeu por último (um quadro velho, que ficou sem selar, não passa na frente)."""
+    abertos = quadros_abertos(raiz, reg)
+    return max(abertos, key=mexido_em) if abertos else None
+
+
+def tabela_de_briefs(texto: str) -> list[dict]:
+    """As linhas da tabela do quadro que tem as colunas Brief e Situação, cada uma pelo nome da coluna (em minúsculas)."""
+    linhas, cabeca = texto.splitlines(), None
+    achadas = []
+    for linha in linhas:
+        if not linha.lstrip().startswith("|"):
+            if cabeca and achadas:
+                break
+            cabeca = None
+            continue
+        campos = [c.strip() for c in re.split(r"(?<!\\)\|", linha.strip().strip("|"))]
+        if cabeca is None:
+            nomes = [c.lower() for c in campos]
+            if any(n.startswith("brief") for n in nomes) and any(n.startswith("situa") for n in nomes):
+                cabeca = nomes
+            continue
+        if all(re.fullmatch(r":?-{3,}:?", c) for c in campos if c):
+            continue
+        achadas.append({nome: (campos[i] if i < len(campos) else "") for i, nome in enumerate(cabeca)})
+    return achadas
+
+
+def coluna(linha: dict, comeco: str) -> str:
+    return next((v for k, v in linha.items() if k.startswith(comeco)), "")
+
+
+def hora(texto: str, referencia: float) -> str | None:
+    """"2026-11-29 14:23" ou "14:23" (do dia da referência) em ISO com fuso; sem hora, nada."""
+    m = re.search(r"(\d{4}-\d{2}-\d{2})?\s*(\d{1,2}):(\d{2})", texto or "")
+    if not m:
+        return None
+    dia = datetime.date.fromisoformat(m.group(1)) if m.group(1) else datetime.date.fromtimestamp(referencia or time.time())
+    try:
+        return datetime.datetime(dia.year, dia.month, dia.day, int(m.group(2)), int(m.group(3))).astimezone().isoformat(timespec="seconds")
+    except ValueError:
+        return None
+
+
+def resumo_do_brief(pasta: Path, nome: str) -> str:
+    """A primeira frase do brief: o título dele sem o "Brief <nome> — <camada>" do começo."""
+    titulo = next((l.lstrip("# ").strip() for l in ler(pasta / "briefs" / nome).splitlines() if l.startswith("#")), "")
+    titulo = re.sub(r"^brief\s+\S+\s*[—–-]\s*\S+\s*", "", titulo, flags=re.IGNORECASE)
+    return primeira_frase(titulo)
+
+
+def estado_da_tarefa(da_tabela: str, da_linha: str, acabou: str, linha_viva: bool, tem_linha: bool) -> str:
+    if linha_viva:
+        return "fazendo"
+    for texto in (da_linha, da_tabela):
+        if BLOQUEIO.match(texto or ""):
+            return "bloqueado"
+    if (tem_linha and FINAL.match(da_linha or "")) or FINAL.match(da_tabela or "") or acabou.strip():
+        return "concluido"
+    if re.match(r"trabalhando", da_tabela or "", re.IGNORECASE) and not tem_linha:
+        return "fazendo"
+    if ESPERA.match(da_tabela or "") and not tem_linha:
+        return "a_fazer"
+    return ""  # pausado, substituído, sem situação: não dá para saber com segurança; fica de fora
+
+
+def linhas_vivas(pasta: Path, reg) -> set[str]:
+    """As linhas "trabalhando" que valem: depois da conclusão da última vez do quadro e, do CRONOS, só a mais nova (a outra ficou velha)."""
+    conclusao = reg.conclusao_do_quadro(pasta)
+    vivas = {l.name for l in (pasta / "linhas").glob("*.md") if reg.trabalhando_na_linha(l) and mudou_em(l) > conclusao}
+    cronos = sorted((n for n in vivas if re.fullmatch(r"cronos-\d+\.md", n)), key=lambda n: int(re.findall(r"\d+", n)[0]))
+    return vivas - set(cronos[:-1])
+
+
+def revisoes_pendentes(raiz: Path, pasta: Path) -> list[dict]:
+    """Os pedidos de revisão da esteira para esta camada, sobre a base de agora (o HEAD), que nenhum Inspetor dela aprovou nem devolveu."""
+    pedidos = raiz / ".delta-11" / "esteira" / "revisao"
+    cabeca = commit_de_agora(raiz)
+    if not pedidos.is_dir() or not cabeca:
+        return []
+    dos_inspetores = "\n".join(ler(l) for l in (pasta / "linhas").glob("inspetor-*.md"))
+    achados = []
+    for pedido in sorted(pedidos.glob("*.md"), key=mudou_em):
+        texto = ler(pedido)
+        versao = re.search(r"^Versão:\s*(\S+)", texto, re.MULTILINE)
+        camadas = re.search(r"^Camada:\s*(.+)$", texto, re.MULTILINE)
+        autor = re.search(r"^Autor:\s*(.+)$", texto, re.MULTILINE)
+        if not (versao and camadas and autor) or pasta.name not in [c.strip() for c in camadas.group(1).split(",")]:
+            continue
+        base, _, arvore = versao.group(1).partition("/")
+        if base != cabeca or arvore[:12] in dos_inspetores:
+            continue
+        arquivos = re.findall(r"^- (.+)$", texto, re.MULTILINE)
+        for nome in [a.strip() for a in autor.group(1).split(",") if a.strip()]:
+            achados.append({"id": pedido.stem, "desc": f"Revisão do código: {len(arquivos)} arquivo(s)", "por": nome.upper(), "revisor": "INSPETOR",
+                            "resumo_humano": f"Entrega pronta, esperando o Inspetor revisar ({len(arquivos)} arquivo(s))"})
+    return achados
+
+
+def commit_de_agora(raiz: Path) -> str:
+    """O HEAD do git do produto, lido do disco (sem rodar o git): a ponta do ramo, solta ou no `packed-refs`."""
+    git = raiz / ".git"
+    cabeca = ler(git / "HEAD").strip()
+    if not cabeca.startswith("ref:"):
+        return cabeca if re.fullmatch(r"[0-9a-f]{40}", cabeca) else ""
+    ramo = cabeca[4:].strip()
+    solto = ler(git / ramo).strip()
+    if solto:
+        return solto
+    for linha in ler(git / "packed-refs").splitlines():
+        if linha.endswith(" " + ramo):
+            return linha.split()[0]
+    return ""
+
+
+def tarefas(raiz: Path, pasta: Path, reg) -> dict:
+    """As colunas do painel (a_fazer por papel, fazendo, revisao, concluido, bloqueado) a partir do quadro e das linhas da camada."""
+    a_fazer: dict[str, list] = {p.upper(): [] for p in PAPEIS}
+    colunas: dict[str, list] = {"fazendo": [], "revisao": [], "concluido": [], "bloqueado": []}
+    texto = ler(pasta / "quadro.md")
+    referencia = mudou_em(pasta / "quadro.md")
+    vivas = linhas_vivas(pasta, reg)
+    citadas: set[str] = set()
+    ultima_que_cita: dict[str, int] = {}
+    tabela = tabela_de_briefs(texto)
+    for i, linha in enumerate(tabela):
+        m = re.search(r"((?:[\w-]+/)?linhas/([a-z]+-\d+)\.md)", coluna(linha, "quem"))
+        if m:
+            ultima_que_cita[m.group(1)] = i
+    for i, linha in enumerate(tabela):
+        brief, quem, acabou = coluna(linha, "brief"), coluna(linha, "quem"), coluna(linha, "acabou")
+        da_tabela = coluna(linha, "situa")
+        m = re.search(r"((?:[\w-]+/)?linhas/([a-z]+-\d+)\.md)", quem)
+        arquivo_da_linha = None
+        if m:
+            arquivo_da_linha = (pasta.parent / m.group(1)) if "/" in m.group(1).split("linhas/")[0] else (pasta / m.group(1))
+        tem_linha = bool(arquivo_da_linha and arquivo_da_linha.is_file() and ultima_que_cita.get(m.group(1)) == i)
+        if arquivo_da_linha and arquivo_da_linha.parent.parent == pasta:
+            citadas.add(arquivo_da_linha.name)
+        varios = papeis_de(brief) if not m else []
+        papel = papel_de(quem) or papel_de(brief) or papel_de(coluna(linha, "territ")) or (varios[0] if len(varios) > 1 else "")
+        if not papel:
+            continue  # sem saber de quem é a tarefa, ela fica de fora
+        da_linha = situacao(ler(arquivo_da_linha)) if tem_linha else ""
+        viva = tem_linha and arquivo_da_linha.parent.parent == pasta and arquivo_da_linha.name in vivas
+        estado = estado_da_tarefa(da_tabela, da_linha, acabou, viva, tem_linha)
+        if not estado:
+            continue
+        nome_do_brief = re.search(r"briefs/([\w.-]+\.md)", brief)
+        resumo = (resumo_do_brief(pasta, nome_do_brief.group(1)) if nome_do_brief else "") or primeira_frase(brief) or primeira_frase(da_tabela)
+        ident = (nome_do_brief.group(1)[:-3] if nome_do_brief else "") or (m.group(2) if m else "") or f"linha-{i + 1}"
+        tarefa = {"id": ident, "desc": limpo(brief, 240), "resumo_humano": resumo}
+        if estado == "fazendo":
+            inicio = hora(coluna(linha, "começ") or coluna(linha, "comec"), referencia) or iso(mudou_em(arquivo_da_linha) if tem_linha else referencia)
+            colunas["fazendo"].append({**tarefa, "agente": papel.upper(), "inicio": inicio, "linha": arquivo_da_linha.relative_to(raiz).as_posix() if tem_linha else ""})
+        elif estado == "concluido":
+            quando = hora(acabou, referencia) or iso(mudou_em(arquivo_da_linha) if tem_linha else referencia)
+            colunas["concluido"].append({**tarefa, "por": papel.upper(), "aprovado": "", "data": quando})
+        elif estado == "bloqueado":
+            colunas["bloqueado"].append({**tarefa, "agente": papel.upper(), "motivo": limpo(da_linha or da_tabela), "precisa": "ATLAS"})
+        else:
+            for um in (varios if len(varios) > 1 else [papel]):  # uma linha do quadro para vários papéis: um "a fazer" para cada um
+                a_fazer[um.upper()].append(tarefa)
+    for arquivo in sorted((pasta / "linhas").glob("*.md")):  # as linhas que a tabela não cita: quem trabalha agora e o que já acabou
+        papel = reg.papel_da_linha(arquivo)
+        if arquivo.name in citadas or papel not in PAPEIS:
+            continue
+        da_linha = situacao(ler(arquivo))
+        estado = estado_da_tarefa("", da_linha, "", arquivo.name in vivas, True)
+        if estado not in ("fazendo", "concluido", "bloqueado"):
+            continue
+        fiz = re.search(r"^\W*o que fiz\s*:\s*(.+)$", ler(arquivo), re.IGNORECASE | re.MULTILINE)
+        resumo = primeira_frase(fiz.group(1)) if fiz else f"{arquivo.stem}: {primeira_frase(da_linha)}".rstrip(": ")
+        if papel == "cronos":
+            resumo = f"Conduz a {pasta.name}: {primeira_frase(da_linha)}"
+        tarefa = {"id": arquivo.stem, "desc": limpo(da_linha, 240), "resumo_humano": resumo}
+        if estado == "fazendo":  # o CRONOS conduz a camada inteira: o começo dele é o último passo do time (o quadro ou uma linha que mudou)
+            inicio = mexido_em(pasta) if papel == "cronos" else mudou_em(arquivo)
+            colunas["fazendo"].append({**tarefa, "agente": papel.upper(), "inicio": iso(inicio), "linha": arquivo.relative_to(raiz).as_posix()})
+        elif estado == "bloqueado":
+            colunas["bloqueado"].append({**tarefa, "agente": papel.upper(), "motivo": limpo(da_linha), "precisa": "ATLAS"})
+        else:
+            colunas["concluido"].append({**tarefa, "por": papel.upper(), "aprovado": "", "data": iso(mudou_em(arquivo))})
+    for brief in sorted((pasta / "briefs").glob("*.md")):  # brief escrito que nenhuma linha da tabela cita: ainda sem agente
+        papel = papel_de(f"briefs/{brief.name}")
+        if papel and f"briefs/{brief.name}" not in texto:
+            a_fazer[papel.upper()].append({"id": brief.stem, "desc": f"briefs/{brief.name}", "resumo_humano": resumo_do_brief(pasta, brief.name) or brief.stem})
+    colunas["revisao"] = revisoes_pendentes(raiz, pasta)
+    return {"a_fazer": a_fazer, **colunas}
+
+
+def sinais(raiz: Path, reg, fazendo: list[dict]) -> dict:
+    """O último sinal de cada agente que trabalha agora: a linha dele, a conversa dele no Claude Code (quando o motor a acha)
+    e, do CRONOS, o registro do motor. O ATLAS: a conversa principal."""
+    agentes: dict[str, dict] = {}
+
+    def anotar(papel: str, quando: float, ferramenta: str) -> None:
+        if quando and quando > agentes.get(papel, {}).get("_quando", 0):
+            agentes[papel] = {"_quando": quando, "ultimo_sinal": iso(quando), "ferramenta": ferramenta, "worktree": None}
+
+    ativos = {t["agente"] for t in fazendo}
+    for t in fazendo:
+        if t.get("linha"):
+            anotar(t["agente"], mudou_em(raiz / t["linha"]), f"linha {Path(t['linha']).stem}")
+    try:
+        import medidas
+        conversas = medidas.pasta_das_conversas(raiz)
+    except Exception:
+        conversas = None
+    if conversas:
+        principais = list(conversas.glob("*.jsonl"))
+        if principais:
+            anotar("ATLAS", max(mudou_em(c) for c in principais), "conversa com você")
+        for meta in conversas.glob("*/subagents/*.meta.json"):
+            try:
+                papel = str(json.loads(meta.read_text(encoding="utf-8")).get("agentType") or "").upper()
+            except (OSError, ValueError):
+                continue
+            if papel in ativos:
+                anotar(papel, mudou_em(meta.with_name(meta.name[: -len(".meta.json")] + ".jsonl")), "conversa do agente")
+    for r in reg.registros():
+        if r.get("trabalhando") and reg.roda(r.get("pid", 0), r.get("motor", ""), r.get("sessao", "")):
+            quando = max(float(r.get("ultimo_sinal") or 0), float(r.get("mudou") or 0), mudou_em(Path(r.get("conversa_do_agente") or "")))
+            anotar("CRONOS", quando, f"conduz {r.get('quadro') or '?'}")
+    return {"atualizado_em": iso(time.time()), "agentes": {p: {k: v for k, v in d.items() if not k.startswith("_")} for p, d in agentes.items()}}
+
+
+def alertas(achados: dict[str, str], agora: float) -> list[dict]:
+    """Os fatos do vigia de fora (pela chave dele: queda, travado, parado, dono) no formato que o painel entende."""
+    lista = []
+    for chave, frase in achados.items():
+        tipo, _, resto = chave.partition(":")
+        if tipo == "queda":
+            motivo = "a conversa do time fechou" if "fechou" in frase else "ficou sem dar sinal"
+            lista.append({"tipo": "morte", "agente": "CRONOS", "motivo": motivo, "quando": iso(agora), "mensagem": frase})
+        elif tipo == "travado":
+            linha = resto.rsplit(":", 1)[0]
+            papel = re.sub(r"-\d+\.md$", "", linha.rsplit("/", 1)[-1]).upper()
+            try:
+                carimbo = float(resto.rsplit(":", 1)[1])
+            except (IndexError, ValueError):
+                carimbo = agora
+            lista.append({"tipo": "travado", "agente": papel, "silencio_min": int(max(0, agora - carimbo) / 60), "mensagem": frase})
+        elif tipo == "parado":
+            m = re.search(r":\s*([a-z]+)-\d+\.md", frase)
+            lista.append({"tipo": "orfa", "agente": m.group(1).upper() if m else "", "mensagem": frase})
+        else:
+            lista.append({"tipo": "dono", "agente": "ATLAS", "mensagem": frase.rstrip(".")})
+    return lista
+
+
+def gravar_js(arquivo: Path, variavel: str, dado) -> None:
+    arquivo.parent.mkdir(parents=True, exist_ok=True)
+    provisorio = arquivo.with_name(f".{arquivo.name}.{os.getpid()}.tmp")
+    provisorio.write_text(f"// Gravado pelo motor do Delta-11 (ganchos/painel.py). Não editar: a próxima rodada do vigia o refaz.\n"
+                          f"window.{variavel} = {json.dumps(dado, ensure_ascii=False, indent=1)};\n", encoding="utf-8")
+    os.replace(provisorio, arquivo)
+
+
+def projeto(raiz: Path) -> str:
+    titulo = next((l.lstrip("# ").strip() for l in ler(raiz / ".delta-11" / "luz.md").splitlines() if l.startswith("# ")), "")
+    titulo = re.sub(r"^luz( do produto)?\s*[:—–-]\s*", "", titulo, flags=re.IGNORECASE)
+    return titulo or raiz.name
+
+
+def pagina(raiz: Path) -> Path:
+    return raiz / PASTA / PAGINA
+
+
+def gravar(raiz: Path, achados: dict[str, str] | None = None, agora: float | None = None) -> Path | None:
+    """Refaz os três arquivos do painel (só onde o painel está instalado). `achados` são os fatos do vigia de fora; sem eles
+    (o aviso de abertura), o `monitor-data.js` de antes fica. Devolve a página do painel, ou nada sem ela."""
+    if not pagina(raiz).is_file():
+        return None
+    import registro_de_cronos as reg
+    agora = agora or time.time()
+    pasta = camada_aberta(raiz, reg)
+    texto = ler(pasta / "quadro.md") if pasta else ""
+    fala = situacao(texto)
+    colunas = tarefas(raiz, pasta, reg) if pasta else {"a_fazer": {p.upper(): [] for p in PAPEIS}, "fazendo": [], "revisao": [], "concluido": [], "bloqueado": []}
+    kanban = {
+        "projeto": projeto(raiz),
+        "complexidade": "",
+        "fase_atual": nome_da_camada(pasta.name) if pasta else "Nenhuma camada aberta",
+        "total_ondas": None,
+        "ultima_atualizacao": iso(agora),
+        "agente_atualizador": "motor do Delta-11 (o vigia de fora)",
+        "mensagem_cronos": {"texto": f"Situação: {fala}" if fala else "", "timestamp": iso(mudou_em(pasta / "quadro.md")) if pasta else None,
+                            "precisa_comandante": fala if fala.lower().startswith("esperando o dono") else None},
+        **colunas,
+        "heartbeats": [],
+    }
+    destino = raiz / PASTA
+    gravar_js(destino / "kanban-data.js", "KANBAN_DATA", kanban)
+    gravar_js(destino / "pulsos-data.js", "D11_PULSOS", sinais(raiz, reg, colunas["fazendo"]))
+    if achados is not None or not (destino / "monitor-data.js").is_file():
+        gravar_js(destino / "monitor-data.js", "D11_MONITOR", {"verificado_em": iso(agora), "alertas": alertas(achados or {}, agora)})
+    return pagina(raiz)
+
+
+def abrir_na_conversa(raiz: Path, gaveta) -> bool:
+    """O aviso de abertura abre o painel no máximo uma vez a cada 8 horas por produto (como o v6). Nunca falha a conversa."""
+    try:
+        if os.environ.get("DELTA11_SEM_VIGIA") or time.time() - mudou_em(MARCA_DE_ABERTURA) < ABRIR_DE_NOVO_EM:
+            return False
+        destino = gravar(raiz)
+        abrir = getattr(gaveta, "abrir_a_pagina", None)
+        if not destino or not abrir or not abrir(destino):
+            return False
+        MARCA_DE_ABERTURA.parent.mkdir(parents=True, exist_ok=True)
+        MARCA_DE_ABERTURA.write_text(iso(time.time()) or "", encoding="utf-8")
+        return True
+    except Exception:
+        return False
+
+
+if __name__ == "__main__":
+    import sys
+    sys.path.insert(0, str(AQUI))
+    if len(sys.argv) != 3:
+        print("Uso: python3 -I -B .claude/hooks/delta-11/painel.py <programa> <pasta do produto>   (refaz os arquivos do painel)")
+        sys.exit(2)
+    import motor
+    motor.PROGRAMA_DITO = sys.argv[1]
+    feito = gravar(Path(sys.argv[2]))
+    print(f"Painel refeito: {feito}" if feito else "Este produto não tem o painel instalado (.delta-11/painel/painel.html).")

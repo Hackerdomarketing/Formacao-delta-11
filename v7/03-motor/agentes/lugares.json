@@ -11,7 +11,7 @@
  ],
  "agentes": {
   "atlas": {
-   "terminal": "vigiado",
+   "terminal": "livre",
    "so_le_em": ""
   },
   "arquiteto": {
@@ -58,8 +58,16 @@
    "terminal": "vigiado",
    "so_le_em": ""
   },
+  "inspetor": {
+   "terminal": "vigiado",
+   "so_le_em": ""
+  },
   "selador": {
    "terminal": "vigiado",
+   "so_le_em": ""
+  },
+  "pesquisador": {
+   "terminal": "—",
    "so_le_em": ""
   },
   "documentador": {
@@ -95,12 +103,13 @@
    "regex": "^\\.delta\\-11/luz\\-compacta\\.md$",
    "fixo": ".delta-11/luz-compacta.md",
    "escreve": [
-    "documentador"
+    "ninguém"
    ],
    "le": {
-    "todos": true,
-    "menos": [
-     "revisor"
+    "todos": false,
+    "so": [
+     "atlas",
+     "cronos"
     ]
    }
   },
@@ -109,7 +118,8 @@
    "regex": "^\\.delta\\-11/luz/amostras/.*$",
    "fixo": ".delta-11/luz/amostras/",
    "escreve": [
-    "atlas"
+    "atlas",
+    "pixel"
    ],
    "le": {
     "todos": true,
@@ -123,6 +133,7 @@
    "regex": "^\\.delta\\-11/regras/enderecos\\.txt$",
    "fixo": ".delta-11/regras/enderecos.txt",
    "escreve": [
+    "cronos",
     "arquiteto"
    ],
    "le": {
@@ -135,6 +146,7 @@
    "regex": "^\\.delta\\-11/regras/.*$",
    "fixo": ".delta-11/regras/",
    "escreve": [
+    "cronos",
     "arquiteto"
    ],
    "le": {
@@ -178,7 +190,7 @@
    "regex": "^\\.delta\\-11/quadro/[^/]+/abertura\\.md$",
    "fixo": ".delta-11/quadro/",
    "escreve": [
-    "arquiteto"
+    "cronos"
    ],
    "le": {
     "todos": true,
@@ -315,8 +327,8 @@
    "le": {
     "todos": false,
     "so": [
-     "atlas",
-     "back"
+     "back",
+     "atlas"
     ]
    }
   },
@@ -327,18 +339,6 @@
    "escreve": [
     "atlas",
     "cronos"
-   ],
-   "le": {
-    "todos": true,
-    "menos": []
-   }
-  },
-  {
-   "lugar": "`.delta-11/registro/para-o-delta-11/`",
-   "regex": "^\\.delta\\-11/registro/para\\-o\\-delta\\-11/.*$",
-   "fixo": ".delta-11/registro/para-o-delta-11/",
-   "escreve": [
-    "todos_novo"
    ],
    "le": {
     "todos": true,
@@ -447,11 +447,73 @@
    }
   },
   {
+   "lugar": "`.delta-11/estado.html`",
+   "regex": "^\\.delta\\-11/estado\\.html$",
+   "fixo": ".delta-11/estado.html",
+   "escreve": [
+    "ninguém"
+   ],
+   "le": {
+    "todos": true,
+    "menos": []
+   }
+  },
+  {
+   "lugar": "`.delta-11/painel/`",
+   "regex": "^\\.delta\\-11/painel/.*$",
+   "fixo": ".delta-11/painel/",
+   "escreve": [
+    "ninguém"
+   ],
+   "le": {
+    "todos": true,
+    "menos": []
+   }
+  },
+  {
+   "lugar": "`.delta-11/pecas/`",
+   "regex": "^\\.delta\\-11/pecas/.*$",
+   "fixo": ".delta-11/pecas/",
+   "escreve": [
+    "ninguém"
+   ],
+   "le": {
+    "todos": true,
+    "menos": []
+   }
+  },
+  {
    "lugar": "`.delta-11/esteira/`",
    "regex": "^\\.delta\\-11/esteira/.*$",
    "fixo": ".delta-11/esteira/",
    "escreve": [
     "ninguém"
+   ],
+   "le": {
+    "todos": true,
+    "menos": [
+     "revisor"
+    ]
+   }
+  },
+  {
+   "lugar": "`.delta-11/experiencia/tarefas.md`",
+   "regex": "^\\.delta\\-11/experiencia/tarefas\\.md$",
+   "fixo": ".delta-11/experiencia/tarefas.md",
+   "escreve": [
+    "pixel"
+   ],
+   "le": {
+    "todos": true,
+    "menos": []
+   }
+  },
+  {
+   "lugar": "`.delta-11/experiencia/`",
+   "regex": "^\\.delta\\-11/experiencia/.*$",
+   "fixo": ".delta-11/experiencia/",
+   "escreve": [
+    "pixel"
    ],
    "le": {
     "todos": true,
@@ -490,54 +552,6 @@
    "lugar": "`.codex/`",
    "regex": "^\\.codex/.*$",
    "fixo": ".codex/",
-   "escreve": [
-    "ninguém"
-   ],
-   "le": {
-    "todos": true,
-    "menos": []
-   }
-  },
-  {
-   "lugar": "`.kimi-code/`",
-   "regex": "^\\.kimi\\-code/.*$",
-   "fixo": ".kimi-code/",
-   "escreve": [
-    "ninguém"
-   ],
-   "le": {
-    "todos": true,
-    "menos": []
-   }
-  },
-  {
-   "lugar": "`.kilo/`",
-   "regex": "^\\.kilo/.*$",
-   "fixo": ".kilo/",
-   "escreve": [
-    "ninguém"
-   ],
-   "le": {
-    "todos": true,
-    "menos": []
-   }
-  },
-  {
-   "lugar": "`delta11-kimi`",
-   "regex": "^delta11\\-kimi$",
-   "fixo": "delta11-kimi",
-   "escreve": [
-    "ninguém"
-   ],
-   "le": {
-    "todos": true,
-    "menos": []
-   }
-  },
-  {
-   "lugar": "`delta11-kimi.cmd`",
-   "regex": "^delta11\\-kimi\\.cmd$",
-   "fixo": "delta11-kimi.cmd",
    "escreve": [
     "ninguém"
    ],
@@ -616,8 +630,8 @@
    "le": {
     "todos": false,
     "so": [
-     "atlas",
-     "back"
+     "back",
+     "atlas"
     ]
    }
   },
@@ -631,8 +645,8 @@
    "le": {
     "todos": false,
     "so": [
-     "atlas",
-     "back"
+     "back",
+     "atlas"
     ]
    }
   },
@@ -689,6 +703,20 @@
    "le": {
     "todos": true,
     "menos": []
+   }
+  },
+  {
+   "lugar": "`referencias/estudos/`",
+   "regex": "^referencias/estudos/.*$",
+   "fixo": "referencias/estudos/",
+   "escreve": [
+    "atlas"
+   ],
+   "le": {
+    "todos": true,
+    "menos": [
+     "revisor"
+    ]
    }
   },
   {
@@ -790,6 +818,13 @@
   {
    "quem": "cronos",
    "chama": [
+    "inspetor"
+   ],
+   "jeito": "primeiro plano"
+  },
+  {
+   "quem": "cronos",
+   "chama": [
     "shield"
    ],
    "jeito": "primeiro plano"
@@ -812,6 +847,13 @@
    "jeito": "primeiro plano"
   },
   {
+   "quem": "cronos",
+   "chama": [
+    "pesquisador"
+   ],
+   "jeito": "primeiro plano"
+  },
+  {
    "quem": "selador",
    "chama": [
     "leitor-do-teste"
@@ -822,6 +864,20 @@
    "quem": "atlas",
    "chama": [
     "destruidor"
+   ],
+   "jeito": "primeiro plano"
+  },
+  {
+   "quem": "atlas",
+   "chama": [
+    "pixel"
+   ],
+   "jeito": "primeiro plano"
+  },
+  {
+   "quem": "atlas",
+   "chama": [
+    "inspetor"
    ],
    "jeito": "primeiro plano"
   },
@@ -846,19 +902,12 @@
   ".claude/rules",
   ".claude/CLAUDE.md",
   ".codex",
-  ".kimi-code",
-  ".kilo",
-  "delta11-kimi",
-  "delta11-kimi.cmd",
   ".claude/worktrees/*/.claude",
-  ".claude/worktrees/*/.delta-11",
-  "delta11-kilo",
-  "delta11-kilo.cmd",
-  "delta11-minimax",
-  "delta11-minimax.cmd"
+  ".claude/worktrees/*/.delta-11"
  ],
  "silencio_max_minutos": 30,
  "travado_max_minutos": 90,
+ "vigia_de_fora_intervalo_minutos": 2,
  "cronos_nascer_max_segundos": 60,
  "espaco_livre_min_gb": 5,
  "tela_liberada_max_horas": 4,
@@ -874,12 +923,7 @@
   "~/.docker/config.json",
   "~/.secretctl",
   "~/.codex",
-  "~/.kimi-code",
-  "~/.delta-11",
-  "~/.local/share/kilo",
-  "~/.config/kilo",
-  "~/.kilocode",
-  "~/.kilo"
+  "~/.delta-11"
  ],
  "caixa_do_produto": "python3 -I -B .claude/hooks/delta-11/caixa-do-produto.py",
  "tela_do_app": "python3 -I -B .claude/hooks/delta-11/tela-do-app.py",
@@ -902,6 +946,9 @@
     "atlas"
    ]
   },
+  "livres": [
+   "atlas"
+  ],
   "ver": [
    "screenshot",
    "zoom",

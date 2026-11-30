@@ -317,14 +317,14 @@ def main() -> int:
         conferir("o dono aprova com `--regravar <pasta do produto>`: a foto é gravada de novo e o aviso some", feito.returncode == 0 and digital.comparar(p) == [] and (os.name == "nt" or stat.S_IMODE(destino.stat().st_mode) == 0o600), feito.stdout + feito.stderr)
         feito = subprocess.run([sys.executable, "-B", str(ganchos / "impressao_digital.py"), "--comparar", str(p)], capture_output=True, text=True, env=sem_projeto, encoding="utf-8")
         conferir("`--comparar` sai 0 quando nada mudou", feito.returncode == 0 and "Nada mudou" in feito.stdout, feito.stdout)
-        # O servidor de cada papel (`--papel`: o Kimi Code e o Kilo, que não têm gancho depois da ferramenta) registra ele mesmo a escrita liberada.
+        # O servidor de cada papel (`--papel`, para um programa sem gancho depois da ferramenta) registra ele mesmo a escrita liberada.
         do_documentador = SERVIDOR_DO_PULSO.Cliente(p, "--papel", "documentador", casa=casa)
         do_atlas = SERVIDOR_DO_PULSO.Cliente(p, "--papel", "atlas", casa=casa)
         try:
             do_documentador.pedir("initialize", {"protocolVersion": "2025-06-18"})
             do_atlas.pedir("initialize", {"protocolVersion": "2025-06-18"})
             erro, texto = do_documentador.chamar("escrever", {"caminho": ".delta-11/estado/pelo-servidor.md", "conteudo": "um\n"})
-            conferir("o servidor de um papel (Kimi Code e Kilo) escreve em .delta-11/: a escrita liberada entra na foto, sem relógio",
+            conferir("o servidor de um papel (`--papel`) escreve em .delta-11/: a escrita liberada entra na foto, sem relógio",
                      not erro and ".delta-11/estado/pelo-servidor.md" in foto_agora()["arquivos"] and digital.comparar(p) == [], f"{texto} {digital.comparar(p)}")
             erro, texto = do_documentador.chamar("editar", {"caminho": ".delta-11/estado/pelo-servidor.md", "antigo": "um", "novo": "dois"})
             conferir("e a edição pelo servidor do papel também: o hash novo entra na foto", not erro and digital.comparar(p) == [], f"{texto} {digital.comparar(p)}")

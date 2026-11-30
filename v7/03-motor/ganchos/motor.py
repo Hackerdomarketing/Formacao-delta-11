@@ -1,6 +1,6 @@
 """O tradutor do motor do Delta-11 v7: todo gancho lê por aqui o que o programa de agentes mandou.
 
-Cada programa de agentes (o Claude Code e o Codex; depois o Kimi Code e o Kilo) avisa os ganchos do jeito dele. Um tradutor por
+Cada programa de agentes (o Claude Code e o Codex) avisa os ganchos do jeito dele. Um tradutor por
 programa, em `motores/`, transforma o aviso no pedido comum, sempre do mesmo jeito; a trava, o relógio, o aviso de
 abertura e o registro de CRONOS só conhecem o pedido comum. As regras (`lugares.json`, as rotas, a esteira) não citam
 programa nenhum.
@@ -35,8 +35,6 @@ from pathlib import Path
 AQUI = Path(__file__).resolve().parent
 # O nome dito na instalação → o arquivo do tradutor em motores/.
 PROGRAMAS = {"claude-code": "claude_code", "codex": "codex"}
-PROGRAMAS["kimi"] = "kimi_code"  # Etapa 2 — Kimi Code (o comando `kimi`): o tradutor mora em motores/kimi_code.py
-PROGRAMAS["kilo"] = "kilo"  # Etapa 4 — Kilo Code (o comando `kilo`): o tradutor mora em motores/kilo.py
 _tradutores: dict = {}
 
 
@@ -107,7 +105,7 @@ def ler(aceita_vazio: bool = False) -> dict:
     nome = programa()
     tradutor_de(nome)  # sem programa conhecido, recusa antes de ler
     em_utf8(sys.stdin)
-    em_utf8(sys.stdout)  # a resposta do gancho também (o aviso de abertura do Kimi e do Kilo sai em texto, com acento): no Windows o padrão do cano é cp1252
+    em_utf8(sys.stdout)  # a resposta do gancho também (o aviso de abertura sai em texto, com acento): no Windows o padrão do cano é cp1252
     texto = sys.stdin.read()
     guardar = getattr(tradutor_de(nome), "guardar_entrada", None)  # a captura dos eventos de verdade: só o tradutor que a tem, só com a variável ligada
     if guardar:
@@ -129,7 +127,7 @@ def raiz(obrigatoria: bool = True) -> Path | None:
 
 
 def barrar(texto: str) -> None:
-    """Barra a ação: o motivo na saída de erros e o código 2 (os três programas aceitam; no Kilo, o complemento o troca por um erro)."""
+    """Barra a ação: o motivo na saída de erros e o código 2 (os programas aceitam)."""
     em_utf8(sys.stderr)
     print(texto, file=sys.stderr)
     sys.exit(2)
@@ -149,6 +147,11 @@ def liberar(pedido: dict, raiz_do_produto: Path) -> str | None:
     """O que o vigia escreve na saída quando a trava liberou o pedido (o carimbo do Codex); None quando o programa não tem o que dizer."""
     liberacao = getattr(tradutor(), "liberar", None)
     return liberacao(pedido, raiz_do_produto) if liberacao else None
+
+
+def acerta_a_chamada() -> bool:
+    """Se o programa roda a chamada de agente com os dados que a trava acertou (o Claude Code, pelo `updatedInput`)."""
+    return bool(getattr(tradutor(), "ACERTA_A_CHAMADA", False))
 
 
 def resposta_vazia() -> str:
