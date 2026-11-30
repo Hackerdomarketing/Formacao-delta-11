@@ -1,3 +1,7 @@
+> **Este é o ramo da 6.4.1, congelada: ela não recebe mais novidades.** A versão oficial da Formação é a 7.1, no ramo
+> `main`. Para passar para ela, rode `git switch main` nesta pasta e siga o `README.md` de lá. Os seus projetos da 6
+> podem passar para a 7.1 um por um, com o `novo-produto-v7.sh --passar-do-v6`.
+
 # FORMAÇÃO Δ-11 (v6.3)
 
 Sistema de desenvolvimento de software por inteligência artificial, que roda dentro do Claude Code.
