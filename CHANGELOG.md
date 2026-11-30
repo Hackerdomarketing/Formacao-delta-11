@@ -1,0 +1,203 @@
+# CHANGELOG — Formação Δ-11
+
+**O que é:** a história das versões do Delta-11 contada em texto: por que cada versão existe, o que mudou e como testar.
+Complementa o histórico do git, sem substituí-lo.
+
+**Onde vive:** `CHANGELOG.md`, na raiz da Formação. Até a v7.1.0 ele morava em `.delta-11/CHANGELOG.md`, a pasta do
+sistema da 6.4.1; com a 6.4.1 no ramo `v6`, ele veio para a raiz e conta a história do Delta-11 v7. A da 6.4.1 e das
+versões anteriores continua no ramo `v6`.
+
+**Regra de manutenção:** cada entrada fica como foi publicada. Correções vão numa entrada nova.
+
+---
+
+## Delta-11 v7.1.1 (2026-11-30) — a 7.1 é a versão oficial e a 6.4.1 vai para o ramo `v6`
+
+### Por que existe
+
+A página principal da Formação trazia dois sistemas na mesma pasta: a 6.4.1, apresentada como o padrão, e a 7.1, como
+opcional. Quem chegava, pessoa ou IA, via duas versões e seguia o instalador da 6.4.1, que era o passo principal da página.
+
+### O que mudou
+
+- **A 7.1 é a versão oficial.** O ramo principal (`main`) traz só o Delta-11 v7: as pastas `v7/02-regras` e
+  `v7/03-motor`, o instalador `novo-produto-v7.sh`, este registro e o `README.md`.
+- **A 6.4.1 está congelada no ramo `v6`.** Não recebe mais novidades. Os arquivos dela (`instalar.sh`, `novo-projeto.sh`,
+  `sincronizar.sh`, `CLAUDE.md`, `GUIA-DO-COMANDANTE.md`, a pasta `.delta-11/` e os outros) saíram do ramo principal e
+  continuam inteiros no ramo `v6` e na marca `v6.4.1`.
+- **Um instalador só:** o `novo-produto-v7.sh`.
+- **O registro de mudanças veio para a raiz** (`CHANGELOG.md`).
+- **O `.gitignore` ficou só com o que vale para esta pasta:** segredos, sobras do sistema e do editor, dependências.
+- O Delta-11 v7 em si não mudou: as pastas `v7/02-regras` e `v7/03-motor` são as mesmas da v7.1.0.
+
+### Como testar e atualizar
+
+**Quem está na 7.1** atualiza como sempre:
+
+```bash
+cd ~/Documents/VSCODE/Formacao-delta-11
+git pull
+```
+
+**Quem quer continuar na 6.4.1:**
+
+```bash
+cd ~/Documents/VSCODE/Formacao-delta-11
+git fetch
+git switch v6
+```
+
+Se um comando do git reclamar de mudanças locais, é o instalador ou o monitor da 6, que gravam arquivos nesta pasta:
+rode `git stash` e repita o comando.
+
+### Commits desta versão
+
+O commit que acrescenta esta entrada tira a 6.4.1 do ramo principal e leva a marca `v7.1.1`. O ramo `v6` parte do último
+commit só da 6.4.1, com um aviso no começo do `README.md` dele.
+
+---
+
+## Delta-11 v7.1.0 (2026-11-30) — o design é o produto, o ATLAS resolve o caminho e só o Claude Code
+
+### Por que existe
+
+A v7.0 levava o produto pelas 7 camadas, mas o primeiro produto real mostrou três problemas. O time parava esperando o
+dono em passos que ele já tinha decidido. As telas saíam funcionando, mas abaixo do que um cliente aceita, e design não
+é detalhe: design é o produto. E o sistema pesava com portas de IA que quase ninguém usava. A v7.1 corrige os três.
+
+### O que mudou
+
+- **Só o Claude Code.** Saíram as portas do Kimi, do Kilo e do MiniMax e a troca de IA (`--ia` e os perfis de outras
+  IAs). A porta do Codex continua instalada, parada até uma próxima versão. Num produto que tinha as portas velhas, a
+  atualização avisa o que ficou velho na pasta e não apaga nada do projeto.
+- **O ATLAS resolve o próprio caminho.** Ao bater num "não", ele tenta outros caminhos antes de chamar você. O que você
+  aprova, ele roda: você não digita comando. Ele conta o andamento em três linhas, só quando há novidade. Só ele roda
+  fora da caixa de areia e lê o cofre e os `.env` do produto; os construtores continuam presos nela.
+- **Peças prontas.** Cada tipo de produto tem uma base pronta e um cardápio de peças. O papel novo PESQUISADOR procura a
+  peça mais usada hoje para o que a base não cobre.
+- **O design é o produto.** O PIXEL é o dono da experiência. Na primeira conversa (a Luz), num produto com tela, ele faz
+  de 3 a 5 protótipos que funcionam, feitos com as mesmas peças do produto, e o ATLAS os abre no seu navegador: você
+  escolhe vendo e pede mudanças na hora, como numa conversa de desenho. A direção aprovada vira o começo do produto, sem
+  ser refeita: na Camada 2 ela entra pela esteira, revisada pelo Inspetor. Num produto que já existe, os protótipos
+  nascem de uma cópia dele, e só as telas que mudaram entram.
+- **O teste das telas.** Da Camada 3 em diante, a esteira clica cada tela, tira fotos no computador e no celular e conta
+  os cliques de cada tarefa.
+- **O painel volta.** O "Centro de comando" abre ao começar a conversa e quando algo pede você.
+- **"Pronto" é o automático ligado e você testou**, sem tempo de espera fixo.
+- **Menos regra.** O Selador bloqueia só por uma lista fechada de seis casos; todo outro relato é achado. As regras do
+  time foram cortadas pelo que é fronteira, resultado ou separação de papéis.
+
+### O que precisa
+
+- O **Node** (22.12 ou mais nova) já na primeira conversa de um produto com tela: é nele que o ATLAS instala, uma vez só,
+  as peças dos protótipos.
+
+### Como testar e atualizar
+
+A v7.1.0 passou em todos os testes automáticos do Delta-11 no Mac: o vigia das regras (57 fontes, 17 páginas), a
+montagem dos 18 agentes, a conferência (62 casos), o vigia (79 quebras plantadas), a trava (468 casos), a esteira, o
+instalador, os motores e o servidor. Também passou por uma simulação de ponta a ponta dos protótipos: a instalação única,
+três direções, uma tela com dados de exemplo e a direção escolhida montando dentro do produto.
+
+**Ainda sem prova:** o Windows de verdade na v7.1, e a esteira recebendo uma direção inteira num produto real. Estas
+duas provas vêm na próxima versão.
+
+Para atualizar um produto do v7, depois de atualizar esta pasta:
+
+```bash
+cd ~/Documents/VSCODE/Formacao-delta-11
+git pull
+bash novo-produto-v7.sh --atualizar <pasta-do-produto>
+```
+
+Depois, abra uma conversa nova no produto.
+
+### Commits desta versão
+
+O commit que acrescenta esta entrada publica as pastas `v7/02-regras` e `v7/03-motor` e leva a marca `v7.1.0`. A origem
+é a oficina `construcao-delta-11`; o hash da fonte está na mensagem do commit.
+
+---
+
+## Atualização do v7 (2026-11-25) — Codex como ATLAS, no Orca e na linha de comando
+
+### Por que existe
+
+A distribuição ainda continha o motor anterior às portas atuais do Codex. Esta atualização leva o pacote atual de regras e motor e corrige incompatibilidades comprovadas com o Codex 0.172.0, mantendo as autorizações por papel e a proteção do produto.
+
+### O que mudou
+
+- O instalador oferece as portas atuais do v7, incluindo Codex, Kimi e Kilo, preserva configurações pessoais e separa confiança da pasta de confiança dos hooks. O pacote é o mesmo usado pela oficina; o v6.4.1 mantém seu funcionamento.
+- O ATLAS recebe orientação correta de inicialização e diagnóstico. A ausência do aviso inicial exige conferência, sem presumir uma aprovação pendente.
+- Os nomes reais das ferramentas e os eventos de agentes do Codex são reconhecidos. Como a mensagem V2 chega cifrada ao vigia, o CRONOS declara o quadro pelo nome da tarefa, por exemplo `quadro_camada_2__retomada`; a pasta deve existir, ser única e ter nome canônico. A identidade retornada é usada na retomada e no encerramento.
+- O relógio acompanha atividade comprovada e deixa de anunciar linhas históricas já substituídas por conclusão posterior.
+- O controle `cua_repl` é conferido por uma gramática restrita. Observar e interagir continuam diferentes; aplicações, papéis e prazo de autorização permanecem limitados. JavaScript dinâmico e operações desconhecidas são recusados.
+- A distribuição também recebe os componentes de proteção e instalação que sustentam essas portas. No Linux e WSL, o instalador recusa; no Windows direto, segue o guia `v7/03-motor/GUIA-DO-WINDOWS.md`. O novo ensaio real de Codex desta atualização ocorreu no macOS.
+
+### Como testar e atualizar
+
+As verificações incluem os testes `testar-config-codex.py`, `testar-codex-agentes.py`, `testar-cua-repl.py`, `testar-codex.py` e `testar-trava.py`, em `v7/03-motor/ferramentas/`, além da instalação, do servidor, da esteira e dos demais motores. A implementação passou em 819 casos focados; as proteções de publicação voltam a conferir a árvore que entra no histórico.
+
+Em sessões novas reais no macOS: aviso inicial; leitura e escrita permitidas; recusa de escrita proibida; CRONOS chamado, retomado e encerrado com registro correto; operação da Calculadora por CUA. Codex independente pela linha de comando também passou. No ambiente ensaiado, o serviço de acesso ao navegador do CUA estava indisponível. Mensagem cifrada não comprova a exceção textual de reabertura durante medição da Camada 7; essa exceção permanece recusada. O vigia periódico autônomo para programas sem agendamento não foi acrescentado nesta atualização.
+
+Para atualizar um produto, depois de atualizar esta pasta com `git pull`:
+
+```bash
+bash novo-produto-v7.sh --atualizar <pasta-do-produto>
+```
+
+Abra uma conversa nova e confirme o aviso inicial e o relógio. Aprove somente o que o programa efetivamente mostrar como pendente. O instalador não concede confiança pelo usuário.
+
+### Commits desta atualização
+
+O commit que acrescenta esta entrada publica o pacote distribuível. A origem é a correção de compatibilidade Codex registrada como N-024 na oficina `construcao-delta-11`; o hash da fonte é indicado no corpo desse commit. Os planos e registros privados da oficina não fazem parte da distribuição.
+
+---
+
+## Delta-11 v7 chega à pasta da Formação (2026-11-11) — o v6.4.1 continua como está
+
+### Por que essa versão existe
+
+O Delta-11 v7 (um sistema novo, em que o produto começa por uma conversa com o ATLAS) ficou pronto para ser usado.
+Ele usa a mesma pasta `.delta-11/` do v6, mas é outro sistema. Sem cuidado, o `sincronizar.sh` do v6 trocaria o
+`CLAUDE.md` de um produto do v7 e poria os vigias antigos ao lado da trava nova.
+
+### O que mudou para quem está no v6
+
+Quase nada. Seus projetos, o `d11`, o `novo-projeto.sh` e o `instalar.sh` seguem iguais.
+
+- O `sincronizar.sh` e o `monitor-delta11.sh` agora **pulam** produtos do v7 (a marca é `.delta-11/motor/VERSAO`
+  com `"delta11": "v7"`, ou a pasta `.claude/hooks/delta-11/`). Eles também pulam qualquer coisa dentro de uma pasta
+  chamada `construcao-delta-11/`.
+- O `sincronizar.sh` agora reconhece a pasta `v7/` e o `novo-produto-v7.sh` como arquivos do sistema: o seu clone
+  da Formação não é tratado como projeto.
+
+### Como começar um produto no v7
+
+```bash
+bash novo-produto-v7.sh ~/projetos/meu-produto
+```
+
+No Mac, com o Claude Code no terminal ou no VS Code. No Linux ainda com limites (o código do produto roda sem a caixa
+que o prende, e as cópias dos construtores ficam sem a proteção da pasta `.delta-11`): até a próxima versão, prefira o
+Mac. No Windows o v7 ainda não roda: o instalador recusa e você segue no v6.4.1. Abra a pasta do produto no Claude Code e converse com o ATLAS. Na conversa da Luz (o Dia 1), ele
+vê junto com você: o print que você cola ou arrasta, os arquivos que você solta em `referencias/`, uma pesquisa na
+internet, e, com o navegador ligado (`/chrome`, ou `@browser` no VS Code), os sites que você quiser mostrar. Ele também
+monta telas de mentira para você escolher vendo. O v7 se atualiza com
+`bash novo-produto-v7.sh --atualizar <pasta>` (não pelo `sincronizar.sh`). Para passar um projeto do v6 para o v7:
+`bash novo-produto-v7.sh --passar-do-v6 <pasta> --ensaio` mostra o que seria feito, sem mudar nada. O manual do v7 é
+`v7/03-motor/LEIA-ME.md`.
+
+### Como testar
+
+```bash
+HOME="$(mktemp -d)" bash .delta-11/tests/rodar-todos.sh                       # a suíte do v6
+python3 -B v7/02-regras/ferramentas/conferir-regras.py                          # as regras do v7
+python3 -B v7/03-motor/ferramentas/testar-trava.py                              # a trava do v7
+```
+
+Os casos novos estão em `.delta-11/tests/scripts/sincronizar.test.sh` e `monitor-delta11-fase-7.test.sh`.
+
+## A 6.4.1 e as versões anteriores
+
+A história da 6.4.1 e das versões anteriores está no ramo `v6`, no arquivo `.delta-11/CHANGELOG.md`.
