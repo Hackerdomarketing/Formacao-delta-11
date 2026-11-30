@@ -45,10 +45,10 @@ No Windows, o guia mostra este passo no PowerShell.
 
 ## Criar um produto
 
-No Mac (no Windows, o comando está no guia):
+O instalador oficial do Delta-11 é o `instalar.sh`. No Mac (no Windows, o comando está no guia):
 
 ```bash
-bash ~/Documents/VSCODE/Formacao-delta-11/novo-produto-v7.sh ~/projetos/meu-produto
+bash ~/Documents/VSCODE/Formacao-delta-11/instalar.sh ~/projetos/meu-produto
 ```
 
 Troque `meu-produto` pelo nome do seu produto. A pasta pode ainda não existir. No fim, o instalador diz o que falta.
@@ -63,7 +63,7 @@ cd ~/projetos/meu-produto && claude
 ```bash
 cd ~/Documents/VSCODE/Formacao-delta-11
 git pull
-bash novo-produto-v7.sh --atualizar ~/projetos/meu-produto
+bash instalar.sh --atualizar ~/projetos/meu-produto
 ```
 
 Depois, abra uma conversa nova no produto.
@@ -71,7 +71,7 @@ Depois, abra uma conversa nova no produto.
 ## Passar um projeto da 6.4.1 para a 7.1
 
 ```bash
-bash ~/Documents/VSCODE/Formacao-delta-11/novo-produto-v7.sh --passar-do-v6 ~/projetos/projeto-antigo --ensaio
+bash ~/Documents/VSCODE/Formacao-delta-11/instalar.sh --passar-do-v6 ~/projetos/projeto-antigo --ensaio
 ```
 
 O `--ensaio` só mostra o que aconteceria, sem mudar nada. Sem ele, a passagem é feita de verdade, com cópia de segurança
@@ -90,7 +90,8 @@ git fetch
 git switch v6
 ```
 
-Daí em diante, o `git pull` e o `bash sincronizar.sh` funcionam como antes, dentro do ramo `v6`. Se você já atualizou e
+Daí em diante, o `git pull` e o `bash sincronizar.sh` funcionam como antes, dentro do ramo `v6`. No ramo `v6`, o
+`instalar.sh` é o da 6.4.1. Se você já atualizou e
 as ferramentas da 6 sumiram desta pasta (`novo-projeto.sh`, `sincronizar.sh`), os mesmos três comandos as trazem de volta.
 
 **Se um comando do git reclamar de mudanças locais** ("local changes would be overwritten"), é o instalador ou o monitor
@@ -115,7 +116,7 @@ rm ~/Library/LaunchAgents/com.delta11.monitor.plist
 ```
 README.md            ← esta página
 CHANGELOG.md         ← o que mudou em cada versão
-novo-produto-v7.sh   ← o instalador: cria, atualiza ou passa um produto para o v7
+instalar.sh          ← o instalador oficial: cria, atualiza ou passa um produto para o v7
 v7/
 ├── 02-regras/       ← as regras do time e a página de cada papel
 └── 03-motor/        ← o motor: agentes, travas, esteira, instalador e guias

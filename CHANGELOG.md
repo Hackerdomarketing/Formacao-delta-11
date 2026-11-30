@@ -11,6 +11,38 @@ versões anteriores continua no ramo `v6`.
 
 ---
 
+## Delta-11 v7.1.2 (2026-11-30) — o instalador oficial é o `instalar.sh`
+
+### Por que existe
+
+O instalador oficial do Delta-11 é o `instalar.sh`, e esse nome não muda de uma versão para outra. Na v7.1.1, o ramo
+principal tinha o instalador do v7 com outro nome (`novo-produto-v7.sh`), e quem rodava o `instalar.sh`, como sempre fez,
+não achava o arquivo.
+
+### O que mudou
+
+- **O `instalar.sh` instala a 7.1.** Ele cria um produto, atualiza um produto e passa um projeto da 6.4.1 para o v7, com as
+  mesmas opções de antes.
+- **O nome antigo `novo-produto-v7.sh` ainda funciona:** ele avisa do nome novo e repassa tudo para o `instalar.sh`. Ele sai
+  numa próxima versão.
+- No ramo `v6`, o `instalar.sh` continua sendo o da 6.4.1.
+- O Delta-11 v7 em si não mudou: as pastas `v7/02-regras` e `v7/03-motor` são as mesmas da v7.1.0.
+
+### Como testar e atualizar
+
+```bash
+cd ~/Documents/VSCODE/Formacao-delta-11
+git pull
+bash instalar.sh ~/projetos/meu-produto              # cria um produto
+bash instalar.sh --atualizar ~/projetos/meu-produto  # atualiza um produto que já tem o Delta-11
+```
+
+### Commits desta versão
+
+O commit que acrescenta esta entrada leva a marca `v7.1.2`.
+
+---
+
 ## Delta-11 v7.1.1 (2026-11-30) — a 7.1 é a versão oficial e a 6.4.1 vai para o ramo `v6`
 
 ### Por que existe
