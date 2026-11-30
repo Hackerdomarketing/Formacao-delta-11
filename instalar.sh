@@ -125,21 +125,30 @@ LINHAS_GITIGNORE=(
     ".delta-11/scratch/*" "!.delta-11/scratch/README.md" ".delta-11/logs/sub-agentes/*.log"
     ".claude/worktrees/" "__pycache__/" "*.pyc"
 )
+# A proteção que falta vai para o arquivo de exclusões deste computador (.git/info/exclude): ele vale igual ao
+# .gitignore, mas não é um arquivo do repositório, então a pasta da Formação nunca fica "mexida" e o git pull nunca
+# reclama. Sem git (pasta baixada como zip), ela vai para o .gitignore.
+if git rev-parse --git-dir > /dev/null 2>&1; then
+    ARQUIVO_DE_PROTECAO="$(git rev-parse --git-path info/exclude)"
+    mkdir -p "$(dirname "$ARQUIVO_DE_PROTECAO")"
+else
+    ARQUIVO_DE_PROTECAO=".gitignore"
+fi
 FALTANDO=()
 for linha in "${LINHAS_GITIGNORE[@]}"; do
-    if [ ! -f .gitignore ] || ! grep -Fxq -- "$linha" .gitignore; then
+    if ! grep -Fxqs -- "$linha" .gitignore && ! grep -Fxqs -- "$linha" "$ARQUIVO_DE_PROTECAO"; then
         FALTANDO+=("$linha")
     fi
 done
 if [ ${#FALTANDO[@]} -gt 0 ]; then
     {
-        [ -s .gitignore ] && echo ""
+        [ -s "$ARQUIVO_DE_PROTECAO" ] && echo ""
         echo "# ─── Formação Δ-11 (v6.3): segredos e estado de execução nunca vão ao GitHub ───"
         printf '%s\n' "${FALTANDO[@]}"
-    } >> .gitignore
-    echo -e "  ${GREEN}✓${NC} ${#FALTANDO[@]} linha(s) de proteção acrescentadas (nada do que já existia foi apagado)"
+    } >> "$ARQUIVO_DE_PROTECAO"
+    echo -e "  ${GREEN}✓${NC} ${#FALTANDO[@]} linha(s) de proteção acrescentadas em $ARQUIVO_DE_PROTECAO (nada do que já existia foi apagado)"
 else
-    echo -e "  ${GREEN}✓${NC} .gitignore já protegia tudo"
+    echo -e "  ${GREEN}✓${NC} a proteção já estava completa"
 fi
 echo ""
 
