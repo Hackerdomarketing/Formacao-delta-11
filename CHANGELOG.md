@@ -11,6 +11,38 @@ versões anteriores continua no ramo `v6`.
 
 ---
 
+## Delta-11 v7.1.3 (2026-11-30) — o Windows ainda não instala a 7.1, e os textos apontam o ramo `v6`
+
+### Por que existe
+
+O teste numa máquina Windows do GitHub, em 2026-11-30, mostrou que a v7.1 não instala no Windows: antes de instalar, o
+instalador confere a trava, e essa conferência falha lá. E dois textos do v7 ainda diziam que a 6.4.1 morava na mesma
+pasta, o que deixou de ser verdade na v7.1.1.
+
+### O que mudou
+
+- **No Windows, use a 6.4.1 por enquanto** (`git fetch` e `git switch v6`, na pasta da Formação). O `README.md` diz isso
+  na tabela de onde o Delta-11 roda. A correção do Windows vem numa próxima versão.
+- **O guia do Windows** (`v7/03-motor/GUIA-DO-WINDOWS.md`) diz que a 6.4.1 está no ramo `v6` e como chegar nela.
+- **O instalador do motor**, num sistema que não é o Mac nem o Windows, manda para o ramo `v6`.
+- **No ramo `v6`, o `instalar.sh` da 6.4.1 não mexe mais no `.gitignore` da pasta da Formação.** A proteção vai para o
+  arquivo de exclusões do próprio computador (`.git/info/exclude`), e o `git pull` deixa de reclamar por causa dela.
+
+### Como testar e atualizar
+
+```bash
+cd ~/Documents/VSCODE/Formacao-delta-11
+git pull
+```
+
+No Mac, nada muda no jeito de usar: `bash instalar.sh ~/projetos/meu-produto`.
+
+### Commits desta versão
+
+O commit que acrescenta esta entrada leva a marca `v7.1.3`.
+
+---
+
 ## Delta-11 v7.1.2 (2026-11-30) — o instalador oficial é o `instalar.sh`
 
 ### Por que existe

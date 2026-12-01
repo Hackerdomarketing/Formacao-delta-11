@@ -23,7 +23,7 @@ está congelada no ramo `v6` (veja [Ainda usa a 6.4.1?](#ainda-usa-a-641) no fim
 | Onde | Situação |
 |---|---|
 | Mac, com o Claude Code | a v7.1 passou em todos os testes do Delta-11 em 2026-11-30 |
-| Windows, direto (sem Linux por dentro), com o Claude Code | a v7.0 foi provada numa máquina Windows do GitHub em 2026-11-20; **a v7.1 ainda não foi provada no Windows**. Se você usa Windows e prefere esperar essa prova, continue na 6.4.1 por enquanto. O passo a passo é o [`v7/03-motor/GUIA-DO-WINDOWS.md`](v7/03-motor/GUIA-DO-WINDOWS.md) |
+| Windows, direto (sem Linux por dentro), com o Claude Code | **a v7.1 ainda não instala no Windows.** O teste numa máquina Windows do GitHub, em 2026-11-30, mostrou que a conferência que o instalador faz antes de instalar falha lá. No Windows, use a 6.4.1 por enquanto (veja [Ainda usa a 6.4.1?](#ainda-usa-a-641)). O passo a passo do v7 no Windows, para quando ele instalar, é o [`v7/03-motor/GUIA-DO-WINDOWS.md`](v7/03-motor/GUIA-DO-WINDOWS.md) |
 | Linux e WSL | o v7 não instala: use o Mac ou o Windows direto |
 
 ## O que você precisa

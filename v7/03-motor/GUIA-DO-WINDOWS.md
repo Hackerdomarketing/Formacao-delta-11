@@ -5,8 +5,8 @@ Windows**, sem nenhum Linux por dentro. O programa que abre o seu produto e vira
 (no terminal ou no VS Code).
 
 **Onde isto foi provado:** numa máquina Windows do GitHub (Windows Server 2025), em 2026-11-20. Lá passaram os 15 grupos
-de testes do Delta-11, incluindo a instalação de verdade, a trava e a esteira. Quem já usa o Delta-11 v6.4.1 no Windows continua nele sem mudar nada: o v7
-é outro sistema, na pasta `v7/`, e os dois não se misturam.
+de testes do Delta-11, incluindo a instalação de verdade, a trava e a esteira. Quem já usa o Delta-11 v6.4.1 no Windows pode continuar
+nela: ela está congelada no ramo `v6` da Formação (na pasta da Formação, `git fetch` e depois `git switch v6`).
 
 ---
 
@@ -73,7 +73,7 @@ volte ao passo daquele programa.
 
 ## Parte 2 — Ter a Formação no computador
 
-**Se você ainda não tem a pasta da Formação**, baixe-a como o curso ensina (é a mesma pasta do v6.4.1) e coloque-a em
+**Se você ainda não tem a pasta da Formação**, baixe-a como o curso ensina e coloque-a em
 `Documentos\VSCODE`, com o nome `Formacao-delta-11`.
 
 **Se você já tem**, só traga a versão nova:

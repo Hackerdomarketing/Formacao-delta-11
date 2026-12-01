@@ -123,8 +123,8 @@ def resolver(pasta: str) -> Path:
 
 
 def fontes_da_v6() -> list[Path]:
-    """Onde pode estar a fonte da v6.4.1 neste computador. Na pasta publicada para os alunos, a v6.4.1 e o v7 moram no
-    mesmo repositório (a pasta v7/ fica dentro dele), mas o aluno pode ter outro clone da v6.4.1 em outro lugar:
+    """Onde pode estar a fonte da v6.4.1 neste computador. Na pasta publicada para os alunos, a v6.4.1 fica no ramo `v6`
+    do mesmo repositório, e o aluno pode ter outro clone da v6.4.1 em outro lugar:
     o registro do sincronizador antigo (campo "source") diz qual. O caminho do dono fica na lista (só protege)."""
     fontes = [FONTE_V6]
     registro = Path(os.environ.get("DELTA11_REGISTRY") or (Path.home() / ".delta-11-registry.json")).expanduser()
@@ -1388,8 +1388,8 @@ def recusar_sistema_sem_caixa() -> None:
     """Só o Mac, o Linux e o Windows têm cercado. No Windows (Etapa 3W) o cercado é o do Delta-11, conferido por
     `conferir_o_windows`; outro sistema recusa antes de mexer em qualquer coisa."""
     if platform.system() not in ("Darwin", "Linux", "Windows"):
-        erro("o v7 não roda neste sistema: ele roda no Mac, no Linux e no Windows. Neste computador, continue no Delta-11 v6.4.1 "
-             "(`bash novo-projeto.sh <pasta>`, na pasta da Formação).")
+        erro("o v7 não roda neste sistema: ele roda no Mac e no Windows. Neste computador, continue no Delta-11 v6.4.1, que está no "
+             "ramo `v6` da Formação (na pasta da Formação: `git switch v6` e depois `bash novo-projeto.sh <pasta>`).")
 
 
 # Etapa 3-nova — o Linux sai. O Delta-11 v7 roda no Mac e no Windows (direto, fora do WSL). Num Linux, no WSL1 ou no WSL2 o instalador recusa, antes de mexer
