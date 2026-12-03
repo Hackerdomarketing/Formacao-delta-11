@@ -111,7 +111,7 @@ Details: [`v7/03-motor/LEIA-ME.md`](v7/03-motor/LEIA-ME.md).
 | Where | Status |
 |---|---|
 | Mac, with Claude Code | Supported |
-| Windows (native), with Claude Code | Supported since 7.1.4: the install and every test pass on a GitHub Windows machine (Windows Server 2025). Follow [`GUIA-DO-WINDOWS.md`](v7/03-motor/GUIA-DO-WINDOWS.md). Not yet tried on Windows 11 with a real conversation with ATLAS. 6.4.1 stays available ([how](#still-on-641)) |
+| Windows (native), with Claude Code | Supported since 7.1.4: the install and every test pass on a GitHub Windows machine (Windows Server 2025). Follow [`GUIA-DO-WINDOWS.md`](v7/03-motor/GUIA-DO-WINDOWS.md). Not yet tried on Windows 11 with a real conversation with ATLAS. The watcher that warns you while the conversation is closed is Mac-only for now: on Windows, a stopped agent shows up when the conversation opens again. 6.4.1 stays available ([how](#still-on-641)) |
 | Linux and WSL | Not supported: the installer refuses before changing anything |
 
 ## Install
@@ -351,7 +351,7 @@ Detalhes: [`v7/03-motor/LEIA-ME.md`](v7/03-motor/LEIA-ME.md).
 | Onde | Situação |
 |---|---|
 | Mac, com o Claude Code | Funciona |
-| Windows (direto), com o Claude Code | Funciona desde a 7.1.4: a instalação e todos os testes passam numa máquina Windows do GitHub (Windows Server 2025). Siga o [`GUIA-DO-WINDOWS.md`](v7/03-motor/GUIA-DO-WINDOWS.md). Ainda não foi provada num Windows 11 com uma conversa de verdade com o ATLAS. A 6.4.1 continua disponível ([como](#ainda-usa-a-641)) |
+| Windows (direto), com o Claude Code | Funciona desde a 7.1.4: a instalação e todos os testes passam numa máquina Windows do GitHub (Windows Server 2025). Siga o [`GUIA-DO-WINDOWS.md`](v7/03-motor/GUIA-DO-WINDOWS.md). Ainda não foi provada num Windows 11 com uma conversa de verdade com o ATLAS. O vigia que avisa com a conversa fechada ainda é só do Mac: no Windows, um agente parado aparece quando a conversa abrir de novo. A 6.4.1 continua disponível ([como](#ainda-usa-a-641)) |
 | Linux e WSL | Não roda: o instalador recusa antes de mexer em qualquer coisa |
 
 ## Instalar
