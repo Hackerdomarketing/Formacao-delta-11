@@ -300,7 +300,8 @@ def configuracao_do_cercado(mapa: dict, raiz: Path, temporario: Path, *, dominio
       - não grava em `.git`, `.claude`, `.delta-11` nem nas portas dos programas;
       - não lê o que `leitura_proibida` lista;
       - a rede só para os domínios dados.
-    No modo `olhar` (Revisor, Destruidor) a pasta do produto não se grava, salvo o que o `.gitignore` ignora."""
+    No modo `olhar` (Revisor, Destruidor, o terminal vigiado) a pasta do produto não se grava, salvo o que o `.gitignore` ignora, e se lê: a conta
+    do cercado não tem direito nenhum nos arquivos do dono, e sem a leitura nem começa na pasta (o `srt-win` dizia `mapped_drive_cwd`)."""
     protegidos = gravacao_proibida(mapa, raiz)
     liberados = [como_windows(temporario), *(como_windows(p) for p in (gravar_tambem or []))]
     liberados = [como_windows(raiz), *liberados] if not olhar else [*liberados, *(como_windows(p) for p in ignorados_do_git(raiz, protegidos))]
@@ -308,7 +309,7 @@ def configuracao_do_cercado(mapa: dict, raiz: Path, temporario: Path, *, dominio
         "network": {"allowedDomains": list(dominios), "deniedDomains": []},
         "filesystem": {
             "denyRead": leitura_proibida(mapa, raiz, casa, ambiente),
-            "allowRead": [],
+            "allowRead": [como_windows(raiz)] if olhar else [],  # a proibição de leitura de dentro (o segredo) vale mais que esta, herdada
             "allowWrite": liberados,
             "denyWrite": [como_windows(p) for p in protegidos],
         },

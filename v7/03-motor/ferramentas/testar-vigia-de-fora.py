@@ -7,7 +7,7 @@ estado é escrita com o que pede o dono, o caminho e as medidas; o sinal de vida
 para; o lançador, com a pasta do produto apagada, apaga a própria ficha e o registro; as medidas contam cada resposta uma vez,
 a carga ao nascer e o gasto pelo preço de tabela; o painel do dono sai do quadro nos três arquivos que ele lê (a camada aberta, a
 transmissão, cada estado de tarefa, a espera do dono, a gravação atômica) e abre no fato novo e ao começar a conversa, uma vez a
-cada 8 horas. Não usa a notificação de verdade nem o LaunchAgent do Mac.
+cada 8 horas por produto, venha de quem vier; o trabalho parado no meio avisa uma vez, mesmo com outra linha do quadro andando. Não usa a notificação de verdade nem o LaunchAgent do Mac.
 
 Uso: python3 -I -B 03-motor/ferramentas/testar-vigia-de-fora.py
 """
@@ -147,6 +147,7 @@ def main() -> int:
         reg.gravar("cronos-mudo.json", {"agente": "cronos-mudo", "quadro": "camada-2", "trabalhando": True, "pid": pid_morto(),
                                         "motor": "claude-code", "sessao": "s9", "mudou": time.time(), "inicio_da_vez": time.time() + 1})
         abertas = len(falso.abertas)
+        vigia.painel.MARCA_DE_ABERTURA.unlink(missing_ok=True)  # a aba aberta há menos de 8 horas: o vigia nem tentaria abrir
         rodar()
         rodar()
         caso("sem notificação nem página: o fato não conta como dado e tenta de novo", len(falso.abertas) == abertas + 2
@@ -257,6 +258,7 @@ def main() -> int:
                                                                             for p in vigia.painel.PAPEIS))
 
         antes = len(falso.abertas)
+        vigia.painel.MARCA_DE_ABERTURA.unlink(missing_ok=True)
         quadro_3("esperando o dono: escolher a candidata do editor")
         rodar()
         kanban, monitor = ler_js("kanban-data.js", "KANBAN_DATA"), ler_js("monitor-data.js", "D11_MONITOR")
@@ -286,6 +288,9 @@ def main() -> int:
         caso("a rodada normal não deixa temporário na pasta do painel", not list(pasta_do_painel.glob(".*.tmp")), repr(list(pasta_do_painel.iterdir())))
 
         antes = len(falso.abertas)
+        caso("a aba que o vigia abriu vale para a conversa: ela não abre outra antes de 8 horas", not vigia.painel.abrir_na_conversa(raiz, falso)
+             and len(falso.abertas) == antes, repr(falso.abertas[antes:]))
+        vigia.painel.MARCA_DE_ABERTURA.unlink()
         caso("ao começar a conversa, o painel abre", vigia.painel.abrir_na_conversa(raiz, falso) and falso.abertas[antes:] == [str(pasta_do_painel / "painel.html")],
              repr(falso.abertas[antes:]))
         caso("e não abre de novo antes de 8 horas", not vigia.painel.abrir_na_conversa(raiz, falso) and len(falso.abertas) == antes + 1, repr(falso.abertas[antes:]))
@@ -296,6 +301,28 @@ def main() -> int:
         frases = situacao.vigia_de_fora(raiz, mapa)
         caso("o aviso de abertura aponta o painel", any("painel/painel.html" in f for f in frases), repr(frases))
         quadro_3("selada")
+
+        # O trabalho parado no meio avisa uma vez: outra linha do mesmo quadro mexer não é fato novo; a mesma linha parar de novo é.
+        c4 = quadro / "camada-4"
+        escrever(c4 / "abertura.md", "# Abertura da camada 4\n")
+        escrever(c4 / "quadro.md", "# Quadro\n\nSituação: trabalhando\n")
+        parada = c4 / "linhas" / "shield-1.md"
+        escrever(parada, "# Linha de shield-1\n\nSituação: trabalhando\n")
+        horas_atras = time.time() - 3 * 3600
+        os.utime(parada, (horas_atras, horas_atras))
+        vigia.painel.MARCA_DE_ABERTURA.unlink(missing_ok=True)
+        antes, abertas = len(falso.avisos), len(falso.abertas)
+        rodar()
+        caso("trabalho parado no meio, sem CRONOS vivo: avisa o dono", len(falso.avisos) == antes + 1 and "shield-1.md" in falso.avisos[-1], repr(falso.avisos[antes:]))
+        escrever(c4 / "linhas" / "back-1.md", "# Linha de back-1\n\nSituação: trabalhando\n")
+        rodar()
+        caso("outra linha do mesmo quadro mexer não repete o aviso do trabalho parado", len(falso.avisos) == antes + 1, repr(falso.avisos[antes:]))
+        os.utime(parada, (horas_atras + 600, horas_atras + 600))
+        rodar()
+        caso("a mesma linha mexer e parar de novo é fato novo: notifica", len(falso.avisos) == antes + 2, repr(falso.avisos[antes:]))
+        caso("o vigia abre o painel uma vez a cada 8 horas: no fato seguinte só notifica, e a aba aberta se atualiza sozinha",
+             len(falso.abertas) == abertas + 1, repr(falso.abertas[abertas:]))
+        escrever(c4 / "quadro.md", "# Quadro\n\nSituação: encerrada\n")
 
         especificacao = importlib.util.spec_from_file_location("instalar", MOTOR / "ferramentas" / "instalar.py")
         instalar = importlib.util.module_from_spec(especificacao)
@@ -363,6 +390,8 @@ def main() -> int:
         peso = medidas.peso(raiz)
         caso("o git das medidas não roda programa do produto (core.fsmonitor)", not tocado.exists(), str(peso))
         caso("as palavras do produto contam também o que ainda não foi guardado", peso["produto"] == 7, str(peso))
+        escrever(raiz / "app" / "café.py", "nove dez\n")
+        caso("um arquivo com acento no nome também conta (o git o devolve como é)", medidas.peso(raiz)["produto"] == 9, str(medidas.peso(raiz)))
         sessoes = base / "casa" / ".codex" / "sessions" / "2026" / "11" / "28"
         def rollout(nome, cabeca, linhas):
             escrever(sessoes / f"rollout-{nome}.jsonl", "\n".join(json.dumps(l) for l in [{"ordinal": 0, "type": "session_meta", "payload": cabeca}, *linhas]) + "\n")

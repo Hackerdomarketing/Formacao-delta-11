@@ -25,7 +25,8 @@ def main() -> int:
         raiz = Path(tmp).resolve()
         ganchos = raiz / ".claude/hooks/delta-11"
         shutil.copytree(MOTOR / "ganchos", ganchos, ignore=shutil.ignore_patterns("vivos", "__pycache__"))
-        mapa = json.loads((MOTOR / "agentes/lugares.json").read_text())
+        shutil.copytree(MOTOR / "sistemas", ganchos / "sistemas", ignore=shutil.ignore_patterns("__pycache__"))  # como o instalador: a trava acha a gaveta do Windows aqui
+        mapa = json.loads((MOTOR / "agentes/lugares.json").read_text(encoding="utf-8"))
         mapa["ferramentas_de_fora"]["servidores"]["cua_repl"] = ["atlas"]
         (ganchos / "lugares.json").write_text(json.dumps(mapa))
         estado = raiz / ".delta-11/estado"
@@ -34,7 +35,7 @@ def main() -> int:
         janela = raiz / ".delta-11/tela-liberada.md"
 
         def selar():
-            selo.write_text("Selada.\n")
+            selo.write_text("Selada.\n", encoding="utf-8")
             janela.unlink(missing_ok=True)
 
         def abrir():
@@ -43,7 +44,7 @@ def main() -> int:
 
         def hora(delta):
             selar()
-            janela.write_text("Até: " + (datetime.now() + timedelta(minutes=delta)).strftime("%Y-%m-%d %H:%M") + "\n")
+            janela.write_text("Até: " + (datetime.now() + timedelta(minutes=delta)).strftime("%Y-%m-%d %H:%M") + "\n", encoding="utf-8")  # o "Até" com acento, como o ATLAS grava
 
         def pedir(code=None, *, dados=None, nome="js", papel="atlas", sessao="sessao-a", agente="", ferramenta=None,
                   resposta_tool=None, sem_post=False):

@@ -248,13 +248,14 @@ def casos_da_experiencia(base: Path) -> list[tuple[str, bool, str]]:
          "FALTA: telas do fluxo sem a marca `data-tela` no código do produto (`src/`): encomenda.")
     caso("direção escolhida de páginas soltas (tipo sem base pronta): na Camada 2 a marca no código ainda não é cobrada",
          lambda r: (direcao_solta(r, "clara"), shutil.rmtree(r / "src")), "camada-2", "OK: o fluxo liga 2 tela(s)", True)
-    caso("uma tela sem foto: FALTA", lambda r: (r / ".delta-11/esteira/capturas/inicio-celular.png").unlink(), "camada-3",
-         "FALTA: foto ausente em .delta-11/esteira/capturas/: inicio-celular.png.")
+    foto = "INFORMA" if os.name == "nt" else "FALTA"  # no Windows a foto ainda só informa (conferencia.conferir_as_fotos)
+    caso(f"uma tela sem foto: {foto}", lambda r: (r / ".delta-11/esteira/capturas/inicio-celular.png").unlink(), "camada-3",
+         f"{foto}: foto ausente em .delta-11/esteira/capturas/: inicio-celular.png.")
     def codigo_novo(r: Path) -> None:
         escrever(r, "src/telas/Telas.tsx", TELAS_NO_CODIGO + "// mudou\n")
         git(r, "add", "-A")
         git(r, "commit", "-q", "-m", "front: src/telas/Telas.tsx\n\nEsteira: entrou")
-    caso("foto de outra versão (entrou código depois dela): FALTA", codigo_novo, "camada-3", "FALTA: as fotos de .delta-11/esteira/capturas/ são de outra versão")
+    caso(f"foto de outra versão (entrou código depois dela): {foto}", codigo_novo, "camada-3", f"{foto}: as fotos de .delta-11/esteira/capturas/ são de outra versão")
     def so_o_registro(r: Path) -> None:
         escrever(r, ".delta-11/registro/nota.md", "uma nota\n")
         git(r, "add", "-A")

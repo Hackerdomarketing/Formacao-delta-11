@@ -24,7 +24,7 @@ from pathlib import Path
 AQUI = Path(__file__).resolve().parent
 PASTA = Path(".delta-11") / "painel"
 PAGINA = "painel.html"
-MARCA_DE_ABERTURA = AQUI / "vivos" / "vigia" / "painel-aberto"  # a última vez que o aviso de abertura abriu o painel (como o `.painel-aberto` do v6)
+MARCA_DE_ABERTURA = AQUI / "vivos" / "vigia" / "painel-aberto"  # a última vez que a conversa ou o vigia abriu o painel (como o `.painel-aberto` do v6)
 ABRIR_DE_NOVO_EM = 8 * 3600
 # O fruto de cada camada (02-regras/fontes/camadas.md), em poucas palavras.
 NOMES_DAS_CAMADAS = {1: "Orientação", 2: "Coesão", 3: "Coração", 4: "Ritmo", 5: "Funcionalidades", 6: "Governo e uso real", 7: "Automático ligado"}
@@ -425,24 +425,32 @@ def gravar(raiz: Path, achados: dict[str, str] | None = None, agora: float | Non
     return pagina(raiz)
 
 
+def abrir_se_nao_abriu_ha_pouco(destino: Path | None, gaveta) -> bool:
+    """Abre a página no máximo uma vez a cada 8 horas por produto, peça a conversa ou o vigia (como o v6): o sistema abre uma
+    aba nova a cada pedido, e a aba já aberta se atualiza sozinha."""
+    if time.time() - mudou_em(MARCA_DE_ABERTURA) < ABRIR_DE_NOVO_EM:
+        return False
+    abrir = getattr(gaveta, "abrir_a_pagina", None)
+    if not destino or not destino.is_file() or not abrir or not abrir(destino):
+        return False
+    MARCA_DE_ABERTURA.parent.mkdir(parents=True, exist_ok=True)
+    MARCA_DE_ABERTURA.write_text(iso(time.time()) or "", encoding="utf-8")
+    return True
+
+
 def abrir_na_conversa(raiz: Path, gaveta) -> bool:
-    """O aviso de abertura abre o painel no máximo uma vez a cada 8 horas por produto (como o v6). Nunca falha a conversa."""
+    """O aviso de abertura abre o painel (uma vez a cada 8 horas). Nunca falha a conversa."""
     try:
-        if os.environ.get("DELTA11_SEM_VIGIA") or time.time() - mudou_em(MARCA_DE_ABERTURA) < ABRIR_DE_NOVO_EM:
-            return False
-        destino = gravar(raiz)
-        abrir = getattr(gaveta, "abrir_a_pagina", None)
-        if not destino or not abrir or not abrir(destino):
-            return False
-        MARCA_DE_ABERTURA.parent.mkdir(parents=True, exist_ok=True)
-        MARCA_DE_ABERTURA.write_text(iso(time.time()) or "", encoding="utf-8")
-        return True
+        return not os.environ.get("DELTA11_SEM_VIGIA") and abrir_se_nao_abriu_ha_pouco(gravar(raiz), gaveta)
     except Exception:
         return False
 
 
 if __name__ == "__main__":
     import sys
+    for fluxo in (sys.stdout, sys.stderr):  # a resposta sai em UTF-8 em qualquer sistema (o Windows escreveria na página de código dele)
+        if hasattr(fluxo, "reconfigure"):  # sem saída (uma tarefa sem janela), não há o que mudar
+            fluxo.reconfigure(encoding="utf-8")
     sys.path.insert(0, str(AQUI))
     if len(sys.argv) != 3:
         print("Uso: python3 -I -B .claude/hooks/delta-11/painel.py <programa> <pasta do produto>   (refaz os arquivos do painel)")

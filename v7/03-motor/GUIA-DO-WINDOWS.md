@@ -4,9 +4,11 @@ Este guia leva você do zero até a primeira conversa com o ATLAS num computador
 Windows**, sem nenhum Linux por dentro. O programa que abre o seu produto e vira o ATLAS é o **Claude Code**
 (no terminal ou no VS Code).
 
-**Onde isto foi provado:** numa máquina Windows do GitHub (Windows Server 2025), em 2026-11-20. Lá passaram os 15 grupos
-de testes do Delta-11, incluindo a instalação de verdade, a trava e a esteira. Quem já usa o Delta-11 v6.4.1 no Windows pode continuar
-nela: ela está congelada no ramo `v6` da Formação (na pasta da Formação, `git fetch` e depois `git switch v6`).
+**Onde isto foi provado:** numa máquina Windows do GitHub (Windows Server 2025), em 2026-12-03, com a v7.1.4. Lá passou a
+bateria inteira de testes do Delta-11, incluindo a instalação de verdade numa pasta com espaço e acento, a trava, a esteira e o
+terminal dos agentes dentro do cercado. Ainda falta a prova num Windows 11 com uma conversa de verdade com o ATLAS. Quem já usa o
+Delta-11 v6.4.1 no Windows pode continuar nela: ela está congelada no ramo `v6` da Formação (na pasta da Formação, `git fetch` e
+depois `git switch v6`).
 
 ---
 

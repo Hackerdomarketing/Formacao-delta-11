@@ -24,7 +24,7 @@ def palavras(texto: str) -> int:
 
 
 def git(raiz: Path, *args: str) -> str:
-    feito = subprocess.run(["git", "-C", str(raiz), *args], capture_output=True, text=True)
+    feito = subprocess.run(["git", "-c", "core.quotePath=false", "-C", str(raiz), *args], capture_output=True, text=True, encoding="utf-8", errors="replace")
     return feito.stdout if feito.returncode == 0 else ""
 
 
@@ -479,18 +479,19 @@ def conferir_as_fotos(raiz: Path, nivel: str, nomes: list[str], tarefas: list) -
     `.delta-11/esteira/capturas/` com a versão do código; vale só a da versão do último "Esteira: entrou" (sem contar `.delta-11/`).
     No Windows, enquanto o navegador das fotos não tem prova lá, a foto ausente só informa."""
     import json
-    if os.name == "nt":
-        nivel = "INFORMA"
+
+    def dizer(texto: str) -> str:  # no Windows, o motivo de só informar é o navegador sem prova lá, não a idade da camada
+        return f"INFORMA: {texto} (no Windows a foto ainda só informa: o navegador das fotos não tem prova lá)" if os.name == "nt" else dizer_regra_nova(nivel, texto)
     pasta = raiz / ".delta-11" / "esteira" / "capturas"
     marcada = (pasta / "versao.txt").read_text(encoding="utf-8").strip() if (pasta / "versao.txt").is_file() else ""
     ultimo = ultimo_que_entrou(raiz)
     atual = versao_do_codigo(raiz, ultimo) if ultimo else ""
     if not marcada:
-        return [dizer_regra_nova(nivel, "sem as fotos da esteira em .delta-11/esteira/capturas/ (a linha `capturas:` de esteira-comandos.txt).")]
+        return [dizer("sem as fotos da esteira em .delta-11/esteira/capturas/ (a linha `capturas:` de esteira-comandos.txt).")]
     if marcada != atual:
-        return [dizer_regra_nova(nivel, "as fotos de .delta-11/esteira/capturas/ são de outra versão do código, não da que entrou por último: entregue de novo pela esteira.")]
+        return [dizer("as fotos de .delta-11/esteira/capturas/ são de outra versão do código, não da que entrou por último: entregue de novo pela esteira.")]
     sem_foto = [f"{n}-{onde}.png" for n in nomes for onde in ("computador", "celular") if not (pasta / f"{n}-{onde}.png").is_file()]
-    saida = [dizer_regra_nova(nivel, f"foto ausente em .delta-11/esteira/capturas/: {', '.join(sem_foto[:8])}.") if sem_foto
+    saida = [dizer(f"foto ausente em .delta-11/esteira/capturas/: {', '.join(sem_foto[:8])}.") if sem_foto
              else "OK: cada tela tem a foto no computador e no celular, da versão que entrou por último."]
     def cliques(onde: Path) -> dict:
         contados = {}
@@ -591,4 +592,7 @@ def main(argumentos: list[str], raiz: Path) -> int:
 
 
 if __name__ == "__main__":
+    for fluxo in (sys.stdout, sys.stderr):  # a resposta sai em UTF-8 em qualquer sistema (o Windows escreveria na página de código dele)
+        if hasattr(fluxo, "reconfigure"):  # sem saída (uma tarefa sem janela), não há o que mudar
+            fluxo.reconfigure(encoding="utf-8")
     sys.exit(main(sys.argv[1:], Path.cwd()))

@@ -9,7 +9,8 @@ A cada vez ele:
 2. confere se o time espera o dono (a primeira linha de um quadro diz "esperando o dono");
 3. a cada fato novo, avisa o dono pela notificação do sistema e abre o painel do dono (`.delta-11/painel/painel.html`, o
    "Centro de comando"; num produto ainda sem ele, a página de estado) (cada fato, uma vez; a espera do dono só com a
-   conversa do ATLAS parada, para não atropelá-lo);
+   conversa do ATLAS parada, para não atropelá-lo; o painel, uma vez a cada 8 horas, como na conversa: a aba aberta
+   mostra os fatos seguintes sozinha);
 4. grava o sinal de vida dele (`vivos/vigia/sinal.json`), refaz os arquivos do painel (painel.py: traduz o quadro, sem nenhum
    agente escrever nada a mais) e a página de estado (`.delta-11/estado.html`, que continua sendo gravada, mas não abre mais).
    Um detector, as medidas, o painel ou a página que falham ficam anotados no sinal e não calam o resto.
@@ -73,8 +74,9 @@ def quedas(reg, raiz: Path) -> dict[str, str]:
                     f"Um agente está travado em {linha}: dá sinal mas não avança há mais de {reg.mapa()['travado_max_minutos']} minutos.")
     for frase in reg.parados_no_meio(raiz):
         if "sem nenhum CRONOS vivo" in frase:
-            pasta = raiz / ".delta-11" / "quadro" / frase.split(":", 1)[0]
-            quando = max((int(l.stat().st_mtime) for l in (pasta / "linhas").glob("*.md")), default=0)
+            quadro, nomes = frase.split(" dizem trabalhando", 1)[0].split(": ", 1)
+            paradas = [raiz / ".delta-11" / "quadro" / quadro / "linhas" / nome for nome in nomes.split(", ")]
+            quando = max((int(l.stat().st_mtime) for l in paradas if l.is_file()), default=0)  # só as linhas paradas: outra que anda não é fato novo
             achadas[f"parado:{frase}:{quando}"] = f"Trabalho parado no meio: {frase}. Abra a conversa e peça ao ATLAS para retomar."
     return achadas
 
@@ -229,7 +231,7 @@ def main(args: list[str]) -> int:
         tentar("página", lambda: destino.write_text(pagina(raiz, {}, list(atuais.values()), [], agora), encoding="utf-8"), None)  # a página já com o fato, antes de abrir
         do_painel = tentar("painel", lambda: painel.gravar(raiz, atuais, agora), None)  # o painel também, já com o fato: é ele que abre
         aberta = do_painel or destino
-        abriu = bool(getattr(gaveta, "abrir_a_pagina", None) and aberta.is_file() and gaveta.abrir_a_pagina(aberta))
+        abriu = tentar("abrir", lambda: painel.abrir_se_nao_abriu_ha_pouco(aberta, gaveta), False)
         avisou = list(novos) if abriu else notificou  # a página aberta também é aviso: com ela, cada fato conta como dado (sem abrir aba a cada vez)
     for chave in (novos if sem_aviso else avisou):
         avisados[chave] = agora
@@ -251,4 +253,7 @@ def main(args: list[str]) -> int:
 
 
 if __name__ == "__main__":
+    for fluxo in (sys.stdout, sys.stderr):  # a resposta sai em UTF-8 em qualquer sistema (o Windows escreveria na página de código dele)
+        if hasattr(fluxo, "reconfigure"):  # sem saída (uma tarefa sem janela), não há o que mudar
+            fluxo.reconfigure(encoding="utf-8")
     sys.exit(main(sys.argv[1:]))

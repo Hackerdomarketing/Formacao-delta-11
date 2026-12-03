@@ -362,6 +362,9 @@ def frase_do_aviso(avisos: list[str]) -> str:
 
 
 if __name__ == "__main__":
+    for fluxo in (sys.stdout, sys.stderr):  # a resposta sai em UTF-8 em qualquer sistema (o Windows escreveria na página de código dele)
+        if hasattr(fluxo, "reconfigure"):  # sem saída (uma tarefa sem janela), não há o que mudar
+            fluxo.reconfigure(encoding="utf-8")
     if len(sys.argv) == 3 and sys.argv[1] == "--regravar":
         try:
             print(f"Impressão digital regravada em {gravar_base(Path(sys.argv[2]).resolve())}")

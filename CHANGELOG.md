@@ -11,6 +11,60 @@ versões anteriores continua no ramo `v6`.
 
 ---
 
+## Delta-11 v7.1.4 (2026-12-03) — a 7.1 instala no Windows, e o painel abre uma aba só
+
+### Por que existe
+
+- **Windows.** Na v7.1.3 o README mandava quem usa Windows ficar na 6.4.1: a 7.1 não instalava lá. Antes de instalar, o
+  instalador confere a trava rodando um teste, e esse teste quebrava no Windows ao apagar uma pasta `.git` de teste (o
+  Windows protege os arquivos que o git grava). A mesma rodada de testes achou mais defeitos só do Windows.
+- **O painel.** No Mac mini, o painel do dono abriu três abas novas do Chrome em 7 minutos, com o mesmo aviso. O vigia [o
+  programa que roda sozinho a cada 2 minutos] tomava por novo um aviso velho e abria uma aba a cada aviso.
+
+### O que mudou
+
+**Windows**
+- **A 7.1 instala no Windows.** O teste da trava não apaga mais a pasta `.git`: tira-a do lugar.
+- **As portas do ATLAS respondem com acento certo.** A resposta sai sempre em UTF-8; no Windows saía na codificação
+  antiga do sistema e chegava estragada.
+- **O terminal de olhar do ATLAS e do CRONOS roda no Windows.** O cercado [a caixa onde os comandos dos agentes rodam
+  presos] não tinha permissão nem de ler a pasta do produto nesse modo, e não começava.
+- **A busca das peças prontas** (npm e pip) lê a resposta em UTF-8: no Windows, um emoji na descrição de um pacote
+  derrubava a leitura.
+
+**O painel**
+- **O aviso de trabalho parado só volta** quando a própria tarefa parada muda. Outra tarefa da camada andando não conta.
+- **O painel abre no máximo uma vez a cada 8 horas por produto**, quer o pedido venha da conversa, quer do vigia. Entre
+  uma abertura e outra, o vigia só manda a notificação, e a aba aberta mostra o aviso sozinha.
+
+**Em todo sistema**
+- **Arquivo com acento no nome conta** nas palavras do produto e na conferência do que ficou fora da esteira. Antes, o
+  git devolvia `café.md` como `"caf\303\251.md"`, e ele ficava de fora.
+
+### Onde foi provado
+
+- **Mac:** a bateria inteira do Delta-11 passou em 2026-12-02.
+- **Windows:** a bateria inteira passou numa máquina Windows do GitHub (Windows Server 2025) em 2026-12-03, com a
+  instalação de verdade numa pasta com espaço e acento ("Meu Produto Açaí"). Ainda falta a prova num Windows 11 com uma
+  conversa de verdade com o ATLAS.
+
+### Como testar e atualizar
+
+```bash
+cd ~/Documents/VSCODE/Formacao-delta-11
+git pull
+bash instalar.sh --atualizar ~/projetos/meu-produto  # leva os consertos a cada produto que já tem o Delta-11
+```
+
+No Windows, siga o [`v7/03-motor/GUIA-DO-WINDOWS.md`](v7/03-motor/GUIA-DO-WINDOWS.md). Quem está na 6.4.1 no Windows
+pode continuar nela, no ramo `v6`.
+
+### Commits desta versão
+
+O commit que acrescenta esta entrada leva a marca `v7.1.4`.
+
+---
+
 ## Delta-11 v7.1.3 (2026-11-30) — o Windows ainda não instala a 7.1, e os textos apontam o ramo `v6`
 
 ### Por que existe

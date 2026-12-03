@@ -7,8 +7,8 @@
 
 **An AI software team for people who don't code. You describe the product, pick its look from working prototypes, and 11 Claude Code agents build it layer by layer. Each agent works under a lock that limits what it can touch.**
 
-[![Version](https://img.shields.io/badge/version-7.1.3-6f42c1)](CHANGELOG.md)
-[![Runs on](https://img.shields.io/badge/runs%20on-macOS-black)](#requirements)
+[![Version](https://img.shields.io/badge/version-7.1.4-6f42c1)](CHANGELOG.md)
+[![Runs on](https://img.shields.io/badge/runs%20on-macOS%20%7C%20Windows-black)](#requirements)
 [![Built for](https://img.shields.io/badge/built%20for-Claude%20Code-d97757)](https://code.claude.com/docs)
 [![License](https://img.shields.io/badge/license-use%2C%20no%20resale-blue)](LICENSE)
 
@@ -22,7 +22,7 @@ Most people who try to build software with AI get stuck in the same place. The f
 
 The Delta-11 turns that one-assistant chat into a team with rules. You talk to just one agent, **ATLAS**, in plain language. ATLAS writes the product brief with you, gets you **3 to 5 working prototypes** to choose from, and directs the other 10 agents through **7 sealed layers**, from the first conversation to the product running on its own.
 
-**Quick start** (Mac, with [the requirements](#requirements) installed):
+**Quick start** (Mac, with [the requirements](#requirements) installed; on Windows, follow the [Windows guide](v7/03-motor/GUIA-DO-WINDOWS.md)):
 
 ```bash
 git clone https://github.com/Hackerdomarketing/Formacao-delta-11.git ~/Documents/VSCODE/Formacao-delta-11
@@ -88,7 +88,8 @@ Judgment roles and PIXEL run on Opus; builders and record-keepers run on Sonnet.
 
 ## Tested before release
 
-- **v7.1 passed every Delta-11 test on Mac** on 2026-11-30, including the lock, the pipeline and the installer.
+- **v7.1.4 passed every Delta-11 test on Mac** on 2026-12-02, including the lock, the pipeline and the installer.
+- **v7.1.4 passed every Delta-11 test on a GitHub Windows machine** (Windows Server 2025) on 2026-12-03, including a real install in a folder with spaces and accents. A run on Windows 11 with a real conversation with ATLAS is still to come.
 - **17 rounds of rehearsals with real agents** in throwaway folders. In those rounds a builder tried to sneak a direct commit past the pipeline and was blocked, a second CRONOS on the same layer was refused, and a test that failed kept the code out.
 - The installer only installs after its own checks pass on your machine.
 
@@ -99,7 +100,7 @@ Details: [`v7/03-motor/LEIA-ME.md`](v7/03-motor/LEIA-ME.md).
 
 | You need | Why |
 |---|---|
-| **Mac** | v7.1 installs and runs on macOS. See [where it runs](#where-it-runs) |
+| **Mac or Windows** | v7.1 installs and runs on macOS and, since 7.1.4, directly on Windows. See [where it runs](#where-it-runs) |
 | **[Claude Code](https://code.claude.com/docs)** (terminal or VS Code) | It opens the product folder and becomes ATLAS. Use your Claude subscription or an Anthropic Console account |
 | **git** | Downloads the Formação and keeps the product's history |
 | **python3 3.9+** | Runs the installer, the lock and the pipeline. The `python3` that ships with macOS (3.9.6) works |
@@ -110,7 +111,7 @@ Details: [`v7/03-motor/LEIA-ME.md`](v7/03-motor/LEIA-ME.md).
 | Where | Status |
 |---|---|
 | Mac, with Claude Code | Supported |
-| Windows (native) | **v7.1 does not install on Windows yet.** Use 6.4.1 for now ([how](#still-on-641)). The v7 Windows guide is ready for when it does: [`GUIA-DO-WINDOWS.md`](v7/03-motor/GUIA-DO-WINDOWS.md) |
+| Windows (native), with Claude Code | Supported since 7.1.4: the install and every test pass on a GitHub Windows machine (Windows Server 2025). Follow [`GUIA-DO-WINDOWS.md`](v7/03-motor/GUIA-DO-WINDOWS.md). Not yet tried on Windows 11 with a real conversation with ATLAS. 6.4.1 stays available ([how](#still-on-641)) |
 | Linux and WSL | Not supported: the installer refuses before changing anything |
 
 ## Install
@@ -246,8 +247,8 @@ You can use the Formação Δ-11 for personal or commercial work, including to b
 
 **Um time de software feito de IA para quem não programa. Você descreve o produto, escolhe a cara dele entre protótipos que funcionam, e 11 agentes do Claude Code o constroem camada por camada. Cada agente trabalha preso a uma trava que limita o que ele pode mexer.**
 
-[![Versão](https://img.shields.io/badge/vers%C3%A3o-7.1.3-6f42c1)](CHANGELOG.md)
-[![Roda no](https://img.shields.io/badge/roda%20no-macOS-black)](#o-que-voce-precisa)
+[![Versão](https://img.shields.io/badge/vers%C3%A3o-7.1.4-6f42c1)](CHANGELOG.md)
+[![Roda no](https://img.shields.io/badge/roda%20no-macOS%20%7C%20Windows-black)](#o-que-voce-precisa)
 [![Feito para](https://img.shields.io/badge/feito%20para-Claude%20Code-d97757)](https://code.claude.com/docs)
 [![Licença](https://img.shields.io/badge/licen%C3%A7a-uso%2C%20sem%20revenda-blue)](LICENSE)
 
@@ -261,7 +262,7 @@ Quem tenta construir software com IA costuma travar no mesmo ponto. As primeiras
 
 O Delta-11 troca aquela conversa com um assistente só por um time com regras. Você conversa com um agente só, o **ATLAS**, em palavras simples. Ele escreve com você o documento do produto, coloca **de 3 a 5 protótipos que funcionam** para você escolher e conduz os outros 10 agentes por **7 camadas seladas**, da primeira conversa até o produto rodando sozinho.
 
-**Começo rápido** (Mac, com [o que você precisa](#o-que-voce-precisa) já instalado):
+**Começo rápido** (Mac, com [o que você precisa](#o-que-voce-precisa) já instalado; no Windows, siga o [guia do Windows](v7/03-motor/GUIA-DO-WINDOWS.md)):
 
 ```bash
 git clone https://github.com/Hackerdomarketing/Formacao-delta-11.git ~/Documents/VSCODE/Formacao-delta-11
@@ -327,7 +328,8 @@ Os papéis de julgamento e o PIXEL rodam no Opus; quem constrói e quem registra
 
 ## Testado antes de sair
 
-- **A v7.1 passou em todos os testes do Delta-11 no Mac** em 2026-11-30, inclusive os da trava, da esteira e do instalador.
+- **A v7.1.4 passou em todos os testes do Delta-11 no Mac** em 2026-12-02, inclusive os da trava, da esteira e do instalador.
+- **A v7.1.4 passou em todos os testes do Delta-11 numa máquina Windows do GitHub** (Windows Server 2025) em 2026-12-03, inclusive uma instalação de verdade numa pasta com espaço e acento. Ainda falta a prova num Windows 11 com uma conversa de verdade com o ATLAS.
 - **17 rodadas de ensaio com agentes de verdade**, em pastas descartáveis. Nelas, um construtor tentou fazer commit direto escondido da esteira e foi barrado, um segundo CRONOS na mesma camada foi recusado, e um teste que falhou deixou o código de fora.
 - O instalador só instala depois que as conferências dele passam no seu computador.
 
@@ -338,7 +340,7 @@ Detalhes: [`v7/03-motor/LEIA-ME.md`](v7/03-motor/LEIA-ME.md).
 
 | Você precisa de | Para quê |
 |---|---|
-| **Mac** | A v7.1 instala e roda no macOS. Veja [onde roda](#onde-roda) |
+| **Mac ou Windows** | A v7.1 instala e roda no macOS e, desde a 7.1.4, direto no Windows. Veja [onde roda](#onde-roda) |
 | **[Claude Code](https://code.claude.com/docs)** (terminal ou VS Code) | É ele que abre a pasta do produto e vira o ATLAS. Pela sua assinatura do Claude ou pela conta do Console da Anthropic |
 | **git** | Baixa a Formação e guarda a história do produto |
 | **python3 3.9 ou mais novo** | Roda o instalador, a trava e a esteira. O `python3` que já vem no Mac (3.9.6) serve |
@@ -349,7 +351,7 @@ Detalhes: [`v7/03-motor/LEIA-ME.md`](v7/03-motor/LEIA-ME.md).
 | Onde | Situação |
 |---|---|
 | Mac, com o Claude Code | Funciona |
-| Windows (direto) | **A v7.1 ainda não instala no Windows.** Por enquanto, use a 6.4.1 ([como](#ainda-usa-a-641)). O guia do v7 no Windows já está pronto para quando ele instalar: [`GUIA-DO-WINDOWS.md`](v7/03-motor/GUIA-DO-WINDOWS.md) |
+| Windows (direto), com o Claude Code | Funciona desde a 7.1.4: a instalação e todos os testes passam numa máquina Windows do GitHub (Windows Server 2025). Siga o [`GUIA-DO-WINDOWS.md`](v7/03-motor/GUIA-DO-WINDOWS.md). Ainda não foi provada num Windows 11 com uma conversa de verdade com o ATLAS. A 6.4.1 continua disponível ([como](#ainda-usa-a-641)) |
 | Linux e WSL | Não roda: o instalador recusa antes de mexer em qualquer coisa |
 
 ## Instalar

@@ -227,6 +227,19 @@ def main() -> int:
             git(produto, "add", "esteira-comandos.txt", "testes")
             git(produto, "commit", "-q", "-m", "o dono põe os testes\n\nDelta-11: instalado")
             antes_da_esteira = git(produto, "rev-parse", "HEAD")
+            # A esteira de hoje só aceita arquivo com endereço declarado (`estrutura.txt`, num produto sem `enderecos.txt`) e a versão que o
+            # Inspetor aprovou numa camada aberta: o dono declara o endereço (e regrava a foto, como no sim dele); o Inspetor aprova.
+            (produto / ".delta-11" / "regras").mkdir(parents=True, exist_ok=True)
+            (produto / ".delta-11" / "regras" / "estrutura.txt").write_text("src/\n", encoding="utf-8")
+            subprocess.run([sys.executable, "-I", "-B", str(ganchos / "impressao_digital.py"), "--regravar", str(produto)], capture_output=True, env=ambiente)
+            camada = produto / ".delta-11" / "quadro" / "camada-3"
+            (camada / "linhas").mkdir(parents=True, exist_ok=True)
+            (camada / "quadro.md").write_text("# Quadro\n\nSituação: trabalhando\n", encoding="utf-8")
+            do_inspetor = {**ambiente, "GIT_INDEX_FILE": str(produto.parent / "indice-do-inspetor")}
+            git(produto, "read-tree", antes_da_esteira, ambiente=do_inspetor)
+            git(produto, "add", "--", "src/ola.txt", ambiente=do_inspetor)
+            aprovada = git(produto, "write-tree", ambiente=do_inspetor)
+            (camada / "linhas" / "inspetor-1.md").write_text(f"Versão aprovada: {antes_da_esteira}/{aprovada}\n", encoding="utf-8")
             tem_sh = shutil.which("sh") is not None
             passou, dado = liberado("mcp__delta11__esteira", {"argumentos": ["back", "src/ola.txt"]})
             resposta = cliente.pedir("tools/call", {"name": "esteira", "arguments": dado.get("updatedInput", {})})["result"] if passou else {"isError": True, "content": []}
@@ -260,10 +273,10 @@ def main() -> int:
             relogio = rodar_o_vigia(vigia_de("PostToolUse"), {"hook_event_name": "PostToolUse", "tool_name": "mcp__delta11__relogio", "tool_input": {}, "cwd": str(produto), "agent_type": "atlas",
                                                               "agent_id": "", "session_id": "juncao-do-windows"})
             texto_da_abertura, texto_do_relogio = contexto_de(abertura[1]), contexto_de(relogio[1])
-            conferir("renomear `.delta-11` DE FORA: o aviso de abertura percebe e manda o ATLAS PARAR", "IMPRESSÃO DIGITAL DO PRODUTO MUDOU" in texto_da_abertura and "PARE" in texto_da_abertura
+            conferir("renomear `.delta-11` DE FORA: o aviso de abertura percebe e manda o ATLAS PARAR", "IMPRESSÃO DIGITAL DO PRODUTO MUDOU" in texto_da_abertura and "Pare o trabalho" in texto_da_abertura
                      and ".delta-11 sumiu" in texto_da_abertura, abertura)
             conferir("renomear `.delta-11` DE FORA: o relógio percebe depois da próxima ferramenta e manda o ATLAS PARAR", "IMPRESSÃO DIGITAL DO PRODUTO MUDOU" in texto_do_relogio
-                     and ".delta-11 sumiu" in texto_do_relogio and "PARE" in texto_do_relogio, relogio)
+                     and ".delta-11 sumiu" in texto_do_relogio and "Pare o trabalho" in texto_do_relogio, relogio)
         finally:
             os.rename(renomeada, produto / ".delta-11")
         volta = subprocess.run([sys.executable, "-I", "-B", str(ganchos / "impressao_digital.py"), "--comparar", str(produto)], capture_output=True, text=True, encoding="utf-8", env=ambiente)

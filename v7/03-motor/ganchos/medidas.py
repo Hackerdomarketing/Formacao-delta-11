@@ -31,7 +31,7 @@ PRECOS = {
     "claude-sonnet-5-5": (2.0, 2.5, 4.0, 0.10, 10.0),
 }
 # O git do produto roda sem nada que execute programa do produto (o vigia roda fora da caixa de areia, com os direitos do dono).
-GIT_SEGURO = ["git", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-c", "core.untrackedCache=false"]
+GIT_SEGURO = ["git", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-c", "core.untrackedCache=false", "-c", "core.quotePath=false"]  # o nome com acento vem como é
 
 
 def palavras(texto: str) -> int:
@@ -49,7 +49,7 @@ def peso(raiz: Path) -> dict:
     """Palavras de processo (o que o time escreve para se coordenar) e palavras do produto (o que o git guarda fora do motor)."""
     delta = raiz / ".delta-11"
     processo = sum(palavras(ler(a)) for pasta in DE_PROCESSO for a in (delta / pasta).rglob("*.md")) + palavras(ler(delta / "luz.md"))
-    feito = subprocess.run([*GIT_SEGURO, "-C", str(raiz), "ls-files", "-co", "--exclude-standard"], capture_output=True, text=True, timeout=60)
+    feito = subprocess.run([*GIT_SEGURO, "-C", str(raiz), "ls-files", "-co", "--exclude-standard"], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
     nomes = feito.stdout.splitlines() if feito.returncode == 0 else []  # o guardado e o que ainda não foi guardado (o trabalho em andamento)
     produto = sum(palavras(ler(raiz / n)) for n in nomes
                   if not n.startswith(FORA_DO_PRODUTO) and n not in ARQUIVOS_DO_MOTOR and Path(n).suffix in TEXTO
@@ -220,7 +220,7 @@ def ler_conversa_do_codex(arquivo: Path, caminhos: set[str]) -> dict | None:
 
 def instalado_desde(raiz: Path) -> float:
     """A primeira instalação do Delta-11 nesta pasta (o primeiro registro do git, que a atualização não reescreve)."""
-    feito = subprocess.run([*GIT_SEGURO, "-C", str(raiz), "log", "--reverse", "--format=%ct", "--max-parents=0"], capture_output=True, text=True, timeout=30)
+    feito = subprocess.run([*GIT_SEGURO, "-C", str(raiz), "log", "--reverse", "--format=%ct", "--max-parents=0"], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
     try:
         return float(feito.stdout.split()[0]) - 60
     except (IndexError, ValueError):
@@ -336,4 +336,7 @@ def main(args: list[str]) -> int:
 
 
 if __name__ == "__main__":
+    for fluxo in (sys.stdout, sys.stderr):  # a resposta sai em UTF-8 em qualquer sistema (o Windows escreveria na página de código dele)
+        if hasattr(fluxo, "reconfigure"):  # sem saída (uma tarefa sem janela), não há o que mudar
+            fluxo.reconfigure(encoding="utf-8")
     sys.exit(main(sys.argv[1:]))

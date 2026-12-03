@@ -614,7 +614,7 @@ def notas_do_atlas_ate_o_selo(base: Path, p: Path) -> list[tuple[str, bool, str]
     git("add", "-f", ".delta-11/registro/nota-do-atlas.md"); git("commit", "-q", "-m", "registro do Delta-11")
     codigo, saida = rodar(q, "atlas", "Write", nota("nota-do-atlas.md"), "")
     saidas.append(("depois do selo (a nota foi para o histórico do git), nem o ATLAS a edita: só arquivo novo", codigo == 2 and "só se cria arquivo novo" in saida, saida))
-    shutil.rmtree(q / ".git")
+    (q / ".git").rename(q.parent / f"{q.name}-git-de-fora")  # tirar, não apagar: no Windows o git deixa os objetos só de leitura, e apagá-los falha
     criar("atlas", "nota-sem-git.md")
     codigo, saida = rodar(q, "atlas", "Write", nota("nota-sem-git.md"), "")
     saidas.append(("sem o git responder (a pasta não é um repositório), a nota conta como selada: só arquivo novo", codigo == 2 and "só se cria arquivo novo" in saida, saida))

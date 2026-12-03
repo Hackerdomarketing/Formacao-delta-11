@@ -43,7 +43,7 @@ def comando(variavel: str, padrao: list[str]) -> list[str]:
 
 def rodar(partes: list[str], espera: int = 120) -> tuple[int, str]:
     try:
-        feito = subprocess.run(partes, capture_output=True, text=True, timeout=espera, stdin=subprocess.DEVNULL,
+        feito = subprocess.run(partes, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=espera, stdin=subprocess.DEVNULL,
                                env={**os.environ, "CTX7_TELEMETRY_DISABLED": "1"})
     except (OSError, subprocess.TimeoutExpired) as erro:
         return 1, str(erro)
@@ -393,4 +393,7 @@ def main(argumentos: list[str], raiz: Path) -> int:
 
 
 if __name__ == "__main__":
+    for fluxo in (sys.stdout, sys.stderr):  # a resposta sai em UTF-8 em qualquer sistema (o Windows escreveria na página de código dele)
+        if hasattr(fluxo, "reconfigure"):  # sem saída (uma tarefa sem janela), não há o que mudar
+            fluxo.reconfigure(encoding="utf-8")
     sys.exit(main(sys.argv[1:], Path.cwd()))

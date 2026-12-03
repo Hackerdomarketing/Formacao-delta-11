@@ -655,6 +655,10 @@ def conferir_tudo() -> int:
                  win.como_windows(produto_win).lower() in escrita and win.como_windows(produto_win / win.PASTA_TEMPORARIA).lower() in escrita
                  and all(win.como_windows(produto_win / n).lower() in [x.lower() for x in configuracao_win["filesystem"]["denyWrite"]] for n in (".git", ".delta-11", ".claude", ".codex"))
                  and configuracao_win["network"]["allowedDomains"] == ["registry.npmjs.org"] and "windows" not in configuracao_win)
+        de_olhar = win.configuracao_do_cercado(mapa_win, produto_win, produto_win / win.PASTA_TEMPORARIA, dominios=[], casa=casa_de_mentira, olhar=True)["filesystem"]
+        conferir("(3W) o cercado de olhar (o terminal vigiado) lê a pasta do produto e não a grava: sem a leitura, a conta do cercado nem começa nela",
+                 [x.lower() for x in de_olhar["allowRead"]] == [win.como_windows(produto_win).lower()] and win.como_windows(produto_win).lower() not in [x.lower() for x in de_olhar["allowWrite"]]
+                 and [] == win.configuracao_do_cercado(mapa_win, produto_win, produto_win / win.PASTA_TEMPORARIA, dominios=[], casa=casa_de_mentira)["filesystem"]["allowRead"])
         conferir("(3W) a escolha do cercado: o `mxc` se houver; senão o `srt-win`; senão pedir a autorização do dono (a provar no teste final: o MXC não roda no GitHub)",
                  win.escolher_cercado(True, True) == "mxc" and win.escolher_cercado(False, True) == "srt-win" and win.escolher_cercado(False, False) == "pedir-autorizacao"
                  and win.configuracao_do_cercado(mapa_win, produto_win, produto_win / "t", dominios=[], casa=casa_de_mentira, cercado="mxc")["windows"] == {"backend": "mxc"})
