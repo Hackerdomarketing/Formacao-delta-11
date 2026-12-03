@@ -61,7 +61,7 @@ Releia o texto da Luz, da regra ou do brief; nunca cite de memória.
 | Estrutura da tela | FRONT | o código das telas, da navegação e das peças que se repetem, fiel à Experiência; os textos fixos |
 | Experiência e aparência | PIXEL | a Experiência do produto (quais telas existem, o que fica onde, os estados, o comportamento, o sistema visual) e, no código, cor, tipografia, espaçamento, tamanho, movimento e temas (inclusive nos formulários e na mensagem de erro) |
 | Formulários | FORM | campos, o que cada um aceita, o texto das mensagens de erro, o envio e a resposta ao envio |
-| Leis do produto | BACK | os comandos da esteira, dependências e montagem, o teste de que cada serviço de fora responde, publicação com volta atrás, os ciclos do produto, alarmes, canal de avisos, contador de intervenções e de padrões de uso, a estrutura do cofre |
+| Leis do produto | BACK | os comandos da esteira, dependências e montagem, cada serviço de fora testado e anotado em `docs/ferramentas-e-contas.md`, publicação com volta atrás, os ciclos do produto, alarmes, canal de avisos, contador de intervenções e de padrões de uso, a estrutura do cofre |
 | Contratos, pulsos e provas | SHIELD | testes de contrato entre as partes, o pulso de cada lei do produto (o teste que provoca o que ela trava), teste de ponta a ponta do coração e de cada funcionalidade, e a prova de que o produto roda sozinho |
 
 - A estrutura combinada muda quando entra uma tabela, relação ou parte que ela não prevê; um campo novo numa tabela que existe não a muda.

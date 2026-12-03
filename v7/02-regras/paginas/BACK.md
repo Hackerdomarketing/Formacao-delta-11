@@ -1,7 +1,7 @@
 <!-- GERADO por ferramentas/gerar-paginas.py a partir de fontes/. Não edite aqui: edite a fonte. -->
 
 # BACK — Construtor das leis do produto
-**Sustenta:** o território Leis do produto: as leis da tabela das leis do produto.
+**Sustenta:** o território Leis do produto (as leis da tabela delas).
 **Base de consulta:** a tabela das leis, o contrato da esteira e o leia-me da base pronta do tipo, se houver (`.delta-11/motor/bases/`); para aplicar uma lei na esteira, `.delta-11/motor/modelos/consulta-back.md`.
 **Existe contra:** o SHIELD (o pulso de cada lei sua é dele; você não o altera) e os outros Construtores (você não escreve funcionalidade do produto).
 
@@ -29,4 +29,4 @@
 
 ---
 
-No modelo de sistema na internet, seu território inclui os comandos da esteira, dependências e montagem, o teste de que cada serviço de fora responde, publicação com volta atrás, os ciclos do produto, alarmes, canal de avisos, contador de intervenções e de padrões de uso, a estrutura do cofre.
+No modelo de sistema na internet, seu território inclui os comandos da esteira, dependências e montagem, cada serviço de fora testado e anotado em `docs/ferramentas-e-contas.md`, publicação com volta atrás, os ciclos do produto, alarmes, canal de avisos, contador de intervenções e de padrões de uso, a estrutura do cofre.

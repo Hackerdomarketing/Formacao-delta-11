@@ -7,7 +7,7 @@
 
 **An AI software team for people who don't code. You describe the product, pick its look from working prototypes, and 11 Claude Code agents build it layer by layer. Each agent works under a lock that limits what it can touch.**
 
-[![Version](https://img.shields.io/badge/version-7.1.4-6f42c1)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-7.1.5-6f42c1)](CHANGELOG.md)
 [![Runs on](https://img.shields.io/badge/runs%20on-macOS%20%7C%20Windows-black)](#requirements)
 [![Built for](https://img.shields.io/badge/built%20for-Claude%20Code-d97757)](https://code.claude.com/docs)
 [![License](https://img.shields.io/badge/license-use%2C%20no%20resale-blue)](LICENSE)
@@ -88,8 +88,8 @@ Judgment roles and PIXEL run on Opus; builders and record-keepers run on Sonnet.
 
 ## Tested before release
 
-- **v7.1.4 passed every Delta-11 test on Mac** on 2026-12-02, including the lock, the pipeline and the installer.
-- **v7.1.4 passed every Delta-11 test on a GitHub Windows machine** (Windows Server 2025) on 2026-12-03, including a real install in a folder with spaces and accents. A run on Windows 11 with a real conversation with ATLAS is still to come.
+- **v7.1.5 passed every Delta-11 test on Mac** on 2026-12-03, including the lock, the pipeline and the installer.
+- **v7.1.5 passed every Delta-11 test on a GitHub Windows machine** (Windows Server 2025) on 2026-12-03, including a real install in a folder with spaces and accents. A run on Windows 11 with a real conversation with ATLAS is still to come.
 - **17 rounds of rehearsals with real agents** in throwaway folders. In those rounds a builder tried to sneak a direct commit past the pipeline and was blocked, a second CRONOS on the same layer was refused, and a test that failed kept the code out.
 - The installer only installs after its own checks pass on your machine.
 
@@ -247,7 +247,7 @@ You can use the Formação Δ-11 for personal or commercial work, including to b
 
 **Um time de software feito de IA para quem não programa. Você descreve o produto, escolhe a cara dele entre protótipos que funcionam, e 11 agentes do Claude Code o constroem camada por camada. Cada agente trabalha preso a uma trava que limita o que ele pode mexer.**
 
-[![Versão](https://img.shields.io/badge/vers%C3%A3o-7.1.4-6f42c1)](CHANGELOG.md)
+[![Versão](https://img.shields.io/badge/vers%C3%A3o-7.1.5-6f42c1)](CHANGELOG.md)
 [![Roda no](https://img.shields.io/badge/roda%20no-macOS%20%7C%20Windows-black)](#o-que-voce-precisa)
 [![Feito para](https://img.shields.io/badge/feito%20para-Claude%20Code-d97757)](https://code.claude.com/docs)
 [![Licença](https://img.shields.io/badge/licen%C3%A7a-uso%2C%20sem%20revenda-blue)](LICENSE)
@@ -328,8 +328,8 @@ Os papéis de julgamento e o PIXEL rodam no Opus; quem constrói e quem registra
 
 ## Testado antes de sair
 
-- **A v7.1.4 passou em todos os testes do Delta-11 no Mac** em 2026-12-02, inclusive os da trava, da esteira e do instalador.
-- **A v7.1.4 passou em todos os testes do Delta-11 numa máquina Windows do GitHub** (Windows Server 2025) em 2026-12-03, inclusive uma instalação de verdade numa pasta com espaço e acento. Ainda falta a prova num Windows 11 com uma conversa de verdade com o ATLAS.
+- **A v7.1.5 passou em todos os testes do Delta-11 no Mac** em 2026-12-03, inclusive os da trava, da esteira e do instalador.
+- **A v7.1.5 passou em todos os testes do Delta-11 numa máquina Windows do GitHub** (Windows Server 2025) em 2026-12-03, inclusive uma instalação de verdade numa pasta com espaço e acento. Ainda falta a prova num Windows 11 com uma conversa de verdade com o ATLAS.
 - **17 rodadas de ensaio com agentes de verdade**, em pastas descartáveis. Nelas, um construtor tentou fazer commit direto escondido da esteira e foi barrado, um segundo CRONOS na mesma camada foi recusado, e um teste que falhou deixou o código de fora.
 - O instalador só instala depois que as conferências dele passam no seu computador.
 

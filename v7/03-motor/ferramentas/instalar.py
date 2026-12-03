@@ -13,8 +13,8 @@ Uso: python3 instalar.py <pasta-do-produto>               (produto novo, ou prod
                           As portas Kimi, Kilo e MiniMax saíram do Delta-11 em 2026-11-28: a atualização de um produto que as tinha só avisa do que
                           ficou velho na pasta; não apaga nada do projeto.
      --automacao          o modo de automação: grava `automacao: sim` na VERSAO e instala o fluxo da esteira do repositório (.github/workflows/esteira.yml).
-                          Só nele a caixa do produto aceita uma pasta instalada em outro sistema (a automação do repositório roda, num Linux sem `sandbox-exec`,
-                          um produto instalado no Mac). Sem ele, a divergência de sistema recusa. Na atualização, a pasta mantém o modo que já tem.
+                          A automação do GitHub funciona com ou sem ele: a caixa do produto aceita, numa máquina Linux (a do GitHub), uma pasta
+                          instalada no Mac ou no Windows. Na atualização, a pasta mantém o modo que já tem.
      --sem-automacao      (só com --atualizar) desliga o modo de automação de uma pasta que o tinha: tira `automacao: sim` da VERSAO. O fluxo
                           .github/workflows/esteira.yml, que já está no git do produto, fica; apague-o se não o quer mais.
      A IA do produto é sempre o Claude, pelo login do próprio Claude Code (a assinatura ou a conta do Console). A troca de IA
@@ -1159,7 +1159,7 @@ def instalar_o_fluxo_da_automacao(destino: Path) -> list[str]:
         return [FLUXO_DA_AUTOMACAO.as_posix()]
     alvo.parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(MOTOR / "esteira" / "esteira-automacao.yml", alvo)
-    avisos.append(f"Modo de automação: instalei o fluxo da esteira em {FLUXO_DA_AUTOMACAO.as_posix()}; a VERSAO diz `automacao: sim`, o que deixa a caixa do produto aceitar, no repositório, um produto instalado em outro sistema.")
+    avisos.append(f"Modo de automação: instalei o fluxo da esteira em {FLUXO_DA_AUTOMACAO.as_posix()}; a VERSAO diz `automacao: sim`.")
     return [FLUXO_DA_AUTOMACAO.as_posix()]
 
 

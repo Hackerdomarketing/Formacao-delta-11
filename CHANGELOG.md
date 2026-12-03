@@ -11,6 +11,48 @@ versões anteriores continua no ramo `v6`.
 
 ---
 
+## Delta-11 v7.1.5 (2026-12-03) — a conferência do GitHub para de falhar, e o dono recebe a lista das ferramentas e contas
+
+### Por que existe
+
+- **Os e-mails "Run failed: esteira".** Todo produto ligado ao GitHub recebia um desses e-mails a cada envio de código. O
+  BACK copiava para o produto a conferência do GitHub [a segunda opinião que confere cada mudança numa máquina do
+  GitHub], mas a caixa do produto [a trava que só deixa o Delta-11 rodar no sistema em que foi instalado] recusava a
+  máquina do GitHub, que é Linux. Ela só aceitava com uma opção do instalador (`--automacao`) que ninguém mandava usar.
+- **O mapa das contas.** No fim do projeto, nenhum documento dizia ao dono, em palavras simples, quais serviços mantêm o
+  produto de pé, de quem é cada conta, quanto custa e o que acontece se parar de pagar.
+
+### O que mudou
+
+- **A conferência do GitHub funciona sozinha.** O Delta-11 não instala no Linux, então o único Linux que abre um
+  produto é a máquina de conferência do GitHub: lá a caixa passa a aceitar o produto instalado no Mac ou no Windows. Fora
+  do Linux, nada abre essa passagem. A opção `--automacao` continua existindo, só para pôr a conferência já na instalação.
+- **A lista das ferramentas e contas (`docs/ferramentas-e-contas.md`).** Uma linha por serviço, conta ou gasto de fora:
+  para que serve, de quem é a conta, onde entrar, quanto custa e quando renova, o nome da senha no cofre e o que acontece
+  se parar de pagar. O BACK escreve a linha no mesmo trabalho em que liga o serviço e testa que ele responde, e a Camada 7
+  só sela com a lista completa.
+
+### Onde foi provado
+
+- **Mac:** a bateria inteira do Delta-11 passou em 2026-12-03 (instalador, servidor, esteira, regras e agentes).
+- **Windows:** a bateria inteira passou numa máquina Windows do GitHub em 2026-12-03.
+
+### Como atualizar
+
+```bash
+cd ~/Documents/VSCODE/Formacao-delta-11
+git pull
+bash instalar.sh --atualizar ~/projetos/meu-produto  # leva os consertos a cada produto que já tem o Delta-11
+```
+
+Num produto que já recebia os e-mails "Run failed", a atualização basta: o próximo envio passa pela conferência.
+
+### Commits desta versão
+
+O commit que acrescenta esta entrada leva a marca `v7.1.5`.
+
+---
+
 ## Delta-11 v7.1.4 (2026-12-03) — a 7.1 instala no Windows, e o painel abre uma aba só
 
 ### Por que existe

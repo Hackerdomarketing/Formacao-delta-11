@@ -1582,7 +1582,8 @@ def comando_remoto(nomes, endereco):
     elif rodar(["git", "push", "-q", "-u", "origin", ramo()], env=com_credencial())[0] != 0:
         recusar("não consegui enviar ao remoto")
     dizer("remoto ligado: %s. Para a automação do repositório, o BACK copia .delta-11/motor/modelos/esteira-automacao.yml "
-          "para .github/workflows/esteira.yml (com as ferramentas do produto) e o entrega" % endereco)
+          "para .github/workflows/esteira.yml (com as ferramentas do produto) e o entrega; ela roda na máquina Linux do GitHub sem "
+          "nenhuma opção do instalador" % endereco)
     raise Pronto()
 
 

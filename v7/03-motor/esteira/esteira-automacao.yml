@@ -5,8 +5,8 @@ name: esteira
 # `Delta-11: instalado`, não contam) e roda, pela caixa do produto, os comandos de esteira-comandos.txt no último commit.
 # O modelo mora no motor; quando o produto ganha repositório remoto, o BACK o copia para .github/workflows/esteira.yml,
 # acrescenta no lugar marcado os passos que instalam as ferramentas do produto e o entrega pela esteira.
-# O instalador o instala sozinho em .github/workflows/esteira.yml quando o dono instala com `--automacao` (o modo de automação: a VERSAO diz
-# `automacao: sim`, e só assim a caixa do produto aceita, aqui, um produto instalado em outro sistema, como um Mac).
+# O instalador também o põe em .github/workflows/esteira.yml quando o dono instala com `--automacao`. A caixa do produto aceita, aqui,
+# um produto instalado no Mac ou no Windows porque esta máquina é Linux (o Delta-11 não instala no Linux: o único Linux que abre um produto é este).
 # Sem `concurrency`: nenhum envio cancela a conferência de outro.
 on:
   push:

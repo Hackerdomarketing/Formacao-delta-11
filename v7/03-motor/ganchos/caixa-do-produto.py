@@ -71,28 +71,21 @@ SISTEMAS = carregar_sistemas()
 MAC = SISTEMAS.carregar("mac")
 
 
-def automacao_da_pasta(principal: Path) -> bool:
-    """O dono instalou esta pasta em modo de automação (`instalar.py --automacao`: `automacao: sim` na VERSAO)? Só a VERSAO diz; nenhuma variável de ambiente."""
-    try:
-        return json.loads((principal / ".delta-11" / "motor" / "VERSAO").read_text(encoding="utf-8")).get("automacao") == "sim"
-    except (OSError, ValueError, AttributeError):
-        return False
-
-
 def conferir_o_sistema_da_pasta(principal: Path) -> None:
     """A pasta diz em que sistema foi instalada (`sistema:` em .delta-11/motor/VERSAO). Se não é o deste computador (a pasta foi copiada
-    de um Mac para um Linux, por exemplo), recusa: falha fechada. Pasta sem o campo (instalada antes dele) não tem o que comparar.
-    A única passagem livre é o modo de automação, dito pelo dono na instalação (`instalar.py --automacao` grava `automacao: sim` na VERSAO), num computador
-    sem `sandbox-exec`: assim a automação do repositório roda um produto instalado no Mac. Nenhuma variável de ambiente o liga."""
+    de um Mac para um Windows, por exemplo), recusa: falha fechada. Pasta sem o campo (instalada antes dele) não tem o que comparar.
+    A única passagem é a máquina Linux: o instalador recusa o Linux, então nenhum produto mora num Linux, e o único Linux que abre um
+    produto do Delta-11 é a máquina da automação do repositório (o GitHub), que roda `sh esteira --automacao` num produto instalado no
+    Mac ou no Windows. Por isso a automação funciona assim que o BACK liga o remoto, sem opção do instalador e sem variável de ambiente."""
     try:
         gravado = json.loads((principal / ".delta-11" / "motor" / "VERSAO").read_text(encoding="utf-8")).get("sistema")
     except (OSError, ValueError, AttributeError):
         return
     if not isinstance(gravado, str) or not gravado or gravado == SISTEMAS.qual():
         return
-    if automacao_da_pasta(principal) and not MAC.tem_sandbox_exec():
+    if SISTEMAS.qual() == "linux":
         return
-    sair(f"esta pasta foi instalada em outro sistema ({gravado}); rode o instalador com --atualizar (a automação do repositório pede `--automacao` na instalação)")
+    sair(f"esta pasta foi instalada em outro sistema ({gravado}); rode o instalador com --atualizar")
 
 
 def pasta_principal(raiz_do_programa: Path) -> tuple[Path, Path | None]:

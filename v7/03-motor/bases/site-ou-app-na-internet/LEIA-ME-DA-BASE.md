@@ -17,6 +17,7 @@ Na Camada 2 do produto, o CRONOS manda o BACK entregar a base pela esteira, como
 | `scripts/marcar-versao.mjs` | a marca de versão (Camada 7) | back |
 | `tests/`, `playwright.config.ts` | os testes, o de ponta a ponta incluído (Camada 7) e o das telas; o `@playwright/test` já vem no `package.json` | shield |
 | `docs/` | a documentação para quem nunca viu e o roteiro de operação (Camada 7) | documentador escreve pelo ATLAS; o BACK entrega |
+| `docs/ferramentas-e-contas.md` | a lista das ferramentas e contas do dono: cada serviço, conta e gasto de fora | back |
 | `public/` | imagens e arquivos públicos | pixel |
 | `tests/capturas.spec.ts`, `tests/telas.json` | o teste das telas: clica o fluxo, tira as fotos e conta os cliques de cada tarefa | shield |
 

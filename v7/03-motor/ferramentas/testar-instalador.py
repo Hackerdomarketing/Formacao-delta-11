@@ -374,32 +374,26 @@ def conferir_tudo() -> int:
             atualizada = instalar("--atualizar", str(copia_de_outro_sistema))
             conferir("a atualização troca o `sistema:` gravado pelo de agora, e a caixa deixa de recusar",
                      atualizada.returncode == 0 and json.loads(versao_da_copia.read_text(encoding="utf-8")).get("sistema") == sistemas.qual() and "outro sistema" not in caixa_da_copia().stderr)
-            # O modo de automação: só `automacao: sim` na VERSAO (que o instalador escreve com `--automacao`) deixa a caixa do produto aceitar uma pasta instalada em outro
-            # sistema, e só num computador sem `sandbox-exec`. Sem o modo, a divergência recusa (falha fechada), com ou sem a variável do GitHub. A caixa é carregada
-            # aqui, com o `sandbox-exec` de mentira, para o caso valer também no Mac.
+            # Fora do Linux, nenhuma marca da VERSAO nem variável abre a passagem: com `automacao: sim` (o que antes a abria) e a variável do GitHub,
+            # num computador sem `sandbox-exec`, a divergência continua recusando. A caixa é carregada aqui, com o `sandbox-exec` de mentira.
             import contextlib
             import importlib.util
             import io
-            def caixa_confere(automacao: bool, com_sandbox_exec: bool, github: bool) -> bool:
-                """A caixa da cópia deixa passar (True) ou recusa (False) a pasta instalada em outro sistema?"""
+            def caixa_confere(automacao: bool, com_sandbox_exec: bool) -> bool:
+                """A caixa da cópia, neste computador (não Linux), deixa passar (True) ou recusa (False) a pasta instalada em outro sistema?"""
                 versao_da_copia.write_text(json.dumps({**{k: v for k, v in versao.items() if k != "automacao"}, "sistema": outro_sistema, **({"automacao": "sim"} if automacao else {})}, indent=1) + "\n", encoding="utf-8")
                 spec = importlib.util.spec_from_file_location("caixa_da_copia_em_automacao", copia_de_outro_sistema / ".claude/hooks/delta-11/caixa-do-produto.py")
                 caixa_modulo = importlib.util.module_from_spec(spec)
                 spec.loader.exec_module(caixa_modulo)
                 caixa_modulo.MAC.tem_sandbox_exec = lambda: com_sandbox_exec
-                antes = os.environ.get("GITHUB_ACTIONS")
-                os.environ["GITHUB_ACTIONS"] = "true" if github else "false"
                 try:
-                    with contextlib.redirect_stderr(io.StringIO()):  # a recusa da caixa fala na saída de erros; aqui só interessa se recusou
+                    with mock.patch.dict(os.environ, {"GITHUB_ACTIONS": "true"}), contextlib.redirect_stderr(io.StringIO()):
                         caixa_modulo.conferir_o_sistema_da_pasta(copia_de_outro_sistema)
                     return True
                 except SystemExit:
                     return False
-                finally:
-                    os.environ.pop("GITHUB_ACTIONS") if antes is None else os.environ.__setitem__("GITHUB_ACTIONS", antes)
-            conferir("sem o modo de automação, a divergência de sistema recusa, mesmo no GitHub e sem `sandbox-exec`", not caixa_confere(False, False, True) and not caixa_confere(False, False, False))
-            conferir("com `automacao: sim` e sem `sandbox-exec` (a automação do repositório), a divergência passa", caixa_confere(True, False, False))
-            conferir("com `automacao: sim` mas COM `sandbox-exec` (um Mac), a divergência continua recusando", not caixa_confere(True, True, False))
+            conferir("fora do Linux, a divergência de sistema recusa sempre: nem `automacao: sim`, nem a variável do GitHub, nem a falta de `sandbox-exec` abrem a passagem",
+                     not any(caixa_confere(automacao, sandbox) for automacao in (False, True) for sandbox in (False, True)))
         com_automacao = tmp / "produto-em-automacao"
         feito = instalar("--automacao", str(com_automacao))
         versao_automacao = json.loads((com_automacao / ".delta-11/motor/VERSAO").read_text(encoding="utf-8")) if (com_automacao / ".delta-11/motor/VERSAO").is_file() else {}
@@ -861,24 +855,26 @@ def conferir_tudo() -> int:
         if no_windows:
             print('  pulado — a máquina Linux de mentira da automação, com a caixa do produto e a gaveta do Linux (só vale no Mac: ela sonda os processos pelo `ps`)')
         else:
-            def a_maquina_da_automacao_aceita(com_o_modo: bool) -> bool:
-                """Uma máquina Linux de mentira, sem `sandbox-exec` (a do GitHub), confere uma pasta instalada no Mac: passa (True) ou recusa (False)?"""
-                versao_da_copia.write_text(json.dumps({**{k: v for k, v in versao.items() if k != "automacao"}, "sistema": "mac", **({"automacao": "sim"} if com_o_modo else {})}, indent=1) + "\n", encoding="utf-8")
-                especificacao_da_caixa = importlib.util.spec_from_file_location("caixa_da_copia_na_maquina_linux", copia_de_outro_sistema / ".claude/hooks/delta-11/caixa-do-produto.py")
-                caixa_na_maquina_linux = importlib.util.module_from_spec(especificacao_da_caixa)
-                especificacao_da_caixa.loader.exec_module(caixa_na_maquina_linux)
-                caixa_na_maquina_linux.MAC.tem_sandbox_exec = lambda: False
+            def a_maquina_aceita(sistema_da_maquina: str, gravado: str) -> bool:
+                """Uma máquina de mentira (`Linux`, a do GitHub, ou `Windows`), sem `sandbox-exec` e sem `automacao` na VERSAO, confere uma pasta
+                instalada em `gravado`: passa (True) ou recusa (False)?"""
+                versao_da_copia.write_text(json.dumps({**{k: v for k, v in versao.items() if k != "automacao"}, "sistema": gravado}, indent=1) + "\n", encoding="utf-8")
+                especificacao_da_caixa = importlib.util.spec_from_file_location("caixa_da_copia_em_outra_maquina", copia_de_outro_sistema / ".claude/hooks/delta-11/caixa-do-produto.py")
+                caixa_na_maquina = importlib.util.module_from_spec(especificacao_da_caixa)
+                especificacao_da_caixa.loader.exec_module(caixa_na_maquina)
+                caixa_na_maquina.MAC.tem_sandbox_exec = lambda: False
                 try:
-                    with mock.patch.object(platform, "system", return_value="Linux"), mock.patch.dict(os.environ, {}, clear=False), contextlib.redirect_stderr(io.StringIO()):
+                    with mock.patch.object(platform, "system", return_value=sistema_da_maquina), mock.patch.dict(os.environ, {}, clear=False), contextlib.redirect_stderr(io.StringIO()):
                         os.environ.pop("WSL_DISTRO_NAME", None)
-                        if caixa_na_maquina_linux.SISTEMAS.qual() != "linux":  # o computador do pulso é um Mac: o núcleo do Linux, `/proc/version`, não existe e a gaveta cai em `linux`
+                        if caixa_na_maquina.SISTEMAS.qual() != sistema_da_maquina.lower():  # o computador do pulso é um Mac: sem `/proc/version`, a gaveta cai em `linux`
                             return False
-                        caixa_na_maquina_linux.conferir_o_sistema_da_pasta(copia_de_outro_sistema)
+                        caixa_na_maquina.conferir_o_sistema_da_pasta(copia_de_outro_sistema)
                     return True
                 except SystemExit:
                     return False
-            conferir("a automação segue: numa máquina Linux sem `sandbox-exec`, a pasta instalada no Mac com `automacao: sim` passa pela caixa do produto; sem o modo, recusa",
-                     a_maquina_da_automacao_aceita(True) and not a_maquina_da_automacao_aceita(False))
+            conferir("a automação funciona sem opção do instalador: na máquina Linux (a do GitHub), a pasta instalada no Mac ou no Windows passa pela caixa do produto, sem `automacao: sim`",
+                     a_maquina_aceita("Linux", "mac") and a_maquina_aceita("Linux", "windows"))
+            conferir("a passagem é só do Linux: num Windows, a pasta instalada no Mac continua recusada", not a_maquina_aceita("Windows", "mac"))
             with mock.patch.object(platform, "system", return_value="Linux"):
                 gaveta_da_maquina_linux = sistemas.gaveta()
             conferir("a automação segue: a gaveta da máquina Linux (a que a esteira usa) entrega os processos e o `python3`, igual ao Mac",
