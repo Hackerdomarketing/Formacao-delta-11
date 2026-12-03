@@ -5,7 +5,7 @@
 # Formação Δ-11
 <a name="english"></a>
 
-**An AI software team for people who don't code. You describe the product, pick its look from working prototypes, and 18 Claude Code agents build it layer by layer. Each agent works under a lock that limits what it can touch.**
+**An AI software team for people who don't code. You describe the product, pick its look from working prototypes, and 11 Claude Code agents build it layer by layer. Each agent works under a lock that limits what it can touch.**
 
 [![Version](https://img.shields.io/badge/version-7.1.3-6f42c1)](CHANGELOG.md)
 [![Runs on](https://img.shields.io/badge/runs%20on-macOS-black)](#requirements)
@@ -20,7 +20,7 @@
 
 Most people who try to build software with AI get stuck in the same place. The first screens come out fast. Then one fix breaks something else, the agent rewrites what already worked, says "done" without testing, and nobody can tell what state the project is in.
 
-The Delta-11 turns that one-assistant chat into a team with rules. You talk to just one agent, **ATLAS**, in plain language. ATLAS writes the product brief with you, gets you **3 to 5 working prototypes** to choose from, and directs 17 other agents through **7 sealed layers**, from the first conversation to the product running on its own.
+The Delta-11 turns that one-assistant chat into a team with rules. You talk to just one agent, **ATLAS**, in plain language. ATLAS writes the product brief with you, gets you **3 to 5 working prototypes** to choose from, and directs the other 10 agents through **7 sealed layers**, from the first conversation to the product running on its own.
 
 **Quick start** (Mac, with [the requirements](#requirements) installed):
 
@@ -32,7 +32,7 @@ cd ~/projetos/my-product && claude
 
 ## What changes compared to Claude Code alone
 
-<img src="docs/comparacao-en.jpg" alt="“Build my sales app.” Left, Claude Code alone: fixes one thing, breaks another; rewrites what already worked; no one knows where it stands; says “done”. Right, Claude Code + Delta-11: 1 Luz, the product brief; 2 3–5 working prototypes; 3 tested pipeline; 4 independent seal. Sealed before it ships. 18 agents, 7 sealed layers, 17 rounds of live rehearsals." width="100%">
+<img src="docs/comparacao-en.jpg" alt="“Build my sales app.” Left, Claude Code alone: fixes one thing, breaks another; rewrites what already worked; no one knows where it stands; says “done”. Right, Claude Code + Delta-11: 1 Luz, the product brief; 2 3–5 working prototypes; 3 tested pipeline; 4 independent seal. Sealed before it ships. 11 agents, 7 sealed layers, 17 rounds of live rehearsals." width="100%">
 
 | | Claude Code alone | Claude Code + Delta-11 |
 |---|:---:|:---:|
@@ -65,7 +65,7 @@ cd ~/projetos/my-product && claude
 **Only ATLAS talks to you.** Every other agent reports to it, and ATLAS fixes what it can on its own before asking you anything.
 
 <details>
-<summary><b>The full team (18 agents)</b></summary>
+<summary><b>The team: 11 agents and the checkers</b></summary>
 
 | Agent | What it does |
 |---|---|
@@ -79,14 +79,9 @@ cd ~/projetos/my-product && claude
 | VAULT | Data |
 | BACK | Pipeline, publishing, alarms and secrets |
 | SHIELD | Contracts, tests and proofs |
-| PESQUISADOR | Researches ready-made parts when nothing fits |
-| Destruidor | Attacks the layer looking for breaks |
-| Revisor | Reviews the assembled layer |
-| Inspetor | Reviews every code version the pipeline asks about |
-| Selador | Seals or blocks the layer |
-| Documentador | Writes the state file after each seal |
 | SCOUT | Fixes errors the production alarm points to |
-| Leitor do teste | A fresh agent that takes the Sealer's test |
+
+**The checkers** don't build: they attack, review and seal what the agents deliver. The Destroyer (Destruidor) attacks the layer looking for breaks, the Reviewer (Revisor) reviews it, the Inspector (Inspetor) reviews every code version, the Sealer (Selador) seals or blocks it with a test taken by a fresh reader (Leitor do teste), the Documenter (Documentador) writes the state file after each seal, and the Researcher (Pesquisador) finds ready-made parts when nothing fits.
 
 Judgment roles and PIXEL run on Opus; builders and record-keepers run on Sonnet.
 </details>
@@ -167,7 +162,7 @@ v7/
 
 | Where | What it is |
 |---|---|
-| `.claude/agents/` | The 18 agents |
+| `.claude/agents/` | The agents and the checkers |
 | `.claude/hooks/delta-11/` | The lock, the opening notice, the clock and the pipeline program |
 | `CLAUDE.md`, `AGENTS.md` | The product's entry door (rewritten by `--atualizar`) |
 | `esteira`, `esteira-comandos.txt` | The pipeline and the product's install, build, test and publish commands |
@@ -249,7 +244,7 @@ You can use the Formação Δ-11 for personal or commercial work, including to b
 
 # Formação Δ-11
 
-**Um time de software feito de IA para quem não programa. Você descreve o produto, escolhe a cara dele entre protótipos que funcionam, e 18 agentes do Claude Code o constroem camada por camada. Cada agente trabalha preso a uma trava que limita o que ele pode mexer.**
+**Um time de software feito de IA para quem não programa. Você descreve o produto, escolhe a cara dele entre protótipos que funcionam, e 11 agentes do Claude Code o constroem camada por camada. Cada agente trabalha preso a uma trava que limita o que ele pode mexer.**
 
 [![Versão](https://img.shields.io/badge/vers%C3%A3o-7.1.3-6f42c1)](CHANGELOG.md)
 [![Roda no](https://img.shields.io/badge/roda%20no-macOS-black)](#o-que-voce-precisa)
@@ -264,7 +259,7 @@ You can use the Formação Δ-11 for personal or commercial work, including to b
 
 Quem tenta construir software com IA costuma travar no mesmo ponto. As primeiras telas saem rápido. Depois um conserto quebra outra coisa, o agente refaz o que já funcionava, diz "pronto" sem testar, e ninguém sabe mais em que pé o projeto está.
 
-O Delta-11 troca aquela conversa com um assistente só por um time com regras. Você conversa com um agente só, o **ATLAS**, em palavras simples. Ele escreve com você o documento do produto, coloca **de 3 a 5 protótipos que funcionam** para você escolher e conduz outros 17 agentes por **7 camadas seladas**, da primeira conversa até o produto rodando sozinho.
+O Delta-11 troca aquela conversa com um assistente só por um time com regras. Você conversa com um agente só, o **ATLAS**, em palavras simples. Ele escreve com você o documento do produto, coloca **de 3 a 5 protótipos que funcionam** para você escolher e conduz os outros 10 agentes por **7 camadas seladas**, da primeira conversa até o produto rodando sozinho.
 
 **Começo rápido** (Mac, com [o que você precisa](#o-que-voce-precisa) já instalado):
 
@@ -276,7 +271,7 @@ cd ~/projetos/meu-produto && claude
 
 ## O que muda em relação ao Claude Code sozinho
 
-<img src="docs/comparacao-pt.jpg" alt="“Cria meu app de vendas.” À esquerda, Claude Code sozinho: conserta uma coisa, quebra outra; refaz o que já funcionava; ninguém sabe em que pé está; diz “pronto”. À direita, Claude Code + Delta-11: 1 Luz, o documento do produto; 2 3 a 5 protótipos que funcionam; 3 esteira com testes; 4 selo independente. Selado antes de sair. 18 agentes, 7 camadas seladas, 17 rodadas de ensaio real." width="100%">
+<img src="docs/comparacao-pt.jpg" alt="“Cria meu app de vendas.” À esquerda, Claude Code sozinho: conserta uma coisa, quebra outra; refaz o que já funcionava; ninguém sabe em que pé está; diz “pronto”. À direita, Claude Code + Delta-11: 1 Luz, o documento do produto; 2 3 a 5 protótipos que funcionam; 3 esteira com testes; 4 selo independente. Selado antes de sair. 11 agentes, 7 camadas seladas, 17 rodadas de ensaio real." width="100%">
 
 | | Claude Code sozinho | Claude Code + Delta-11 |
 |---|:---:|:---:|
@@ -309,7 +304,7 @@ cd ~/projetos/meu-produto && claude
 **Só o ATLAS fala com você.** Os outros agentes respondem a ele, e o ATLAS conserta o que pode sozinho antes de te perguntar qualquer coisa.
 
 <details>
-<summary><b>O time inteiro (18 agentes)</b></summary>
+<summary><b>O time: 11 agentes e os conferentes</b></summary>
 
 | Agente | O que faz |
 |---|---|
@@ -323,14 +318,9 @@ cd ~/projetos/meu-produto && claude
 | VAULT | Dados |
 | BACK | Esteira, publicação, alarmes e cofre |
 | SHIELD | Contratos, testes e provas |
-| PESQUISADOR | Pesquisa peças prontas quando nenhuma serve |
-| Destruidor | Ataca a camada procurando o que quebra |
-| Revisor | Revisa a camada montada |
-| Inspetor | Revisa cada versão de código que a esteira pede |
-| Selador | Sela ou bloqueia a camada |
-| Documentador | Escreve o arquivo de estado depois de cada selo |
 | SCOUT | Conserta o erro que o alarme do produto aponta |
-| Leitor do teste | Um agente novo que faz o teste do Selador |
+
+**Os conferentes** não constroem: eles atacam, revisam e selam o que os agentes entregam. O Destruidor ataca a camada procurando o que quebra, o Revisor a revisa, o Inspetor revisa cada versão de código, o Selador sela ou bloqueia com um teste feito por um leitor novo (o Leitor do teste), o Documentador escreve o arquivo de estado depois de cada selo, e o Pesquisador acha peças prontas quando nenhuma serve.
 
 Os papéis de julgamento e o PIXEL rodam no Opus; quem constrói e quem registra roda no Sonnet.
 </details>
@@ -411,7 +401,7 @@ v7/
 
 | Onde | O que é |
 |---|---|
-| `.claude/agents/` | Os 18 agentes |
+| `.claude/agents/` | Os agentes e os conferentes |
 | `.claude/hooks/delta-11/` | A trava, o aviso de abertura, o relógio e o programa da esteira |
 | `CLAUDE.md`, `AGENTS.md` | A porta de entrada do produto (o `--atualizar` a regrava) |
 | `esteira`, `esteira-comandos.txt` | A esteira e os comandos do produto para instalar, montar, testar e publicar |
