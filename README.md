@@ -180,10 +180,10 @@ Your product's own code lives in the folders the team defines in layer 2.
 ## Update
 
 ```bash
-cd ~/Documents/VSCODE/Formacao-delta-11
-git pull
-bash instalar.sh --atualizar ~/projetos/my-product
+bash ~/Documents/VSCODE/Formacao-delta-11/instalar.sh --atualizar ~/projetos/my-product
 ```
+
+It brings the new version by itself and updates **every** project with Delta-11 on this computer, from any older version. It shows the list first and asks for one "pode" (yes). Nothing from the previous version is left behind; going back is through git. Through Claude Code: Claude shows you the list in the conversation, you say "pode", and it runs again with `--pode`.
 
 Then open a new conversation in the product.
 
@@ -193,7 +193,7 @@ Then open a new conversation in the product.
 bash ~/Documents/VSCODE/Formacao-delta-11/instalar.sh --passar-do-v6 ~/projetos/old-project --ensaio
 ```
 
-`--ensaio` only shows what would happen and changes nothing. Without it, the move runs for real, makes a backup first and can be undone.
+`--ensaio` only shows what would happen and changes nothing. Without it, the move runs for real: the old version is saved in git first (the `antes-do-v7` tag) and then replaced, so it can be undone through git. Any older Delta-11 (3 to 6) moves the same way, and the update above moves them for you.
 
 <a name="still-on-641"></a>
 ## Still on 6.4.1?
@@ -420,10 +420,10 @@ O código do seu produto fica nas pastas que o time define na Camada 2.
 ## Atualizar
 
 ```bash
-cd ~/Documents/VSCODE/Formacao-delta-11
-git pull
-bash instalar.sh --atualizar ~/projetos/meu-produto
+bash ~/Documents/VSCODE/Formacao-delta-11/instalar.sh --atualizar ~/projetos/meu-produto
 ```
+
+Ele traz a versão nova sozinho e atualiza **todos** os projetos com o Delta-11 neste computador, de qualquer versão anterior. Mostra a lista antes e pede um "pode" só. Nada da versão anterior fica para trás; a volta atrás é pelo git. Pelo Claude Code: ele mostra a lista na conversa, você diz "pode" e ele roda de novo com `--pode`.
 
 Depois, abra uma conversa nova no produto.
 
@@ -433,7 +433,7 @@ Depois, abra uma conversa nova no produto.
 bash ~/Documents/VSCODE/Formacao-delta-11/instalar.sh --passar-do-v6 ~/projetos/projeto-antigo --ensaio
 ```
 
-O `--ensaio` só mostra o que aconteceria, sem mudar nada. Sem ele, a passagem é feita de verdade, com cópia de segurança antes e com volta atrás.
+O `--ensaio` só mostra o que aconteceria, sem mudar nada. Sem ele, a passagem é feita de verdade: a versão antiga é guardada no git antes (a marca `antes-do-v7`) e depois substituída, com volta atrás pelo git. Qualquer Delta-11 antigo (da 3 à 6) passa do mesmo jeito, e a atualização acima já faz isso por você.
 
 ## Ainda usa a 6.4.1?
 

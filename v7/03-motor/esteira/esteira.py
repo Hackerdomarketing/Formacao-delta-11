@@ -17,6 +17,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path, PurePosixPath
 
 try:
@@ -1309,11 +1310,64 @@ def tirar_ramo_da_copia(ramo_da_copia, base, falar):
         falar("- o ramo %s tem commits da candidata: ficou (apague-o à mão se não precisa dele)" % ramo_da_copia)
 
 
+HORAS_PARADA = 24  # uma cópia sem nenhum arquivo mexido há tanto tempo, sem Camada 3 aberta, foi abandonada
+
+
+def copias_do_claude_code():
+    """{nome: caminho} das cópias em .claude/worktrees/ que o git conhece e a esteira não criou (sem sinal): as do `isolation: worktree`."""
+    registradas, base, achadas = copias_registradas(), os.path.realpath(os.path.join(RAIZ, PASTA_DAS_COPIAS)), {}
+    for linha in git("worktree", "list", "--porcelain")[1].splitlines():
+        if linha.startswith("worktree "):
+            caminho = os.path.realpath(linha[len("worktree "):])
+            if os.path.dirname(caminho) == base and os.path.basename(caminho) not in registradas and os.path.isdir(caminho):
+                achadas[os.path.basename(caminho)] = caminho
+    return achadas
+
+
+def parada_ha_tempo(copia):
+    """Nenhum arquivo da cópia (fora do .git e do node_modules) mudou nas últimas HORAS_PARADA horas."""
+    limite = time.time() - HORAS_PARADA * 3600
+    for raiz, subpastas, arquivos in os.walk(copia):
+        subpastas[:] = [s for s in subpastas if s not in (".git", "node_modules")]
+        for nome in arquivos:
+            try:
+                if os.lstat(os.path.join(raiz, nome)).st_mtime > limite:
+                    return False
+            except OSError:
+                pass
+    return True
+
+
+def guardar_no_ramo_e_tirar(copia, nome):
+    """O trabalho da cópia vai para um commit do ramo dela (os segredos ficam fora: o .gitignore os ignora) e a pasta sai pelo git. O ramo fica
+    se tem trabalho; um `worktree-*` sem nada além do que já entrou sai também. Devolve o ramo com trabalho, '' se não havia trabalho, None se não saiu."""
+    ramo = git("symbolic-ref", "-q", "--short", "HEAD", cwd=copia)[1].strip()
+    if not ramo:
+        ramo = "copia-guardada/" + nome
+        if git("switch", "-q", "-c", ramo, cwd=copia)[0] != 0:
+            return None
+    if git("status", "--porcelain", "--untracked-files=all", cwd=copia)[1].strip():
+        git("add", "-A", "--", ".", cwd=copia)
+        if git("diff", "--cached", "--quiet", cwd=copia)[0] != 0 and \
+                git("commit", "-q", "--no-verify", "-m", "trabalho da cópia guardado ao sair (Delta-11)", cwd=copia, env=identidade())[0] != 0:
+            return None
+    if git("worktree", "remove", "--force", copia)[0] != 0:
+        return None
+    ponta = git("rev-parse", "-q", "--verify", "refs/heads/" + ramo)[1].strip()
+    if ponta and git("merge-base", "--is-ancestor", ponta, "HEAD")[0] == 0:
+        if ramo.startswith("worktree-") or ramo.startswith("copia-guardada/"):
+            git("branch", "-D", ramo)
+        return ""
+    return ramo
+
+
 def tirar_copias_orfas(falar):
-    """As cópias que ESTA esteira criou e ninguém mais usa: a pasta sumiu (o sinal, o registro do git e o ramo saem); ou nenhuma Camada 3 está aberta e a cópia está
-    limpa (sem commit, sem arquivo mudado ou novo) (a pasta e o ramo saem). Uma cópia com trabalho nunca é apagada aqui: `falar` diz como descartá-la, guardando as linhas.
-    As cópias do Claude Code não têm sinal e não são tocadas."""
-    if not copias_registradas():
+    """As cópias que ninguém mais usa. Da esteira: a pasta sumiu (o sinal, o registro do git e o ramo saem); ou nenhuma Camada 3 está aberta e a
+    cópia está limpa (a pasta e o ramo saem). Toda cópia, da esteira ou do Claude Code, sem Camada 3 aberta e sem arquivo mexido há HORAS_PARADA
+    horas, foi abandonada: o trabalho dela vai para um commit do ramo dela e a pasta sai (decisão do Rafa, 05/12/2026: pasta esquecida no
+    computador do aluno não fica; o trabalho fica no git). Uma cópia com trabalho mexida há pouco não é tocada: `falar` diz como descartá-la."""
+    do_claude_code = copias_do_claude_code()
+    if not copias_registradas() and not do_claude_code:
         return []
     achados = []
     with TravaDasCopias():
@@ -1326,9 +1380,15 @@ def tirar_copias_orfas(falar):
             elif terceira_aberta or os.path.islink(copia):
                 continue
             elif git("status", "--porcelain", "--untracked-files=all", cwd=copia)[1].strip() or git("rev-parse", "HEAD", cwd=copia)[1].strip() != base:
-                falar("- A cópia %s/%s (criada pela esteira) tem trabalho e nenhuma Camada 3 está aberta: `sh esteira <construtor> --descartar %s/%s` guarda as linhas e a apaga."
-                      % (PASTA_DAS_COPIAS, nome, PASTA_DAS_COPIAS, nome))
-                continue
+                if not parada_ha_tempo(copia):
+                    falar("- A cópia %s/%s (criada pela esteira) tem trabalho e nenhuma Camada 3 está aberta: `sh esteira <construtor> --descartar %s/%s` guarda as linhas e a apaga."
+                          % (PASTA_DAS_COPIAS, nome, PASTA_DAS_COPIAS, nome))
+                    continue
+                ramo_guardado = guardar_no_ramo_e_tirar(copia, nome)
+                if ramo_guardado is None:
+                    continue
+                if ramo_guardado:
+                    falar("- A cópia %s/%s estava parada: o trabalho dela ficou no ramo %s e a pasta saiu." % (PASTA_DAS_COPIAS, nome, ramo_guardado))
             elif git("worktree", "remove", copia)[0] == 0:
                 tirar_ramo_da_copia(ramo_da_copia, base, falar)
             else:
@@ -1339,6 +1399,17 @@ def tirar_copias_orfas(falar):
                 pass
             achados.append(nome)
             falar("tirou a cópia órfã %s/%s (criada pela esteira)" % (PASTA_DAS_COPIAS, nome))
+        if not terceira_aberta:
+            for nome, copia in do_claude_code.items():
+                if os.path.islink(copia) or not parada_ha_tempo(copia):
+                    continue
+                ramo_guardado = guardar_no_ramo_e_tirar(copia, nome)
+                if ramo_guardado is None:
+                    continue
+                git("worktree", "prune")
+                achados.append(nome)
+                falar("- A cópia %s/%s estava parada: %s" % (PASTA_DAS_COPIAS, nome, "o trabalho dela ficou no ramo %s e a pasta saiu." % ramo_guardado
+                                                              if ramo_guardado else "não tinha trabalho novo, e a pasta saiu."))
     return achados
 
 

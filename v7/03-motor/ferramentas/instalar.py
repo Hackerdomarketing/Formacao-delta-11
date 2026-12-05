@@ -1,10 +1,16 @@
 #!/usr/bin/env python3
 """Instala o motor do Delta-11 v7 numa pasta de produto, ou atualiza uma pasta que já tem o v7.
 
+Toda execução faz o computador inteiro (decisão de 05/12/2026; detalhes em atualizar_o_computador.py): traz a versão nova da Formação,
+acha cada projeto com o Delta-11 (de qualquer versão, da 3 ao v7), mostra a lista, pede um "pode" só e põe todos na versão nova, sem
+deixar nada da versão anterior para trás (a volta atrás é pelo git). Não existe atualização de um projeto só.
+     --pode               o "pode" do dono, já dado (pelo Claude Code, que não tem teclado: o instalador mostra a lista sem mudar nada e pede
+                          para rodar de novo com --pode depois de o dono dizer "pode" na conversa).
+
 Uso: python3 instalar.py <pasta-do-produto>               (produto novo, ou produto que já existe sem o v7)
      python3 instalar.py --atualizar <pasta-do-produto>   (troca agentes, travas, esteira, modelos e configuração; mantém o modelo de IA que o projeto escolheu para cada agente)
-     python3 instalar.py --passar-do-v6 <pasta> [--ensaio] [--criar-git] [--guardar-copias]   (projeto que já tem o Delta-11 antigo (v6): passa para o v7
-                          sem perder nada e com volta atrás; --ensaio só mostra o que faria, sem mudar nada; detalhes em passagem_do_v6.py)
+     python3 instalar.py --passar-do-v6 <pasta> [--ensaio] [--criar-git] [--guardar-copias]   (projeto com o Delta-11 antigo, de qualquer versão da 3
+                          à 6: passa para o v7, substituindo, com volta atrás pelo git; --ensaio só mostra o que faria, sem mudar nada; detalhes em passagem_do_v6.py)
      --motor <programa>   o programa de agentes que roda o produto: claude-code (o padrão; na atualização, o que a pasta já tem).
                           Fica gravado em .delta-11/motor/VERSAO e no fim do comando de cada gancho: o motor nunca o adivinha.
      --portas <lista>     as portas por onde programas de agentes entram no produto, separadas por vírgula (`claude-code` e `codex`, as duas por padrão;
@@ -212,6 +218,14 @@ def programa_instalado(destino: Path) -> str:
 def sistemas_do_motor():
     """A gaveta do sistema (sistemas/__init__.py), carregada pelo caminho: diz em que sistema este computador roda."""
     especificacao = importlib.util.spec_from_file_location("sistemas", MOTOR / "sistemas" / "__init__.py")
+    modulo = importlib.util.module_from_spec(especificacao)
+    especificacao.loader.exec_module(modulo)
+    return modulo
+
+
+def o_computador_inteiro():
+    """A atualização do computador inteiro (ferramentas/atualizar_o_computador.py), carregada pelo caminho."""
+    especificacao = importlib.util.spec_from_file_location("atualizar_o_computador", Path(__file__).resolve().parent / "atualizar_o_computador.py")
     modulo = importlib.util.module_from_spec(especificacao)
     especificacao.loader.exec_module(modulo)
     return modulo
@@ -1435,6 +1449,10 @@ def main() -> int:
     args = sys.argv[1:]
     recusar_sistema_sem_caixa()
     recusar_linux_e_wsl()  # Etapa 3-nova — o Linux sai
+    computador = o_computador_inteiro()
+    if computador.deve_varrer(sys.modules[__name__]):
+        # Toda execução atualiza o computador inteiro (decisão do Rafa, 05/12/2026): ela acha cada projeto e chama este instalador para um de cada vez.
+        return computador.executar(args, sys.modules[__name__])
     if "--passar-do-v6" in args or "--ensaio" in args or "--criar-git" in args or "--guardar-copias" in args:
         # A passagem de um projeto do v6 para o v7 mora em passagem_do_v6.py; só ela entende estas opções.
         if "--passar-do-v6" not in args or "--atualizar" in args:
@@ -1540,6 +1558,7 @@ def main() -> int:
         da_esteira = [*da_esteira, *instalar_o_fluxo_da_automacao(destino)]
     guardar_no_git(destino, atualizar, da_esteira)
     ligar_o_vigia_de_fora(destino, programa)
+    o_computador_inteiro().anotar_produto(sys.modules[__name__], destino)  # a próxima atualização acha este produto pela lista
     print(f"OK — Delta-11 v7 {'atualizado' if atualizar else 'instalado'} em {destino} ({quantos} agentes, trava, esteira e aviso de abertura ligados;"
           f" programa de agentes: {programa}; portas: {', '.join(portas)}; ia: {ia}{'; modo de automação' if automacao_da_pasta(destino) else ''}).")
     for aviso in avisos:

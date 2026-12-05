@@ -1,28 +1,31 @@
 #!/usr/bin/env python3
-"""A passagem de um projeto do Delta-11 v6 para o v7 (`instalar.py --passar-do-v6 <pasta>`).
+"""A passagem de um projeto do Delta-11 antigo para o v7 (`instalar.py --passar-do-v6 <pasta>`).
 
-Muda a "casa" de um projeto que tem o Delta-11 antigo sem perder um arquivo e com volta atrás. A ordem é sempre: recusar cedo
-(antes de mudar qualquer coisa), guardar tudo, só então mudar, e deixar a volta escrita.
+O Delta-11 antigo é qualquer versão antes do v7 (da 3 à 6): todas instalam no projeto a mesma `.delta-11/`, com `kanban.md`, `operativos/`,
+`memoria/` e `protocolos/`. A passagem SUBSTITUI (decisão do Rafa, 05/12/2026: "não quero que guarde. quero uma substituição"): o Delta-11
+antigo é guardado no git (o commit "estado antes do v7", a marca `antes-do-v7` e o trabalho de cada cópia de agente no ramo dela) e sai
+da pasta; nada dele fica no computador. A ordem é sempre: recusar cedo (antes de mudar qualquer coisa), guardar no git, só então mudar,
+e apagar o antigo só depois do commit da passagem, quando deu certo.
 
 Uso (pelo instalador):
   instalar.py --passar-do-v6 <pasta> [--ensaio] [--criar-git] [--guardar-copias] [--motor claude-code]
     --ensaio           só mostra o que seria feito, com os números; não muda NENHUM arquivo (nem do projeto, nem do registro, nem a pasta de cópias)
     --criar-git        autoriza criar git próprio quando a pasta não tem (a raiz do git tem de ser a própria pasta)
-    --guardar-copias   autoriza guardar o trabalho das cópias de agentes em ramos e levar as cópias para a gaveta
+    --guardar-copias   autoriza guardar o trabalho das cópias de agentes em ramos e tirar as pastas delas
 
 O que faz, nesta ordem (para na primeira recusa, antes de mudar qualquer coisa):
   1. Recusas: já é v7; sem o Delta-11 antigo; conversa aberta (3 sinais); cópias de agentes com trabalho sem --guardar-copias; sem git próprio sem --criar-git.
-  2. Guarda: .tar.gz da pasta inteira (só sem git próprio); segredos para o .gitignore; git próprio (com --criar-git); commit "estado antes do v7";
-     o trabalho das cópias de agentes em ramos; a marca `antes-do-v7`.
-  3. Gaveta: a .delta-11/ antiga inteira vira .delta-11/anterior-v6/ (renomeada, nunca copiada e apagada), com o que era do sistema antigo na raiz
-     (anterior-v6/raiz/); os ganchos do v6 saem das configurações; as cópias de agentes vão para anterior-v6/copias-de-agentes/ (git worktree move).
-  4. Instala o v7 como numa pasta nova.  5. Escreve anterior-v6/PONTO-DE-PARTIDA.md.  6. (o aviso de abertura, em ganchos/situacao.py, o mostra ao ATLAS)
-  7. Commit "passagem do Delta-11 v6 para o v7".  8. Tira a pasta do registro do sincronizador antigo.  9. Grava e imprime o relato.
-Se algo falhar antes do commit, tudo o que mudou de lugar volta (a rede de segurança do git e o .tar.gz ficam). Nada é apagado pela passagem.
+  2. Guarda no git: segredos para o .gitignore; git próprio (com --criar-git); commit "estado antes do v7"; o trabalho das cópias de agentes
+     em ramos; a marca `antes-do-v7`.
+  3. Tira do lugar: a .delta-11/ antiga vira, durante a passagem, .delta-11/anterior-v6/ (renomeada), com o que era do sistema antigo na raiz
+     (anterior-v6/raiz/); os ganchos antigos saem das configurações. É a rede de segurança enquanto a passagem anda, fora do commit.
+  4. Instala o v7 como numa pasta nova.  5. Escreve .delta-11/ponto-de-partida.md.  6. (o aviso de abertura, em ganchos/situacao.py, o mostra ao ATLAS)
+  7. Commit "passagem do Delta-11 v6 para o v7".  8. Apaga o antigo: a gaveta e as cópias de agentes (pelo git; o trabalho delas está nos ramos).
+  9. Tira a pasta do registro do sincronizador antigo.  10. Imprime o relato, com o espaço liberado e a volta pelo git.
+Se algo falhar antes do commit, tudo o que mudou de lugar volta. Depois do commit, a volta é só pelo git (a marca `antes-do-v7`).
 
 Variáveis de ambiente:
   DELTA11_REGISTRY                 o registro do sincronizador antigo (padrão ~/.delta-11-registry.json)
-  DELTA11_COPIAS_ANTES_DO_V7       onde ficam os .tar.gz (padrão ~/Delta-11-copias-antes-do-v7/; fora de ~/Documents/VSCODE, ~/projetos e ~/Downloads)
 Variáveis só do pulso (testar-passagem.py); mudar uma delas nunca enfraquece uma recusa:
   DELTA11_PULSO_LSOF_DE_MENTIRA    arquivo `saida-de-lsof-de-mentira.txt`, com a primeira linha MARCA_DO_LSOF_DE_MENTIRA, no lugar da saída do lsof
   DELTA11_PULSO_PASSAGEM_FALHAR_DEPOIS_DE   falha de propósito depois do passo dito (guardar, gaveta, instalar-o-v7, ponto-de-partida), para provar a volta
@@ -42,7 +45,8 @@ import unicodedata
 import time
 from pathlib import Path
 
-GAVETA = Path(".delta-11") / "anterior-v6"
+GAVETA = Path(".delta-11") / "anterior-v6"  # só durante a passagem: sai no fim, depois do commit
+PONTO_DE_PARTIDA = Path(".delta-11") / "ponto-de-partida.md"
 NOME_TEMPORARIO = ".delta-11-antigo-do-v6"
 GANCHO_DO_V6 = ".delta-11/hooks/"
 MARCA_DO_LSOF_DE_MENTIRA = "# pulso da passagem do v6: saída de mentira do lsof"
@@ -59,7 +63,6 @@ PALAVRAS_DO_PONTO_DE_PARTIDA = 1000
 CONFIGURACOES_COM_GANCHOS = (".claude/settings.json", ".claude/settings.local.json", ".codex/hooks.json")
 # Arquivos que a passagem muda no lugar: o original vai para anterior-v6/raiz/ antes (e a receita de volta o devolve por cima).
 ORIGINAIS_GUARDADOS = (".gitignore", *CONFIGURACOES_COM_GANCHOS)
-VARRIDOS_PELOS_MONITORES = ("Documents/VSCODE", "projetos", "Downloads")
 CANDIDATOS_A_INSTRUCAO_ANTIGA = ("CLAUDE.md", "AGENTS.md", ".claude/CLAUDE.md", "CLAUDE.local.md", ".claude/rules")
 
 
@@ -274,9 +277,13 @@ def tem_o_v7(destino: Path) -> bool:
     return (versao.is_file() and '"delta11": "v7' in versao.read_text(encoding="utf-8", errors="replace")) or (destino / ".claude" / "hooks" / "delta-11").is_dir()
 
 
-def tem_o_v6(destino: Path) -> bool:
+def tem_o_delta11_antigo(destino: Path) -> bool:
+    """Qualquer versão antes do v7 (da 3 à 6): todas põem na .delta-11/ do projeto estas mesmas marcas."""
     delta = destino / ".delta-11"
     return delta.is_dir() and any((delta / nome).exists() for nome in ("kanban.md", "operativos", "memoria", "protocolos", "hooks"))
+
+
+tem_o_v6 = tem_o_delta11_antigo  # o nome antigo, que os pulsos usam
 
 
 def raiz_do_git(destino: Path) -> Path | None:
@@ -356,10 +363,6 @@ def itens_da_raiz(destino: Path) -> list[tuple[str, str]]:
     if (destino / ".kimi-code").is_dir():
         itens.append((".kimi-code", ".kimi-code/"))
     return itens
-
-
-def pasta_das_copias() -> Path:
-    return Path(os.environ.get("DELTA11_COPIAS_ANTES_DO_V7") or (Path.home() / "Delta-11-copias-antes-do-v7")).expanduser().absolute()
 
 
 def registro_do_sincronizador() -> Path:
@@ -470,7 +473,7 @@ def montar_ponto_de_partida(delta: Path, data: str) -> tuple[str, dict]:
 
     def escrever(limite_descricao: int, limite_tarefa: int, limite_decisao: int, maximo_decisoes: int) -> str:
         linhas = ["# Ponto de partida: o que o Delta-11 antigo deixou", "",
-                  f"> Escrito pela passagem do v6 para o v7 em {data}, lendo a `.delta-11/` antiga (que está inteira nesta gaveta). Quem lê: o ATLAS, na primeira conversa, para começar a Luz pelo meio.", "",
+                  f"> Escrito pela passagem do v6 para o v7 em {data}, lendo a `.delta-11/` antiga (que está na marca `antes-do-v7` do git). Quem lê: o ATLAS, na primeira conversa, para começar a Luz pelo meio.", "",
                   "## O que o produto é", ""]
         for campo, rotulo in (("Nome", "Nome"), ("Descrição", "O que faz"), ("Usuários-alvo", "Para quem é"), ("Problema que resolve", "Problema que resolve")):
             valor = campos[campo]
@@ -482,7 +485,7 @@ def montar_ponto_de_partida(delta: Path, data: str) -> tuple[str, dict]:
             for secao, item in tarefas[:15]:
                 linhas.append(f"- ({secao}) {curto(item, limite_tarefa)}")
             if total_tarefas > 15:
-                linhas.append(f"- (e mais {total_tarefas - 15} no quadro antigo, em `.delta-11/anterior-v6/kanban.md`)")
+                linhas.append(f"- (e mais {total_tarefas - 15} no quadro antigo, em `.delta-11/kanban.md` da marca `antes-do-v7` do git)")
         else:
             linhas.append("O quadro antigo não tinha tarefas abertas.")
         linhas += ["", "## Decisões já tomadas", ""]
@@ -490,7 +493,7 @@ def montar_ponto_de_partida(delta: Path, data: str) -> tuple[str, dict]:
             for nome, titulo in decisoes[:maximo_decisoes]:
                 linhas.append(f"- {nome}: {curto(titulo, limite_decisao)}")
             if len(decisoes) > maximo_decisoes:
-                linhas.append(f"- (e mais {len(decisoes) - maximo_decisoes} em `.delta-11/anterior-v6/memoria/decisoes/`)")
+                linhas.append(f"- (e mais {len(decisoes) - maximo_decisoes} em `.delta-11/memoria/decisoes/` da marca `antes-do-v7` do git)")
         else:
             linhas.append("O projeto antigo não registrou decisões em `memoria/decisoes/`.")
         linhas += ["", "## Avisos que o time antigo deixou", ""]
@@ -498,10 +501,10 @@ def montar_ponto_de_partida(delta: Path, data: str) -> tuple[str, dict]:
             for titulo, evite in avisos[:10]:
                 linhas.append(f"- {curto(titulo, 14)}" + (f" (evite: {curto(evite, 18)})" if evite else ""))
             if len(avisos) > 10:
-                linhas.append(f"- (e mais {len(avisos) - 10} em `.delta-11/anterior-v6/memoria/gotchas.md`)")
+                linhas.append(f"- (e mais {len(avisos) - 10} em `.delta-11/memoria/gotchas.md` da marca `antes-do-v7` do git)")
         else:
             linhas.append("O projeto antigo não deixou avisos próprios" + (f" (havia {plural(exemplos, 'aviso de exemplo do modelo', 'avisos de exemplo do modelo')}, ignorado)." if exemplos else "."))
-        linhas += ["", "O Delta-11 antigo inteiro está nesta gaveta (`.delta-11/anterior-v6/`) e na marca `antes-do-v7` do git; para voltar atrás, peça ao Claude: "
+        linhas += ["", "O Delta-11 antigo inteiro está na marca `antes-do-v7` do git (para ler um arquivo dele: `git show antes-do-v7:.delta-11/kanban.md`); para voltar atrás, peça ao Claude: "
                        "voltar este projeto para a marca antes-do-v7.", ""]
         return "\n".join(linhas)
     texto = escrever(90, 22, 18, 10**6)
@@ -517,7 +520,7 @@ def montar_ponto_de_partida(delta: Path, data: str) -> tuple[str, dict]:
 def diagnosticar(destino: Path, opcoes: dict) -> dict:
     topo = raiz_do_git(destino)
     com_git = topo == destino
-    fatos: dict = {"destino": destino, "nome": destino.name, "tem_v7": tem_o_v7(destino), "tem_v6": tem_o_v6(destino), "com_git": com_git, "topo_do_git": topo}
+    fatos: dict = {"destino": destino, "nome": destino.name, "tem_v7": tem_o_v7(destino), "tem_v6": tem_o_delta11_antigo(destino), "com_git": com_git, "topo_do_git": topo}
     if fatos["tem_v7"] or not fatos["tem_v6"]:
         return fatos
     delta = destino / ".delta-11"
@@ -550,7 +553,6 @@ def diagnosticar(destino: Path, opcoes: dict) -> dict:
             dados = pegar_json(arquivo)
             ganchos[relativo] = contar_ganchos(dados) if dados is not None else None
     fatos["ganchos"] = ganchos
-    fatos["tamanho_da_pasta"] = medir(destino)[0] if not com_git else 0
     fatos["marca"] = nome_da_marca(destino)
     fatos["no_registro"] = esta_no_registro(destino)
     fatos["ponto"] = montar_ponto_de_partida(delta, datetime.date.today().isoformat())[1]
@@ -562,34 +564,18 @@ def recusas(fatos: dict, opcoes: dict, instalador) -> list[str]:
     if fatos["tem_v7"]:
         return [f"esta pasta já está no v7 ({destino}); para trocar o motor pela versão nova, use `instalar.py --atualizar`."]
     if not fatos["tem_v6"]:
-        return [f"não achei o Delta-11 antigo nesta pasta ({destino} não tem uma .delta-11/ do v6); para uma pasta nova, instale sem --passar-do-v6."]
+        return [f"não achei o Delta-11 antigo nesta pasta ({destino} não tem uma .delta-11/ de versão anterior ao v7); para uma pasta nova, instale sem --passar-do-v6."]
     motivos = list(fatos["conversas"])
     pendentes = [c for c in fatos["copias"] if c["pendente"]]
     if pendentes and not opcoes["guardar_copias"]:
         descricao = [f"{c['nome']} ({'mudança sem commit' if c['suja'] else ''}{' e ' if c['suja'] and not c['juntada'] else ''}"
                      f"{('ramo ' + c['ramo'] + ' não juntado ao principal') if not c['juntada'] and c['ramo'] else ('trabalho sem ramo, não juntado ao principal' if not c['juntada'] else '')})" for c in pendentes]
         motivos.append(f"há {plural(len(pendentes), 'cópia de agente com trabalho', 'cópias de agentes com trabalho')} que ainda não entrou no ramo principal: {'; '.join(descricao)}. "
-                       "Rode de novo com --guardar-copias: o trabalho de cada cópia vai para um commit do ramo dela e as cópias vão para "
-                       ".delta-11/anterior-v6/copias-de-agentes/ (nada é apagado).")
+                       "Rode de novo com --guardar-copias: o trabalho de cada cópia vai para um commit do ramo dela, e a pasta da cópia sai (o ramo fica no git).")
     if not fatos["com_git"] and not opcoes["criar_git"]:
         onde = f"o git que existe é o de cima, {fatos['topo_do_git']}" if fatos["topo_do_git"] else "não há git"
         motivos.append(f"a pasta não tem git próprio ({onde}); o v7 precisa de git, para a esteira e para a volta atrás. Rode de novo com --criar-git: antes de mudar qualquer coisa, "
-                       f"a pasta inteira vira um .tar.gz em {pasta_das_copias()}, e o git próprio é criado com o primeiro commit \"estado antes do v7\".")
-    copias_dir = pasta_das_copias()
-    if not fatos["com_git"]:
-        for varrido in VARRIDOS_PELOS_MONITORES:
-            if copias_dir.is_relative_to((Path.home() / varrido).resolve()) or copias_dir.is_relative_to(Path.home() / varrido):
-                motivos.append(f"a pasta das cópias ({copias_dir}) fica dentro de {Path.home() / varrido}, que o sincronizador e o monitor varrem; "
-                               "o .tar.gz traria uma .delta-11/ solta para eles. Use DELTA11_COPIAS_ANTES_DO_V7 com outra pasta.")
-                break
-        if copias_dir.is_relative_to(destino):
-            motivos.append(f"a pasta das cópias ({copias_dir}) fica dentro do próprio projeto.")
-        elif not motivos:
-            existe = copias_dir
-            while not existe.exists():
-                existe = existe.parent
-            if shutil.disk_usage(existe).free < fatos["tamanho_da_pasta"] + 100 * 1024 * 1024:
-                motivos.append(f"não há espaço livre para o .tar.gz em {copias_dir} ({tamanho(shutil.disk_usage(existe).free)} livres; a pasta tem {tamanho(fatos['tamanho_da_pasta'])}).")
+                       "o git próprio é criado com o primeiro commit \"estado antes do v7\", que guarda a pasta inteira (menos os segredos).")
     if fatos["pesados"]:
         motivos.append(f"há arquivo grande que o git não ignora e que iria para o histórico do projeto ({', '.join(f'{a} ({tamanho((destino / a).lstat().st_size)})' for a in fatos['pesados'][:4])}); "
                        "ponha-o no .gitignore do projeto (ou tire-o da pasta) e rode de novo.")
@@ -621,13 +607,12 @@ def descrever_ensaio(fatos: dict, opcoes: dict, programa: str) -> str:
     cabeca = f"nenhuma conversa aberta ({quando})"
     sobre_copias = plural(len(copias), "cópia de agente", "cópias de agentes") + (f", {len(pendentes)} com trabalho que seria guardado em ramo" if pendentes else ", sem trabalho pendente") if copias else "nenhuma cópia de agente"
     if fatos["copias_soltas"]:
-        sobre_copias += f"; {plural(len(fatos['copias_soltas']), 'pasta solta', 'pastas soltas')} em worktrees/ que o git não conhece ficam onde estão"
+        sobre_copias += f"; {plural(len(fatos['copias_soltas']), 'pasta solta', 'pastas soltas')} em worktrees/ que o git não conhece seriam apagadas"
     git_proprio = "sim" if fatos["com_git"] else "não (seria criado, por causa de --criar-git)"
     guardar = []
     if fatos["com_git"]:
         guardar.append(f"commit \"estado antes do v7\" com {plural(len(fatos['itens_sem_commit']), 'item sem commit', 'itens sem commit')}")
     else:
-        guardar.append(f"cópia compactada da pasta inteira ({tamanho(fatos['tamanho_da_pasta'])}) em {pasta_das_copias()}/{destino.name}-<data>.tar.gz, antes de qualquer mudança")
         guardar.append(f"criaria o git próprio e o primeiro commit \"estado antes do v7\" com {plural(len(fatos['soltos']), 'arquivo', 'arquivos')}")
         if fatos["topo_do_git"]:
             guardar.append(f"o git maior ({fatos['topo_do_git']}) passaria a ver a pasta como repositório aninhado")
@@ -651,11 +636,11 @@ def descrever_ensaio(fatos: dict, opcoes: dict, programa: str) -> str:
                 sobre_ganchos.append(f"{plural(v6, 'gancho do v6 sairia', 'ganchos do v6 sairiam')} de {relativo}"
                                      + (f"; {plural(dono, 'gancho do dono ficaria', 'ganchos do dono ficariam').replace(' ficaria', ' ficaria').replace('gancho do dono ficaria', 'gancho do dono ficaria')}" if dono else "; nenhum gancho do dono"))
     raiz = [descricao for _, descricao in fatos["raiz"]]
-    gaveta = [f".delta-11/ antiga ({tamanho(bytes_)}, {numero(arquivos)} arquivos) → .delta-11/anterior-v6/ (fora do git)"]
+    gaveta = [f".delta-11/ antiga ({tamanho(bytes_)}, {numero(arquivos)} arquivos) sairia do lugar durante a passagem e seria apagada no fim"]
     if raiz:
-        gaveta.append(f"{' e '.join(raiz)} → anterior-v6/raiz/")
+        gaveta.append(f"{' e '.join(raiz)} sairiam da raiz")
     if copias and opcoes["guardar_copias"]:
-        gaveta.append(f"{plural(len(copias), 'cópia de agente', 'cópias de agentes')} → anterior-v6/copias-de-agentes/ (git worktree move)")
+        gaveta.append(f"{plural(len(copias), 'cópia de agente', 'cópias de agentes')} sairiam (git worktree remove; o trabalho fica nos ramos)")
     gaveta += sobre_ganchos
     ponto = fatos["ponto"]
     sobre_ponto = (f"\"Fase atual\" {'vazia' if ponto['fase_vazia'] else 'preenchida'} no quadro; descrição {'não preenchida' if ponto['descricao_vazia'] else 'preenchida'}; "
@@ -665,10 +650,10 @@ def descrever_ensaio(fatos: dict, opcoes: dict, programa: str) -> str:
     linhas = [f"ENSAIO — nada foi mudado. A passagem de {destino.name} para o v7 faria:",
               f"  1. Conferências: {cabeca}; {sobre_copias}; git próprio: {git_proprio}.",
               f"  2. Guardar: {'; '.join(guardar)}.",
-              f"  3. Gaveta: {'; '.join(gaveta)}.",
+              f"  3. Substituir: {'; '.join(gaveta)}.",
               f"  4. Instalar o v7 (programa: {programa}); a conferência dos pulsos da trava, da tela e da esteira roda só na passagem de verdade.",
               f"  5. Ponto de partida: {sobre_ponto}.",
-              "  6. Commit \"passagem do Delta-11 v6 para o v7\"; git status limpo (a gaveta é ignorada).",
+              "  6. Commit \"passagem do Delta-11 v6 para o v7\"; depois dele, o Delta-11 antigo sai da pasta (fica só no git, na marca).",
               f"  7. Registro: {registro}.",
               "  Para fazer de verdade: rode o mesmo comando sem --ensaio."]
     return "\n".join(linhas)
@@ -757,22 +742,6 @@ def guardar_estado_antes(destino: Path, fatos: dict, opcoes: dict, volta: Desfaz
     com_git = fatos["com_git"]
     originais = {r: (destino / r).read_bytes() if (destino / r).is_file() else None for r in ORIGINAIS_GUARDADOS}
     relato["originais"] = originais
-    if not com_git:
-        copias_dir = pasta_das_copias()
-        copias_dir.mkdir(parents=True, exist_ok=True)
-        agora = datetime.datetime.now().strftime("%Y-%m-%d-%H%M")
-        arquivo, n = copias_dir / f"{destino.name}-{agora}.tar.gz", 1
-        while arquivo.exists():
-            n += 1
-            arquivo = copias_dir / f"{destino.name}-{agora}-{n}.tar.gz"
-        feito = subprocess.run(["tar", "-czf", str(arquivo), "-C", str(destino.parent), destino.name], capture_output=True, text=True, encoding="utf-8",
-                               env={**os.environ, "COPYFILE_DISABLE": "1"})
-        esperado = 1 + sum(len(s) + sum(1 for a in arq if not stat.S_ISSOCK(os.lstat(os.path.join(r, a)).st_mode)) for r, s, arq in os.walk(destino))
-        lidos = subprocess.run(["tar", "-tzf", str(arquivo)], capture_output=True, text=True, encoding="utf-8")
-        if feito.returncode != 0 or lidos.returncode != 0 or len(lidos.stdout.splitlines()) != esperado:
-            arquivo.unlink(missing_ok=True)  # um .tar.gz que não confere seria uma falsa rede de segurança
-            raise Falhou(f"a cópia compactada não conferiu (esperava {esperado} itens, o .tar.gz tem {len(lidos.stdout.splitlines())}): {feito.stderr.strip()[:200]}")
-        relato["tar"], relato["tar_itens"] = arquivo, esperado
     linhas_novas = [linha_de_ignorar(a) for a in fatos["segredos"]]
     if not com_git:
         linhas_novas = ["node_modules/", *LINHAS_DE_SEGREDO, *linhas_novas]
@@ -921,23 +890,7 @@ def levar_para_a_gaveta(destino: Path, fatos: dict, opcoes: dict, volta: Desfaze
         if relativo == ".claude/settings.local.json" or relativo == ".claude/settings.json":
             relato.setdefault("configuracoes_que_existiam", []).append(relativo)
     relato["configuracoes_que_existiam"] = [r for r in CONFIGURACOES_COM_GANCHOS if (destino / r).is_file() or relato["originais"].get(r) is not None]
-    if opcoes["guardar_copias"] and fatos["copias"]:
-        destino_das_copias = gaveta / "copias-de-agentes"
-        usados = set()
-        for copia in relato["copias_guardadas"]:
-            nome = copia["nome"] if copia["nome"] not in usados else f"{copia['familia'].strip('.')}-{copia['nome']}"
-            usados.add(nome)
-            novo = destino_das_copias / nome
-            antigo = copia["caminho"]
-            destino_das_copias.mkdir(parents=True, exist_ok=True)
-            feito = git(destino, "worktree", "move", str(antigo), str(novo))
-            if feito.returncode != 0 and "locked" in feito.stderr:
-                feito = git(destino, "worktree", "move", "--force", "--force", str(antigo), str(novo))
-            if feito.returncode != 0:
-                raise Falhou(f"o git não moveu a cópia {copia['nome']} para a gaveta: {feito.stderr.strip()[:300]}")
-            copia["novo_caminho"] = novo
-            volta.registrar(f"devolver a cópia {copia['nome']} ao lugar",
-                            lambda n=novo, a=antigo: (a.parent.mkdir(parents=True, exist_ok=True), git(destino, "worktree", "move", "--force", "--force", str(n), str(a))))
+    # As cópias de agentes ficam onde estão até o commit da passagem; só então saem (apagar_o_antigo), com o trabalho já nos ramos.
 
 
 def _comandos(no) -> set[str]:
@@ -1012,32 +965,15 @@ def instalar_o_v7(destino: Path, programa: str, caminho: str, instalador, volta:
     return da_esteira
 
 
-def ignorar_a_gaveta(destino: Path) -> None:
-    """A gaveta fica fora do git, numa linha DEPOIS das exceções `!.delta-11/` do v7 (no .gitignore vale a última linha que bate)."""
-    arquivo = destino / ".gitignore"
-    texto = arquivo.read_text(encoding="utf-8") if arquivo.is_file() else ""
-    linhas = [".delta-11/anterior-v6/"]
-    if (destino / ".kilo" / "worktrees").is_dir():
-        linhas.append(".kilo/worktrees/")
-    atuais = texto.splitlines()
-    ultima_excecao = max((i for i, l in enumerate(atuais) if l.startswith("!.delta-11")), default=-1)
-    for linha in linhas:
-        if linha not in atuais[ultima_excecao + 1:]:
-            texto += ("\n" if texto and not texto.endswith("\n") else "") + ("\n# Delta-11 v7: a gaveta do v6 fica fora do git (a marca antes-do-v7 guarda o que estava no git)\n" if linha == linhas[0] else "") + linha + "\n"
-    arquivo.write_text(texto, encoding="utf-8")
-    prova = git(destino, "check-ignore", "-v", ".delta-11/anterior-v6/PONTO-DE-PARTIDA.md").stdout
-    if "\t" not in prova or prova.split("\t")[0].split(":")[-1] != ".delta-11/anterior-v6/":
-        raise Falhou(f"o .gitignore não ignora a gaveta (o git diz: {prova.strip() or 'nada'})")
-
-
 def commit_da_passagem(destino: Path, da_esteira: list[str], instalador, fatos: dict) -> str:
-    """Passo 7: tudo o que mudou entra num commit só (o que o git ignora, a gaveta inclusive, fica de fora)."""
+    """Passo 7: tudo o que mudou entra num commit só. O que o git ignora fica de fora, e a gaveta também: ela sai da pasta logo depois,
+    e o git nem lê os arquivos dela (lê-los encheria a .git com o Delta-11 antigo inteiro)."""
     # -f: o motor entra mesmo numa pasta que já ignorava .claude/ (o que é de fora do git continua fora pelo .gitignore do Delta-11), como no instalador.
     caminhos = [c for c in (".gitignore", "CLAUDE.md", ".worktreeinclude", ".claude/agents", ".claude/hooks/delta-11", ".claude/settings.json", *da_esteira) if (destino / c).exists()]
     adicionado = git(destino, "add", "-A", "-f", "--", *caminhos)
     if adicionado.returncode != 0:
         raise Falhou(f"o git não aceitou os arquivos instalados: {adicionado.stderr.strip()[:300]}")
-    git(destino, "add", "-A")
+    git(destino, "add", "-A", "--", ".", f":(exclude){GAVETA.as_posix()}")
     git(destino, "reset", "-q", "--", ".claude/hooks/delta-11/vivos", ".claude/hooks/delta-11/__pycache__", ".claude/hooks/delta-11/motores/__pycache__")
     versionados = fatos["segredos_versionados"]
     if versionados:
@@ -1049,6 +985,58 @@ def commit_da_passagem(destino: Path, da_esteira: list[str], instalador, fatos: 
     if feito.returncode != 0:
         raise Falhou(f"o git não guardou a passagem: {feito.stderr.strip()[:300]}")
     return git(destino, "rev-parse", "--short", "HEAD").stdout.strip()
+
+
+def apagar_o_antigo(destino: Path, fatos: dict) -> tuple[int, list[str]]:
+    """Passo 8, só depois do commit da passagem: o Delta-11 antigo sai da pasta. A gaveta é apagada; cada cópia de agente sai pelo git
+    (o trabalho dela já está no ramo dela); as pastas soltas em worktrees/, que o git não conhece, também saem. Devolve (bytes liberados, problemas)."""
+    liberado, problemas = 0, []
+    for copia in fatos["copias"]:
+        caminho = Path(copia["caminho"])
+        if copia["sumida"] or not caminho.exists():
+            continue
+        tamanho_da_copia = medir(caminho)[0]
+        if git(destino, "worktree", "remove", "--force", "--force", str(caminho)).returncode != 0:
+            try:
+                apagar_pasta(caminho)
+            except OSError as falha:
+                problemas.append(f"não consegui apagar a cópia {caminho} ({falha})")
+                continue
+        liberado += tamanho_da_copia
+    for solta in fatos["copias_soltas"]:
+        caminho = destino / solta
+        tamanho_da_solta = medir(caminho)[0]
+        try:
+            apagar_pasta(caminho)
+            liberado += tamanho_da_solta
+        except OSError as falha:
+            problemas.append(f"não consegui apagar a pasta solta {caminho} ({falha})")
+    gaveta = destino / GAVETA
+    if gaveta.is_dir() and not gaveta.is_symlink():
+        tamanho_da_gaveta = medir(gaveta)[0]
+        try:
+            apagar_pasta(gaveta)
+            liberado += tamanho_da_gaveta
+        except OSError as falha:
+            problemas.append(f"não consegui apagar {gaveta} ({falha})")
+    git(destino, "worktree", "prune")
+    return liberado, problemas
+
+
+def apagar_pasta(pasta: Path) -> None:
+    """Apaga a pasta sem seguir link; arquivo só de leitura (o git no Windows) também sai."""
+    if not destino_seguro(pasta):
+        raise OSError(f"caminho estranho para apagar: {pasta}")
+
+    def destravar(funcao, alvo, _erro):
+        os.chmod(alvo, stat.S_IWRITE | stat.S_IREAD | stat.S_IEXEC)
+        funcao(alvo)
+    shutil.rmtree(pasta, onerror=destravar)
+
+
+def destino_seguro(pasta: Path) -> bool:
+    """Só apaga dentro de uma pasta de projeto: nunca a pasta pessoal, a raiz do disco ou um caminho curto."""
+    return pasta.is_absolute() and len(pasta.parts) > 4 and pasta != Path.home() and not pasta.is_symlink()
 
 
 def tirar_do_registro(destino: Path) -> str:
@@ -1073,59 +1061,25 @@ def tirar_do_registro(destino: Path) -> str:
 
 
 def receita_de_volta(destino: Path, relato: dict) -> str:
+    """A volta é só pelo git: o v7 sai e o projeto volta à marca `antes-do-v7`; cada cópia de agente volta do ramo dela."""
     q = shlex.quote
-    if relato.get("git_criado"):
-        tar = relato["tar"]
-        return ("# A pasta não tinha git próprio: a volta é a cópia compactada de antes da passagem. Rode de dentro da pasta de cima.\n"
-                f"cd {q(str(destino.parent))}\nmv {q(destino.name)} {q(destino.name + '-v7-guardado')}\ntar -xzf {q(str(tar))} -C {q(str(destino.parent))}\n"
-                f"# a pasta {destino.name} volta como era; a versão do v7 fica em {destino.name}-v7-guardado (nada é apagado)\n")
-    comandos = ["set -e"]
-    pais = sorted({Path(Path(c["caminho"]).relative_to(destino)).parent.as_posix() for c in relato["copias_guardadas"] if "novo_caminho" in c})
-    comandos += [f"mkdir -p {q(p)}" for p in pais]
+    comandos = ["set -e", "rm -rf .delta-11 .claude/hooks/delta-11", f"git reset --hard {relato['marca']}"]
     for copia in relato["copias_guardadas"]:
-        if "novo_caminho" in copia:
-            comandos.append(f"git worktree move {q(Path(copia['novo_caminho']).relative_to(destino).as_posix())} {q(Path(copia['caminho']).relative_to(destino).as_posix())}")
-    comandos += ["mv .delta-11 .delta-11-v7-guardado", f"git reset --hard {relato['marca']}"]
-    sobrescrever = [r for r in ORIGINAIS_GUARDADOS if relato["originais"].get(r) is not None]
-    novos_na_volta = [r for r in (".claude/settings.local.json",) if relato["originais"].get(r) is None]
-    comandos.append("python3 - <<'PY'")
-    comandos += [
-        "import os, shutil",
-        "gaveta = '.delta-11-v7-guardado/anterior-v6'",
-        f"sobrescrever = {sobrescrever!r}",
-        "def levar(origem, destino, por_cima=()):",
-        "    for nome in sorted(os.listdir(origem)):",
-        "        o, d = os.path.join(origem, nome), os.path.join(destino, nome)",
-        "        if os.path.isdir(o) and not os.path.islink(o):",
-        "            os.makedirs(d, exist_ok=True)",
-        "            levar(o, d, por_cima)",
-        "        elif d.removeprefix('./') in por_cima or not os.path.lexists(d):",
-        "            os.makedirs(os.path.dirname(d) or '.', exist_ok=True)",
-        "            shutil.copy2(o, d, follow_symlinks=False)",
-        "for nome in os.listdir(gaveta):",
-        "    if nome not in ('raiz', 'copias-de-agentes', 'PONTO-DE-PARTIDA.md', 'RELATO-DA-PASSAGEM.md'):",
-        "        o, d = os.path.join(gaveta, nome), os.path.join('.delta-11', nome)",
-        "        if os.path.isdir(o) and not os.path.islink(o):",
-        "            os.makedirs(d, exist_ok=True)",
-        "            levar(o, d)",
-        "        elif not os.path.lexists(d):",
-        "            shutil.copy2(o, d, follow_symlinks=False)",
-        "if os.path.isdir(gaveta + '/raiz'):",
-        "    levar(gaveta + '/raiz', '.', sobrescrever)",
-        "PY"]
-    for relativo in novos_na_volta:
-        comandos.append(f"[ ! -e {q(relativo)} ] || mv {q(relativo)} {q(relativo + '.do-v7')}   # não existia antes da passagem")
-    comandos.append(f"# o v7 fica em .delta-11-v7-guardado (nada é apagado); a passagem está no commit {relato['commit_da_passagem']}, que o git ainda guarda")
+        ramo = copia["ramo"]
+        if ramo and not ramo.startswith("("):
+            comandos.append(f"git worktree add {q(Path(copia['caminho']).relative_to(destino).as_posix())} {q(ramo)}")
+    if relato.get("git_criado"):
+        comandos.append("# a pasta não tinha git antes da passagem: se quiser tirá-lo também, apague a pasta .git depois")
+    comandos.append(f"# a passagem continua no commit {relato['commit_da_passagem']}, que o git ainda guarda")
     return "\n".join(comandos) + "\n"
 
 
 def escrever_relato(destino: Path, fatos: dict, opcoes: dict, relato: dict, avisos: list[str], registro: str) -> str:
     gaveta_bytes, gaveta_arquivos = fatos["gaveta"]
-    linhas = [f"# Relato da passagem de {destino.name} do Delta-11 v6 para o v7", "",
+    linhas = [f"# Relato da passagem de {destino.name} do Delta-11 antigo para o v7", "",
               f"Feita em {datetime.datetime.now().strftime('%Y-%m-%d %H:%M')}. Pasta: `{destino}`.", "", "## O que foi guardado e onde", ""]
     if relato.get("git_criado"):
-        linhas.append(f"- A pasta não tinha git próprio: antes de mudar qualquer coisa, a pasta inteira foi guardada em `{relato['tar']}` ({numero(relato['tar_itens'])} itens, conferidos).")
-        linhas.append("- Criei o git próprio nesta pasta, com o primeiro commit \"estado antes do v7\" (tudo o que havia, menos os segredos).")
+        linhas.append("- A pasta não tinha git próprio: criei o git nesta pasta, com o primeiro commit \"estado antes do v7\" (tudo o que havia, menos os segredos).")
         if fatos["topo_do_git"]:
             linhas.append(f"- Esta pasta está dentro de outro git ({fatos['topo_do_git']}): esse git maior passa a ver a pasta como repositório aninhado.")
     elif relato.get("commit_antes"):
@@ -1136,16 +1090,13 @@ def escrever_relato(destino: Path, fatos: dict, opcoes: dict, relato: dict, avis
     for copia in relato["copias_guardadas"]:
         linhas.append(f"- Cópia de agente `{copia['nome']}`: ramo `{copia['ramo']}`" + (f", trabalho guardado no commit {copia['commit']}" if copia["commit"] else ", sem trabalho novo a guardar")
                       + (f"; segredos que ficaram fora do commit dela: {', '.join(copia['segredos_fora'])}" if copia["segredos_fora"] else "") + ".")
-    linhas += ["", "## O que foi para a gaveta (`.delta-11/anterior-v6/`, fora do git)", "",
-               f"- A `.delta-11/` antiga inteira ({tamanho(gaveta_bytes)}, {numero(gaveta_arquivos)} arquivos), renomeada, não copiada: nada foi apagado (o que o git ignorava só existe aqui).",
-               "- Quem escreve na gaveta: ninguém. Quem lê: todos menos o Revisor."]
+    linhas += ["", "## O que saiu da pasta (substituído pelo v7)", "",
+               f"- A `.delta-11/` antiga ({tamanho(gaveta_bytes)}, {numero(gaveta_arquivos)} arquivos) e as cópias de agentes: {tamanho(relato.get('liberado', 0))} liberados. "
+               "O que estava no git continua na marca; o que o git ignorava (rascunhos, registros e provas da versão antiga) saiu de vez."]
     if relato["raiz"]:
-        linhas.append(f"- Na raiz: {', '.join(relato['raiz'])} → `anterior-v6/raiz/`. O CLAUDE.md do v6 foi só para a gaveta (não para `instrucoes-anteriores`): são regras do sistema antigo, que o ATLAS leria como ordens contra as do v7.")
-    for copia in relato["copias_guardadas"]:
-        if "novo_caminho" in copia:
-            linhas.append(f"- Cópia `{copia['nome']}` → `{Path(copia['novo_caminho']).relative_to(destino).as_posix()}` (git worktree move; o git a acha lá).")
-    if any(v is not None for v in relato["originais"].values()):
-        linhas.append("- Os originais dos arquivos que mudei no lugar (" + ", ".join(f"`{r}`" for r, v in relato["originais"].items() if v is not None) + ") estão em `anterior-v6/raiz/`.")
+        linhas.append(f"- Na raiz: {', '.join(relato['raiz'])}. O CLAUDE.md antigo não foi para `instrucoes-anteriores`: são regras do sistema antigo, que o ATLAS leria como ordens contra as do v7.")
+    for problema in relato.get("problemas_ao_apagar", []):
+        linhas.append(f"- Ficou para apagar à mão: {problema}.")
     linhas += ["", "## Ganchos que saíram das configurações", ""]
     if relato["ganchos_tirados"]:
         for arquivo, quantos, comandos, ficaram in relato["ganchos_tirados"]:
@@ -1158,15 +1109,14 @@ def escrever_relato(destino: Path, fatos: dict, opcoes: dict, relato: dict, avis
     if fatos["segredos_versionados"]:
         linhas.append(f"- ATENÇÃO: já estavam no git, desde antes da passagem: {', '.join(fatos['segredos_versionados'])}. Troque essas chaves: o histórico as guarda.")
     linhas += ["", "## O v7", "", f"- Instalado ({relato['agentes']} agentes, programa de agentes `{opcoes['motor']}`), no commit \"passagem do Delta-11 v6 para o v7\" ({relato['commit_da_passagem']}).",
-               "- O aviso de abertura leva o ATLAS ao `PONTO-DE-PARTIDA.md` enquanto não houver `.delta-11/luz.md`.", f"- Registro: {registro}.",
+               "- O aviso de abertura leva o ATLAS ao `.delta-11/ponto-de-partida.md` enquanto não houver `.delta-11/luz.md`.", f"- Registro: {registro}.",
                f"- `git status`: {'limpo' if not relato['sobrou_sem_commit'] else 'ainda com ' + str(len(relato['sobrou_sem_commit'])) + ' item(ns): ' + ', '.join(relato['sobrou_sem_commit'][:5])}."]
     for aviso in avisos:
         linhas.append(f"- Aviso do instalador: {aviso}")
     linhas += ["", "## Como voltar atrás", "",
                "Feche qualquer conversa aberta nesta pasta e peça ao Claude: \"voltar este projeto para a marca antes-do-v7\". Ele roda isto (de dentro da pasta do projeto):", "",
                "```sh", receita_de_volta(destino, relato).rstrip("\n"), "```", "",
-               "Nada é apagado: o v7 fica ao lado, em `.delta-11-v7-guardado`. Trabalho feito depois da passagem entra num commit antes de voltar. "
-               "Para o sincronizador antigo voltar a cuidar da pasta, ponha o caminho dela de novo na lista `projects` do registro (`~/.delta-11-registry.json`).", ""]
+               "Trabalho feito depois da passagem entra num commit antes de voltar.", ""]
     return "\n".join(linhas)
 
 
@@ -1238,9 +1188,8 @@ def executar(argumentos: list[str], instalador) -> int:
         ponto_de_falha("gaveta")
         da_esteira = instalar_o_v7(destino, programa, caminho, instalador, volta, relato)
         ponto_de_falha("instalar-o-v7")
-        ignorar_a_gaveta(destino)
         ponto, _ = montar_ponto_de_partida(destino / GAVETA, datetime.date.today().isoformat())
-        arquivo_do_ponto = destino / GAVETA / "PONTO-DE-PARTIDA.md"
+        arquivo_do_ponto = destino / PONTO_DE_PARTIDA
         arquivo_do_ponto.write_text(ponto, encoding="utf-8")
         volta.registrar("tirar o ponto de partida", arquivo_do_ponto.unlink)
         ponto_de_falha("ponto-de-partida")
@@ -1252,23 +1201,25 @@ def executar(argumentos: list[str], instalador) -> int:
             print(f"ERRO: {motivo}\nNÃO consegui devolver tudo ao que era. O que sobrou:\n" + "\n".join(f"  - {p}" for p in problemas)
                   + f"\nA .delta-11 antiga está em {destino / NOME_TEMPORARIO} ou em {destino / GAVETA} (nada foi apagado); o git guarda o estado de antes (marca antes-do-v7).")
         else:
-            print(f"ERRO: {motivo}\nA pasta foi devolvida ao que era (conteúdo, caminhos e permissões). A rede de segurança fica: o commit \"estado antes do v7\", "
-                  "a marca antes-do-v7, o trabalho das cópias em ramos e o .tar.gz (se houve). Nada foi apagado.")
+            print(f"ERRO: {motivo}\nA pasta foi devolvida ao que era (conteúdo, caminhos e permissões). O git guarda o estado de antes: o commit \"estado antes do v7\", "
+                  "a marca antes-do-v7 e o trabalho das cópias em ramos. Nada foi apagado.")
         if isinstance(erro, KeyboardInterrupt):
             raise
         return 1
+    relato["liberado"], relato["problemas_ao_apagar"] = apagar_o_antigo(destino, fatos)
     relato["sobrou_sem_commit"] = git(destino, "status", "--porcelain").stdout.splitlines()
+    try:
+        instalador.o_computador_inteiro().anotar_produto(instalador, destino)  # a próxima atualização acha este produto pela lista
+    except Exception:
+        pass
     registro = "nada tirado do registro"
     try:
         registro = tirar_do_registro(destino)
     except Exception as erro:  # a passagem já está feita e guardada: o registro vira aviso, não desfaz
         instalador.avisos.append(f"não consegui tirar a pasta do registro ({type(erro).__name__}: {erro}); tire-a à mão da lista `projects` de {registro_do_sincronizador()}.")
     texto = escrever_relato(destino, fatos, opcoes, relato, instalador.avisos, registro)
-    try:
-        (destino / GAVETA / "RELATO-DA-PASSAGEM.md").write_text(texto, encoding="utf-8")
-    except OSError as erro:
-        instalador.avisos.append(f"não consegui gravar o relato na gaveta ({erro}); ele está aqui na tela.")
-    print(f"OK — a passagem de {destino.name} do Delta-11 v6 para o v7 terminou (commit {relato['commit_da_passagem']}, marca {relato['marca']}).\n")
+    print(f"OK — a passagem de {destino.name} do Delta-11 antigo para o v7 terminou (commit {relato['commit_da_passagem']}, marca {relato['marca']}; "
+          f"{tamanho(relato['liberado'])} liberados).\n")
     print(texto)
     print("Próximo passo do dono: abrir esta pasta no VSCode, abrir o painel do Claude e aceitar a pergunta de confiança na pasta (só na primeira vez). "
           "O ATLAS começa a Luz pelo meio, com o que o produto já é.")

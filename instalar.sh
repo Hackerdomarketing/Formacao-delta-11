@@ -17,7 +17,9 @@
 #   bash instalar.sh --atualizar ~/projetos/meu-produto
 #   bash instalar.sh --passar-do-v6 ~/projetos/projeto-antigo --ensaio
 #
-# --atualizar leva a versão nova a um produto (rode antes um git pull nesta pasta).
+# Toda execução traz a versão nova (git pull) e faz o computador inteiro: acha cada projeto com o
+# Delta-11, de qualquer versão, mostra a lista, pede um "pode" só e põe todos na versão nova,
+# sem deixar a versão anterior para trás (a volta atrás é pelo git).
 # --passar-do-v6 passa um projeto da 6.4.1 para o v7, com cópia de segurança e
 # volta atrás; --ensaio só mostra o que faria, sem mudar nada.
 # Todas as opções: v7/03-motor/ferramentas/instalar.py (o começo do arquivo explica cada uma).

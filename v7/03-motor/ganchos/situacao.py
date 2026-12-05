@@ -188,8 +188,8 @@ def main() -> None:
         resumo = " / ".join(l.strip("- ").strip() for l in atualizado.read_text(encoding="utf-8").splitlines()[1:8] if l.strip())
         linhas.append("- O motor foi atualizado com trabalho pela metade. A lista descreve o instante da atualização. Para retomar, leve ao CRONOS a lista e os recibos posteriores. Ele confere o que ainda falta, consulta o ARQUITETO se o produto for grande "
                       f"e registra a retomada na camada atual ou, se o caminho mudou, na reabertura: {resumo}")
-    if (raiz / ".delta-11" / "anterior-v6" / "PONTO-DE-PARTIDA.md").is_file() and not (raiz / ".delta-11" / "luz.md").is_file():
-        linhas.append("Este produto veio do Delta-11 antigo. Antes de começar a Luz, leia `.delta-11/anterior-v6/PONTO-DE-PARTIDA.md` e comece a conversa da Luz "
+    if (raiz / ".delta-11" / "ponto-de-partida.md").is_file() and not (raiz / ".delta-11" / "luz.md").is_file():
+        linhas.append("Este produto veio do Delta-11 antigo. Antes de começar a Luz, leia `.delta-11/ponto-de-partida.md` e comece a conversa da Luz "
                       "pelo meio: mostre ao dono, em poucas linhas, o que o produto é e onde parou, e peça que ele confirme ou corrija.")
     comandos = raiz / "esteira-comandos.txt"
     dos_comandos = comandos.read_text(encoding="utf-8", errors="replace").splitlines() if comandos.is_file() else []
@@ -228,7 +228,8 @@ def main() -> None:
         linhas.insert(1, f"- Não deu para conferir a impressão digital do produto ({type(erro).__name__}: {erro}): avise o dono antes de seguir.")
     # Cópias pela esteira (Codex): as cópias órfãs que a esteira criou saem (a esteira, com o programa dela, diz o que tirou e o que ficou esperando decisão)
     sinais_de_copias = raiz / ".delta-11" / "esteira" / "copias"
-    if sinais_de_copias.is_dir() and any(sinais_de_copias.glob("*.json")) and (AQUI / "esteira.py").is_file():
+    copias = raiz / ".claude" / "worktrees"  # as cópias de candidata do Claude Code também: abandonadas, o trabalho vai para o ramo e a pasta sai
+    if ((sinais_de_copias.is_dir() and any(sinais_de_copias.glob("*.json"))) or (copias.is_dir() and any(copias.iterdir()))) and (AQUI / "esteira.py").is_file():
         try:
             varreu = subprocess.run([sys.executable, "-I", "-B", str(AQUI / "esteira.py"), "--varrer-copias"], cwd=raiz, capture_output=True, text=True, encoding="utf-8", timeout=60)
             linhas += [l for l in varreu.stdout.splitlines() if l.startswith("- ")]

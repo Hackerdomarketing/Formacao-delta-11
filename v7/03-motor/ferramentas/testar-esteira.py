@@ -1255,8 +1255,8 @@ def copia_orfa_de_pasta_sumida(p: Path) -> tuple[bool, str]:
 
 
 def copia_orfa_sem_camada_3(p: Path) -> tuple[bool, str]:
-    """Sem Camada 3 aberta, a cópia limpa que a esteira criou sai; a que tem trabalho fica (a esteira diz como descartá-la, guardando as linhas); com a Camada 3 aberta, nenhuma sai;
-    a cópia do Claude Code (sem sinal da esteira) nunca é tocada."""
+    """Sem Camada 3 aberta, a cópia limpa que a esteira criou sai; a que tem trabalho mexido há pouco fica (a esteira diz como descartá-la, guardando as linhas); com a Camada 3
+    aberta, nenhuma sai; a cópia do Claude Code mexida há pouco não é tocada (a parada há mais de um dia: copia_parada_vira_ramo)."""
     escrever(p, ".worktreeinclude", ".env\n")  # cada cópia leva o `.env` (ignorado pelo git): ele não pode impedir a saída da cópia limpa
     nova_copia(p, "y1")
     nova_copia(p, "y2")
@@ -1297,6 +1297,37 @@ def o_aviso_de_abertura_tira_as_orfas(p: Path) -> tuple[bool, str]:
     return certo, sem_sinais[-200:] + com_camada_aberta[-200:] + depois[-400:]
 
 
+def envelhecer(pasta: Path) -> None:
+    """Os arquivos da cópia como se ninguém mexesse neles há 25 horas (mais que HORAS_PARADA)."""
+    velho = time.time() - 25 * 3600
+    for raiz, subpastas, arquivos in os.walk(pasta):
+        subpastas[:] = [s for s in subpastas if s != ".git"]
+        for nome in arquivos:
+            os.utime(os.path.join(raiz, nome), (velho, velho))
+
+
+def copia_parada_vira_ramo(p: Path) -> tuple[bool, str]:
+    """Sem Camada 3 aberta, a cópia parada há mais de um dia, da esteira ou do Claude Code, tem o trabalho guardado num commit do ramo dela e a pasta sai;
+    a sem trabalho sai junto com o ramo. Nenhuma pasta de cópia esquecida fica no computador; o trabalho fica no git."""
+    escrever(p, ".worktreeinclude", ".env\n")
+    nova_copia(p, "w1")
+    escrever(p / COPIAS / "w1", "src/telas/nova.js", "trabalho parado da esteira\n")
+    candidata(p, "parada-com-trabalho", {"src/telas/outra.js": "trabalho parado do claude\n"})
+    candidata(p, "parada-sem-trabalho", {})
+    for nome in ("w1", "parada-com-trabalho", "parada-sem-trabalho"):
+        envelhecer(p / COPIAS / nome)
+    escrever(p, ".delta-11/quadro/camada-3/quadro.md", "# Quadro\n\nSituação: selado\n")
+    r = esteira(p, "--varrer-copias")
+    ramos = git(p, "for-each-ref", "--format=%(refname:short)", "refs/heads/").split()
+    certo = (r[0] == 0 and not any((p / COPIAS / n).exists() for n in ("w1", "parada-com-trabalho", "parada-sem-trabalho"))
+             and git(p, "show", "worktree-w1:src/telas/nova.js") == "trabalho parado da esteira" and sinais_das_copias(p) == []
+             and git(p, "show", "copia-guardada/parada-com-trabalho:src/telas/outra.js") == "trabalho parado do claude"
+             and "copia-guardada/parada-sem-trabalho" not in ramos and ".claude/worktrees" not in git(p, "worktree", "list")
+             and "ficou no ramo worktree-w1" in r[1] and "ficou no ramo copia-guardada/parada-com-trabalho" in r[1] and "não tinha trabalho novo" in r[1]
+             and not git(p, "status", "--porcelain", "--", "src"))
+    return certo, r[1] + " " + str(ramos)
+
+
 CASOS.append(("`sh esteira cronos --nova-copia <nome>` cria `.claude/worktrees/<nome>` no ramo `worktree-<nome>`, a partir do HEAD, e devolve o caminho; deixa o sinal; a pasta principal não muda", a_copia_nasce))
 CASOS.append(("a cópia leva o que o `.worktreeinclude` manda e o git ignora (o `.env`); o arquivo do git com mudança sem commit não vai", a_copia_leva_o_worktreeinclude))
 CASOS.append(("nome que não serve (espaço, `..`, hífen na frente, barra, ponto e vírgula, acento, vazio, 64 caracteres, dois nomes, nenhum): RECUSOU, sem sobra; 63 caracteres servem", nome_que_nao_serve))
@@ -1308,8 +1339,9 @@ CASOS.append(("três pedidos de cópia ao mesmo tempo: as três nascem, cada uma
 CASOS.append(("a junção pela esteira da cópia nova: a escolhida entra, a outra sai, e saem o ramo, o sinal e o registro do git; as linhas ficam em candidatas/", junta_a_copia_nova_e_descarta_as_outras))
 CASOS.append(("o descarte pela esteira da cópia nova: sai a cópia, o ramo e o sinal; as linhas ficam; nada entra", descarta_a_copia_nova))
 CASOS.append(("cópia órfã de pasta sumida: o próximo pedido tira o sinal, o registro e o ramo (o ramo com commit da candidata fica, e a esteira diz)", copia_orfa_de_pasta_sumida))
-CASOS.append(("cópia órfã sem Camada 3 aberta: a limpa sai, a com trabalho fica com o aviso do descarte, a do Claude Code não é tocada; com a Camada 3 aberta, nenhuma sai", copia_orfa_sem_camada_3))
+CASOS.append(("cópia órfã sem Camada 3 aberta: a limpa sai, a com trabalho mexida há pouco fica com o aviso do descarte, a do Claude Code mexida há pouco não é tocada; com a Camada 3 aberta, nenhuma sai", copia_orfa_sem_camada_3))
 CASOS.append(("o aviso de abertura tira as cópias órfãs que a esteira criou e diz o que tirou e o que espera decisão; sem sinais, não toca em nada", o_aviso_de_abertura_tira_as_orfas))
+CASOS.append(("cópia parada há mais de um dia, sem Camada 3 aberta (da esteira ou do Claude Code): o trabalho vai para um commit do ramo dela e a pasta sai; a sem trabalho sai com o ramo", copia_parada_vira_ramo))
 
 
 def com_comandos_novos(p: Path, linhas: str, roteiros: dict[str, str]) -> None:

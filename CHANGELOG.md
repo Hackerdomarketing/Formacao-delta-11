@@ -11,6 +11,34 @@ versões anteriores continua no ramo `v6`.
 
 ---
 
+## Delta-11 v7.1.6 (2026-12-05) — a atualização substitui e faz o computador inteiro
+
+### Por que existe
+
+- **Uma pasta de 6,8 GB esquecida.** Quem passou um projeto do Delta-11 6 para o 7 ganhou uma gaveta [`.delta-11/anterior-v6/`,
+  a pasta onde a versão antiga ficava guardada] que nunca era apagada. Num projeto real, ela tinha 6,8 GB, quase tudo cópias
+  inteiras do projeto que os agentes da versão 6 usavam. O espaço do computador acabava sem ninguém saber por quê.
+- **Projeto esquecido na versão velha.** A atualização era feita projeto por projeto. Quem tinha vários projetos deixava alguns
+  para trás, com a versão antiga e as sobras dela.
+
+### O que mudou
+
+- **A atualização substitui.** Instalar, atualizar ou passar de versão não deixa nada do Delta-11 anterior no computador. A
+  versão antiga é guardada no git [o histórico de versões do projeto] antes, e a volta atrás é por ele.
+- **Toda atualização faz o computador inteiro.** O mesmo comando de sempre traz a versão nova sozinho, acha **todos** os
+  projetos com o Delta-11, de qualquer versão (da 3 à 7), mostra a lista, pede um "pode" só e põe todos na versão nova.
+  Projeto em versão antiga passa para a 7 junto. Primeiro limpa, depois atualiza: disco cheio de sobra velha não trava mais.
+- **As sobras das versões antigas saem.** Cópias de segurança antigas, o vigia antigo que ligava sozinho com o Mac e os
+  restos das portas que saíram em 28/11.
+- **Cópia de agente esquecida não fica.** Uma cópia de candidata parada há mais de um dia vira um ramo no git, e a pasta sai.
+
+### Como testar
+
+- `bash ~/Documents/VSCODE/Formacao-delta-11/instalar.sh --atualizar ~/projetos/meu-produto --ensaio` mostra a lista do que
+  seria feito, sem mudar nada.
+
+---
+
 ## Delta-11 v7.1.5 (2026-12-03) — a conferência do GitHub para de falhar, e o dono recebe a lista das ferramentas e contas
 
 ### Por que existe
