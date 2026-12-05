@@ -6,6 +6,7 @@ já entrou mais só ela, pela caixa do produto. Genérica: o que é montar, test
 import base64
 import datetime
 import difflib
+import hashlib
 import importlib.util
 import json
 import os
@@ -34,6 +35,7 @@ if os.name == "nt":  # Windows: o `python -I` ignora o PYTHONUTF8, e a saída ir
 
 # O `esteira` da raiz roda a versão do último commit: copia este programa do commit para um arquivo temporário e o roda ali;
 # o arquivo some aqui, logo na partida (o Python já leu tudo).
+PROGRAMA_DESTA_ESTEIRA = open(__file__, "rb").read()  # o publicador que espera o GitHub nasce com este mesmo programa (o arquivo some logo abaixo)
 _COPIA = os.environ.pop("DELTA11_ESTEIRA_COPIA", "")
 if _COPIA and os.path.basename(_COPIA).startswith("esteira-programa-") and os.path.abspath(_COPIA) == os.path.abspath(__file__):
     try:
@@ -884,6 +886,149 @@ def publicar(copia, comandos):
         dizer("fluxo principal: passou" if codigo == 0 else "ALERTA: o teste do fluxo principal falhou no publicado: " + ultima_linha(saida))
 
 
+# ---------------------------------------------------------------- a publicação espera o GitHub aprovar (opção C, Rafa, 04/12/2026)
+# Com a automação do repositório ligada (o commit tem .github/workflows/esteira.yml e o remoto é o GitHub), a entrega grava, envia e devolve na hora;
+# quem espera o teste do GitHub é o publicador, um processo à parte (o terminal do agente desiste de um comando em até 10 minutos, e a fila de entregas
+# não pode ficar parada). Aprovou: publica a mesma montagem que foi testada aqui. Reprovou: roda o teste de novo uma vez (falha da máquina do GitHub
+# ou defeito?); reprovou de novo: não publica e avisa. Sem relógio próprio: o limite é o do próprio teste (timeout-minutes do fluxo).
+FLUXO_DO_GITHUB = ".github/workflows/esteira.yml"
+PUBLICACOES_ESPERANDO = ".delta-11/esteira/publicar"
+RESULTADO_DA_PUBLICACAO = ".delta-11/esteira/publicacao.md"
+ULTIMA_PUBLICADA = ".delta-11/esteira/publicado"
+APARECER_MAX = float(os.environ.get("DELTA11_PULSO_APARECER_MAX") or 180)  # segundos para o teste do GitHub aparecer depois do envio (aparece em segundos,
+# seja qual for o tamanho do código); as duas variáveis só encurtam a espera no pulso, com o `gh` de mentira
+INTERVALO_DO_GITHUB = float(os.environ.get("DELTA11_PULSO_INTERVALO_DO_GITHUB") or 20)
+FILA_DO_GITHUB_MAX = 24 * 3600  # rede de segurança: o GitHub mesmo desiste de uma rodada que espera na fila mais de um dia
+
+
+def gh(*args):
+    feito = subprocess.run(["gh", *args], cwd=RAIZ, env=SEM_GIT, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    return feito.returncode, feito.stdout or ""
+
+
+def o_github_confere(commit):
+    """True se a publicação deste commit espera o GitHub: remoto no GitHub, o fluxo da esteira no commit e o `gh` com login neste computador."""
+    if ENSAIO or "github.com" not in (remoto() or "") or git("cat-file", "-e", "%s:%s" % (commit, FLUXO_DO_GITHUB))[0] != 0:
+        return False
+    if not shutil.which("gh") or gh("auth", "status")[0] != 0:
+        dizer("Aviso: publico sem esperar a conferência do GitHub: falta o `gh` com login neste computador (o dono roda `gh auth login`)")
+        return False
+    return True
+
+
+def soltar(argumentos):
+    """Um processo à parte, que continua depois que esta esteira termina e o terminal do agente fecha."""
+    opcoes = {"stdin": subprocess.DEVNULL, "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL, "cwd": RAIZ, "env": SEM_GIT, "close_fds": True}
+    if os.name == "nt":
+        opcoes["creationflags"] = 0x00000008 | 0x00000200  # DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP
+    else:
+        opcoes["start_new_session"] = True
+    subprocess.Popen([sys.executable, "-I", "-B", *argumentos], **opcoes)
+
+
+def deixar_a_publicacao_esperando(copia, comandos, commit):
+    """A montagem testada sai da pasta desta rodada (que se apaga no fim) e fica esperando; o publicador nasce com o programa desta esteira."""
+    # o nome leva o produto: dois produtos deste computador podem chegar ao mesmo commit (mesmo conteúdo, mesmo segundo)
+    guardada = os.path.join(TEMPORARIO, "delta11-publicar-%s-%s" % (hashlib.sha256(RAIZ.encode("utf-8")).hexdigest()[:8], commit[:12]))
+    shutil.rmtree(guardada, ignore_errors=True)
+    os.makedirs(guardada)
+    shutil.move(copia, os.path.join(guardada, "copia"))
+    programa = os.path.join(guardada, "esteira.py")
+    with open(programa, "wb") as arquivo:
+        arquivo.write(PROGRAMA_DESTA_ESTEIRA)
+    os.makedirs(os.path.join(RAIZ, PUBLICACOES_ESPERANDO), exist_ok=True)
+    with open(os.path.join(RAIZ, PUBLICACOES_ESPERANDO, commit + ".json"), "w", encoding="utf-8") as arquivo:
+        json.dump({"commit": commit, "pasta": guardada, "comandos": comandos, "desde": datetime.datetime.now().isoformat(timespec="seconds")}, arquivo, ensure_ascii=False)
+    soltar([programa, "--publicar-depois", commit])
+    dizer("a publicação espera o teste do GitHub aprovar o commit %s e sai sozinha; o resultado fica em %s" % (commit[:10], RESULTADO_DA_PUBLICACAO))
+
+
+def contar_o_resultado(texto):
+    os.makedirs(os.path.dirname(os.path.join(RAIZ, RESULTADO_DA_PUBLICACAO)), exist_ok=True)
+    with open(os.path.join(RAIZ, RESULTADO_DA_PUBLICACAO), "w", encoding="utf-8") as arquivo:
+        arquivo.write("%s\n\n(%s)\n" % (texto, datetime.datetime.now().strftime("%Y-%m-%d %H:%M")))
+    dizer(texto)
+
+
+def esperar_o_github(commit):
+    """'aprovou', 'reprovou' (duas vezes), 'nao-comecou' ou 'sem-resposta'."""
+    inicio, rodada, de_novo = time.time(), None, False
+    while True:
+        if rodada is None:
+            codigo, saida = gh("run", "list", "--commit", commit, "--workflow", os.path.basename(FLUXO_DO_GITHUB), "--json", "databaseId", "--limit", "1")
+            achadas = json.loads(saida) if codigo == 0 and saida.strip().startswith("[") else []
+            if achadas:
+                rodada = str(achadas[0]["databaseId"])
+            elif time.time() - inicio > APARECER_MAX:
+                return "nao-comecou"
+        if rodada is not None:
+            codigo, saida = gh("run", "view", rodada, "--json", "status,conclusion,attempt")
+            estado = json.loads(saida) if codigo == 0 and saida.strip().startswith("{") else {}
+            if estado.get("status") == "completed" and (not de_novo or estado.get("attempt", 1) >= 2):
+                if estado.get("conclusion") == "success":
+                    return "aprovou"
+                if de_novo:
+                    return "reprovou"
+                gh("run", "rerun", rodada, "--failed")
+                de_novo = True
+        if time.time() - inicio > FILA_DO_GITHUB_MAX:
+            return "sem-resposta"
+        time.sleep(INTERVALO_DO_GITHUB)
+
+
+def ja_tem_uma_mais_nova(commit):
+    """Só o mais novo publica: um commit que veio depois deste já espera a vez dele, ou já foi publicado."""
+    pasta = os.path.join(RAIZ, PUBLICACOES_ESPERANDO)
+    for arquivo in os.listdir(pasta) if os.path.isdir(pasta) else []:
+        outro = arquivo[:-5]
+        if arquivo.endswith(".json") and outro != commit and git("merge-base", "--is-ancestor", commit, outro)[0] == 0:
+            return True
+    try:
+        publicado = open(os.path.join(RAIZ, ULTIMA_PUBLICADA), encoding="utf-8").read().strip()
+    except OSError:
+        return False
+    return bool(publicado) and publicado != commit and git("merge-base", "--is-ancestor", commit, publicado)[0] == 0
+
+
+def comando_publicar_depois(commit):
+    sinal = os.path.join(RAIZ, PUBLICACOES_ESPERANDO, commit + ".json")
+    try:
+        pedido = json.load(open(sinal, encoding="utf-8"))
+    except (OSError, ValueError):
+        recusar("não achei o pedido de publicação do commit %s" % commit[:10])
+    try:
+        veredito = esperar_o_github(commit)
+        if veredito == "aprovou" and ja_tem_uma_mais_nova(commit):
+            contar_o_resultado("O GitHub aprovou o commit %s, mas um mais novo já veio depois: quem publica é o dele." % commit[:10])
+        elif veredito == "aprovou":
+            pasta_do_git = git("rev-parse", "--git-common-dir")[1].strip()
+            with open(os.path.join(RAIZ, pasta_do_git, "delta-11-publicacao.lock"), "w", encoding="utf-8") as trava:
+                travar_esperando(trava)  # uma publicação por vez
+                if ja_tem_uma_mais_nova(commit):
+                    contar_o_resultado("O GitHub aprovou o commit %s, mas um mais novo já foi publicado." % commit[:10])
+                else:
+                    publicar(os.path.join(pedido["pasta"], "copia"), pedido["comandos"])
+                    with open(os.path.join(RAIZ, ULTIMA_PUBLICADA), "w", encoding="utf-8") as arquivo:
+                        arquivo.write(commit + "\n")
+                    contar_o_resultado("Publicado: o GitHub aprovou o commit %s, e a mesma montagem testada aqui foi ao ar." % commit[:10])
+        elif veredito == "reprovou":
+            contar_o_resultado("ALERTA: não publiquei o commit %s: o teste do GitHub reprovou duas vezes (rodou de novo uma vez, para separar falha da máquina "
+                               "do GitHub de defeito). É defeito de verdade: o construtor conserta, e a próxima entrega aprovada publica tudo junto. "
+                               "O que falhou: `gh run list --commit %s`." % (commit[:10], commit[:10]))
+        elif veredito == "nao-comecou":
+            contar_o_resultado("ALERTA: não publiquei o commit %s: o GitHub não começou o teste em %d minutos (o arquivo do teste quebrado, o GitHub fora do ar "
+                               "ou a cota de minutos do plano acabou). Quando resolver, a próxima entrega publica tudo junto." % (commit[:10], APARECER_MAX // 60))
+        else:
+            contar_o_resultado("ALERTA: não publiquei o commit %s: o teste do GitHub não terminou nem em um dia." % commit[:10])
+    finally:
+        shutil.rmtree(pedido["pasta"], ignore_errors=True)
+        try:
+            os.remove(sinal)
+        except OSError:
+            pass
+    raise Pronto()
+
+
 # ---------------------------------------------------------------- o git: remoto, commit, índice
 def ramo():
     codigo, nome = git("symbolic-ref", "-q", "--short", "HEAD")
@@ -957,14 +1102,22 @@ def acertar_pasta(commit, arquivos):
     git("reset", "-q", "--", *arquivos)
 
 
+TENTATIVAS_DE_ENVIO = (0, 5, 15)  # segundos antes de cada tentativa: como as equipes profissionais, o envio que falha é tentado de novo
+
+
 def enviar():
+    """Envia ao remoto. Devolve True (enviado), False (falhou em todas as tentativas) ou None (sem remoto, ou ensaio)."""
     if not remoto():
-        return
+        return None
     if ENSAIO:
         dizer("ensaio: não envia ao remoto")
-        return
-    if rodar(["git", "push", "-q", "origin", ramo()], env=com_credencial())[0] != 0:
-        dizer("ALERTA: o envio ao remoto falhou (sem internet ou sem acesso); a mudança já entrou aqui e vai no próximo envio")
+        return None
+    for espera in TENTATIVAS_DE_ENVIO:
+        time.sleep(espera)
+        if rodar(["git", "push", "-q", "origin", ramo()], env=com_credencial())[0] == 0:
+            return True
+    dizer("ALERTA: o envio ao remoto falhou %d vezes (sem internet ou sem acesso); a mudança já entrou aqui e vai no próximo envio" % len(TENTATIVAS_DE_ENVIO))
+    return False
 
 
 def arvore_com(head, arquivos, fonte):
@@ -1570,9 +1723,15 @@ def entregar(nomes, arquivos, fonte, apagar=(), candidata=None, base=None, depen
             guardar_as_capturas(copia, arvore)
         if apagar:
             guardar_linhas_e_apagar(apagar)
-        enviar()
+        enviado = enviar()
         if copia:
-            publicar(copia, comandos)
+            if comandos.get("publicar") and o_github_confere(novo):
+                if enviado:
+                    deixar_a_publicacao_esperando(copia, comandos, novo)
+                else:
+                    dizer("ALERTA: não publiquei: o envio ao GitHub falhou, então o GitHub não pôde conferir este commit; a próxima entrega envia e publica tudo junto")
+            else:
+                publicar(copia, comandos)
         raise Pronto()
     recusar("outras mudanças entraram sem parar; entregue de novo")
 
@@ -1709,9 +1868,17 @@ def principal(args):
         except Exception:
             return 1
         return 0
-    R = Relato("automacao" if args[0] == "--automacao" else args[0])
+    global RODANDO
+    R = Relato("automacao" if args[0] == "--automacao" else "publicar" if args[0] == "--publicar-depois" else args[0])
     try:
-        if args[0] == "--automacao":
+        if args[0] == "--publicar-depois":  # a publicação que espera o GitHub (opção C): não conta como esteira rodando
+            if RODANDO:
+                os.remove(RODANDO)
+                RODANDO = None
+            if len(args) != 2 or not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", args[1]):
+                recusar("uso: esteira.py --publicar-depois <commit>")
+            comando_publicar_depois(args[1])
+        elif args[0] == "--automacao":
             if len(args) != 2:
                 recusar("uso: sh esteira --automacao <commit antes>..<commit depois>")
             comando_automacao(args[1])

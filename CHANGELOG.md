@@ -11,6 +11,26 @@ versões anteriores continua no ramo `v6`.
 
 ---
 
+## Delta-11 v7.1.7 (2026-12-05) — a publicação espera o GitHub aprovar
+
+### Por que existe
+
+- **O teste do GitHub chegava tarde.** Com o produto ligado ao GitHub, uma máquina do GitHub [o GitHub Actions, um fiscal de
+  fora que testa cada envio] já testava cada mudança, mas o produto ia ao ar antes do resultado. Se o teste de lá reprovasse,
+  a versão já estava publicada.
+
+### O que mudou
+
+- **Só vai ao ar o que o GitHub aprovou.** O teste no seu computador continua barrando antes de gravar. Depois do envio, a
+  publicação espera o teste do GitHub: aprovou, publica a mesma montagem que foi testada; reprovou, o teste roda de novo uma
+  vez (para separar falha da máquina do GitHub de defeito); reprovou de novo, não publica e o time é avisado.
+- **O agente não fica preso esperando.** A entrega termina na hora; quem espera o GitHub é um programa à parte, e o resultado
+  aparece para o time na abertura da conversa.
+- **Envio que falha é tentado de novo**, 3 vezes. Se não der, não publica: vai tudo junto na próxima entrega.
+- **Sem o GitHub ligado**, nada muda: publica na hora, como antes.
+
+---
+
 ## Delta-11 v7.1.6 (2026-12-05) — a atualização substitui e faz o computador inteiro
 
 ### Por que existe

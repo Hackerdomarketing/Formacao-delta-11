@@ -1344,6 +1344,77 @@ CASOS.append(("o aviso de abertura tira as cópias órfãs que a esteira criou e
 CASOS.append(("cópia parada há mais de um dia, sem Camada 3 aberta (da esteira ou do Claude Code): o trabalho vai para um commit do ramo dela e a pasta sai; a sem trabalho sai com o ramo", copia_parada_vira_ramo))
 
 
+GH_DE_MENTIRA = '#!/bin/sh\n# O gh de mentira do pulso: responde como o GitHub, sem internet. CENARIO: aprova, reprova, reprova-e-passa, nao-comeca, sem-login.\nESTADO="@ESTADO@"; CENARIO="@CENARIO@"\ncase "$1 $2" in\n  "auth status") [ "$CENARIO" = sem-login ] && exit 1; exit 0 ;;\n  "run list") if [ "$CENARIO" = nao-comeca ]; then echo "[]"; else echo \'[{"databaseId": 7}]\'; fi ;;\n  "run view")\n    VEZ=$(cat "$ESTADO" 2>/dev/null || echo 1)\n    case "$CENARIO" in\n      aprova) echo \'{"status":"completed","conclusion":"success","attempt":1}\' ;;\n      reprova) echo "{\\"status\\":\\"completed\\",\\"conclusion\\":\\"failure\\",\\"attempt\\":$VEZ}" ;;\n      reprova-e-passa) if [ "$VEZ" = 2 ]; then echo \'{"status":"completed","conclusion":"success","attempt":2}\'; else echo \'{"status":"completed","conclusion":"failure","attempt":1}\'; fi ;;\n    esac ;;\n  "run rerun") echo 2 > "$ESTADO"; echo "rodou de novo: $3 $4" >> "$ESTADO.log" ;;\nesac\n'
+
+
+def publicacao_com_o_github(p: Path, cenario: str, remoto_quebrado: bool = False) -> tuple[str, bool, str, Path]:
+    """Um produto com a automação do repositório ligada (o fluxo .github/workflows/esteira.yml no commit) e o remoto "no GitHub" (uma pasta cujo
+    caminho tem github.com), com o `gh` de mentira no cenário dito. Devolve (o resultado da publicação, se publicou, a saída da esteira, a pasta do gh)."""
+    pasta_do_gh = p.parent / f"gh-{p.name}"
+    pasta_do_gh.mkdir()
+    (pasta_do_gh / "gh").write_text(GH_DE_MENTIRA.replace("@ESTADO@", str(pasta_do_gh / "estado")).replace("@CENARIO@", cenario), encoding="utf-8")
+    (pasta_do_gh / "gh").chmod(0o755)
+    remoto = p.parent / "github.com" / "dono" / f"{p.name}.git"
+    if not remoto_quebrado:
+        remoto.mkdir(parents=True)
+        git(remoto, "init", "-q", "--bare")
+    git(p, "remote", "add", "origin", str(remoto))
+    commit_por_baixo(p, {".github/workflows/esteira.yml": "name: esteira\n"}, "a automação do repositório\n\nEsteira: entrou")
+    escrever(p, ".github/workflows/esteira.yml", "name: esteira\n")
+    escrever(p, "src/telas/inicio.js", "BOM 9\n")
+    publicado = p.parent / f"{p.name}-publicado"
+    aprovar_amostra(p, {"src/telas/inicio.js": "BOM 9\n"})
+    r = esteira(p, "front", "src/telas/inicio.js", PULSO_PUBLICADO=str(publicado), PATH=f"{pasta_do_gh}{os.pathsep}{os.environ.get('PATH', '')}",
+                DELTA11_PULSO_INTERVALO_DO_GITHUB="0.2", DELTA11_PULSO_APARECER_MAX="2")
+    resultado = p / ".delta-11/esteira/publicacao.md"
+    for _ in range(300):  # o publicador é um processo à parte: espera o resultado dele (até 60 s)
+        if resultado.is_file() and not any((p / ".delta-11/esteira/publicar").glob("*.json")):
+            break
+        time.sleep(0.2)
+    texto = resultado.read_text(encoding="utf-8") if resultado.is_file() else ""
+    return texto, publicado.exists(), r[1], pasta_do_gh
+
+
+def publica_depois_que_o_github_aprova(p: Path) -> tuple[bool, str]:
+    texto, publicou, saida, _ = publicacao_com_o_github(p, "aprova")
+    return ("a publicação espera o teste do GitHub" in saida and ultima(saida) == "ENTROU" and texto.startswith("Publicado") and publicou
+            and not any((p / ".delta-11/esteira/publicar").glob("*.json"))), saida + texto
+
+
+def nao_publica_se_o_github_reprova_duas_vezes(p: Path) -> tuple[bool, str]:
+    texto, publicou, saida, gh = publicacao_com_o_github(p, "reprova")
+    return (ultima(saida) == "ENTROU" and texto.startswith("ALERTA") and "reprovou duas vezes" in texto and not publicou
+            and (gh / "estado.log").is_file() and (gh / "estado.log").read_text(encoding="utf-8").count("rodou de novo") == 1), saida + texto
+
+
+def roda_de_novo_uma_vez_e_publica(p: Path) -> tuple[bool, str]:
+    texto, publicou, saida, gh = publicacao_com_o_github(p, "reprova-e-passa")
+    return texto.startswith("Publicado") and publicou and (gh / "estado.log").is_file(), saida + texto
+
+
+def nao_publica_se_o_teste_nao_comeca(p: Path) -> tuple[bool, str]:
+    texto, publicou, saida, _ = publicacao_com_o_github(p, "nao-comeca")
+    return texto.startswith("ALERTA") and "não começou o teste" in texto and not publicou, saida + texto
+
+
+def sem_login_do_gh_publica_na_hora_e_avisa(p: Path) -> tuple[bool, str]:
+    _, publicou, saida, _ = publicacao_com_o_github(p, "sem-login")
+    return entrou((0, saida)) and publicou and "falta o `gh` com login" in saida and "a publicação espera" not in saida, saida
+
+
+def envio_que_falha_nao_publica(p: Path) -> tuple[bool, str]:
+    _, publicou, saida, _ = publicacao_com_o_github(p, "aprova", remoto_quebrado=True)
+    return ultima(saida) == "ENTROU" and "falhou 3 vezes" in saida and "não publiquei: o envio ao GitHub falhou" in saida and not publicou, saida
+
+
+CASOS.append(("a publicação espera o GitHub: a entrega devolve na hora, o publicador espera o teste aprovar e publica a mesma montagem", publica_depois_que_o_github_aprova))
+CASOS.append(("o GitHub reprova: o teste roda de novo uma vez; reprovou de novo, não publica e avisa", nao_publica_se_o_github_reprova_duas_vezes))
+CASOS.append(("o GitHub reprova e passa ao rodar de novo: publica", roda_de_novo_uma_vez_e_publica))
+CASOS.append(("o teste do GitHub não começa: não publica e avisa", nao_publica_se_o_teste_nao_comeca))
+CASOS.append(("sem o `gh` com login: publica na hora, como antes, e avisa", sem_login_do_gh_publica_na_hora_e_avisa))
+CASOS.append(("o envio ao GitHub falha 3 vezes: não publica (o GitHub não pôde conferir) e avisa", envio_que_falha_nao_publica))
+
+
 def com_comandos_novos(p: Path, linhas: str, roteiros: dict[str, str]) -> None:
     """O contrato da base (do cardápio, campo `padrao`) já no produto: na pasta e no último commit, como o instalador deixa."""
     mudancas = {"esteira-comandos.txt": COMANDOS + linhas, **roteiros}

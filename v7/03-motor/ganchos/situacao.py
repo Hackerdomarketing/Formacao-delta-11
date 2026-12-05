@@ -191,6 +191,14 @@ def main() -> None:
     if (raiz / ".delta-11" / "ponto-de-partida.md").is_file() and not (raiz / ".delta-11" / "luz.md").is_file():
         linhas.append("Este produto veio do Delta-11 antigo. Antes de começar a Luz, leia `.delta-11/ponto-de-partida.md` e comece a conversa da Luz "
                       "pelo meio: mostre ao dono, em poucas linhas, o que o produto é e onde parou, e peça que ele confirme ou corrija.")
+    publicacao = raiz / ".delta-11" / "esteira" / "publicacao.md"  # a publicação que esperou o GitHub (opção C): o que deu errado chega ao time
+    if publicacao.is_file():
+        primeira = publicacao.read_text(encoding="utf-8", errors="replace").strip().splitlines()[:1]
+        if primeira and primeira[0].startswith("ALERTA"):
+            linhas.append("- A última publicação não foi ao ar: " + primeira[0].removeprefix("ALERTA: ") + " Conte ao dono em uma linha e leve ao CRONOS.")
+    esperando = raiz / ".delta-11" / "esteira" / "publicar"
+    if esperando.is_dir() and any(esperando.glob("*.json")):
+        linhas.append(f"- {len(list(esperando.glob('*.json')))} publicação(ões) esperando o teste do GitHub aprovar; sai sozinha.")
     comandos = raiz / "esteira-comandos.txt"
     dos_comandos = comandos.read_text(encoding="utf-8", errors="replace").splitlines() if comandos.is_file() else []
     if not all(any(re.match(rf"\s*{chave}\s*:\s*\S", l) for l in dos_comandos) for chave in ("testar", "testes")):
