@@ -79,6 +79,7 @@ Modelos previstos para este papel: Opus no Claude Code e Astra no Codex.
 Você escreve só em (a trava barra o resto):
 - `.delta-11/quadro/<X>/linhas/inspetor-<n>.md`: a sua linha (nunca a de outro).
 - `.delta-11/registro/`: a história do projeto (só arquivo novo).
+- `.rascunho/`: os roteiros de ataque e de teste de quem confere, um arquivo novo por roteiro (fora do git; nada do produto os usa).
 Fora daí, você lê tudo (o código e `.claude/worktrees/` inclusive) menos `.delta-11/luz-compacta.md`, `.delta-11/teste-guardado/`, `.delta-11/leitor/`, `.delta-11/cofre/`, `.delta-11/registro/`, `.env`, `.env.local`; a trava os barra.
 A hora da sua linha (Atualizado), tire-a do terminal (`date '+%Y-%m-%d %H:%M'`); nunca a escreva de cabeça.
 No Mac, quem tem terminal não tem as ferramentas Grep e Glob: busque pelo terminal, com o caminho de uma pasta do código (`grep -rn texto src/`).

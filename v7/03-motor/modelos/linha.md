@@ -1,7 +1,7 @@
 # Linha de <nome>-<n> — <X>
 
 Situação: trabalhando | encerrado | espera o dono | BLOQUEIO (só pelo que é do seu território)
-Atualizado: <data e hora do aviso, da revisão ou do relato>. O motor acompanha a atividade enquanto o agente trabalha. Registre aqui os bloqueios que precisam de decisão, a revisão quando for sua tarefa e o resultado ao terminar.
+Atualizado: <data e hora do aviso, da revisão ou do relato>. Escreva esta linha com a ferramenta de escrever, nunca pelo terminal (a caixa de areia não deixa o terminal gravar em `.delta-11/`). O motor acompanha a atividade enquanto o agente trabalha. Registre aqui os bloqueios que precisam de decisão, a revisão quando for sua tarefa e o resultado ao terminar.
 
 ## Aviso de produto (Construtor, ao terminar ou encerrar)
 - O que fiz:
@@ -9,7 +9,7 @@ Atualizado: <data e hora do aviso, da revisão ou do relato>. O motor acompanha 
 - O que ficou sem fazer:
 - O que a esteira respondeu (ENTROU ou RECUSOU, com o motivo):
 - Numa mudança que só funciona junta com a de outro território, escreva aqui `Entrego junto:` e os seus arquivos.
-- Só o SHIELD: quando um teste que já existe pode mudar, escreva aqui `Aval:` e o teste.
+- Só o SHIELD: quando um teste que já existe pode mudar, escreva aqui a linha que a esteira mostra, `Aval: <teste> <impressão>`.
 
 ## Revisão do código antes da entrega (só o Inspetor)
 Toda versão de código passa pelo Inspetor. O pedido da esteira, com a versão e os arquivos, fica em `.delta-11/esteira/revisao/`; o CRONOS o entrega ao Inspetor. O Inspetor recebe o critério e os limites da ordem, lê o código e registra a decisão na própria linha. Uma mudança fora do recorte volta para correção mesmo quando funciona. A aprovação de qualquer outro papel não vale para a esteira.

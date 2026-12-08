@@ -17,6 +17,7 @@ import os
 from datetime import datetime
 import subprocess
 import re
+import tempfile
 import shlex
 import sys
 from pathlib import Path
@@ -118,6 +119,20 @@ def minusculo(p: Path) -> str:
 def dentro(caminho: Path, pasta: Path) -> bool:
     c, d = minusculo(caminho), minusculo(pasta)
     return c == d or c.startswith(d + "/")
+
+
+def rascunho_da_sessao(caminho: Path) -> bool:
+    """O rascunho que o Claude Code dá a cada conversa (o scratchpad): uma pasta `claude-...` no temporário do sistema. O ATLAS, que é livre,
+    escreve nele os programas que ajudam o dono (08/12: a trava o barrava, e ele passou a escrever pelo terminal). Só o ATLAS; e nunca as
+    cópias da esteira, que ficam no temporário com outro nome."""
+    for temporario in {Path(tempfile.gettempdir()), Path("/tmp"), Path("/private/tmp")}:
+        try:
+            partes = Path(os.path.realpath(caminho)).relative_to(Path(os.path.realpath(temporario))).parts
+        except ValueError:
+            continue
+        if partes and partes[0].lower().startswith("claude-"):
+            return True
+    return False
 
 
 def relativo(caminho: Path, pasta: Path) -> str:
@@ -230,6 +245,8 @@ def conferir_escrita(mapa: dict, papel: str, base: Path, alvo: Path, raiz: Path,
     if alvo.exists() and alvo.is_file() and os.stat(alvo).st_nlink > 1:
         barrar(f"o arquivo {alvo} tem mais de um nome (link): escrita barrada.")
     if not dentro(alvo, base):
+        if papel == "atlas" and rascunho_da_sessao(alvo):
+            return
         barrar(f"o papel {papel} não escreve fora da pasta em que trabalha ({alvo}).")
     rel = relativo(alvo, base)
     if rel.lower() == ".git":  # Cópias pela esteira (Codex): na cópia de uma candidata o `.git` é um ARQUIVO (o elo dela com o histórico); o lugar `.git/` só pegava a pasta

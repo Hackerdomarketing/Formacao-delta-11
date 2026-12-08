@@ -1,6 +1,6 @@
 {
  "o_que_e": "O que cada gancho do motor respondeu, chamada a chamada, ao pulso da trava (testar-trava.py), no Claude Code: o código de saída, a saída e a frase de erro, sem a pasta temporária, a pasta pessoal e a hora. O pulso dos motores (testar-motores.py) exige a mesma resposta pelo tradutor de cada programa de agentes.",
- "gravado_de": "a trava do motor do commit 3660123, pelo tradutor do Claude Code",
+ "gravado_de": "a trava do motor do commit dda8f78, pelo tradutor do Claude Code",
  "chamadas": [
   {
    "gancho": "trava.py",
@@ -554,6 +554,41 @@
    "codigo": 2,
    "saida": "",
    "erro": "TRAVA DO DELTA-11: o papel front não escreve em `referencias/estudos/` (referencias/estudos/x.md). Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Write\", \"tool_input\": {\"file_path\": \"<TEMPORARIO-DO-SISTEMA>/claude-501/sessao/scratchpad/ajuda.py\", \"content\": \"x\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"atlas\"}",
+   "codigo": 0,
+   "saida": "",
+   "erro": ""
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Write\", \"tool_input\": {\"file_path\": \"<TEMPORARIO-DO-SISTEMA>/claude-501/sessao/scratchpad/ajuda.py\", \"content\": \"x\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"front\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: o papel front não escreve fora da pasta em que trabalha (<TEMPORARIO-DO-SISTEMA>/claude-501/sessao/scratchpad/ajuda.py). Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Write\", \"tool_input\": {\"file_path\": \"<TEMPORARIO-DO-SISTEMA>/delta11-esteira-x/src/a.js\", \"content\": \"x\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"atlas\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: o papel atlas não escreve fora da pasta em que trabalha (<TEMPORARIO-DO-SISTEMA>/delta11-esteira-x/src/a.js). Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"grep -rn esteira .delta-11/quadro/camada-3/linhas/*.md\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"cronos\"}",
+   "codigo": 0,
+   "saida": "",
+   "erro": ""
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"grep -c ENTROU .delta-11/esteira/*.log\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"cronos\"}",
+   "codigo": 0,
+   "saida": "",
+   "erro": ""
   },
   {
    "gancho": "trava.py",

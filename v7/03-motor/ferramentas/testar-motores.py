@@ -76,6 +76,9 @@ def normalizar(texto: str, horas: bool = False) -> str:
     base = tempfile.gettempdir()
     for pasta in sorted({base, str(Path(base).resolve())}, key=len, reverse=True):
         texto = re.sub(re.escape(pasta) + r"/tmp[\w-]+", "<TEMPORARIO>", texto)
+        # O rascunho da conversa e as cópias da esteira, que os casos da trava citam direto no temporário (08/12: o espelho gravado num
+        # Mac trazia o endereço dele, e as máquinas do GitHub reprovavam).
+        texto = re.sub(re.escape(pasta) + r"/(?=claude-|delta11-)", "<TEMPORARIO-DO-SISTEMA>/", texto)
     texto = texto.replace(str(Path.home()), "~")
     if horas:  # o aviso do relógio vem em JSON, com o acento escrito como é: as duas formas
         texto = re.sub(r"\d{4}-\d{2}-\d{2} \d{2}:\d{2} [+-]\d{4}", "<HORA>", texto)

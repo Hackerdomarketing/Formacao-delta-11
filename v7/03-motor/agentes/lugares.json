@@ -709,6 +709,7 @@
    "fixo": ".rascunho/",
    "escreve": [
     "destruidor",
+    "inspetor",
     "revisor",
     "selador"
    ],

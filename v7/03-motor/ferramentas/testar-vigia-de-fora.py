@@ -257,6 +257,30 @@ def main() -> int:
         caso("sem fato do vigia, o monitor sai sem alerta", monitor.get("alertas") == [] and monitor.get("verificado_em"), repr(monitor))
         caso("o painel lê os mesmos nomes de papel que o motor grava", all(f"'{p.upper()}'" in (pasta_do_painel / "painel.html").read_text(encoding="utf-8")
                                                                             for p in vigia.painel.PAPEIS))
+        # 08/12, os defeitos do painel achados num produto de verdade.
+        estado = vigia.painel.estado_da_tarefa
+        caso("\"pronto para entregar\" não é concluído; \"pronto às 20:29\" é", estado("pronto para entregar", "", "", False, False) == "fazendo"
+             and estado("pronto às 20:29", "", "", False, False) == "concluido")
+        caso("as palavras livres do CRONOS contam: construindo = fazendo, espera = a fazer, parado = bloqueado",
+             estado("construindo a tela", "", "", False, False) == "fazendo" and estado("espera o vault-1", "", "", False, False) == "a_fazer"
+             and estado("parado às 11:00", "", "", False, False) == "bloqueado")
+        caso("brief esperando com a linha que existe e também espera = a fazer", estado("esperando", "esperando o brief", "", False, True) == "a_fazer")
+        velha = c3 / "linhas" / "front-9.md"
+        escrever(velha, "# Linha de front-9\n\nSituação: trabalhando\n")
+        os.utime(velha, (time.time() - 3 * 3600, time.time() - 3 * 3600))
+        caso("linha trabalhando sem mudar há mais de travado_max = sem sinal (bloqueado), não fazendo para sempre",
+             vigia.painel.sem_sinal(velha, True) and not vigia.painel.sem_sinal(c3 / "linhas" / "back-1.md", True)
+             and estado("", "trabalhando", "", True, True, True) == "bloqueado")
+        velha.unlink()
+        real_registros, real_roda, real_ativo = reg.registros, reg.roda, reg.ativo
+        reg.registros = lambda: [{"agente": "cronos-velho", "quadro": "camada-3", "trabalhando": True, "pid": 1, "mudou": time.time(), "inicio_da_vez": 1},
+                                 {"agente": "cronos-novo", "quadro": "camada-3", "trabalhando": True, "pid": 2, "mudou": time.time(), "inicio_da_vez": 2}]
+        reg.roda, reg.ativo = (lambda pid, *a: pid == 2), (lambda r: r.get("pid") == 2)
+        try:
+            sem_queda = not any(k.startswith("queda:cronos-velho") for k in vigia.quedas(reg, raiz))
+        finally:
+            reg.registros, reg.roda, reg.ativo = real_registros, real_roda, real_ativo
+        caso("com um CRONOS novo vivo no mesmo quadro, a queda do anterior sai dos alertas", sem_queda)
 
         antes = len(falso.abertas)
         vigia.painel.MARCA_DE_ABERTURA.unlink(missing_ok=True)

@@ -1,5 +1,33 @@
 # CHANGELOG — Formação Δ-11
 
+## Delta-11 v7.1.9 (2026-12-08) — os defeitos que o time achou construindo um produto de verdade
+
+### Por que existe
+
+- O time do Delta-11, construindo um produto real até a Camada 6, anotou os defeitos do motor que encontrou pelo caminho. Esta versão
+  corrige todos os que eram do motor.
+
+### O que mudou
+
+- **A conferência das telas roda de verdade.** Ela acha o tipo do produto na Luz também quando ele está na linha de baixo do título, e
+  reconhece as telas marcadas no jeito `{ 'data-tela': 'x' }`.
+- **O código sai formatado no padrão.** O passo que formata o código (o padronizar) agora roda na pasta do produto.
+- **As devoluções do Inspetor não se perdem.** Uma devolução escrita com o motivo depois do nome do arquivo conta e barra a entrega; a
+  recusa deixa o pedido de revisão, com as devoluções listadas, para o Inspetor conferir a correção.
+- **O aval de um teste vale só para o conteúdo que foi avaliado.** A linha é `Aval: <teste> <impressão>`, que a esteira mostra; mudou o
+  teste de novo, pede aval novo. A diferença fica em `.rascunho/`, para quem dá o aval ler.
+- **Chave secreta escrita no código não sobe.** Novos formatos (Resend, SendGrid, Mercado Pago) e qualquer valor com cara de chave numa
+  variável de segredo. O cofre aceita segredo de várias linhas (uma chave PEM).
+- **O painel diz a verdade.** Agente que caiu não fica "fazendo" para sempre; "pronto para entregar" não conta como concluído; o alerta de
+  queda sai quando um CRONOS novo assume; as palavras livres do CRONOS são lidas.
+- **O Inspetor escreve os roteiros dele em `.rascunho/`**, os estudos do ATLAS não contam como produto, uma camada reaberta não é acusada
+  pelo trabalho parado da de cima, e o ATLAS escreve no rascunho da conversa.
+
+### Como testar
+
+- Atualize o projeto: `bash ~/Documents/VSCODE/Formacao-delta-11/instalar.sh --atualizar ~/projetos/meu-produto`.
+- Se a sua pasta da Formação é anterior à v7.1.6, rode antes `git pull` dentro dela (as versões antigas do instalador não baixam sozinhas).
+
 ## Delta-11 v7.1.8 (2026-12-05) — testes nos sistemas certos, o Linux, o que não sobe ao GitHub e as camadas que já passaram
 
 ### Por que existe

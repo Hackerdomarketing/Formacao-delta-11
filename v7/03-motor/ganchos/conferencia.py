@@ -16,7 +16,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-DE_FORA_DO_PRODUTO = (".delta-11/", ".claude/", ".codex/")
+DE_FORA_DO_PRODUTO = (".delta-11/", ".claude/", ".codex/", "referencias/")  # `referencias/`: o que o dono solta e os estudos do ATLAS, que a trava
+# manda gravar lá (08/12: a conferência contava os estudos como produto fora da esteira, e o ATLAS teve de tirá-los da pasta)
 
 
 def palavras(texto: str) -> int:
@@ -103,7 +104,7 @@ def gargalo_e_retrabalho(pasta: Path, relatos: list[Path]) -> list[str]:
         total = int((max(p[3] for p in passos) - min(p[2] for p in passos)).total_seconds() // 60)
         saida.append(f"INFORMA: do primeiro passo ao último, {total} min; com algum passo do quadro em andamento, {ocupado} min; "
                      f"entre passos (passagem, espera, leitura de quem chega), {total - ocupado} min.")
-    devolucoes = sum(len(re.findall(r"(?im)^\s*-?\s*Devolver para corre[cç][aã]o:", l.read_text(encoding="utf-8", errors="replace")))
+    devolucoes = sum(len(re.findall(r"(?im)^\W*Devolver para corre[cç][aã]o[\s*_]*:", l.read_text(encoding="utf-8", errors="replace")))
                      for l in (pasta / "linhas").glob("inspetor-*.md")) if (pasta / "linhas").is_dir() else 0
     bloqueios = sum(1 for l in (pasta / "linhas").glob("selador-*.md")
                     if re.search(r"BLOQUEADO", l.read_text(encoding="utf-8", errors="replace"))) if (pasta / "linhas").is_dir() else 0
@@ -156,13 +157,24 @@ def conferir(raiz: Path, quadro: str) -> list[str]:
 
     sujos = [l[3:] for l in git(raiz, "status", "--porcelain", "--untracked-files=all").splitlines()
              if l[3:] and not l[3:].startswith(DE_FORA_DO_PRODUTO)]
-    saida.append(f"FALTA: produto na pasta sem entrar pela esteira: {', '.join(sujos[:8])}." if sujos
-                 else "OK: nada do produto ficou na pasta sem entrar pela esteira.")
+    # Uma camada reaberta (`camada-2-r2`) com uma camada de cima ainda aberta, parada: o que está na pasta sem entrar é, em geral, o trabalho
+    # pausado da de cima, não da reaberta (08/12: a 2 reaberta foi acusada pelas entregas pausadas da 5). Vira INFORMA, com o nome dela.
+    reaberta = re.fullmatch(r"camada-([1-7])-r\d+", quadro)
+    de_cima = [nome for numero, nomes in camadas_do_quadro(raiz).items() if reaberta and numero > int(reaberta.group(1)) for nome in nomes
+               if not re.search(r"SELAD", (raiz / ".delta-11" / "quadro" / nome / "selo.md").read_text(encoding="utf-8", errors="replace")
+                                if (raiz / ".delta-11" / "quadro" / nome / "selo.md").is_file() else "")]
+    if sujos and de_cima:
+        saida.append(f"INFORMA: na pasta, sem entrar pela esteira, {', '.join(sujos[:8])}: com {', '.join(de_cima)} ainda aberta, é trabalho dela "
+                     "parado; não conta para esta camada reaberta.")
+    else:
+        saida.append(f"FALTA: produto na pasta sem entrar pela esteira: {', '.join(sujos[:8])}." if sujos
+                     else "OK: nada do produto ficou na pasta sem entrar pela esteira.")
 
     tabela = pasta / "quadro.md"
     if tabela.is_file():
         abertas = [l for l in tabela.read_text(encoding="utf-8", errors="replace").splitlines()
-                   if l.startswith("|") and re.search(r"\|\s*trabalhando\s*\|?\s*$", l)]
+                   if l.startswith("|") and re.search(r"\|\s*trabalhando\s*\|?\s*$", l)
+                   and not re.search(r"linhas/selador-\d+\.md|^\|\s*\W*selo\b", l, re.IGNORECASE)]  # o próprio selo, que roda esta conferência (08/12)
         saida.append(f"FALTA: {len(abertas)} linha(s) do quadro ainda trabalhando." if abertas else "OK: nenhuma linha do quadro trabalhando.")
 
     saida.extend(gargalo_e_retrabalho(pasta, relatos))
@@ -225,14 +237,25 @@ def conferir_tamanhos_e_sem_depois(raiz: Path, pasta: Path, estado: Path) -> lis
     return saida
 
 
-TIPOS_COM_TELA = re.compile(r"\bsite\b|aplicativo|programa de computador", re.IGNORECASE)
+TIPOS_COM_TELA = re.compile(r"\bsite\b|aplicativo|\bapp\b|programa de computador|extens[aã]o de navegador", re.IGNORECASE)
+COMECO_DE_ITEM = re.compile(r"\s*(?:#+\s*|[-*]\s*)?(?:\*\*)?\d+\s*[.)]")
 
 
 def produto_com_tela(luz: str) -> bool | None:
-    """Pelo tipo escrito no item 6 da Luz (site, aplicativo, programa de computador); None quando a Luz não diz o tipo."""
-    for linha in luz.splitlines():
-        if re.match(r"\s*(?:#+\s*)?6\s*[.)]", linha) or re.search(r"o tipo e o prazo", linha, re.IGNORECASE):
-            return bool(TIPOS_COM_TELA.search(linha))
+    """Pelo tipo escrito no item 6 da Luz ("O tipo e o prazo": site, aplicativo, app, programa de computador, extensão de navegador);
+    None quando a Luz não diz o tipo. O item é achado pelo nome dele, e o tipo pode estar na mesma linha ou nas de baixo, até o item
+    seguinte (08/12: uma Luz com o título "## 6. O tipo e o prazo" e o tipo na linha de baixo fazia a conferência pular as telas, e uma
+    outra lista da Luz com um "6." era tomada pelo item 6)."""
+    linhas = luz.splitlines()
+    for i, linha in enumerate(linhas):
+        if re.search(r"o tipo e o prazo", linha, re.IGNORECASE) or (COMECO_DE_ITEM.match(linha) and re.match(r"\W*6\W", linha.lstrip("#*- "))
+                                                                     and re.search(r"\btipo\b", linha, re.IGNORECASE)):
+            bloco = [linha]
+            for seguinte in linhas[i + 1:]:
+                if seguinte.lstrip().startswith("#") or (COMECO_DE_ITEM.match(seguinte) and not seguinte.startswith((" ", "\t"))):
+                    break
+                bloco.append(seguinte)
+            return bool(TIPOS_COM_TELA.search("\n".join(bloco)))
     return None
 
 
@@ -342,7 +365,9 @@ def ler_as_tarefas(texto: str) -> tuple[list[tuple[str, str, str, int]], list[st
     return tarefas, tortas
 
 
-MARCA_DA_TELA = re.compile(r"data-tela\s*=\s*\{?\s*[\"'`]([\w-]+)[\"'`]")
+# A marca no HTML ou no JSX (`data-tela="x"`, `data-tela={'x'}`) e nas propriedades de um elemento montado por função (`{ 'data-tela': 'x' }`,
+# o jeito do `createElement`/`h`): 08/12, um produto marcado do segundo jeito tinha 7 telas acusadas sem marca, com as fotos tiradas por ela.
+MARCA_DA_TELA = re.compile(r"data-tela[\"']?\s*[=:]\s*\{?\s*[\"'`]([\w-]+)[\"'`]")
 CODIGO_DE_TELA = {".tsx", ".ts", ".jsx", ".js", ".html", ".vue", ".svelte"}
 
 

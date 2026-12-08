@@ -30,9 +30,11 @@ ABRIR_DE_NOVO_EM = 8 * 3600
 NOMES_DAS_CAMADAS = {1: "Orientação", 2: "Coesão", 3: "Coração", 4: "Ritmo", 5: "Funcionalidades", 6: "Governo e uso real", 7: "Automático ligado"}
 PAPEIS = ("atlas", "cronos", "arquiteto", "front", "pixel", "form", "back", "engine", "vault", "shield", "pesquisador",
           "destruidor", "revisor", "inspetor", "selador", "documentador", "scout")
-FINAL = re.compile(r"[`*_ ]*(encerrad|conclu[ií]d|feit[oa]\b|selad|aprovad|entrou|pront[oa]\b|devolv|versão aprovada)", re.IGNORECASE)  # no começo da situação
-ESPERA = re.compile(r"^(esperando|na fila|por fazer|a fazer)", re.IGNORECASE)
-BLOQUEIO = re.compile(r"^(bloquead|barrad|travad)", re.IGNORECASE)
+# No começo da situação. "Pronto para entregar" não é fim (08/12: aparecia como concluído sem ter entrado); "pronto às 20:29" é.
+FINAL = re.compile(r"[`*_ ]*(encerrad|conclu[ií]d|feit[oa]\b|selad|aprovad|entrou|pront[oa]\b(?!\s+(?:para|pra)\b)|devolv|versão aprovada)", re.IGNORECASE)
+ESPERA = re.compile(r"^(esperando|espera\b|na fila|por fazer|a fazer|aguardando|chamad[oa]\b)", re.IGNORECASE)
+TRABALHO = re.compile(r"^(trabalhando|construindo|fazendo|em andamento|rodando|pront[oa]\s+(?:para|pra)\b)", re.IGNORECASE)  # as palavras livres do CRONOS
+BLOQUEIO = re.compile(r"^(bloquead|barrad|travad|parad[oa]\b)", re.IGNORECASE)
 
 
 def ler(arquivo: Path) -> str:
@@ -176,7 +178,9 @@ def resumo_do_brief(pasta: Path, nome: str) -> str:
     return primeira_frase(titulo)
 
 
-def estado_da_tarefa(da_tabela: str, da_linha: str, acabou: str, linha_viva: bool, tem_linha: bool) -> str:
+def estado_da_tarefa(da_tabela: str, da_linha: str, acabou: str, linha_viva: bool, tem_linha: bool, sem_sinal: bool = False) -> str:
+    if sem_sinal:  # a linha diz trabalhando, mas não muda há mais de `travado_max`: travou ou caiu (08/12: aparecia "fazendo" para sempre)
+        return "bloqueado"
     if linha_viva:
         return "fazendo"
     for texto in (da_linha, da_tabela):
@@ -184,11 +188,24 @@ def estado_da_tarefa(da_tabela: str, da_linha: str, acabou: str, linha_viva: boo
             return "bloqueado"
     if (tem_linha and FINAL.match(da_linha or "")) or FINAL.match(da_tabela or "") or acabou.strip():
         return "concluido"
-    if re.match(r"trabalhando", da_tabela or "", re.IGNORECASE) and not tem_linha:
+    if TRABALHO.match(da_tabela or "") and not tem_linha:
         return "fazendo"
-    if ESPERA.match(da_tabela or "") and not tem_linha:
+    if ESPERA.match(da_tabela or "") and (not tem_linha or not da_linha or ESPERA.match(da_linha)):  # 08/12: a linha que existe e espera também
         return "a_fazer"
     return ""  # pausado, substituído, sem situação: não dá para saber com segurança; fica de fora
+
+
+def travado_max_segundos() -> float:
+    """`travado_max` (valores.md, pelo mapa da trava ao lado deste programa)."""
+    try:
+        return float(json.loads(ler(AQUI / "lugares.json") or "{}").get("travado_max_minutos", 90)) * 60
+    except ValueError:
+        return 90 * 60
+
+
+def sem_sinal(arquivo: Path | None, viva: bool, agora: float | None = None) -> bool:
+    """Uma linha que diz trabalhando e não muda há mais de `travado_max`: o agente travou ou caiu, e ninguém escreve na linha de outro."""
+    return bool(viva and arquivo and (agora or time.time()) - mudou_em(arquivo) > travado_max_segundos())
 
 
 def linhas_vivas(pasta: Path, reg) -> set[str]:
@@ -270,7 +287,10 @@ def tarefas(raiz: Path, pasta: Path, reg) -> dict:
             continue  # sem saber de quem é a tarefa, ela fica de fora
         da_linha = situacao(ler(arquivo_da_linha)) if tem_linha else ""
         viva = tem_linha and arquivo_da_linha.parent.parent == pasta and arquivo_da_linha.name in vivas
-        estado = estado_da_tarefa(da_tabela, da_linha, acabou, viva, tem_linha)
+        calado = sem_sinal(arquivo_da_linha, viva) and papel_de(quem) != "cronos"
+        estado = estado_da_tarefa(da_tabela, da_linha, acabou, viva, tem_linha, calado)
+        if calado:
+            da_linha = f"sem mudar a linha desde {datetime.datetime.fromtimestamp(mudou_em(arquivo_da_linha)):%d/%m %H:%M}: travou ou caiu; o CRONOS põe outro no lugar"
         if not estado:
             continue
         nome_do_brief = re.search(r"briefs/([\w.-]+\.md)", brief)
@@ -293,7 +313,10 @@ def tarefas(raiz: Path, pasta: Path, reg) -> dict:
         if arquivo.name in citadas or papel not in PAPEIS:
             continue
         da_linha = situacao(ler(arquivo))
-        estado = estado_da_tarefa("", da_linha, "", arquivo.name in vivas, True)
+        calado = papel != "cronos" and sem_sinal(arquivo, arquivo.name in vivas)
+        estado = estado_da_tarefa("", da_linha, "", arquivo.name in vivas, True, calado)
+        if calado:
+            da_linha = f"sem mudar a linha desde {datetime.datetime.fromtimestamp(mudou_em(arquivo)):%d/%m %H:%M}: travou ou caiu; o CRONOS põe outro no lugar"
         if estado not in ("fazendo", "concluido", "bloqueado"):
             continue
         fiz = re.search(r"^\W*o que fiz\s*:\s*(.+)$", ler(arquivo), re.IGNORECASE | re.MULTILINE)

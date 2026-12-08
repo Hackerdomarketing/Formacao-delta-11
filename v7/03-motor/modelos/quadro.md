@@ -8,6 +8,9 @@ Situação: aberto | parado pela reabertura de <camada> | esperando o dono (só 
 | Brief | Território | Quem faz (linha) | Depende de | Começou | Acabou | Situação |
 |---|---|---|---|---|---|---|
 
+A Situação de cada brief, com estas palavras (o painel do dono lê só elas): a fazer | trabalhando | bloqueado: <motivo> | entrou | substituído.
+Num lote de Construtores chamados juntos, ponha tarefas de tamanho parecido: você espera o lote inteiro, e a entrega que fica pronta antes espera a mais lenta.
+
 ## Descobertas
 
 ## Briefs devolvidos e agentes substituídos (a conta do peso)

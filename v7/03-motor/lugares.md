@@ -52,7 +52,7 @@ Como ler: `<X>` é a pasta da camada ou do pedido (`camada-3`, `pedido-12`); `<n
 | `.gitignore` | o que fica fora do git; as linhas do Delta-11 não saem | back, scout, os Construtores sem territórios | todos |
 | `esteira` | o programa da esteira, do motor: um `sh` curto na raiz que chama o programa em Python, `.claude/hooks/delta-11/esteira.py` (o instalador põe e troca os dois; com defeito, é achado para o Delta-11); os comandos do produto ficam em `esteira-comandos.txt`, código do BACK (sem territórios, de qualquer Construtor) | ninguém | todos |
 | `.git/` | o histórico do git (só a esteira e os ganchos mexem) | ninguém | todos menos revisor, destruidor |
-| `.rascunho/` | os roteiros de ataque e de teste de quem confere, um arquivo novo por roteiro (fora do git; nada do produto os usa) | destruidor, revisor, selador | todos |
+| `.rascunho/` | os roteiros de ataque e de teste de quem confere, um arquivo novo por roteiro (fora do git; nada do produto os usa) | destruidor, inspetor, revisor, selador | todos |
 | `referencias/estudos/` | os estudos que o ATLAS faz com o dono pelas skills de pesquisa | atlas | todos menos revisor |
 | `referencias/` | o que o dono solta para mostrar (prints, PDFs, planilhas) | ninguém | todos menos revisor |
 | o código do produto | todo o resto da pasta | os Construtores do território, scout | todos |

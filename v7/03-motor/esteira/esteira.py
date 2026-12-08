@@ -141,8 +141,10 @@ class Pronto(Exception):
     pass
 
 
-def recusar(motivo):
-    raise Recusa(" ".join(str(motivo).split())[:400])
+def recusar(motivo, limite=400):
+    """A recusa, curta na tela. As que levam o que o agente precisa copiar (as devoluções, as linhas do aval) têm mais espaço (08/12: o corte
+    em 400 letras levava a versão e as linhas do aval)."""
+    raise Recusa(" ".join(str(motivo).split())[:limite])
 
 
 # ---------------------------------------------------------------- relato (inteiro no arquivo; na tela, só o curto)
@@ -417,39 +419,65 @@ REVISOR_DO_CODIGO = "inspetor"
 PEDIDOS_DE_REVISAO = ".delta-11/esteira/revisao"
 
 
-def pedir_revisao(nomes, arquivos, versao):
-    """Deixa o pedido de revisão da versão exata (o fato que o CRONOS leva ao Inspetor) e devolve o caminho dele, relativo à raiz."""
+def pedir_revisao(nomes, arquivos, versao, abertas=()):
+    """Deixa o pedido de revisão da versão exata (o fato que o CRONOS leva ao Inspetor) e devolve o caminho dele, relativo à raiz. Com
+    devoluções de pé sobre estes arquivos, o pedido as lista, para o Inspetor conferir a correção de cada uma."""
     base, arvore = versao.split("/")
     relativo = "%s/%s-%s.md" % (PEDIDOS_DE_REVISAO, base[:12], arvore[:12])
     os.makedirs(os.path.join(RAIZ, PEDIDOS_DE_REVISAO), exist_ok=True)
+    de_pe = ("\nDevoluções de pé sobre estes arquivos (confira a correção de cada uma; aprovando, escreva para cada uma `Correção conferida: "
+             "<linha> %s <arquivo>`):\n%s\n" % (versao, "\n".join("- %s, da linha %s" % (a, o) for o, a in abertas))) if abertas else ""
     with open(os.path.join(RAIZ, relativo), "w", encoding="utf-8") as pedido:
-        pedido.write("# Pedido de revisão do código\n\nVersão: %s\nAutor: %s\nCamada: %s\nArquivos:\n%s\n\n"
+        pedido.write("# Pedido de revisão do código\n\nVersão: %s\nAutor: %s\nCamada: %s\nArquivos:\n%s\n%s\n"
                      "Confira com `git diff %s %s`. Aprove com `Versão aprovada: %s` ou devolva com `Devolver para correção: <arquivo>`, na linha do Inspetor.\n"
-                     % (versao, ", ".join(nomes), ", ".join(camadas_abertas()) or "nenhuma aberta", "\n".join("- " + a for a in arquivos), base, arvore, versao))
+                     % (versao, ", ".join(nomes), ", ".join(camadas_abertas()) or "nenhuma aberta", "\n".join("- " + a for a in arquivos), de_pe, base, arvore, versao))
     return relativo
 
 
-def conferir_devolucoes(nomes, arquivos, versao):
+MARCA_DE_DEVOLUCAO = re.compile(r"^\W*devolver para correção[\s*_]*:(.*)$", re.I)
+
+
+def arquivo_devolvido(resto, arquivos):
+    """O arquivo que uma linha `Devolver para correção:` cita, também com o motivo depois do nome (`src/a.ts (achado 1: ...)`) ou entre
+    crases; None se não é um destes arquivos (08/12: com o motivo depois do nome, a devolução não contava e nem barrava a entrega)."""
+    texto = resto.strip().lstrip("*_` ")
+    for arquivo in sorted(arquivos, key=len, reverse=True):
+        if re.match(re.escape(arquivo) + r"`?(?:$|[\s,;:.)(—–-])", texto):
+            return arquivo
+    return None
+
+
+def devolucoes_de_pe(arquivos, versao):
+    """As devoluções do Inspetor sobre estes arquivos que ninguém conferiu nesta versão: (linha de origem, arquivo), da mais nova para a
+    mais antiga (a recusa cita primeiro a de quem devolveu por último)."""
+    abertas = []
     for camada in camadas_abertas():
         pasta = Path(RAIZ, ".delta-11/quadro", camada, "linhas")
-        for revisor in [REVISOR_DO_CODIGO]:
-            devolucoes = []
-            conferidas = set()
-            for ficha in pasta.glob(revisor + "-*.md"):
-                if not re.fullmatch(re.escape(revisor) + r"-\d+\.md", ficha.name):
-                    continue
-                texto = ficha.read_text(encoding="utf-8", errors="replace")
-                for linha in texto.splitlines():
-                    marca = re.match(r"^\W*devolver para correção\s*:(.*)$", linha.strip(), re.I)
-                    if marca:
-                        arquivo = marca[1].strip().strip("`")
-                        if arquivo in arquivos:
-                            devolucoes.append((ficha.name, arquivo))
-                if re.search(r"^\W*versão aprovada:[ \t]*" + re.escape(versao) + r"[ \t]*$", texto, re.I | re.M):
-                    conferidas.update(re.findall(r"^Correção conferida: (\S+) " + re.escape(versao) + r" (.+)$", texto, re.M))
-            for origem, arquivo in devolucoes:
-                if (origem, arquivo) not in conferidas:
-                    recusar("o Inspetor devolveu para correção: %s (linha %s). Versão para conferir: %s" % (arquivo, origem, versao))
+        devolucoes, conferidas = [], set()
+        for ficha in sorted(pasta.glob(REVISOR_DO_CODIGO + "-*.md"), key=lambda f: f.stat().st_mtime, reverse=True):
+            if not re.fullmatch(re.escape(REVISOR_DO_CODIGO) + r"-\d+\.md", ficha.name):
+                continue
+            texto = ficha.read_text(encoding="utf-8", errors="replace")
+            for linha in texto.splitlines():
+                marca = MARCA_DE_DEVOLUCAO.match(linha.strip())
+                arquivo = arquivo_devolvido(marca[1], arquivos) if marca else None
+                if arquivo:
+                    devolucoes.append((ficha.name, arquivo))
+            if re.search(r"^\W*versão aprovada:[ \t]*" + re.escape(versao) + r"[ \t]*$", texto, re.I | re.M):
+                conferidas.update(re.findall(r"^\W*Correção conferida: (\S+) " + re.escape(versao) + r" (.+?)\s*$", texto, re.M))
+        abertas += [d for d in devolucoes if d not in conferidas and d not in abertas]
+    return abertas
+
+
+def conferir_devolucoes(nomes, arquivos, versao, pedida=None):
+    """Uma devolução de pé barra a entrega até o Inspetor conferir a correção. A recusa deixa o pedido de revisão da versão entregue, com as
+    devoluções listadas (08/12: sem o pedido, o Inspetor não sabia que tinha de olhar, e a versão corrigida ficava barrada para sempre)."""
+    abertas = devolucoes_de_pe(arquivos, versao)
+    if abertas:
+        pedido = pedir_revisao(nomes, arquivos, pedida or versao, abertas)
+        recusar("o Inspetor devolveu para correção, e a correção ainda não foi conferida. Versão para conferir: %s. Pedido de revisão: %s (o CRONOS o "
+                "entrega ao Inspetor, que confere cada devolução, aprova a versão e escreve `Correção conferida:` por devolução). As devoluções: %s"
+                % (pedida or versao, pedido, "; ".join("%s (linha %s)" % (a, o) for o, a in abertas)), 1600)
 
 
 def parar_do_dono():
@@ -624,13 +652,44 @@ def reposto(arquivo, dados):
     return False
 
 
+def impressao(dados):
+    """A impressão do conteúdo exato de um arquivo entregue (ou `apagado`): o aval vale só para ela."""
+    return "apagado" if dados is None else hashlib.sha256(dados).hexdigest()[:12]
+
+
 def avais(nomes=()):
-    """Os `Aval:` de quem pode dar o aval numa camada aberta: o SHIELD; para um teste que o próprio SHIELD entrega (ninguém autoriza a
-    mudança do próprio teste), só o Revisor; sem enderecos.txt (produto antigo, sem territórios), também o Revisor. Quem chama passa
-    `nomes` só para os testes: o aval dos comandos da esteira (que são do BACK) segue sendo do SHIELD mesmo numa entrega com ele."""
-    if "shield" in nomes:
-        return listados("revisor", "aval")
-    return listados("shield", "aval") | (listados("revisor", "aval") if enderecos() is None else set())
+    """Os `Aval: <arquivo> <impressão>` de quem pode dar o aval numa camada aberta, como pares (arquivo, impressão): o SHIELD; para um
+    teste que o próprio SHIELD entrega (ninguém autoriza a mudança do próprio teste), só o Revisor; sem enderecos.txt (produto antigo, sem
+    territórios), também o Revisor. Quem chama passa `nomes` só para os testes: o aval dos comandos da esteira (que são do BACK) segue sendo
+    do SHIELD mesmo numa entrega com ele. O aval vale só para o conteúdo exato que a impressão diz (08/12: um `Aval: <teste>` sem a versão
+    aceitava qualquer mudança feita depois no mesmo teste, sem ninguém olhar)."""
+    quem = ["revisor"] if "shield" in nomes else ["shield"] + (["revisor"] if enderecos() is None else [])
+    pares = set()
+    for nome in quem:
+        for texto in listados(nome, "aval", caminho_inteiro=True):
+            partes = re.sub(r"\([^)]*\)", " ", texto.replace("`", "")).split()
+            if len(partes) >= 2:
+                pares.add((posixpath.normpath(partes[0]), partes[1].rstrip(".,;:")))
+    return pares
+
+
+def com_o_aval(avalizados, arquivo, dados):
+    return (arquivo, impressao(dados)) in avalizados
+
+
+def diferenca_para_o_aval(arquivo, velho, novo):
+    """A diferença de um arquivo que pede aval, em `.rascunho/`, que quem dá o aval lê (o Revisor não lê o git nem as linhas: é quem nunca
+    viu; 08/12, o CRONOS copiava as diferenças para ele à mão). Devolve o caminho."""
+    nome = ".rascunho/aval-%s-%s.diff" % (re.sub(r"[^\w.-]+", "_", arquivo)[-60:], impressao(novo))
+    linhas = difflib.unified_diff((velho or b"").decode("utf-8", "replace").splitlines(True), (novo or b"").decode("utf-8", "replace").splitlines(True),
+                                  "antes/" + arquivo, "depois/" + arquivo)
+    try:
+        os.makedirs(os.path.join(RAIZ, ".rascunho"), exist_ok=True)
+        with open(os.path.join(RAIZ, nome), "w", encoding="utf-8") as saida:
+            saida.writelines(linhas)
+    except OSError:
+        return "(não consegui gravar a diferença: `git diff` do arquivo)"
+    return nome
 
 
 def conferir_testes(nomes, arquivos, fonte, head, parar):
@@ -650,27 +709,29 @@ def conferir_testes(nomes, arquivos, fonte, head, parar):
     faltas = []
     mudados = [c for c in COMANDOS_QUE_PEDEM_AVAL if depois.get(c) != antes.get(c)]
     sistemas_tirados = set(lista_de_sistemas(antes)) - set(lista_de_sistemas(depois))
+    novos_comandos = open(caminho_novo, "rb").read() if os.path.isfile(caminho_novo) else None
     if COMANDOS in arquivos and antes.get("testar") and (mudados or sistemas_tirados or set(padroes_de_teste(antes)) - set(padroes_de_teste(depois))):
-        if COMANDOS not in aval_dos_comandos:
-            faltas.append("%s (muda %s)" % (COMANDOS, " ".join("o `%s:`" % c for c in mudados) if mudados
-                                            else "o `sistemas:`, tirando %s" % ", ".join(sorted(sistemas_tirados)) if sistemas_tirados
-                                            else "o `testes:`, tirando um padrão"))
+        if not com_o_aval(aval_dos_comandos, COMANDOS, novos_comandos):
+            faltas.append((COMANDOS, conteudo_no(head, COMANDOS), novos_comandos,
+                           "muda %s" % (" ".join("o `%s:`" % c for c in mudados) if mudados
+                                        else "o `sistemas:`, tirando %s" % ", ".join(sorted(sistemas_tirados)) if sistemas_tirados
+                                        else "o `testes:`, tirando um padrão")))
     for a in arquivos:
         caminho_dele = os.path.join(fonte, a)
         dados_dele = open(caminho_dele, "rb").read() if os.path.isfile(caminho_dele) and not os.path.islink(caminho_dele) else b""
         if b"DELTA11_VERMELHO" in dados_dele and a != COMANDOS and conteudo_no(head, a) != dados_dele:
             if not e_teste(a, padroes):
                 recusar("%s lê a marca do sentinela (DELTA11_VERMELHO): só o sentinela, um teste, a lê, nunca o código do produto" % a)
-            if a not in com_aval:
-                faltas.append("%s (lê a marca do sentinela)" % a)
+            if not com_o_aval(com_aval, a, dados_dele):
+                faltas.append((a, conteudo_no(head, a), dados_dele, "lê a marca do sentinela"))
                 continue
         if not e_teste(a, padroes):
             continue
         velho = conteudo_no(head, a)
         if velho is None:  # teste novo: só não entra marcado para pular ou para falhar de propósito
             novo_texto = dados_dele.decode("utf-8", "replace").splitlines()
-            if any(PULAR.search(l) and not comentada(l) for l in novo_texto) and a not in com_aval:
-                faltas.append("%s (teste novo marcado para pular ou para falhar de propósito)" % a)
+            if any(PULAR.search(l) and not comentada(l) for l in novo_texto) and not com_o_aval(com_aval, a, dados_dele):
+                faltas.append((a, None, dados_dele, "teste novo marcado para pular ou para falhar de propósito"))
             continue
         caminho = os.path.join(fonte, a)
         novo = open(caminho, "rb").read() if os.path.isfile(caminho) else None
@@ -697,26 +758,34 @@ def conferir_testes(nomes, arquivos, fonte, head, parar):
                 motivo = "comenta uma conferência ou desliga o que vem embaixo"
             else:
                 continue
-        if a in com_aval or ("scout" in nomes and novo is not None and reposto(a, novo)):
+        if com_o_aval(com_aval, a, novo) or ("scout" in nomes and novo is not None and reposto(a, novo)):
             continue
-        faltas.append("%s (%s)" % (a, motivo))
+        faltas.append((a, velho, novo, motivo))
     if faltas:
-        recusar("teste que some ou afrouxa sem o aval do SHIELD: %s. O SHIELD (o Revisor, quando quem entrega é o SHIELD) escreve `Aval: <teste>` "
-                "na linha dele, numa camada aberta" % "; ".join(faltas))
+        recusar("teste que some ou afrouxa sem o aval do SHIELD: %s. O SHIELD (o Revisor, quando quem entrega é o SHIELD) lê a diferença e, se "
+                "o critério continua de pé, escreve na linha dele, numa camada aberta, a linha do aval de cada um, exatamente como acima: ela vale "
+                "só para este conteúdo; mudou de novo, pede aval novo"
+                % "; ".join("%s (%s; o aval: `Aval: %s %s`; diferença em %s)" % (a, motivo, a, impressao(novo), diferenca_para_o_aval(a, velho, novo))
+                            for a, velho, novo, motivo in faltas), 1600)
 
 
 # ---------------------------------------------------------------- a cópia limpa, a montagem e os testes
 def cofre():
-    """Os segredos do cofre: um arquivo por nome (o valor na única linha), ou linhas NOME=valor."""
+    """Os segredos do cofre: um arquivo por nome (o valor inteiro, também de várias linhas, como uma chave PEM), ou linhas NOME=valor.
+    08/12: um segredo de várias linhas num arquivo com o nome dele era lido linha a linha, como NOME=valor, e se perdia."""
     valores = {}
     pasta = os.path.join(RAIZ, ".delta-11/cofre")
     for nome in sorted(os.listdir(pasta)) if os.path.isdir(pasta) else []:
         caminho = os.path.join(pasta, nome)
         if nome.startswith(".") or not os.path.isfile(caminho):
             continue
-        linhas = [l.strip() for l in open(caminho, encoding="utf-8", errors="replace").read().splitlines() if l.strip() and not l.strip().startswith("#")]
+        bruto = open(caminho, encoding="utf-8", errors="replace").read()
+        linhas = [l.strip() for l in bruto.splitlines() if l.strip() and not l.strip().startswith("#")]
+        de_nomes = [l for l in linhas if re.match(r"[A-Za-z_][A-Za-z0-9_]*\s*=", l)]
         if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", nome) and len(linhas) == 1 and "=" not in linhas[0]:
             valores[nome] = linhas[0]
+        elif re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", nome) and linhas and not de_nomes:
+            valores[nome] = bruto.strip()  # várias linhas, nenhuma NOME=valor: o valor é o arquivo inteiro
         else:
             for l in linhas:
                 if "=" in l:
@@ -768,7 +837,10 @@ def na_caixa(copia, comando, env, no_ambiente_do_dono=False):
         return no_terminal_do_windows(copia, comando, env)
     if not os.path.isfile(os.path.join(RAIZ, CAIXA)):
         recusar("falta a caixa do produto (%s): o motor do Delta-11 não está instalado" % CAIXA)
-    opcoes = ["--raiz", copia] + (["--com-ambiente"] if no_ambiente_do_dono else [])
+    # Na pasta principal (o padronizar sobre os arquivos de quem entregou dali), a caixa roda onde está: o `--raiz` dela só aceita uma cópia
+    # (08/12: com `--raiz <pasta principal>`, a caixa recusava, e o padronizar nunca rodou num produto inteiro).
+    na_principal = os.path.realpath(copia) == os.path.realpath(RAIZ)
+    opcoes = ([] if na_principal else ["--raiz", copia]) + (["--com-ambiente"] if no_ambiente_do_dono else [])
     return rodar(["python3", "-I", "-B", CAIXA, *opcoes, "sh", "-c", comando], cwd=RAIZ, env=env,
                  ver="python3 -I -B %s %s sh -c '%s'" % (CAIXA, " ".join(opcoes), comando))
 
@@ -1121,7 +1193,7 @@ def comando_publicar_depois(commit):
 # ---------------------------------------------------------------- o que vai e o que não vai ao GitHub (Parte C, 05/12/2026)
 # Antes de gravar, a esteira lê o conteúdo de cada arquivo entregue (a lista do .gitignore barra só pelo nome): um segredo, ou um comentário
 # que fala da conversa e não do código, faz a entrega ser recusada, e nada sobe. Por programa, nunca por uma IA achando. A recusa diz o
-# arquivo e a linha, nunca o segredo. O SHIELD libera um arquivo de propósito (um teste com chave falsa) com `Aval: <arquivo>`.
+# arquivo e a linha, nunca o segredo. O SHIELD libera um arquivo de propósito (um teste com chave falsa) com `Aval: <arquivo> <impressão>`.
 FORMATOS_DE_SEGREDO = [
     ("chave da Anthropic", r"sk-ant-[A-Za-z0-9_-]{20,}"),
     ("chave da OpenAI", r"\bsk-(?:proj-|svcacct-)?[A-Za-z0-9_-]{32,}"),
@@ -1131,6 +1203,13 @@ FORMATOS_DE_SEGREDO = [
     ("chave do Stripe", r"\b[sr]k_live_[0-9A-Za-z]{20,}"),
     ("token do Slack", r"\bxox[abposr]-[0-9A-Za-z-]{10,}"),
     ("chave privada", r"-----BEGIN [A-Z ]*PRIVATE KEY-----"),
+    ("chave da Resend", r"\bre_[A-Za-z0-9]{8,}_[A-Za-z0-9_]{12,}"),
+    ("chave da SendGrid", r"\bSG\.[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{16,}"),
+    ("chave do Mercado Pago", r"\b(?:APP_USR|TEST)-\d{8,}-\d{6}-[0-9a-f]{32}-\d{6,}"),
+    # 08/12: uma chave de um serviço fora desta lista, escrita direto no código, passou por tudo e só o Inspetor viu. Um valor escrito
+    # numa variável com nome de segredo (`RESEND_API_KEY = "re_..."`) também barra; ler do ambiente (`process.env.X`) não é valor escrito.
+    ("valor escrito numa variável de segredo", r"\b[A-Za-z0-9_]*(?i:api_?key|secret|token|password|senha|chave)[A-Za-z0-9_]*[\"']?\s*[:=]\s*[\"']"
+                                              r"(?=[^\"']*\d)(?=[^\"']*[A-Z])(?=[^\"']*[a-z])[A-Za-z0-9_\-./+=]{20,}[\"']"),  # com dígito, maiúscula e minúscula: cara de chave
     ("senha dentro de um endereço", r"\b[a-z][a-z0-9+.-]*://[^/\s:@'\"]+:[^/\s@'\"]{3,}@(?!localhost\b|127\.0\.0\.1\b|0\.0\.0\.0\b|example\.)[^\s/'\"]+"),
 ]
 # Só frases que falam da conversa com a IA, nunca do produto (um app de conversa diz "na conversa" no próprio código).
@@ -1161,8 +1240,11 @@ def segredos_do_produto():
 def achar_segredos(texto, valores=()):
     """[(linha, o tipo)] dos segredos no texto: os valores do produto e os formatos conhecidos. Nunca devolve o segredo."""
     achados = []
+    # Um valor de várias linhas (uma chave PEM) se procura por linha: cada pedaço dele é segredo (as marcas BEGIN e END, não).
+    pedacos = {p.strip() for v in valores for p in str(v).splitlines() if len(p.strip()) >= 16 and not p.strip().startswith("-----")} | {
+        v for v in valores if "\n" not in str(v)}
     for n, linha in enumerate(texto.splitlines(), 1):
-        if any(v in linha for v in valores):
+        if any(v and v in linha for v in pedacos):
             achados.append((n, "um segredo do cofre ou do .env"))
             continue
         for tipo, formato in FORMATOS_DE_SEGREDO:
@@ -1178,14 +1260,17 @@ def conferir_o_que_sobe(nomes, arquivos, fonte, head, valores):
     problemas = []
     for a in arquivos:
         caminho = os.path.join(fonte, a)
-        if a in com_aval or not os.path.isfile(caminho) or os.path.islink(caminho) or os.path.getsize(caminho) > 2000000:
+        if not os.path.isfile(caminho) or os.path.islink(caminho) or os.path.getsize(caminho) > 2000000:
             continue
         dados = open(caminho, "rb").read()
+        if com_o_aval(com_aval, a, dados):
+            continue
         if b"\0" in dados[:8000]:
             continue  # um arquivo que não é texto (uma imagem)
         texto = dados.decode("utf-8", "replace")
         for linha, tipo in achar_segredos(texto, valores)[:1]:
-            problemas.append("%s, linha %d, tem %s: tire-o do arquivo (o ATLAS o põe no cofre)" % (a, linha, tipo))
+            problemas.append("%s, linha %d, tem %s: tire-o do arquivo (o ATLAS o põe no cofre; um teste com chave falsa de propósito passa com "
+                             "`Aval: %s %s` na linha do SHIELD)" % (a, linha, tipo, a, impressao(dados)))
         if os.path.splitext(a)[1].lower() in EXTENSOES_DE_CODIGO:
             velho = set((conteudo_no(head, a) or b"").decode("utf-8", "replace").splitlines())
             for n, linha in enumerate(texto.splitlines(), 1):
@@ -1388,7 +1473,7 @@ def commitar(head, arvore, nomes, arquivos, fonte):
             return None
         versao = head + "/" + arvore
         aprovada = versao_aprovada_que_vale(versao)
-        conferir_devolucoes(nomes, arquivos, aprovada or versao)
+        conferir_devolucoes(nomes, arquivos, aprovada or versao, versao)
         if not aprovada:
             pedido = pedir_revisao(nomes, arquivos, versao)
             recusar("falta a revisão do Inspetor desta versão. Pedido de revisão: %s (o CRONOS o entrega ao Inspetor). Versão para conferir: %s" % (pedido, versao))

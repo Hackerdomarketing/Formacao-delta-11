@@ -11,6 +11,7 @@ Uso: python3 testar-esteira.py   (sai com 1 se algum caso der o resultado errado
 from __future__ import annotations
 
 import concurrent.futures
+import hashlib
 import importlib.util
 import os
 import re
@@ -373,19 +374,39 @@ def teste_que_falha(p: Path) -> tuple[bool, str]:
             and git(p, "status", "--porcelain", "--", "src/telas/inicio.js").startswith("M")), r[1]
 
 
+def aval(p: Path, arquivo: str) -> str:
+    """A linha do aval como a esteira a pede: o arquivo e a impressão do conteúdo dele agora (ou `apagado`)."""
+    caminho = p / arquivo
+    return f"Aval: {arquivo} " + (hashlib.sha256(caminho.read_bytes()).hexdigest()[:12] if caminho.is_file() else "apagado")
+
+
+def aval_vale_so_para_o_conteudo_dele(p: Path) -> tuple[bool, str]:
+    """O aval é do conteúdo exato: mudou o teste de novo depois do aval, pede aval novo; a recusa diz a linha do aval e põe a diferença em
+    `.rascunho/`, que quem dá o aval lê (08/12)."""
+    escrever(p, "testes/a.test.sh", "grep -q BO src/telas/inicio.js\n")
+    escrever(p, ".delta-11/quadro/camada-3/linhas/revisor-1.md", "Situação: encerrado\n- " + aval(p, "testes/a.test.sh") + "\n")
+    escrever(p, "testes/a.test.sh", "true\n")  # depois do aval, o teste afrouxa de vez
+    aprovar_amostra(p, {"testes/a.test.sh": "true\n"})
+    r = esteira(p, "shield", "testes/a.test.sh")
+    texto = ultima(r[1])
+    diferenca = re.search(r"diferença em (\.rascunho/\S+\.diff)", texto)
+    return (recusou(r, "sem o aval") and aval(p, "testes/a.test.sh") in texto and diferenca is not None
+            and "-grep -q BO" in (p / diferenca[1]).read_text(encoding="utf-8")), texto
+
+
 def teste_apagado_sem_aval(p: Path) -> tuple[bool, str]:
     antes = git(p, "rev-parse", "HEAD")
     (p / "testes/c.test.sh").unlink()
     r = esteira(p, "shield", "testes/c.test.sh")
-    return recusou(r, "Aval") and "testes/c.test.sh (apagado)" in ultima(r[1]) and git(p, "rev-parse", "HEAD") == antes, r[1]
+    return recusou(r, "Aval") and "testes/c.test.sh (apagado;" in ultima(r[1]) and "`Aval: testes/c.test.sh apagado`" in ultima(r[1]) and git(p, "rev-parse", "HEAD") == antes, r[1]
 
 
 def teste_apagado_com_aval(p: Path) -> tuple[bool, str]:
     (p / "testes/c.test.sh").unlink()
-    escrever(p, ".delta-11/quadro/camada-3/linhas/shield-1.md", "Situação: encerrado\n- Aval: testes/c.test.sh\n")
+    escrever(p, ".delta-11/quadro/camada-3/linhas/shield-1.md", "Situação: encerrado\n- " + aval(p, "testes/c.test.sh") + "\n")
     aprovar_amostra(p, {"testes/c.test.sh": None})
     r1 = esteira(p, "shield", "testes/c.test.sh")  # o SHIELD não se autoriza
-    escrever(p, ".delta-11/quadro/camada-3/linhas/revisor-1.md", "Situação: encerrado\n- Aval: testes/c.test.sh\n")
+    escrever(p, ".delta-11/quadro/camada-3/linhas/revisor-1.md", "Situação: encerrado\n- " + aval(p, "testes/c.test.sh") + "\n")
     r = esteira(p, "shield", "testes/c.test.sh")
     return recusou(r1, "o Revisor") and entrou(r) and no_head(p, "testes/c.test.sh") is None, r1[1] + r[1]
 
@@ -597,7 +618,7 @@ def valor_esperado_mudado(p: Path) -> tuple[bool, str]:
 
 def valor_esperado_com_aval(p: Path) -> tuple[bool, str]:
     escrever(p, "testes/a.test.sh", "grep -q BO src/telas/inicio.js\n")
-    escrever(p, ".delta-11/quadro/camada-3/linhas/revisor-1.md", "Situação: encerrado\n- Aval: testes/a.test.sh\n")
+    escrever(p, ".delta-11/quadro/camada-3/linhas/revisor-1.md", "Situação: encerrado\n- " + aval(p, "testes/a.test.sh") + "\n")
     aprovar_amostra(p, {"testes/a.test.sh": "grep -q BO src/telas/inicio.js\n"})
     r = esteira(p, "shield", "testes/a.test.sh")
     return entrou(r) and no_head(p, "testes/a.test.sh") == "grep -q BO src/telas/inicio.js\n", r[1]
@@ -606,13 +627,14 @@ def valor_esperado_com_aval(p: Path) -> tuple[bool, str]:
 def aval_do_revisor_no_caminho_pequeno(p: Path) -> tuple[bool, str]:
     """Sem enderecos.txt (produto antigo), o Aval do Revisor vale para qualquer Construtor; com territórios, só quando quem entrega é o SHIELD."""
     escrever(p, "testes/a.test.sh", "grep -q BO src/telas/inicio.js\n")
-    escrever(p, ".delta-11/quadro/camada-3/linhas/revisor-1.md", "Situação: encerrado\n- Aval: testes/a.test.sh\n")
-    escrever(p, ".delta-11/quadro/camada-3/linhas/shield-1.md", "Situação: encerrado\n- Aval: testes/a.test.sh\n")
+    escrever(p, ".delta-11/quadro/camada-3/linhas/revisor-1.md", "Situação: encerrado\n- " + aval(p, "testes/a.test.sh") + "\n")
+    escrever(p, ".delta-11/quadro/camada-3/linhas/shield-1.md", "Situação: encerrado\n- " + aval(p, "testes/a.test.sh") + "\n")
     aprovar_amostra(p, {"testes/a.test.sh": "grep -q BO src/telas/inicio.js\n"})
     r1 = esteira(p, "shield", "testes/a.test.sh")  # com territórios, o do Revisor vale para o SHIELD
     (p / ".delta-11/regras/enderecos.txt").unlink()
     escrever(p, "testes/a.test.sh", "grep -q B src/telas/inicio.js\n")
     escrever(p, ".delta-11/quadro/camada-3/linhas/shield-1.md", "Situação: encerrado\n")
+    escrever(p, ".delta-11/quadro/camada-3/linhas/revisor-1.md", "Situação: encerrado\n- " + aval(p, "testes/a.test.sh") + "\n")  # o aval é do conteúdo novo
     aprovar_amostra(p, {"testes/a.test.sh": "grep -q B src/telas/inicio.js\n"})
     r2 = esteira(p, "front", "testes/a.test.sh")
     return entrou(r1) and entrou(r2), r1[1] + r2[1]
@@ -623,7 +645,7 @@ def comandos_com_aval_do_shield_em_entrega_conjunta(p: Path) -> tuple[bool, str]
     novos = COMANDOS.replace("montar: sh montar.sh", "montar: sh montar.sh && true")
     escrever(p, "esteira-comandos.txt", novos)
     escrever(p, "testes/conjunto-novo.test.sh", "test -f dist/app.txt\n")
-    escrever(p, ".delta-11/quadro/camada-3/linhas/shield-1.md", "Situação: encerrado\n- Aval: esteira-comandos.txt\n- Entrego junto: testes/conjunto-novo.test.sh\n")
+    escrever(p, ".delta-11/quadro/camada-3/linhas/shield-1.md", "Situação: encerrado\n- " + aval(p, "esteira-comandos.txt") + "\n- Entrego junto: testes/conjunto-novo.test.sh\n")
     escrever(p, ".delta-11/quadro/camada-3/linhas/back-1.md", "Situação: encerrado\n- Entrego junto: esteira-comandos.txt\n")
     aprovar_amostra(p, {"esteira-comandos.txt": novos, "testes/conjunto-novo.test.sh": "test -f dist/app.txt\n"})
     r = esteira(p, "back,shield", "esteira-comandos.txt", "testes/conjunto-novo.test.sh")
@@ -685,7 +707,7 @@ def tirar_um_sistema_pede_aval(p: Path) -> tuple[bool, str]:
     escrever(p, "esteira-comandos.txt", COMANDOS)
     aprovar_amostra(p, {"esteira-comandos.txt": COMANDOS})
     r2 = esteira(p, "back", "esteira-comandos.txt")
-    escrever(p, ".delta-11/quadro/camada-3/linhas/shield-1.md", "Situação: encerrado\n- Aval: esteira-comandos.txt\n")
+    escrever(p, ".delta-11/quadro/camada-3/linhas/shield-1.md", "Situação: encerrado\n- " + aval(p, "esteira-comandos.txt") + "\n")
     r3 = esteira(p, "back", "esteira-comandos.txt")
     return entrou(r1) and recusou(r2, "o `sistemas:`, tirando mac") and entrou(r3), "\n".join(r[1] for r in (r1, r2, r3))
 
@@ -756,10 +778,31 @@ def segredo_nao_sobe(p: Path) -> tuple[bool, str]:
     escrever(p, "testes/chave.test.sh", f"# o token de mentira do teste\nTOKEN={falsa}\ntest -n \"$TOKEN\"\n")
     aprovar_amostra(p, {"testes/chave.test.sh": f"# o token de mentira do teste\nTOKEN={falsa}\ntest -n \"$TOKEN\"\n"})
     r2 = esteira(p, "shield", "testes/chave.test.sh")
-    escrever(p, ".delta-11/quadro/camada-3/linhas/revisor-1.md", "Situação: encerrado\n- Aval: testes/chave.test.sh\n")
+    escrever(p, ".delta-11/quadro/camada-3/linhas/revisor-1.md", "Situação: encerrado\n- " + aval(p, "testes/chave.test.sh") + "\n")
     r3 = esteira(p, "shield", "testes/chave.test.sh")
     return (recusou(r1, "tem um segredo do cofre ou do .env") and "valor-secreto-do-cofre" not in r1[1] and recusou(r2, "tem token do GitHub")
             and falsa not in r2[1] and entrou(r3)), "\n".join(r[1] for r in (r1, r2, r3))
+
+
+def segredo_de_varias_linhas_e_chave_escrita_nao_sobem(p: Path) -> tuple[bool, str]:
+    """08/12: o pedaço de um segredo de várias linhas do cofre (uma chave PEM) e a chave de um serviço escrita direto no código (a da Resend,
+    ou um valor com cara de chave numa variável de segredo) são recusados; ler a chave do ambiente entra."""
+    marca = "PRIVATE " + "KEY"  # em pedaços: escrita inteira, a varredura de segredos da publicação a tomaria por chave de verdade
+    pem = f"-----BEGIN {marca}-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC7\nq1w2e3r4t5y6u7i8o9p0aSdFgHjKl\n-----END {marca}-----\n"
+    escrever(p, ".delta-11/cofre/GITHUB_APP_CHAVE", pem)
+    codigo = "BOM 53\nconst parte = 'q1w2e3r4t5y6u7i8o9p0aSdFgHjKl';\n"
+    escrever(p, "src/telas/inicio.js", codigo)
+    aprovar_amostra(p, {"src/telas/inicio.js": codigo})
+    r1 = esteira(p, "front", "src/telas/inicio.js")
+    escrita = "BOM 54\nconst RESEND_API_KEY = \"re_" + "Ab12Cd34" + "_" + "Ef56Gh78Ij90Kl12" + "\";\n"
+    escrever(p, "src/telas/inicio.js", escrita)
+    aprovar_amostra(p, {"src/telas/inicio.js": escrita})
+    r2 = esteira(p, "front", "src/telas/inicio.js")
+    do_ambiente = "BOM 55\nconst chave = process.env.RESEND_API_KEY;\n"
+    escrever(p, "src/telas/inicio.js", do_ambiente)
+    aprovar_amostra(p, {"src/telas/inicio.js": do_ambiente})
+    r3 = esteira(p, "front", "src/telas/inicio.js")
+    return (recusou(r1, "tem um segredo do cofre ou do .env") and recusou(r2, "chave da Resend") and entrou(r3)), "\n".join(r[1] for r in (r1, r2, r3))
 
 
 def comentario_de_conversa_nao_sobe(p: Path) -> tuple[bool, str]:
@@ -1119,6 +1162,9 @@ def revisao_substituida(p: Path) -> tuple[bool, str]:
     if not marca or not recusou(resultado, "o Inspetor devolveu"):
         return False, ultima(resultado[1])
     versao = marca[1]
+    pedido = re.search(r"Pedido de revisão: (\S+)", ultima(resultado[1]))  # 08/12: a recusa por devolução deixa o pedido, com a devolução listada
+    if not pedido or "da linha inspetor-1.md" not in (p / pedido[1]).read_text(encoding="utf-8"):
+        return False, "a recusa pela devolução não deixou o pedido de revisão com a devolução listada: " + ultima(resultado[1])
     aval = "Versão aprovada: " + versao + "\n"
     escrever(p, pasta + "inspetor-2.md", aval)
     if not recusou(esteira(p, "front", arquivo), "devolveu"):
@@ -1128,8 +1174,24 @@ def revisao_substituida(p: Path) -> tuple[bool, str]:
     return entrou(resultado), ultima(resultado[1])
 
 
+def devolucao_com_o_motivo_depois_do_nome(p: Path) -> tuple[bool, str]:
+    """A devolução escrita com o motivo depois do nome do arquivo, ou em negrito, barra igual e é citada; a mais nova vem primeiro."""
+    arquivo = "src/telas/inicio.js"
+    pasta = ".delta-11/quadro/camada-3/linhas/"
+    escrever(p, arquivo, "BOM corrigido\n")
+    escrever(p, pasta + "inspetor-3.md", "**Devolver para correção:** `" + arquivo + "` (achado 1: o valor fixo ignora a escolha)\n")
+    time.sleep(0.05)
+    escrever(p, pasta + "inspetor-4.md", "Devolver para correção: " + arquivo + " (achado 2: falta o teste do vazio)\n")
+    resultado = esteira(p, "front", arquivo)
+    texto = ultima(resultado[1])
+    return (recusou(resultado, "o Inspetor devolveu") and "Pedido de revisão:" in texto
+            and texto.index("inspetor-4.md") < texto.index("inspetor-3.md")), texto
+
+
 CASOS = [
-    ("substituto confere a devolução original na versão exata", revisao_substituida),
+    ("o aval vale só para o conteúdo exato do teste: mudou depois, pede aval novo, com a diferença em .rascunho/", aval_vale_so_para_o_conteudo_dele),
+    ("substituto confere a devolução original na versão exata; a recusa pela devolução deixa o pedido de revisão, com ela listada", revisao_substituida),
+    ("a devolução com o motivo depois do nome (ou em negrito) barra igual, e a recusa cita primeiro a mais nova", devolucao_com_o_motivo_depois_do_nome),
     ("só o Inspetor aprova a versão exata (o autor e outro construtor não valem; edição pede revisão nova), e a esteira deixa o pedido de revisão", aval_da_versao_exata),
     ("a devolução do Inspetor volta o arquivo e conserva a versão anterior", revisao_devolve_arquivo),
     ("entrega simples: entra com a marca, numa cópia limpa (com o .env, sem o trabalho pela metade), instala, monta e testa; índice acertado; relato inteiro", entrega_simples),
@@ -1175,6 +1237,7 @@ CASOS = [
     ("uma camada que já passou deve o fruto (a Camada 1 sem protótipos): nada entra na 3, o SCOUT segue, a reaberta libera, e depois a próxima que deve", camada_que_passou_devendo),
     ("uma camada pulada (a 2 não existe): nada entra na 3", camada_pulada),
     ("um segredo (o do cofre, ou um token num formato conhecido) não sobe, sem mostrar o segredo; o aval do Revisor libera o do SHIELD", segredo_nao_sobe),
+    ("o pedaço de um segredo de várias linhas do cofre e a chave de um serviço escrita no código não sobem; ler do ambiente entra", segredo_de_varias_linhas_e_chave_escrita_nao_sobem),
     ("um comentário que fala da conversa não sobe; o texto da tela com `#` e o comentário sobre o código entram", comentario_de_conversa_nao_sobe),
     ("o teste do GitHub do modelo antigo (uma máquina só): RECUSOU até o BACK copiar o modelo novo", fluxo_do_github_do_modelo_antigo),
     ("`--maquinas` sem a linha `sistemas:`: RECUSOU, para o teste do GitHub parar com a frase certa", maquinas_sem_a_linha),
@@ -1371,6 +1434,12 @@ def descarta_a_copia_nova(p: Path) -> tuple[bool, str]:
     return certo, r[1]
 
 
+def copias_no_git(p: Path) -> set[str]:
+    """Os nomes das cópias que o git ainda registra (a última parte do caminho de cada uma). Pelo nome, e não por um pedaço do texto: o
+    caminho do temporário tem um nome sorteado, que às vezes contém "x1" (08/12: o caso falhava de vez em quando por isso)."""
+    return {Path(l.split()[0]).name for l in git(p, "worktree", "list").splitlines()[1:] if l.strip()}
+
+
 def copia_orfa_de_pasta_sumida(p: Path) -> tuple[bool, str]:
     """Uma cópia da esteira cuja pasta sumiu: o próximo pedido tira o sinal, o registro do git e o ramo (se ele não tem commit da candidata); um ramo com commit fica."""
     nova_copia(p, "x1")
@@ -1381,7 +1450,7 @@ def copia_orfa_de_pasta_sumida(p: Path) -> tuple[bool, str]:
     shutil.rmtree(p / COPIAS / "x2")
     r = nova_copia(p, "x3")
     certo = (entrou(r) and "tirou a cópia órfã" in r[1] and sinais_das_copias(p) == ["x3.json"] and ramos_das_copias(p) == ["worktree-x2", "worktree-x3"]
-             and "x1" not in git(p, "worktree", "list") and "x2" not in git(p, "worktree", "list") and "tem commits da candidata" in r[1])
+             and not {"x1", "x2"} & copias_no_git(p) and "tem commits da candidata" in r[1])
     return certo, r[1]
 
 
@@ -1615,7 +1684,12 @@ def padronizador_conserta_antes_da_revisao(p: Path) -> tuple[bool, str]:
     consertado = (p / "src/telas/inicio.js").read_text(encoding="utf-8") == "BOM 2\n"
     aprovar_amostra(p, {"src/telas/inicio.js": "BOM 2\n"})
     r = esteira(p, "front", "src/telas/inicio.js")
-    return (not entrou(primeira) and consertado and entrou(r) and no_head(p, "src/telas/inicio.js") == "BOM 2\n"), primeira[1] + "\n" + r[1]
+    # Na pasta principal, a caixa roda sem `--raiz` (que só aceita cópia): aqui o produto mora no temporário, onde o `--raiz` passaria, e por
+    # isso o pulso confere o comando no relato, e não só o resultado (08/12: num produto fora do temporário, o padronizar nunca rodou).
+    relatos = "\n".join(r.read_text(encoding="utf-8", errors="replace") for r in (p / ".delta-11/esteira").glob("*.log"))
+    padronizou = [l for l in relatos.splitlines() if l.startswith("$ ") and "padronizar.sh" in l]
+    return (not entrou(primeira) and consertado and entrou(r) and no_head(p, "src/telas/inicio.js") == "BOM 2\n" and padronizou
+            and not any("--raiz" in l for l in padronizou)), primeira[1] + "\n" + r[1] + "\n" + "\n".join(padronizou)
 
 
 def padronizador_que_falha_nao_recusa(p: Path) -> tuple[bool, str]:

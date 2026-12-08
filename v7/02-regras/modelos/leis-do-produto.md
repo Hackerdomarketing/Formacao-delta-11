@@ -5,7 +5,7 @@ Toda lei do produto roda onde o produto roda, ou num serviço que roda sozinho; 
 | Lei | O que trava | Camada |
 |---|---|---|
 | Esteira | Mudança que não monta, teste vermelho ou choque com a mudança de outro, conferida sobre o que já entrou mais só ela; mudança juntada fora da esteira (a automação do repositório confere de novo cada envio); teste ou publicação que roda fora da caixa do produto do motor | 2 |
-| Testes não somem | O número de testes caiu, ou um teste que já existe foi alterado, afrouxado ou marcado para pular, sem o aval do SHIELD (`Aval: <teste>` na linha dele) | 2 |
+| Testes não somem | O número de testes caiu, ou um teste que já existe foi alterado, afrouxado ou marcado para pular, sem o aval do SHIELD (`Aval: <teste> <impressão>` na linha dele, só para aquele conteúdo) | 2 |
 | Territórios | Mudança fora da pasta do território de quem a fez (com a exceção que a tabela de territórios dá) | 2 |
 | Segredo fora do código | Senha ou chave escrita no código em vez de chamada do cofre | 2 |
 | Ambiente do dono | A esteira publica cada mudança no ambiente do dono; trava publicação ao público antes do selo da Camada 4 (produto já público: vai ao público o que passou no ambiente do dono) | 2 |

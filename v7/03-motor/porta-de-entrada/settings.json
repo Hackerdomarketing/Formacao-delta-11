@@ -16,6 +16,7 @@
     "failIfUnavailable": true,
     "filesystem": {
       "allowWrite": [
+        "~/.biome",
         "~/.bun",
         "~/.cache",
         "~/.cargo/registry",
