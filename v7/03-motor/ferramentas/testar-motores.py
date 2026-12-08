@@ -184,7 +184,7 @@ def gravar_espelho(referencia: Path, de_onde: str) -> int:
         print("O pulso da trava não passou com essa trava: o espelho não foi gravado.")
         return 1
     if not de_onde:
-        commit = subprocess.run(["git", "-C", str(referencia), "rev-parse", "--short", "HEAD"], capture_output=True, text=True, encoding="utf-8").stdout.strip()
+        commit = subprocess.run(["git", "-C", str(referencia), "rev-parse", "--short", "HEAD"], capture_output=True, text=True, encoding="utf-8", errors="replace").stdout.strip()
         de_onde = "a trava do motor" + (f" do commit {commit}" if commit else "") + ", pelo tradutor do Claude Code"
     ESPELHO.parent.mkdir(parents=True, exist_ok=True)
     ESPELHO.write_text(json.dumps({
@@ -277,7 +277,7 @@ def main() -> int:
 
         def gancho(nome: str, evento: dict, *programa: str, ambiente_do_gancho: dict | None = None) -> subprocess.CompletedProcess:
             return subprocess.run([sys.executable, "-B", str(ganchos / nome), *programa], input=json.dumps(evento), capture_output=True,
-                                  text=True, env=ambiente_do_gancho or ambiente, encoding="utf-8")
+                                  text=True, env=ambiente_do_gancho or ambiente, encoding="utf-8", errors="replace")
         luz = {"agent_type": "atlas", "tool_name": "Write", "tool_input": {"file_path": str(p / ".delta-11/luz.md"), "content": "x"},
                "cwd": str(p), "session_id": "s1", "hook_event_name": "PreToolUse", "permission_mode": "default"}
         # (c) Sem o programa dito, a trava barra.
@@ -291,7 +291,7 @@ def main() -> int:
         conferir("(c) com um programa que o motor não traduz ou escrito de outro jeito (Claude-Code), a trava barra",
                  outro.returncode == 2 and "recebeu 'programa-que-o-motor-nao-traduz'" in outro.stderr and maiusculo.returncode == 2 and "recebeu 'Claude-Code'" in maiusculo.stderr,
                  f"{outro.returncode} {outro.stderr[:150]} / {maiusculo.returncode}")
-        quebrado = subprocess.run([sys.executable, "-B", str(ganchos / "trava.py")], input="isto não é json", capture_output=True, text=True, env=ambiente, encoding="utf-8")
+        quebrado = subprocess.run([sys.executable, "-B", str(ganchos / "trava.py")], input="isto não é json", capture_output=True, text=True, env=ambiente, encoding="utf-8", errors="replace")
         conferir("(c) sem o programa dito, nem o pedido é lido: barra antes", quebrado.returncode == 2 and "não diz qual programa" in quebrado.stderr)
         relogio = gancho("relogio.py", {"agent_type": "atlas", "session_id": "s1", "tool_name": "Read"})
         abertura_sem = gancho("situacao.py", {"source": "startup", "session_id": "s1"})
@@ -311,14 +311,14 @@ def main() -> int:
                  aviso.get("hookEventName") == "PostToolUse" and aviso.get("additionalContext", "").startswith("Hora agora (motor do Delta-11): "),
                  com_relogio.stdout[:200])
         # O registro do Documentador sem o programa dito: não guarda nada.
-        git = lambda *a: subprocess.run(["git", "-C", str(p), *a], capture_output=True, text=True, env=sem_git, encoding="utf-8")
+        git = lambda *a: subprocess.run(["git", "-C", str(p), *a], capture_output=True, text=True, env=sem_git, encoding="utf-8", errors="replace")
         shutil.rmtree(p / ".git")
         git("init", "-q"); git("config", "user.email", "teste@exemplo"); git("config", "user.name", "teste")
         git("add", "-A"); git("-c", "core.hooksPath=/dev/null", "commit", "-qm", "base")
         (p / ".delta-11" / "estado.md").write_text("estado\n", encoding="utf-8")
-        subprocess.run([sys.executable, "-B", str(ganchos / "guardar-registro.py")], input="{}", capture_output=True, text=True, env=ambiente, encoding="utf-8")
+        subprocess.run([sys.executable, "-B", str(ganchos / "guardar-registro.py")], input="{}", capture_output=True, text=True, env=ambiente, encoding="utf-8", errors="replace")
         sem_guardar = git("log", "--format=%s").stdout.split("\n")[0]
-        subprocess.run([sys.executable, "-B", str(ganchos / "guardar-registro.py"), PROGRAMA], input="{}", capture_output=True, text=True, env=ambiente, encoding="utf-8")
+        subprocess.run([sys.executable, "-B", str(ganchos / "guardar-registro.py"), PROGRAMA], input="{}", capture_output=True, text=True, env=ambiente, encoding="utf-8", errors="replace")
         guardou = git("log", "--format=%s").stdout.split("\n")[0]
         conferir("(c) sem o programa dito, o registro do Documentador não guarda nada; com ele, guarda", sem_guardar == "base" and guardou == "registro do Delta-11",
                  f"{sem_guardar!r} {guardou!r}")
@@ -340,7 +340,7 @@ def main() -> int:
             evento = {"agent_type": papel, "tool_name": "Edit", "cwd": str(p), "session_id": "s1", "hook_event_name": "PreToolUse",
                       "permission_mode": "auto", "tool_input": {"file_path": str(p / primeiro), "old_string": "a", "new_string": "b"}}
             return subprocess.run([sys.executable, "-B", "-c", dois, str(ganchos), str(ganchos / "trava.py"), json.dumps([str(p / m) for m in mais]), PROGRAMA],
-                                  input=json.dumps(evento), capture_output=True, text=True, env=ambiente, encoding="utf-8")
+                                  input=json.dumps(evento), capture_output=True, text=True, env=ambiente, encoding="utf-8", errors="replace")
         for nome, papel, arquivos, motivo in [
                 ("(d) dois arquivos, o segundo proibido (.git/), barra", "front", ("src/telas/a.js", ".git/config"), "não escreve em `.git/`"),
                 ("(d) dois arquivos, o primeiro proibido, barra", "front", (".git/config", "src/telas/a.js"), "não escreve em `.git/`"),

@@ -70,7 +70,7 @@ def git(raiz: Path, *args: str) -> None:
 
 
 def rodar_a_conferencia(raiz: Path, *args: str) -> tuple[int, str]:
-    feito = subprocess.run([sys.executable, "-I", "-B", str(CONFERENCIA), *args], cwd=raiz, capture_output=True, text=True, encoding="utf-8")
+    feito = subprocess.run([sys.executable, "-I", "-B", str(CONFERENCIA), *args], cwd=raiz, capture_output=True, text=True, encoding="utf-8", errors="replace")
     return feito.returncode, feito.stdout
 
 
@@ -225,8 +225,8 @@ def sem_falta(texto: str) -> bool:
 
 
 def casos_da_experiencia(base: Path) -> list[tuple[str, bool, str]]:
-    """O pulso da cerca da Experiência (M22 de 30/11 e o plano v2): o produto certo passa, e cada quebra plantada dá FALTA (ou
-    INFORMA, na camada aberta antes da atualização que trouxe a regra)."""
+    """O pulso da cerca da Experiência (M22 de 30/11 e o plano v2): o produto certo passa, e cada quebra plantada dá FALTA, também na
+    camada aberta antes da atualização que trouxe a regra (05/12); e as camadas que já passaram são conferidas pelas regras de agora."""
     resultados = []
     def caso(nome: str, mudar, quadro: str, esperado: str, certo_sem_falta: bool = False) -> None:
         raiz = produto_com_tela(base, f"tela-{len(resultados):02d}")
@@ -308,19 +308,41 @@ def casos_da_experiencia(base: Path) -> list[tuple[str, bool, str]]:
     def subiu(r: Path) -> None:
         escrever(r, ".delta-11/esteira/capturas/anterior/cliques-1.json", json.dumps({"tarefa": "Cadastrar uma encomenda", "cliques": 0}))
     caso("tarefa que subiu de cliques em relação à entrega anterior: ACHADO (informa)", subiu, "camada-3", "subiu de 0 para 1 cliques")
-    def transicao(r: Path) -> None:
-        escrever(r, ".delta-11/motor/VERSAO", json.dumps({"regras_de_tela_desde": "2026-12-02T12:00:00"}))
+    def camada_atualizada(r: Path) -> None:  # o projeto que estava no meio quando a regra chegou (antes, só INFORMA)
         (r / ".delta-11/experiencia/fluxo.md").unlink()
-        (r / ".delta-11/esteira/capturas/versao.txt").unlink()
         escrever(r, ".delta-11/luz/amostras/clara/src/telas/Telas.tsx", "export const Inicio = () => <main />;\n")
-    caso("transição: camada aberta antes da atualização que trouxe as regras novas: INFORMA, não FALTA", transicao, "camada-2",
-         "INFORMA: a Experiência sem .delta-11/experiencia/fluxo.md", True)
-    caso("transição: na Camada 3, também aberta depois, a regra nova vale (FALTA)", transicao, "camada-3", "FALTA: a Experiência sem .delta-11/experiencia/fluxo.md")
-    caso("transição: na Camada 1, aberta antes, a direção sem tela marcada só informa", transicao, "camada-1",
-         "INFORMA: a direção clara sem nenhuma tela marcada", True)
-    caso("transição: a regra antiga (a cara do produto) continua FALTA numa camada aberta antes", lambda r: (transicao(r), escrever(r, ".delta-11/luz.md", "# Luz\n6. **O tipo e o prazo:** site.\n")),
-         "camada-1", "FALTA: a Luz de um produto com tela sem a seção")
+    caso("05/12: toda regra vale inteira, também para a camada aberta antes da atualização que a trouxe (FALTA, não INFORMA)", camada_atualizada,
+         "camada-2", "FALTA: a Experiência sem .delta-11/experiencia/fluxo.md")
+    caso("05/12: na Camada 1, a direção sem tela marcada falta, também no projeto que estava no meio", camada_atualizada, "camada-1",
+         "FALTA: a direção clara sem nenhuma tela marcada")
+    caso("05/12: a Camada 1 sem nenhum protótipo falta (antes, sem a pasta das direções, nada era dito)",
+         lambda r: [shutil.rmtree(d) for d in (r / ".delta-11/luz/amostras").iterdir() if d.is_dir() and d.name != "node_modules"],
+         "camada-1", "FALTA: 0 direção(ões) na amostra")
+    conferencia = carregar_a_conferencia()
+    def devendo(nome: str, mudar, esperado) -> None:
+        raiz = produto_com_tela(base, f"devendo-{len(resultados):02d}")
+        for numero in (1, 2, 3):
+            escrever(raiz, f".delta-11/quadro/camada-{numero}/quadro.md", "# Quadro\n\nSituação: " + ("aberto" if numero == 3 else "selado") + "\n")
+        mudar(raiz)
+        achado = conferencia.camadas_que_devem(raiz)
+        resultados.append((nome, esperado(achado), repr(achado)))
+    devendo("as camadas que já passaram, certas: nada deve", lambda r: None, lambda a: a == [])
+    devendo("a Camada 1 que passou sem protótipos deve (o projeto atualizado de uma versão anterior)",
+            lambda r: [shutil.rmtree(d) for d in (r / ".delta-11/luz/amostras").iterdir() if d.is_dir() and d.name != "node_modules"],
+            lambda a: len(a) == 1 and a[0][0] == 1 and any("protótipos" in f for f in a[0][1])
+            and "luz-do-produto.md" in conferencia.dizer_o_que_devem(a))
+    devendo("a Camada 2 pulada deve (nunca foi feita nesta versão)", lambda r: shutil.rmtree(r / ".delta-11/quadro/camada-2"),
+            lambda a: [n for n, _ in a] == [2] and "nunca foi feita" in a[0][1][0])
+    devendo("reaberta e certa de novo, a Camada 1 não deve: vale a última reabertura",
+            lambda r: escrever(r, ".delta-11/quadro/camada-1-r1/quadro.md", "# Quadro\n\nSituação: selado\n"), lambda a: a == [])
     return resultados
+
+
+def carregar_a_conferencia():
+    especificacao = importlib.util.spec_from_file_location("conferencia_do_pulso", MOTOR / "ganchos" / "conferencia.py")
+    modulo = importlib.util.module_from_spec(especificacao)
+    especificacao.loader.exec_module(modulo)
+    return modulo
 
 
 def carregar_a_caixa():
@@ -411,9 +433,12 @@ def main() -> int:
         print(f"PULSO DA CONFERÊNCIA FALHOU — {len(erros)}: " + "; ".join(erros))
         return 1
     print("PULSO DA CONFERÊNCIA OK — o programa vê o tamanho das regras, os territórios, a esteira da camada, o teste vermelho recusado, "
-          "o que ficou fora da esteira, o quadro parado, o rascunho e a comparação do estado, o PESOU MAIS, os tamanhos, o \"sem depois\", a Experiência de um produto com tela (as direções da Camada 1, as tarefas e o fluxo, as telas marcadas no código, o telas.json, as fotos da última versão, os cliques e a transição das regras novas) e o recorte do fruto das 7 camadas.")
+          "o que ficou fora da esteira, o quadro parado, o rascunho e a comparação do estado, o PESOU MAIS, os tamanhos, o \"sem depois\", a Experiência de um produto com tela (as direções da Camada 1, as tarefas e o fluxo, as telas marcadas no código, o telas.json, as fotos da última versão, os cliques, a regra nova valendo inteira e as camadas que já passaram conferidas pelas regras de agora) e o recorte do fruto das 7 camadas.")
     return 0
 
 
 if __name__ == "__main__":
+    for fluxo in (sys.stdout, sys.stderr):  # a saída em UTF-8 em qualquer sistema (com -I, o Windows ignora o PYTHONUTF8 e escreveria na página de código dele)
+        if hasattr(fluxo, "reconfigure"):  # sem saída (uma tarefa sem janela), não há o que mudar
+            fluxo.reconfigure(encoding="utf-8")
     sys.exit(main())

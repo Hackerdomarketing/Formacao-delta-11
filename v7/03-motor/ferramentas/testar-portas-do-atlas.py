@@ -55,7 +55,7 @@ def main() -> int:
         (fora / "importante.txt").write_text("não pode sumir\n", encoding="utf-8")
 
         def portas(*argumentos: str, extra: dict | None = None) -> subprocess.CompletedProcess:
-            return subprocess.run([sys.executable, "-I", "-B", str(PORTAS), *argumentos], capture_output=True, text=True, encoding="utf-8", cwd=produto,
+            return subprocess.run([sys.executable, "-I", "-B", str(PORTAS), *argumentos], capture_output=True, text=True, encoding="utf-8", errors="replace", cwd=produto,
                                   env={**ambiente, **(extra or {})})
 
         # ---------- o disco ----------

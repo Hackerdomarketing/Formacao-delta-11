@@ -62,7 +62,7 @@ DOIS_DIAS = 2 * 24 * 3600
 # ───────────── ferramentas do pulso ─────────────
 
 def git(pasta: Path, *args: str) -> subprocess.CompletedProcess:
-    return subprocess.run(["git", "-C", str(pasta), *args], capture_output=True, text=True, env=AMBIENTE, encoding="utf-8")
+    return subprocess.run(["git", "-C", str(pasta), *args], capture_output=True, text=True, env=AMBIENTE, encoding="utf-8", errors="replace")
 
 
 def git_de_mentira(pasta: Path, *args: str) -> subprocess.CompletedProcess:
@@ -329,7 +329,7 @@ class Rodada:
         return {**AMBIENTE, "DELTA11_REGISTRY": str(self.registro), **self.marcas, **(extra or {})}
 
     def passar(self, pasta: Path, *opcoes: str, extra: dict | None = None) -> subprocess.CompletedProcess:
-        return subprocess.run([sys.executable, "-B", str(INSTALAR), "--passar-do-v6", str(pasta), *opcoes], capture_output=True, text=True, env=self.ambiente(extra), encoding="utf-8")
+        return subprocess.run([sys.executable, "-B", str(INSTALAR), "--passar-do-v6", str(pasta), *opcoes], capture_output=True, text=True, env=self.ambiente(extra), encoding="utf-8", errors="replace")
 
     def digital_de_tudo(self) -> str:
         return digital(self.base)
@@ -350,7 +350,7 @@ def preparar_marcas(tmp: Path, falhas_do_preparo: list[str]) -> dict[str, str]:
     if instalador.esteira_ja_provada():
         marcas["DELTA11_PULSO_DA_ESTEIRA_FEITO"] = str(externa)
     else:
-        esteira = subprocess.run([sys.executable, "-I", "-B", str(MOTOR / "ferramentas" / "testar-esteira.py")], capture_output=True, text=True, env=AMBIENTE, encoding="utf-8")
+        esteira = subprocess.run([sys.executable, "-I", "-B", str(MOTOR / "ferramentas" / "testar-esteira.py")], capture_output=True, text=True, env=AMBIENTE, encoding="utf-8", errors="replace")
         if esteira.returncode != 0:
             falhas_do_preparo.append("o pulso da esteira não passou: " + esteira.stdout.strip()[-200:])
         marca = tmp / ".pulso-da-esteira-passou"
@@ -360,7 +360,7 @@ def preparar_marcas(tmp: Path, falhas_do_preparo: list[str]) -> dict[str, str]:
         marcas["DELTA11_PULSO_DO_MOTOR_FEITO"] = os.environ["DELTA11_PULSO_DO_MOTOR_FEITO"]
     else:
         for script, opcao in (("montar-agentes.py", ["--conferir"]), ("testar-trava.py", []), ("testar-tela-do-app.py", ["--sem-janela"])):
-            feito = subprocess.run([sys.executable, "-B", str(MOTOR / "ferramentas" / script), *opcao], capture_output=True, text=True, env=AMBIENTE, encoding="utf-8")
+            feito = subprocess.run([sys.executable, "-B", str(MOTOR / "ferramentas" / script), *opcao], capture_output=True, text=True, env=AMBIENTE, encoding="utf-8", errors="replace")
             if feito.returncode != 0:
                 falhas_do_preparo.append(f"o pulso {script} não passou: " + feito.stdout.strip()[-200:])
         marca = tmp / ".pulso-do-motor-passou"
@@ -530,7 +530,7 @@ def main() -> int:
                      and ".claude/worktrees" not in lista and "prunable" not in lista and "worktree-agent-suja" in ramos and "worktree-agent-limpa" in ramos, lista + str(ramos))
             todo = git(projeto, "log", "--all", "--format=%H", "--", ".env", "config/credentials.json").stdout.strip()
             conteudo = subprocess.run(["git", "-C", str(projeto), "grep", "-l", "segredo-de-mentira", *git(projeto, "rev-list", "--all").stdout.split()],
-                                      capture_output=True, text=True, env=AMBIENTE, encoding="utf-8").stdout.strip()
+                                      capture_output=True, text=True, env=AMBIENTE, encoding="utf-8", errors="replace").stdout.strip()
             conferir("os segredos (.env e config/credentials.json, na pasta e na cópia) não entraram em nenhum commit (git log --all e git grep em todo o histórico vazios)",
                      not todo and not conteudo and git(projeto, "check-ignore", "-q", ".env").returncode == 0 and git(projeto, "check-ignore", "-q", "config/credentials.json").returncode == 0
                      and git(projeto, "check-ignore", "-q", ".env.example").returncode != 0, todo + conteudo)
@@ -634,12 +634,12 @@ def main() -> int:
             projeto = passado["pasta"]
             registro = sb / "registro.json"
             registro.write_text(json.dumps({"version": "6.4", "source": str(fonte), "projects": [str(projeto), str(isca)]}), encoding="utf-8")
-            ambiente = {**AMBIENTE, "HOME": str(casa), "DELTA11_REGISTRY": str(registro), "DELTA11_SEARCH_PATHS": str(busca)}
+            ambiente = {**AMBIENTE, "HOME": str(casa), "USERPROFILE": str(casa), "DELTA11_REGISTRY": str(registro), "DELTA11_SEARCH_PATHS": str(busca)}
             antes = digital(projeto)
-            seco = subprocess.run(["bash", str(fonte / "sincronizar.sh"), "--dry-run"], capture_output=True, text=True, env=ambiente, encoding="utf-8")
+            seco = subprocess.run(["bash", str(fonte / "sincronizar.sh"), "--dry-run"], capture_output=True, text=True, env=ambiente, encoding="utf-8", errors="replace")
             conferir("sincronizar.sh --dry-run: pula o projeto passado ('é produto do Delta-11 v7') e não muda nada nele", "passagem-com-git — é produto do Delta-11 v7" in seco.stdout + seco.stderr
                      and digital(projeto) == antes, (seco.stdout + seco.stderr)[-500:])
-            real = subprocess.run(["bash", str(fonte / "sincronizar.sh")], capture_output=True, text=True, env=ambiente, encoding="utf-8")
+            real = subprocess.run(["bash", str(fonte / "sincronizar.sh")], capture_output=True, text=True, env=ambiente, encoding="utf-8", errors="replace")
             conferir("sincronizar.sh (rodada real): não toca no projeto passado (impressão digital igual), mas sincroniza o projeto v6 de isca (prova de que ele rodou)",
                      digital(projeto) == antes and (isca / "CLAUDE.md").is_file(), (real.stdout + real.stderr)[-500:])
         seguro("o sincronizador", caso_sincronizador)
@@ -652,7 +652,7 @@ def main() -> int:
             def trava(papel: str, ferramenta: str, arquivo: Path) -> tuple[int, str]:
                 pedido = {"tool_name": ferramenta, "tool_input": {"file_path": str(arquivo), "content": "x"}, "cwd": str(projeto), "session_id": "s", "agent_type": papel}
                 feito = subprocess.run([sys.executable, str(projeto / ".claude/hooks/delta-11/trava.py"), PROGRAMA], input=json.dumps(pedido), capture_output=True, text=True,
-                                       env={**AMBIENTE, "CLAUDE_PROJECT_DIR": str(projeto)}, encoding="utf-8")
+                                       env={**AMBIENTE, "CLAUDE_PROJECT_DIR": str(projeto)}, encoding="utf-8", errors="replace")
                 return feito.returncode, feito.stderr
             barrados = [p for p in ("atlas", "arquiteto", "cronos", "documentador", "front", "back", "scout", "selador", "destruidor")
                         if not (trava(p, "Write", ponto)[0] == 2 and "não escreve em" in trava(p, "Write", ponto)[1])]
@@ -669,7 +669,7 @@ def main() -> int:
 
             def abertura() -> str:
                 return subprocess.run([sys.executable, "-B", str(projeto / ".claude/hooks/delta-11/situacao.py"), PROGRAMA], input="{}", capture_output=True, text=True,
-                                      env={**AMBIENTE, "CLAUDE_PROJECT_DIR": str(projeto)}, encoding="utf-8").stdout
+                                      env={**AMBIENTE, "CLAUDE_PROJECT_DIR": str(projeto)}, encoding="utf-8", errors="replace").stdout
             sem_luz = abertura()
             conferir("o aviso de abertura (claude-code) mostra o texto do ponto de partida quando não há .delta-11/luz.md", FRASE_DA_ABERTURA in sem_luz, sem_luz[-500:])
             (projeto / ".delta-11/luz.md").write_text("# A Luz\n", encoding="utf-8")
@@ -678,7 +678,7 @@ def main() -> int:
             outro = rodada.base / "abertura-sem-gaveta"
             (outro / ".delta-11").mkdir(parents=True)
             sem_gaveta = subprocess.run([sys.executable, "-B", str(projeto / ".claude/hooks/delta-11/situacao.py"), PROGRAMA], input="{}", capture_output=True, text=True,
-                                        env={**AMBIENTE, "CLAUDE_PROJECT_DIR": str(outro)}, encoding="utf-8").stdout
+                                        env={**AMBIENTE, "CLAUDE_PROJECT_DIR": str(outro)}, encoding="utf-8", errors="replace").stdout
             conferir("e não mostra num produto que nunca teve o Delta-11 antigo (sem a gaveta)", "veio do Delta-11 antigo" not in sem_gaveta)
         seguro("o aviso de abertura", caso_abertura)
 
@@ -741,7 +741,7 @@ def main() -> int:
             conferir("o relato traz a receita de volta (um bloco de comandos só de git)", bool(receita) and "anterior-v6" not in (receita.group(1) if receita else "x"), relato[-600:])
             if not receita:
                 return
-            rodou = subprocess.run(["sh", "-ec", receita.group(1)], cwd=projeto, capture_output=True, text=True, env=AMBIENTE, encoding="utf-8")
+            rodou = subprocess.run(["sh", "-ec", receita.group(1)], cwd=projeto, capture_output=True, text=True, env=AMBIENTE, encoding="utf-8", errors="replace")
             depois = lista_de_arquivos(projeto)
             # o que o git do projeto ignorava (rascunhos e registros da versão antiga) e os segredos das cópias saíram de vez com a substituição
             fora_do_git = (".delta-11/scratch/", ".delta-11/evidencias/", ".delta-11/logs/", ".delta-11/ativacoes/")
@@ -789,7 +789,7 @@ def main() -> int:
             casa = Path(CASA_DE_MENTIRA)
             (casa / ".delta-11" / "produtos").unlink(missing_ok=True)  # os projetos dos casos de cima ficam em outra pasta: a lista começa só com os deste caso
             moderno = casa / "Documents" / "VSCODE" / "produto-moderno"
-            instalado = subprocess.run([sys.executable, "-B", str(INSTALAR), str(moderno)], capture_output=True, text=True, env=rodada.ambiente(), encoding="utf-8")
+            instalado = subprocess.run([sys.executable, "-B", str(INSTALAR), str(moderno)], capture_output=True, text=True, env=rodada.ambiente(), encoding="utf-8", errors="replace")
             conferir("(computador) um produto v7 de mentira instala na casa de mentira", instalado.returncode == 0, saida(instalado)[-400:])
             gaveta = moderno / ".delta-11" / "anterior-v6"
             escrever(gaveta, "PONTO-DE-PARTIDA.md", "# Ponto de partida\n\n(e mais 3 no quadro antigo, em `.delta-11/anterior-v6/kanban.md`)\n")
@@ -810,14 +810,14 @@ def main() -> int:
             escrever(casa, ".delta-11-registry.json", '{"version": "6.2", "projects": []}\n')
             escrever(casa, "Delta-11-copias-antes-do-v7/produto-2026-11-09.tar.gz", "sobra\n")
             ambiente = rodada.ambiente({"DELTA11_PULSO_VARREDURA": "1"})
-            sem_pode = subprocess.run([sys.executable, "-B", str(INSTALAR), "--atualizar", str(moderno)], capture_output=True, text=True, env=ambiente, encoding="utf-8",
+            sem_pode = subprocess.run([sys.executable, "-B", str(INSTALAR), "--atualizar", str(moderno)], capture_output=True, text=True, env=ambiente, encoding="utf-8", errors="replace",
                                       stdin=subprocess.DEVNULL)
             texto = saida(sem_pode)
             conferir("(computador) sem teclado e sem --pode: mostra a lista (os dois projetos, as sobras e o que não mexe) e não muda nada",
                      sem_pode.returncode == 3 and "NADA FOI FEITO AINDA" in texto and str(moderno) in texto and str(antigo) in texto and "passar do Delta-11 antigo" in texto
                      and "backups" in texto and "Delta-11-copias-antes-do-v7" in texto and "cópia do próprio Delta-11" in texto and "nao-procuro" not in texto
                      and gaveta.is_dir() and (casa / ".delta-11/backups").is_dir() and (antigo / ".delta-11/kanban.md").is_file(), texto[-900:])
-            feito = subprocess.run([sys.executable, "-B", str(INSTALAR), "--atualizar", str(moderno), "--pode"], capture_output=True, text=True, env=ambiente, encoding="utf-8",
+            feito = subprocess.run([sys.executable, "-B", str(INSTALAR), "--atualizar", str(moderno), "--pode"], capture_output=True, text=True, env=ambiente, encoding="utf-8", errors="replace",
                                    stdin=subprocess.DEVNULL)
             texto = saida(feito)
             lista = (casa / ".delta-11/produtos").read_text(encoding="utf-8").splitlines() if (casa / ".delta-11/produtos").is_file() else []

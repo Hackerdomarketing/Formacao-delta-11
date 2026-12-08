@@ -67,23 +67,30 @@ def carregar_sistemas():
 
 
 SISTEMAS = carregar_sistemas()
-# A caixa do produto é a do Mac (o sandbox-exec); a gaveta do Mac guarda o perfil e a conferência "já estou preso numa caixa".
+# A caixa do produto é a do Mac (o sandbox-exec) e, desde 05/12, a do Linux (o bubblewrap); cada gaveta guarda a dela e a conferência
+# "já estou preso numa caixa". No Windows não há caixa do produto: a esteira roda o comando no PowerShell, e o terminal é o cercado.
 MAC = SISTEMAS.carregar("mac")
+LINUX = SISTEMAS.carregar("linux") if SISTEMAS.qual() == "linux" else None
+
+
+def automacao_no_github() -> bool:
+    """A máquina do teste do GitHub: a esteira, só no modo `--automacao`, põe DELTA11_AUTOMACAO=1, e o GitHub põe GITHUB_ACTIONS=true.
+    Precisa das duas. Nenhum agente chega a elas: a trava só deixa passar `sh esteira` sozinho na linha, sem variável na frente."""
+    return os.environ.get("DELTA11_AUTOMACAO") == "1" and os.environ.get("GITHUB_ACTIONS") == "true"
 
 
 def conferir_o_sistema_da_pasta(principal: Path) -> None:
     """A pasta diz em que sistema foi instalada (`sistema:` em .delta-11/motor/VERSAO). Se não é o deste computador (a pasta foi copiada
     de um Mac para um Windows, por exemplo), recusa: falha fechada. Pasta sem o campo (instalada antes dele) não tem o que comparar.
-    A única passagem é a máquina Linux: o instalador recusa o Linux, então nenhum produto mora num Linux, e o único Linux que abre um
-    produto do Delta-11 é a máquina da automação do repositório (o GitHub), que roda `sh esteira --automacao` num produto instalado no
-    Mac ou no Windows. Por isso a automação funciona assim que o BACK liga o remoto, sem opção do instalador e sem variável de ambiente."""
+    A única passagem é o teste do GitHub (a automação do repositório), que roda `sh esteira --automacao` numa máquina de cada sistema da
+    linha `sistemas:` (05/12), seja qual for o sistema em que o dono instalou: ver `automacao_no_github`."""
+    if automacao_no_github():
+        return
     try:
         gravado = json.loads((principal / ".delta-11" / "motor" / "VERSAO").read_text(encoding="utf-8")).get("sistema")
     except (OSError, ValueError, AttributeError):
         return
     if not isinstance(gravado, str) or not gravado or gravado == SISTEMAS.qual():
-        return
-    if SISTEMAS.qual() == "linux":
         return
     sair(f"esta pasta foi instalada em outro sistema ({gravado}); rode o instalador com --atualizar")
 
@@ -220,7 +227,7 @@ def main() -> None:
         raiz_pedida, args = Path(args[1]).resolve(), args[2:]
     if not args:
         sair("falta o comando. Uso: python3 -I -B .claude/hooks/delta-11/caixa-do-produto.py <comando> [argumentos...]")
-    preso = MAC.preso_em_outra_caixa()
+    preso = (LINUX or MAC).preso_em_outra_caixa()
     if os.environ.get(DENTRO) == "1" and preso:
         if raiz_pedida:
             os.chdir(raiz_pedida)
@@ -267,8 +274,24 @@ def main() -> None:
         if not (no_temporario or (raiz_pedida.parent == copias and raiz_pedida.is_dir())):
             sair(f"--raiz só aceita a cópia de uma candidata (`.claude/worktrees/<cópia>`) ou uma cópia no temporário (a da esteira); recebeu {raiz_pedida}.")
         raiz = raiz_pedida
+    if LINUX is not None and not automacao_no_github():
+        if preso:
+            sair(PRESO)
+        motivo = LINUX.motivo_sem_caixa()
+        if motivo:
+            sair(f"sem a caixa do Linux, nada roda ({motivo}).")
+        try:
+            declara_ambiente = bool(MAC.ambiente_do_dono(raiz, olhar, criar=False))
+        except MAC.Recusa:
+            declara_ambiente = True
+        if declara_ambiente:
+            sair("`ambiente:` é do app de Mac: no Linux, o produto grava só na pasta dele (e o publicar, pelo que a montagem gera).")
+        mapa = json.loads((principal / ".claude" / "hooks" / "delta-11" / "lugares.json").read_text(encoding="utf-8"))
+        caixa = LINUX.comando_da_caixa(raiz, principal, git, olhar, [], mapa=mapa, caches=caches_liberados(principal), temporarios=temporarios(),
+                                       ataque=e_copia_de_ataque(raiz))
+        sys.exit(subprocess.run([*caixa, *args], cwd=raiz if raiz_pedida else os.getcwd(), env={**os.environ, DENTRO: "1"}).returncode)
     if not MAC.tem_sandbox_exec():
-        # Fora do Mac (a automação do repositório): a máquina da automação é descartável e não guarda cofre nem conversas.
+        # A máquina do teste do GitHub (a automação do repositório): descartável, não guarda cofre nem conversas.
         print("caixa do produto: sem sandbox-exec nesta máquina; rodando sem a caixa (só vale fora do computador do dono).", file=sys.stderr)
         os.chdir(raiz)
         SISTEMAS.gaveta().substituir_processo(args)
@@ -285,4 +308,7 @@ def main() -> None:
 
 
 if __name__ == "__main__":
+    for fluxo in (sys.stdout, sys.stderr):  # a saída em UTF-8 em qualquer sistema (com -I, o Windows ignora o PYTHONUTF8 e escreveria na página de código dele)
+        if hasattr(fluxo, "reconfigure"):  # sem saída (uma tarefa sem janela), não há o que mudar
+            fluxo.reconfigure(encoding="utf-8")
     main()

@@ -69,13 +69,14 @@ ESTEIRA = MOTOR / "esteira" / "esteira"  # o sh curto da raiz do produto
 ESTEIRA_PYTHON = MOTOR / "esteira" / "esteira.py"  # o programa: vai para .claude/hooks/delta-11/, ao lado da trava
 COMANDOS_DA_ESTEIRA = "esteira-comandos.txt"
 MODELO_DOS_COMANDOS = """# Os comandos do produto para a esteira do motor (do BACK; o formato: .delta-11/motor/modelos/esteira.md).
-# Enquanto não houver as linhas `testar:` e `testes:`, a esteira recusa toda entrega. Um exemplo, para um site em Node:
+# Enquanto não houver as linhas `testar:`, `testes:` e `sistemas:`, a esteira recusa toda entrega. Um exemplo, para um site em Node:
 # instalar: npm ci
 # montar: npm run build
 # testar: npm test
 # testes: tests/ *.test.js
 # publicar: npx wrangler pages deploy dist
 # fluxo-principal: node tests/fluxo-principal.mjs
+# sistemas: linux
 """
 # O pulso do instalador roda o pulso da esteira uma vez e deixa esta marca (com a impressão digital da esteira e do
 # pulso dela) para as instalações dele não o repetirem; a variável sozinha não pula nada.
@@ -653,7 +654,10 @@ def avisar(texto, marca):  # uma vez por motivo: o lançador não tem a gaveta d
     if os.path.exists(sinal):
         return
     open(sinal, 'w').close()
-    subprocess.run(['/usr/bin/osascript', '-e', 'on run argv', '-e', 'display notification (item 1 of argv) with title "Delta-11"', '-e', 'end run', texto], timeout=30)
+    if sys.platform == 'darwin':
+        subprocess.run(['/usr/bin/osascript', '-e', 'on run argv', '-e', 'display notification (item 1 of argv) with title "Delta-11"', '-e', 'end run', texto], timeout=30)
+    else:  # o Linux (05/12): a notificação da área de trabalho
+        subprocess.run(['notify-send', '--app-name=Delta-11', 'Delta-11', texto], timeout=30)
 
 
 def tirar_tudo():
@@ -666,7 +670,14 @@ def tirar_tudo():
         os.rmdir(os.path.dirname(registro))
     except OSError:
         pass
-    subprocess.run(['/bin/launchctl', 'bootout', 'gui/%d/%s' % (os.getuid(), nome)])
+    if sys.platform == 'darwin':
+        subprocess.run(['/bin/launchctl', 'bootout', 'gui/%d/%s' % (os.getuid(), nome)])
+    else:  # o Linux: desliga o temporizador e tira o serviço dele
+        subprocess.run(['systemctl', '--user', 'disable', '--now', nome + '.timer'])
+        try:
+            os.remove(ficha[:-len('.timer')] + '.service')
+        except OSError:
+            pass
 
 
 try:
@@ -734,9 +745,10 @@ def ligar_o_vigia_de_fora(destino: Path, programa: str) -> None:
         return
     minutos = int(json.loads((MOTOR / "agentes" / "lugares.json").read_text(encoding="utf-8"))["vigia_de_fora_intervalo_minutos"])
     nome = gaveta.nome_do_vigia(destino)
-    registro = Path.home() / "Library" / "Logs" / "delta-11" / f"{nome}.log"
+    pasta_dos_registros = Path.home() / "Library" / "Logs" if sys.platform == "darwin" else Path.home() / ".local" / "state"  # o Linux: o lugar do estado do usuário
+    registro = pasta_dos_registros / "delta-11" / f"{nome}.log"
     registro.parent.mkdir(parents=True, exist_ok=True)
-    ficha = gaveta.PASTA_DOS_LIGADOS / f"{nome}.plist"
+    ficha = gaveta.PASTA_DOS_LIGADOS / f"{nome}{getattr(gaveta, 'SUFIXO_DA_FICHA', '.plist')}"
     ganchos = destino / ".claude" / "hooks" / "delta-11"
     comando = [python_estavel(), "-I", "-B", "-c", LANCADOR_DO_VIGIA, str(destino.resolve()), programa, nome, str(ficha), str(registro),
                impressao_dos_ganchos(ganchos)]
@@ -1186,10 +1198,6 @@ def marcar_versao(destino: Path, atualizar: bool, programa: str, ia: str, portas
     # se a pasta foi copiada para outro sistema, os dois discordam e a caixa do produto recusa, mandando rodar o instalador com --atualizar.
     marca = {"delta11": "v7", "id": id_e_chave_do_produto(destino), "motor": programa, "portas": portas or [programa], "ia": ia, "sistema": sistemas_do_motor().qual(), "motor_commit": commit, "motor_com_mudanca_nao_guardada": sujo, "fonte": str(FONTE_V7),
              "instalado_em": datetime.datetime.now().isoformat(timespec="seconds"), "atualizacao": atualizar}
-    # A transição das regras de tela (passo 0 do plano v2 de 30/11): a data da primeira instalação ou atualização com elas; as seguintes a
-    # mantêm. A conferência dá FALTA só nas camadas abertas depois dela; nas abertas antes, INFORMA.
-    anterior = ler_json(destino / ".delta-11" / "motor" / "VERSAO") if (destino / ".delta-11" / "motor" / "VERSAO").is_file() else {}
-    marca["regras_de_tela_desde"] = anterior.get("regras_de_tela_desde") if isinstance(anterior.get("regras_de_tela_desde"), str) else marca["instalado_em"]
     if automacao or (atualizar and automacao_da_pasta(destino) and not sem_automacao):  # só o dono, na instalação, liga o modo; a atualização o mantém (`--sem-automacao` o desliga)
         marca["automacao"] = "sim"
     (destino / ".delta-11" / "motor" / "VERSAO").write_text(json.dumps(marca, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
@@ -1402,25 +1410,38 @@ def recusar_sistema_sem_caixa() -> None:
     """Só o Mac, o Linux e o Windows têm cercado. No Windows (Etapa 3W) o cercado é o do Delta-11, conferido por
     `conferir_o_windows`; outro sistema recusa antes de mexer em qualquer coisa."""
     if platform.system() not in ("Darwin", "Linux", "Windows"):
-        erro("o v7 não roda neste sistema: ele roda no Mac e no Windows. Neste computador, continue no Delta-11 v6.4.1, que está no "
+        erro("o v7 não roda neste sistema: ele roda no Mac, no Windows e no Linux. Neste computador, continue no Delta-11 v6.4.1, que está no "
              "ramo `v6` da Formação (na pasta da Formação: `git switch v6` e depois `bash novo-projeto.sh <pasta>`).")
 
 
-# Etapa 3-nova — o Linux sai. O Delta-11 v7 roda no Mac e no Windows (direto, fora do WSL). Num Linux, no WSL1 ou no WSL2 o instalador recusa, antes de mexer
-# em qualquer coisa. A recusa vale só para INSTALAR: a automação do repositório (esteira-automacao.yml) roda numa máquina Linux do GitHub, mas não chama este
-# programa; ela roda `sh esteira --automacao` num produto que o dono instalou no Mac, e isso segue como está.
-FRASE_DO_LINUX = "o Delta-11 v7 roda no Mac e no Windows; neste computador (Linux), ele não instala."
-FRASE_DO_WSL = ("o Delta-11 v7 roda no Mac e no Windows; neste computador (WSL{versao}), ele não instala. No Windows, o Delta-11 roda direto no Windows, "
-                "fora do WSL: instale e abra o produto pelo Windows, não por dentro do WSL.")
+# O Linux entra (05/12): o Delta-11 v7 roda no Mac, no Windows (direto, fora do WSL) e no Linux. O WSL1 e o WSL2 continuam recusados, antes de
+# mexer em qualquer coisa: no Windows, o Delta-11 roda direto no Windows. No Linux, a caixa de areia é o bubblewrap (a do Claude Code e a do
+# Delta-11), com o `socat` que o Claude Code pede: sem os dois, ou com o bubblewrap fechado pelo sistema, o instalador para e diz o comando.
+FRASE_DO_WSL = ("o Delta-11 v7 roda no Mac, no Windows e no Linux; neste computador (WSL{versao}), ele não instala. No Windows, o Delta-11 roda direto no "
+                "Windows, fora do WSL: instale e abra o produto pelo Windows, não por dentro do WSL.")
 
 
-def recusar_linux_e_wsl() -> None:
-    """Recusa o Linux, o WSL1 e o WSL2 com uma frase simples, antes de mexer em qualquer coisa. Não toca no Windows nem no Mac."""
+def recusar_o_wsl_e_conferir_o_linux() -> None:
+    """Recusa o WSL1 e o WSL2 com uma frase simples; no Linux, confere a caixa de areia (o bubblewrap e o `socat`) com um teste de verdade.
+    Não toca no Windows nem no Mac."""
     sistema = sistemas_do_motor().qual()
-    if sistema == "linux":
-        erro(FRASE_DO_LINUX)
     if sistema in ("wsl1", "wsl2"):
         erro(FRASE_DO_WSL.format(versao=sistema[-1]))
+    if sistema != "linux":
+        return
+    linux = sistemas_do_motor().carregar("linux")
+    motivo = linux.motivo_sem_caixa()
+    if not motivo and not shutil.which("socat"):
+        motivo = linux.SEM_BWRAP.replace("o bubblewrap (`bwrap`)", "o `socat`, que a caixa de areia do Claude Code usa no Linux")
+    if motivo:
+        erro(f"no Linux, o Delta-11 precisa da caixa de areia antes de instalar: {motivo}. Depois, rode o instalador de novo.")
+    mapa = json.loads((MOTOR / "agentes" / "lugares.json").read_text(encoding="utf-8"))
+    falhou = [nome for nome, certo, _ in linux.teste_de_verdade(mapa) if not certo]
+    if falhou:
+        erro("no Linux, a caixa de areia não segurou o teste (" + "; ".join(falhou) + "): o Delta-11 não instala sem ela. Confira o bubblewrap "
+             "(`bwrap --version`) e rode o instalador de novo.")
+
+
 # ---------- Ajudantes de gravação e leitura ----------
 def escrever_com_lf(caminho: Path, texto: str) -> None:
     """Grava o texto com o fim de linha LF em qualquer sistema (no Windows, o padrão seria CRLF). É o `write_text(..., newline="\\n")`, que só existe
@@ -1448,10 +1469,10 @@ def main() -> int:
             fluxo.reconfigure(encoding="utf-8", errors="replace")
     args = sys.argv[1:]
     recusar_sistema_sem_caixa()
-    recusar_linux_e_wsl()  # Etapa 3-nova — o Linux sai
+    recusar_o_wsl_e_conferir_o_linux()  # o WSL sai; o Linux entra com a caixa de areia (05/12)
     computador = o_computador_inteiro()
     if computador.deve_varrer(sys.modules[__name__]):
-        # Toda execução atualiza o computador inteiro (decisão do Rafa, 05/12/2026): ela acha cada projeto e chama este instalador para um de cada vez.
+        # Toda execução atualiza o computador inteiro (decisão de 05/12/2026): ela acha cada projeto e chama este instalador para um de cada vez.
         return computador.executar(args, sys.modules[__name__])
     if "--passar-do-v6" in args or "--ensaio" in args or "--criar-git" in args or "--guardar-copias" in args:
         # A passagem de um projeto do v6 para o v7 mora em passagem_do_v6.py; só ela entende estas opções.

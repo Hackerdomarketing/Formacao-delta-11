@@ -447,6 +447,18 @@
    }
   },
   {
+   "lugar": "`.delta-11/publicar-sem-github.md`",
+   "regex": "^\\.delta\\-11/publicar\\-sem\\-github\\.md$",
+   "fixo": ".delta-11/publicar-sem-github.md",
+   "escreve": [
+    "atlas"
+   ],
+   "le": {
+    "todos": true,
+    "menos": []
+   }
+  },
+  {
    "lugar": "`.delta-11/estado.html`",
    "regex": "^\\.delta\\-11/estado\\.html$",
    "fixo": ".delta-11/estado.html",
@@ -910,6 +922,7 @@
  "vigia_de_fora_intervalo_minutos": 2,
  "cronos_nascer_max_segundos": 60,
  "espaco_livre_min_gb": 5,
+ "publicacao_rodadas_max": 3,
  "tela_liberada_max_horas": 4,
  "lugares_que_o_terminal_nao_le": [
   ".delta-11/teste-guardado",

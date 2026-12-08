@@ -155,11 +155,19 @@ QUEBRAS_NAS_FONTES.update({
     "jeito de adiar: vira tarefa da próxima rodada": acrescentar("fontes/papeis/FORM.md", "O resto vira tarefa da próxima rodada."),
     "jeito de adiar: fica de lado até a reabertura": acrescentar("fontes/papeis/VAULT.md", "Isso fica de lado até a reabertura."),
     "marca TODO numa página de papel": acrescentar("fontes/papeis/FRONT.md", "TODO: revisar."),
+    # 08/12: um programa novo do motor sem a saída em UTF-8 (no Windows, o travessão dele quebraria quem lê a resposta).
+    "programa que começa sozinho sem a saída em UTF-8": criar("../03-motor/ferramentas/programa-sem-a-protecao.py",
+                                                              'import sys\n\nif __name__ == "__main__":\n    print("—")\n'),
+    # 08/12: um programa com erro de escrita que só rodaria no Windows (um argumento repetido): o Mac tem de pegar antes.
+    "programa com erro de escrita": criar("../03-motor/ferramentas/programa-com-erro-de-escrita.py",
+                                          'import sys\n\nif __name__ == "__main__":\n    for fluxo in (sys.stdout,):\n        fluxo.reconfigure(encoding="utf-8")\n    print(1, sep="", sep="")\n'),
 })
 
 # O motivo que o vigia tem de dar para cada quebra (travar por outro motivo não conta).
 # A primeira chave que aparece no nome da quebra decide; a ordem importa.
 MOTIVOS = [
+    ("sem a saída em UTF-8", "sem a saída em UTF-8"),
+    ("erro de escrita", "erro de escrita"),
     ("para quem mantém", "regra de papel escondida"), ("valor repetido", "repete o valor"), ("sem crase", "citado sem crase"),
     ("quantidade", "número com unidade"),
     ("modelo fora do formato", "fora do formato dos modelos"), ("fora do lugar", "fora do lugar"), ("registro", "registro tem de dizer que não vale"),
@@ -193,7 +201,7 @@ QUEBRAS_NAS_PAGINAS = {
 
 def rodar_vigia(raiz: Path, ambiente: dict[str, str]) -> subprocess.CompletedProcess:
     return subprocess.run([sys.executable, "-I", str(raiz / "ferramentas" / "conferir-regras.py")],
-                          capture_output=True, text=True, env=ambiente, encoding="utf-8")
+                          capture_output=True, text=True, env=ambiente, encoding="utf-8", errors="replace")
 
 
 def copia_limpa(destino: Path) -> Path:
@@ -229,7 +237,7 @@ def e_repositorio_de_construcao() -> bool:
 def gancho_instalado() -> bool:
     """Onde a lei importa: o repositório real tem o gancho configurado e executável? Fora de um repositório, não se aplica."""
     sem_git = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}  # dentro de um gancho, GIT_DIR apontaria outro lugar
-    git = lambda *a: subprocess.run(["git", "-C", str(RAIZ), *a], capture_output=True, text=True, env=sem_git, encoding="utf-8")
+    git = lambda *a: subprocess.run(["git", "-C", str(RAIZ), *a], capture_output=True, text=True, env=sem_git, encoding="utf-8", errors="replace")
     topo = git("rev-parse", "--show-toplevel")
     if topo.returncode != 0:
         return True
@@ -245,7 +253,7 @@ def testar_gancho(pasta: Path, ambiente: dict[str, str]) -> bool:
     regras.parent.mkdir(parents=True)
     for nome in ("fontes", "paginas", "ferramentas"):
         shutil.copytree(RAIZ / nome, regras / nome, ignore=shutil.ignore_patterns("__pycache__"))
-    git = lambda *a: subprocess.run(["git", "-C", str(pasta), *a], capture_output=True, text=True, env=ambiente, encoding="utf-8")
+    git = lambda *a: subprocess.run(["git", "-C", str(pasta), *a], capture_output=True, text=True, env=ambiente, encoding="utf-8", errors="replace")
     git("init", "-q"); git("config", "user.email", "teste@exemplo"); git("config", "user.name", "teste")
     git("config", "core.hooksPath", "v7/02-regras/ferramentas/ganchos")
     git("add", "-A")
@@ -267,7 +275,7 @@ def testar_envio(pasta: Path, ambiente: dict[str, str]) -> bool:
         shutil.copytree(RAIZ / nome, regras / nome, ignore=shutil.ignore_patterns("__pycache__"))
     remoto = pasta.parent / "envio-remoto.git"
     subprocess.run(["git", "init", "-q", "--bare", str(remoto)], capture_output=True, env=ambiente)
-    git = lambda *a: subprocess.run(["git", "-C", str(pasta), *a], capture_output=True, text=True, env=ambiente, encoding="utf-8")
+    git = lambda *a: subprocess.run(["git", "-C", str(pasta), *a], capture_output=True, text=True, env=ambiente, encoding="utf-8", errors="replace")
     git("init", "-q"); git("config", "user.email", "teste@exemplo"); git("config", "user.name", "teste")
     git("config", "core.hooksPath", "v7/02-regras/ferramentas/ganchos")
     git("add", "-A"); git("commit", "-q", "-m", "limpo")
@@ -288,7 +296,7 @@ def testar_envio_sem_repetir(pasta: Path, ambiente: dict[str, str]) -> bool:
         shutil.copytree(RAIZ / nome, regras / nome, ignore=shutil.ignore_patterns("__pycache__"))
     remoto = pasta.parent / "sem-repetir-remoto.git"
     subprocess.run(["git", "init", "-q", "--bare", str(remoto)], capture_output=True, env=ambiente)
-    git = lambda *a: subprocess.run(["git", "-C", str(pasta), *a], capture_output=True, text=True, env=ambiente, encoding="utf-8")
+    git = lambda *a: subprocess.run(["git", "-C", str(pasta), *a], capture_output=True, text=True, env=ambiente, encoding="utf-8", errors="replace")
     git("init", "-q"); git("config", "user.email", "teste@exemplo"); git("config", "user.name", "teste")
     git("config", "core.hooksPath", "v7/02-regras/ferramentas/ganchos")
     git("add", "-A")
@@ -324,7 +332,7 @@ def testar_pulsos_sem_o_git_de_quem_grava(pasta: Path, ambiente: dict[str, str])
     com_espiao = {**ambiente, "DELTA11_ESPIAO_DO_GIT": str(anotado)}
     remoto, outra = pasta.parent / "espiao-remoto.git", pasta.parent / "espiao-worktree"
     subprocess.run(["git", "init", "-q", "--bare", str(remoto)], capture_output=True, env=com_espiao)
-    git = lambda onde, *a: subprocess.run(["git", "-C", str(onde), *a], capture_output=True, text=True, env=com_espiao, encoding="utf-8")
+    git = lambda onde, *a: subprocess.run(["git", "-C", str(onde), *a], capture_output=True, text=True, env=com_espiao, encoding="utf-8", errors="replace")
     git(pasta, "init", "-q"); git(pasta, "config", "user.email", "teste@exemplo"); git(pasta, "config", "user.name", "teste")
     git(pasta, "config", "core.hooksPath", "v7/02-regras/ferramentas/ganchos")
     git(pasta, "add", "-A")
@@ -349,7 +357,7 @@ def testar_chave_sem_marca(pasta: Path, ambiente: dict[str, str]) -> bool:
     for nome in ("fontes", "paginas", "ferramentas"):
         shutil.copytree(RAIZ / nome, regras / nome, ignore=shutil.ignore_patterns("__pycache__"))
     (regras / "ferramentas" / "testar-vigia.py").write_text("import sys\nsys.exit(1)\n", encoding="utf-8")
-    git = lambda *a: subprocess.run(["git", "-C", str(pasta), *a], capture_output=True, text=True, env=ambiente, encoding="utf-8")
+    git = lambda *a: subprocess.run(["git", "-C", str(pasta), *a], capture_output=True, text=True, env=ambiente, encoding="utf-8", errors="replace")
     git("init", "-q"); git("config", "user.email", "teste@exemplo"); git("config", "user.name", "teste")
     git("config", "core.hooksPath", "v7/02-regras/ferramentas/ganchos")
     git("add", "-A")
@@ -368,7 +376,8 @@ def main() -> int:
         limpo = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
         marca = tmp / ".pulso-do-vigia-em-andamento"
         marca.write_text("o gancho de commit, dentro deste pulso, não roda o pulso de novo\n", encoding="utf-8")
-        ambiente = {**limpo, "DELTA11_REGISTRY": str(registro), "HOME": str(tmp / "casa"), "DELTA11_DENTRO_DO_PULSO": str(marca)}
+        # A casa de mentira vale no Windows também: lá o Python tira a casa do USERPROFILE, não do HOME (a v7.1.8 reprovou assim em 08/12).
+        ambiente = {**limpo, "DELTA11_REGISTRY": str(registro), "HOME": str(tmp / "casa"), "USERPROFILE": str(tmp / "casa"), "DELTA11_DENTRO_DO_PULSO": str(marca)}
         (tmp / "casa").mkdir()
         (tmp / "casa" / ".delta-11-nomes-de-projeto.txt").write_text(codecs.decode("Bzrtnorgn", "rot13") + "\n", encoding="utf-8")
 
@@ -433,4 +442,7 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    for fluxo in (sys.stdout, sys.stderr):  # a saída em UTF-8 em qualquer sistema (com -I, o Windows ignora o PYTHONUTF8 e escreveria na página de código dele)
+        if hasattr(fluxo, "reconfigure"):  # sem saída (uma tarefa sem janela), não há o que mudar
+            fluxo.reconfigure(encoding="utf-8")
     sys.exit(main())

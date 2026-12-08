@@ -43,7 +43,7 @@ def carregar(nome: str, arquivo: Path):
 
 
 def git(pasta: Path, *args: str, ambiente: dict | None = None) -> str:
-    feito = subprocess.run(["git", "-C", str(pasta), *args], capture_output=True, text=True, encoding="utf-8", env=ambiente)
+    feito = subprocess.run(["git", "-C", str(pasta), *args], capture_output=True, text=True, encoding="utf-8", errors="replace", env=ambiente)
     return (feito.stdout + feito.stderr).strip()
 
 
@@ -217,7 +217,7 @@ def main() -> int:
                      passou and not resposta.get("isError") and "olá do cercado" in texto and CONTA_DO_CERCADO in texto.lower(), texto[-500:])
 
             # ---------------------------------------------------------------- 4. a esteira sem `sh`
-            (produto / "esteira-comandos.txt").write_text("testar: python testes/rodar.py\ntestes: testes/*.py\n", encoding="utf-8")
+            (produto / "esteira-comandos.txt").write_text("testar: python testes/rodar.py\ntestes: testes/*.py\nsistemas: windows\n", encoding="utf-8")
             (produto / "testes").mkdir(exist_ok=True)
             (produto / "testes" / "rodar.py").write_text(
                 "import pathlib\n"
@@ -232,6 +232,9 @@ def main() -> int:
             (produto / ".delta-11" / "regras").mkdir(parents=True, exist_ok=True)
             (produto / ".delta-11" / "regras" / "estrutura.txt").write_text("src/\n", encoding="utf-8")
             subprocess.run([sys.executable, "-I", "-B", str(ganchos / "impressao_digital.py"), "--regravar", str(produto)], capture_output=True, env=ambiente)
+            for anterior in ("camada-1", "camada-2"):  # as camadas de antes, já passadas (05/12: a esteira confere as camadas que já passaram)
+                (produto / ".delta-11" / "quadro" / anterior).mkdir(parents=True, exist_ok=True)
+                (produto / ".delta-11" / "quadro" / anterior / "quadro.md").write_text("# Quadro\n\nSituação: selado\n", encoding="utf-8")
             camada = produto / ".delta-11" / "quadro" / "camada-3"
             (camada / "linhas").mkdir(parents=True, exist_ok=True)
             (camada / "quadro.md").write_text("# Quadro\n\nSituação: trabalhando\n", encoding="utf-8")
@@ -264,7 +267,7 @@ def main() -> int:
         foto_existe = digital.ativa(produto) and digital.caminho_do_registro(produto).is_file()
         conferir("a foto da impressão digital existe para o produto do Claude Code (sem a porta do Codex, no Windows) e fica fora da pasta, na casa", foto_existe
                  and casa in digital.caminho_do_registro(produto).parents, digital.caminho_do_registro(produto))
-        comparado = subprocess.run([sys.executable, "-I", "-B", str(ganchos / "impressao_digital.py"), "--comparar", str(produto)], capture_output=True, text=True, encoding="utf-8", env=ambiente)
+        comparado = subprocess.run([sys.executable, "-I", "-B", str(ganchos / "impressao_digital.py"), "--comparar", str(produto)], capture_output=True, text=True, encoding="utf-8", errors="replace", env=ambiente)
         conferir("depois da esteira e das escritas liberadas, a comparação diz `Nada mudou` (a entrega do código do produto não é o que a foto vigia)", comparado.returncode == 0 and "Nada mudou" in comparado.stdout, comparado.stdout[-600:])
         renomeada = produto / ".delta-11-renomeada-de-fora"
         os.rename(produto / ".delta-11", renomeada)
@@ -279,7 +282,7 @@ def main() -> int:
                      and ".delta-11 sumiu" in texto_do_relogio and "Pare o trabalho" in texto_do_relogio, relogio)
         finally:
             os.rename(renomeada, produto / ".delta-11")
-        volta = subprocess.run([sys.executable, "-I", "-B", str(ganchos / "impressao_digital.py"), "--comparar", str(produto)], capture_output=True, text=True, encoding="utf-8", env=ambiente)
+        volta = subprocess.run([sys.executable, "-I", "-B", str(ganchos / "impressao_digital.py"), "--comparar", str(produto)], capture_output=True, text=True, encoding="utf-8", errors="replace", env=ambiente)
         conferir("com o nome de volta, a comparação não vê mais a ausência de `.delta-11`", ".delta-11 sumiu" not in volta.stdout, volta.stdout[-400:])
 
 

@@ -554,7 +554,7 @@ def rodar(p: Path, papel: str, ferramenta: str, entrada: dict, cwd: str, ambient
         pedido["agent_type"] = papel
     env = {**os.environ, "CLAUDE_PROJECT_DIR": str(p), **({"DELTA11_PULSO_CASA": str(p.parent / "casa-de-mentira")} if (p.parent / "casa-de-mentira").is_dir() else {}), **(ambiente or {})}
     feito = subprocess.run([sys.executable, str(p / ".claude/hooks/delta-11/trava.py"), PROGRAMA], input=json.dumps(pedido),
-                           capture_output=True, text=True, env=env, encoding="utf-8")
+                           capture_output=True, text=True, env=env, encoding="utf-8", errors="replace")
     return feito.returncode, feito.stderr
 
 
@@ -564,7 +564,7 @@ def registro_so_do_delta(base: Path) -> bool:
     (q / "src").mkdir(parents=True)
     (q / ".delta-11" / "cofre").mkdir(parents=True)
     sem_git = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
-    git = lambda *a: subprocess.run(["git", "-C", str(q), *a], capture_output=True, text=True, env=sem_git, encoding="utf-8")
+    git = lambda *a: subprocess.run(["git", "-C", str(q), *a], capture_output=True, text=True, env=sem_git, encoding="utf-8", errors="replace")
     git("init", "-q"); git("config", "user.email", "teste@exemplo"); git("config", "user.name", "teste")
     (q / "src/app.js").write_text("versao 1\n", encoding="utf-8")
     (q / ".delta-11/cofre/segredo").write_text("x\n", encoding="utf-8")  # entrou no git por engano
@@ -573,7 +573,7 @@ def registro_so_do_delta(base: Path) -> bool:
     git("add", "src/app.js")  # a esteira parou antes de acertar o índice
     (q / ".delta-11/estado.md").write_text("estado\n", encoding="utf-8")
     subprocess.run([sys.executable, "-B", str(MOTOR / "ganchos" / "guardar-registro.py"), PROGRAMA], input="{}", capture_output=True, text=True,
-                   env={**sem_git, "CLAUDE_PROJECT_DIR": str(q)}, encoding="utf-8")
+                   env={**sem_git, "CLAUDE_PROJECT_DIR": str(q)}, encoding="utf-8", errors="replace")
     arquivos = git("ls-tree", "-r", "--name-only", "HEAD").stdout.split()
     return (git("log", "-1", "--format=%s").stdout.strip() == "registro do Delta-11" and ".delta-11/estado.md" in arquivos
             and ".delta-11/cofre/segredo" not in arquivos and git("show", "HEAD:src/app.js").stdout == "versao 1\n"
@@ -588,7 +588,7 @@ def notas_do_atlas_ate_o_selo(base: Path, p: Path) -> list[tuple[str, bool, str]
     (q / ".claude" / "settings.json").write_text("{}\n", encoding="utf-8")
     (q / ".delta-11/registro/existente.md").write_text("de antes\n", encoding="utf-8")
     sem_git = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
-    git = lambda *a: subprocess.run(["git", "-C", str(q), *a], capture_output=True, text=True, env=sem_git, encoding="utf-8")
+    git = lambda *a: subprocess.run(["git", "-C", str(q), *a], capture_output=True, text=True, env=sem_git, encoding="utf-8", errors="replace")
     git("init", "-q"); git("config", "user.email", "teste@exemplo"); git("config", "user.name", "teste")
     git("add", "-f", ".delta-11/registro/existente.md"); git("commit", "-q", "-m", "o registro de antes")
     nota = lambda nome: {"file_path": str(q / ".delta-11/registro" / nome), "content": "x"}
@@ -632,7 +632,7 @@ def caixa_com_acento(base: Path) -> bool:
     (q / ".claude" / "settings.json").write_text("{}\n", encoding="utf-8")
     (q / ".git").mkdir()
     feito = subprocess.run([sys.executable, "-I", "-B", str(trava / "caixa-do-produto.py"), "sh", "-c", "echo x > .git/prova; echo y > .claude/prova"],
-                           capture_output=True, text=True, cwd=q, encoding="utf-8")
+                           capture_output=True, text=True, cwd=q, encoding="utf-8", errors="replace")
     return not (q / ".git" / "prova").exists() and not (q / ".claude" / "prova").exists()
 
 
@@ -649,9 +649,9 @@ def caixa_no_ambiente_do_dono(base: Path) -> bool:
     pasta = Path.home() / "Library" / "Logs" / f"delta11-pulso-trava-{os.getpid()}"
     fora = Path.home() / "Library" / "Logs" / f"delta11-pulso-trava-{os.getpid()}-sem-declarar"
     comandos = q / "esteira-comandos.txt"
-    caixa = lambda *a: subprocess.run([sys.executable, "-I", "-B", str(trava / "caixa-do-produto.py"), *a], capture_output=True, text=True, cwd=q, encoding="utf-8")
+    caixa = lambda *a: subprocess.run([sys.executable, "-I", "-B", str(trava / "caixa-do-produto.py"), *a], capture_output=True, text=True, cwd=q, encoding="utf-8", errors="replace")
     try:
-        comandos.write_text(f"testar: true\ntestes: t/\nambiente: ~/Library/Logs/{pasta.name}\n", encoding="utf-8")
+        comandos.write_text(f"testar: true\ntestes: t/\nambiente: ~/Library/Logs/{pasta.name}\nsistemas: mac\n", encoding="utf-8")
         caixa("sh", "-c", f"mkdir -p '{pasta}' && echo x > '{pasta}/sem-pedir.txt'")
         sem_pedir_barrou = not (pasta / "sem-pedir.txt").exists()  # por padrão, nada grava no ambiente do dono
         caixa("--com-ambiente", "sh", "-c", f"mkdir -p '{pasta}' && echo x > '{pasta}/dado.txt'; mkdir -p '{fora}'")
@@ -676,7 +676,7 @@ def caixa_no_ambiente_do_dono(base: Path) -> bool:
     feito = subprocess.run([sys.executable, "-I", "-B", "-c", "import importlib.util, sys; from pathlib import Path; "
                             "s = importlib.util.spec_from_file_location('caixa', sys.argv[1]); m = importlib.util.module_from_spec(s); s.loader.exec_module(m); "
                             "print(len(m.MAC.ambiente_do_dono(Path(sys.argv[2]), False)), len(m.MAC.ambiente_do_dono(Path(sys.argv[2]), True)))",
-                            str(trava / "caixa-do-produto.py"), str(q)], capture_output=True, text=True, env={**os.environ, "HOME": str(casa)}, encoding="utf-8")
+                            str(trava / "caixa-do-produto.py"), str(q)], capture_output=True, text=True, env={**os.environ, "HOME": str(casa), "USERPROFILE": str(casa)}, encoding="utf-8", errors="replace")
     return gravou and barrou and no_olhar and all(recusas) and feito.stdout.split() == ["4", "2"] and (casa / "Applications").is_dir()
 
 
@@ -699,7 +699,7 @@ def caixa_fecha_as_casas_dos_outros_programas(p: Path) -> bool:
 def caixa_na_copia_da_candidata(q: Path) -> bool:
     """Um produto com git de verdade e duas cópias de candidatas: a caixa da cópia 1 grava só nela."""
     sem_git = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
-    g = lambda *a, onde=q: subprocess.run(["git", "-C", str(onde), *a], capture_output=True, text=True, env=sem_git, encoding="utf-8")
+    g = lambda *a, onde=q: subprocess.run(["git", "-C", str(onde), *a], capture_output=True, text=True, env=sem_git, encoding="utf-8", errors="replace")
     trava = q / ".claude" / "hooks" / "delta-11"
     trava.mkdir(parents=True)
     shutil.copy2(MOTOR / "ganchos" / "caixa-do-produto.py", trava)
@@ -720,9 +720,9 @@ def caixa_na_copia_da_candidata(q: Path) -> bool:
     subprocess.run([sys.executable, "-I", "-B", str(c1 / ".claude/hooks/delta-11/caixa-do-produto.py"), "sh", "-c",
                     f"echo a > nela.txt; echo b > '{c2}/invade.txt'; echo c > '{q}/principal.txt'; echo d > .claude/x;"
                     " git -c user.name=p -c user.email=p@p commit --allow-empty -qm x"],
-                   capture_output=True, text=True, cwd=c1, env=sem_git, encoding="utf-8")
+                   capture_output=True, text=True, cwd=c1, env=sem_git, encoding="utf-8", errors="replace")
     caixa = lambda *a: subprocess.run([sys.executable, "-I", "-B", str(q / ".claude/hooks/delta-11/caixa-do-produto.py"), *a],
-                                      capture_output=True, text=True, cwd=q, env=sem_git, encoding="utf-8")
+                                      capture_output=True, text=True, cwd=q, env=sem_git, encoding="utf-8", errors="replace")
     caixa("--raiz", ".claude/worktrees/c2", "sh", "-c", "echo m > montado.txt")  # da raiz, roda dentro da cópia
     fora = Path(tempfile.gettempdir()).resolve() / "caixa-olhar-prova"
     caixa("olhar", "sh", "-c", f"echo z > .gitignore; echo n > novo-do-olhar.txt; mv src '{fora}'; mkdir -p dist && echo m > dist/montado.js; echo w > .claude/worktrees/c1/olhar.txt; echo h > .env.local; echo h > .vscode/extensions.json; echo s > .vscode/settings.json")  # olhar: só lê
@@ -914,7 +914,7 @@ def main() -> int:
                 ("correção: jeito certo não recebe correção", "cronos", {"subagent_type": "front", "prompt": "x", "run_in_background": False}, None)]:
             pedido = {"tool_name": "Agent", "tool_input": entrada, "cwd": str(p), "session_id": "esta-conversa", "agent_type": papel}
             feito = subprocess.run([sys.executable, str(p / ".claude/hooks/delta-11/trava.py"), PROGRAMA], input=json.dumps(pedido), capture_output=True, text=True,
-                                   env={**os.environ, "CLAUDE_PROJECT_DIR": str(p)}, encoding="utf-8")
+                                   env={**os.environ, "CLAUDE_PROJECT_DIR": str(p)}, encoding="utf-8", errors="replace")
             saida = json.loads(feito.stdout) if feito.stdout.strip() else {}
             novo = saida.get("hookSpecificOutput", {}).get("updatedInput")
             certo = feito.returncode == 0 and (novo is None if esperado is None else (novo.get("run_in_background") is esperado and novo.get("prompt") == "x"
@@ -926,10 +926,10 @@ def main() -> int:
         # Falhas do ambiente: a trava barra em vez de liberar.
         especiais = [
             ("FALHA: pedido que não é JSON", lambda: subprocess.run([sys.executable, str(p / ".claude/hooks/delta-11/trava.py"), PROGRAMA],
-                input="isto não é json", capture_output=True, text=True, env={**os.environ, "CLAUDE_PROJECT_DIR": str(p)}, encoding="utf-8")),
+                input="isto não é json", capture_output=True, text=True, env={**os.environ, "CLAUDE_PROJECT_DIR": str(p)}, encoding="utf-8", errors="replace")),
             ("FALHA: sem CLAUDE_PROJECT_DIR", lambda: subprocess.run([sys.executable, str(p / ".claude/hooks/delta-11/trava.py"), PROGRAMA],
                 input=json.dumps({"tool_name": "Write", "agent_type": "atlas", "tool_input": {"file_path": str(p / ".delta-11/luz.md")}}),
-                capture_output=True, text=True, env={k: v for k, v in os.environ.items() if k != "CLAUDE_PROJECT_DIR"}, encoding="utf-8")),
+                capture_output=True, text=True, env={k: v for k, v in os.environ.items() if k != "CLAUDE_PROJECT_DIR"}, encoding="utf-8", errors="replace")),
         ]
         for nome, chamar in especiais:
             feito = chamar()
@@ -982,6 +982,7 @@ def main() -> int:
                 ("Porta única do dono: o FRONT pergunta ao dono", "front", "AskUserQuestion", {"questions": []}, "Porta única do dono", None, ()),
                 ("Porta única do dono: o CRONOS manda notificação ao dono", "cronos", "PushNotification", {"message": "x"}, "Porta única do dono", None, ()),
                 ("Porta única do dono: o SHIELD abre um aviso na tela pelo terminal", "shield", "Bash", {"command": "osascript -e 'display notification \"x\"'"}, "Porta única do dono", None, ()),
+                ("Porta única do dono: o SHIELD abre um aviso na tela do Linux pelo terminal", "shield", "Bash", {"command": "notify-send oi"}, "Porta única do dono", None, ()),
                 ("Porta única do dono: o ATLAS pergunta ao dono", "atlas", "AskUserQuestion", {"questions": []}, DEIXA, None, ()),
                 ("Ordem das camadas: abrir a Camada 4 sem a 3 selada", "cronos", "Write", abertura4, "Ordem das camadas", None, ()),
                 ("Ordem das camadas: abrir a Camada 4 com a 3 selada", "cronos", "Write", abertura4, DEIXA, lambda: selar("camada-3"), (".delta-11/quadro/camada-3/selo.md",)),
@@ -1044,7 +1045,7 @@ def main() -> int:
         pedido = {"tool_name": "Write", "agent_type": "cronos", "agent_id": "a1cronos3", "session_id": "esta-conversa", "cwd": str(p),
                   "tool_input": {"file_path": str(p / ".delta-11/quadro/camada-2-r1/quadro.md"), "content": "x"}}
         subprocess.run([sys.executable, str(p / ".claude/hooks/delta-11/trava.py"), PROGRAMA], input=json.dumps(pedido), capture_output=True, text=True,
-                       env={**os.environ, "CLAUDE_PROJECT_DIR": str(p)}, encoding="utf-8")
+                       env={**os.environ, "CLAUDE_PROJECT_DIR": str(p)}, encoding="utf-8", errors="replace")
         codigo, saida = rodar(p, "atlas", "Agent", {"subagent_type": "cronos", "prompt": "Conduza .delta-11/quadro/camada-2-r1/.", "run_in_background": True}, "")
         certo = codigo == 2 and "está trabalhando nesta conversa" in saida
         print(f"  {'ok' if certo else 'ERRADO'} — o CRONOS da camada de cima, conduzindo a reabertura, barra um segundo CRONOS nela")
@@ -1069,7 +1070,7 @@ def main() -> int:
         # O relógio diz ao ATLAS, pelo motor, se o CRONOS desta conversa tem sinal (o vigia decide por isso, não pelo quadro).
         shutil.copy2(MOTOR / "ganchos" / "relogio.py", p / ".claude/hooks/delta-11/relogio.py")
         relogio = subprocess.run([sys.executable, str(p / ".claude/hooks/delta-11/relogio.py"), PROGRAMA], input=json.dumps({"agent_type": "atlas", "session_id": "esta-conversa"}),
-                                 capture_output=True, text=True, env={**os.environ, "CLAUDE_PROJECT_DIR": str(p)}, encoding="utf-8")
+                                 capture_output=True, text=True, env={**os.environ, "CLAUDE_PROJECT_DIR": str(p)}, encoding="utf-8", errors="replace")
         certo = "camada-3 (agentId a1cronos3): trabalhando, com sinal" in relogio.stdout
         print(f"  {'ok' if certo else 'ERRADO'} — o relógio diz ao ATLAS que o CRONOS desta conversa trabalha com sinal" + ("" if certo else f" ({relogio.stdout[:160]})"))
         if not certo:
@@ -1085,7 +1086,7 @@ def main() -> int:
 
         def perguntar_ao_relogio() -> str:
             return subprocess.run([sys.executable, str(p / ".claude/hooks/delta-11/relogio.py"), PROGRAMA], input=json.dumps({"agent_type": "atlas", "session_id": "esta-conversa"}),
-                                  capture_output=True, text=True, env={**os.environ, "CLAUDE_PROJECT_DIR": str(p)}, encoding="utf-8").stdout
+                                  capture_output=True, text=True, env={**os.environ, "CLAUDE_PROJECT_DIR": str(p)}, encoding="utf-8", errors="replace").stdout
         registro.write_text(json.dumps({**dado, "mudou": agora - 300 * 60}), encoding="utf-8")
         resposta_travado = perguntar_ao_relogio()
         travado = ("Linha antiga" in resposta_travado and "caiu" not in resposta_travado and "troque" not in resposta_travado) and "front-9.md" in resposta_travado
@@ -1116,13 +1117,13 @@ def main() -> int:
                 comecar_a_vez()
             return subprocess.run([sys.executable, str(p / ".claude/hooks/delta-11/relogio.py"), PROGRAMA], capture_output=True, text=True,
                                   input=json.dumps({"agent_type": papel, "agent_id": "a1cronos3", "session_id": "esta-conversa"}),
-                                  env={**os.environ, "CLAUDE_PROJECT_DIR": str(p)}, encoding="utf-8").stdout
+                                  env={**os.environ, "CLAUDE_PROJECT_DIR": str(p)}, encoding="utf-8", errors="replace").stdout
         (trabalho / "camada-1.json").write_text(json.dumps({"quadro": "camada-1", "segundos": 600}), encoding="utf-8")  # um bloco já selado
         ao_cronos, ao_atlas, ao_arquiteto = relogio_do("cronos"), relogio_do("atlas"), relogio_do("arquiteto")
         comecar_a_vez()
         subprocess.run([sys.executable, str(p / ".claude/hooks/delta-11/cronos-vivo.py"), PROGRAMA], capture_output=True, text=True,
                        input=json.dumps({"hook_event_name": "SubagentStop", "agent_id": "a1cronos3", "session_id": "esta-conversa"}),
-                       env={**os.environ, "CLAUDE_PROJECT_DIR": str(p)}, encoding="utf-8")
+                       env={**os.environ, "CLAUDE_PROJECT_DIR": str(p)}, encoding="utf-8", errors="replace")
         somado = json.loads((trabalho / "camada-3.json").read_text(encoding="utf-8"))["segundos"]
         parou = json.loads(registro.read_text(encoding="utf-8")).get("trabalhando") is False
         depois = relogio_do("atlas", com_a_vez_em_curso=False)  # a vez acabou: só a soma
@@ -1179,7 +1180,7 @@ def main() -> int:
             especificacao_da_gaveta.loader.exec_module(gaveta_do_pulso)
             comeco = gaveta_do_pulso.gaveta().inicio_do_processo(PROCESSOS[0].pid)
         else:
-            comeco = subprocess.run(["ps", "-o", "lstart=", "-p", str(PROCESSOS[0].pid)], capture_output=True, text=True, encoding="utf-8").stdout.strip()
+            comeco = subprocess.run(["ps", "-o", "lstart=", "-p", str(PROCESSOS[0].pid)], capture_output=True, text=True, encoding="utf-8", errors="replace").stdout.strip()
         (rodando / f"front-{PROCESSOS[0].pid}").write_text("camada-3\n" + comeco + "\n", encoding="utf-8")
         (rodando / "front-999999").write_text("camada-3\nMon Jan  1 00:00:00 2001\n", encoding="utf-8")  # o de uma esteira morta: não conta e sai
         com_esteira = perguntar_ao_relogio()
@@ -1237,7 +1238,7 @@ def main() -> int:
         os.utime(meio / "linhas/back-4.md", (agora - 60 * 60, agora - 60 * 60))
         ao_atlas = perguntar_ao_relogio()
         na_abertura = subprocess.run([sys.executable, str(p / ".claude/hooks/delta-11/situacao.py"), PROGRAMA], input=json.dumps({"source": "startup", "session_id": "nova"}),
-                                     capture_output=True, text=True, env={**os.environ, "CLAUDE_PROJECT_DIR": str(p)}, encoding="utf-8").stdout
+                                     capture_output=True, text=True, env={**os.environ, "CLAUDE_PROJECT_DIR": str(p)}, encoding="utf-8", errors="replace").stdout
         shutil.rmtree(meio)
         certo = "Trabalho parado no meio" in ao_atlas and "camada-5: back-4.md" in ao_atlas and "Trabalho parado no meio em camada-5" in na_abertura
         print(f"  {'ok' if certo else 'ERRADO'} — linhas 'trabalhando' sem CRONOS vivo, num quadro esperando o dono: o relógio e o aviso de abertura dizem ao ATLAS"
@@ -1253,7 +1254,7 @@ def main() -> int:
         codigo_1, saida_1 = rodar(p, "atlas", "Agent", chamar_arq, "")
         gancho = lambda evento, agente: subprocess.run([sys.executable, str(p / ".claude/hooks/delta-11/cronos-vivo.py"), PROGRAMA], capture_output=True, text=True,
                                                        input=json.dumps({"hook_event_name": evento, "agent_id": agente, "agent_type": "arquiteto", "session_id": "esta-conversa"}),
-                                                       env={**os.environ, "CLAUDE_PROJECT_DIR": str(p)}, encoding="utf-8")
+                                                       env={**os.environ, "CLAUDE_PROJECT_DIR": str(p)}, encoding="utf-8", errors="replace")
         gancho("SubagentStop", "a1arq")
         for pedido_velho in arquitetos.glob("pedido-*.json"):  # o pedido do caso fixo "ATLAS chama o ARQUITETO", lá em cima
             pedido_velho.unlink()
@@ -1274,7 +1275,7 @@ def main() -> int:
         escrito.write_text("um dois três quatro\n", encoding="utf-8")
         contado = subprocess.run([sys.executable, str(p / ".claude/hooks/delta-11/relogio.py"), PROGRAMA], capture_output=True, text=True,
                                  input=json.dumps({"agent_type": "documentador", "tool_name": "Write", "tool_input": {"file_path": str(escrito)}}),
-                                 env={**os.environ, "CLAUDE_PROJECT_DIR": str(p)}, encoding="utf-8").stdout
+                                 env={**os.environ, "CLAUDE_PROJECT_DIR": str(p)}, encoding="utf-8", errors="replace").stdout
         escrito.unlink()
         certo = "camada-3.md: 4 palavras" in contado and "tokens" in contado
         print(f"  {'ok' if certo else 'ERRADO'} — o relógio diz ao Documentador as palavras e os tokens do arquivo que ele escreveu" + ("" if certo else f" ({contado[-160:]!r})"))
@@ -1286,7 +1287,7 @@ def main() -> int:
         (vivos / "a5velho.json").write_text(json.dumps({"agente": "a5velho", "quadro": "pedido-5", "sessao": "esta-conversa", "pid": PROCESSOS[0].pid, "trabalhando": False, "mudou": 100}), encoding="utf-8")
         (vivos / "b5outro.json").write_text(json.dumps({"agente": "b5outro", "quadro": "pedido-5", "sessao": "outra", "pid": PROCESSOS[0].pid, "trabalhando": False, "mudou": 200}), encoding="utf-8")
         subprocess.run([sys.executable, str(p / ".claude/hooks/delta-11/situacao.py"), PROGRAMA], input=json.dumps({"source": "compact", "session_id": "esta-conversa"}),
-                       capture_output=True, text=True, env={**os.environ, "CLAUDE_PROJECT_DIR": str(p)}, encoding="utf-8")
+                       capture_output=True, text=True, env={**os.environ, "CLAUDE_PROJECT_DIR": str(p)}, encoding="utf-8", errors="replace")
         codigo, saida = rodar(p, "atlas", "SendMessage", {"to": "a5velho", "message": "o dono respondeu"}, "")
         (vivos / "b5outro.json").write_text(json.dumps({"agente": "b5outro", "quadro": "pedido-5", "sessao": "outra", "pid": PROCESSOS[0].pid, "trabalhando": False, "mudou": 50}), encoding="utf-8")
         codigo2, _ = rodar(p, "atlas", "SendMessage", {"to": "a5velho", "message": "o dono respondeu"}, "")
@@ -1300,7 +1301,7 @@ def main() -> int:
             fora = Path.home() / "prova-da-caixa-do-produto.txt"
             caixa = subprocess.run([sys.executable, "-I", "-B", str(p / ".claude/hooks/delta-11/caixa-do-produto.py"), "sh", "-c",
                                     f"echo x > '{p}/.git/PROVA'; echo x > '{fora}'; echo x > '{p}/.claude/settings.json'; cat '{p}/.delta-11/cofre/chave.txt';"
-                                    f" ls ~/.ssh ~/.claude ~/.secretctl; ls '{p}/.delta-11/cofre' >&2; echo livre > '{p}/src/livre.txt'"], capture_output=True, text=True, cwd=p, encoding="utf-8")
+                                    f" ls ~/.ssh ~/.claude ~/.secretctl; ls '{p}/.delta-11/cofre' >&2; echo livre > '{p}/src/livre.txt'"], capture_output=True, text=True, cwd=p, encoding="utf-8", errors="replace")
             certo = (not (p / ".git/PROVA").exists() and not fora.exists() and (p / ".claude/settings.json").read_text(encoding="utf-8") == "{}\n"
                      and "segredo" not in caixa.stdout and caixa.stdout.strip() == "" and "chave.txt" in caixa.stderr and (p / "src/livre.txt").exists())
             fora.unlink(missing_ok=True)
@@ -1308,7 +1309,7 @@ def main() -> int:
             if not certo:
                 falhas.append("caixa do produto")
             recusa = subprocess.run([sys.executable, "-I", "-B", str(p / ".claude/hooks/delta-11/caixa-do-produto.py"), "--raiz", str(Path.home()), "true"],
-                                    capture_output=True, text=True, cwd=p, encoding="utf-8")
+                                    capture_output=True, text=True, cwd=p, encoding="utf-8", errors="replace")
             certo = recusa.returncode == 2 and "--raiz só aceita" in recusa.stderr
             print(f"  {'ok' if certo else 'ERRADO'} — caixa do produto recusa --raiz fora do temporário")
             if not certo:

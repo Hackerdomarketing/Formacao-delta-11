@@ -48,7 +48,7 @@ MARCA_DO_INSTALADOR = "Delta-11: instalado"
 CAIXA = ".claude/hooks/delta-11/caixa-do-produto.py"
 MAPA = ".claude/hooks/delta-11/lugares.json"
 COMANDOS = "esteira-comandos.txt"
-CHAVES = ("instalar", "montar", "testar", "testes", "vermelho", "publicar", "fluxo-principal", "ambiente", "app", "atalho", "padronizar", "conferir-tipos", "capturas")
+CHAVES = ("instalar", "montar", "testar", "testes", "vermelho", "publicar", "fluxo-principal", "ambiente", "app", "atalho", "padronizar", "conferir-tipos", "capturas", "sistemas")
 REPETIVEIS = ("ambiente", "padronizar")  # uma linha por lugar; uma linha por padronizador
 # Mudar um destes (ou tirar um padrão de `testes:`) pode apagar ou desligar testes na cópia: pede o aval.
 COMANDOS_QUE_PEDEM_AVAL = ("instalar", "montar", "testar", "vermelho", "fluxo-principal", "conferir-tipos", "capturas")
@@ -56,7 +56,10 @@ FORMATO = ("o formato de esteira-comandos.txt (na raiz, do BACK; uma linha por c
            "`montar: <comando>` (opcionais), `testar: <comando que roda todos os testes>`, `testes: <padrões dos arquivos de teste, ex.: tests/ *.test.js>`, "
            "e opcionais `vermelho: <comando que roda os testes com o sentinela, o teste que só falha com $DELTA11_VERMELHO, dizendo-a>`, "
            "`publicar: <comando>`, `fluxo-principal: <comando>`, `ambiente: <onde o app grava no Mac do dono>` (uma por lugar), "
-           "`app: <nome do app de Mac>` e `atalho: <a combinação global dele>`, `padronizar: <o padronizador da base, no modo que conserta sozinho; a esteira põe os arquivos entregues no fim>` (um por linha) e `conferir-tipos: <o conferidor de tipos da base>` (os dois vêm do cardápio, campo `padrao`), e `capturas: <o teste que clica o fluxo e tira as fotos das telas em test-results/capturas/>` (numa porta livre que a esteira dá em $PORTA_DAS_CAPTURAS); `#` começa um comentário")
+           "`app: <nome do app de Mac>` e `atalho: <a combinação global dele>`, `padronizar: <o padronizador da base, no modo que conserta sozinho; a esteira põe os arquivos entregues no fim>` (um por linha) e `conferir-tipos: <o conferidor de tipos da base>` (os dois vêm do cardápio, campo `padrao`), e `capturas: <o teste que clica o fluxo e tira as fotos das telas em test-results/capturas/>` (numa porta livre que a esteira dá em $PORTA_DAS_CAPTURAS), e `sistemas: <para quais sistemas é o produto: linux, mac, windows, um ou mais>` (obrigatória); `#` começa um comentário")
+# `sistemas:` (05/12): para quais sistemas o produto é feito; o teste do GitHub roda uma máquina de cada. Obrigatória: sem ela, a esteira
+# recusa (não fica como anotação que se esquece). Tirar um sistema pede o aval; pôr um, não.
+MAQUINAS_DO_GITHUB = {"linux": "ubuntu-latest", "mac": "macos-latest", "windows": "windows-latest"}
 CONTROLE = {"esteira", "claude.md", "claude.local.md", "agents.md", ".mcp.json", ".worktreeinclude"}
 # Uma linha que confere (assert, expect, XCTAssert, #expect e parecidos; nos roteiros sh, test, [ e grep -q): mudá-la ou tirá-la
 # num teste que já existe pede o aval; comentá-la, ou abrir um bloco que desliga o que vem embaixo, também.
@@ -271,6 +274,23 @@ def comandos_de(pasta):
         if not comandos.get(chave):
             recusar("%s sem a linha `%s:`. Este é %s" % (COMANDOS, chave, FORMATO))
     return comandos
+
+
+def lista_de_sistemas(comandos):
+    return [s for s in re.split(r"[\s,]+", (comandos or {}).get("sistemas", "").lower()) if s]
+
+
+def sistemas_do_produto(comandos):
+    """A tranca da linha `sistemas:`: sem ela, ou com um sistema que não existe, nada entra."""
+    lista = lista_de_sistemas(comandos)
+    errados = [s for s in lista if s not in MAQUINAS_DO_GITHUB]
+    if not lista:
+        recusar("falta dizer para quais sistemas é o produto: a linha `sistemas:` de %s (linux, mac, windows; um ou mais). O ATLAS a decide pelo "
+                "tipo do produto (site, loja ou serviço na internet: linux; app de Mac: mac; a tabela de tipos-de-software.md) e, num programa de "
+                "computador ou na dúvida, pergunta ao dono; o BACK põe a linha" % COMANDOS)
+    if errados or len(set(lista)) != len(lista):
+        recusar("a linha `sistemas:` de %s aceita só linux, mac e windows, cada um uma vez (veio: %s)" % (COMANDOS, ", ".join(lista)))
+    return lista
 
 
 def padroes_de_teste(comandos):
@@ -629,9 +649,12 @@ def conferir_testes(nomes, arquivos, fonte, head, parar):
     aval_dos_comandos = avais()  # os comandos são do BACK: o aval do SHIELD vale também numa entrega conjunta com ele
     faltas = []
     mudados = [c for c in COMANDOS_QUE_PEDEM_AVAL if depois.get(c) != antes.get(c)]
-    if COMANDOS in arquivos and antes.get("testar") and (mudados or set(padroes_de_teste(antes)) - set(padroes_de_teste(depois))):
+    sistemas_tirados = set(lista_de_sistemas(antes)) - set(lista_de_sistemas(depois))
+    if COMANDOS in arquivos and antes.get("testar") and (mudados or sistemas_tirados or set(padroes_de_teste(antes)) - set(padroes_de_teste(depois))):
         if COMANDOS not in aval_dos_comandos:
-            faltas.append("%s (muda %s)" % (COMANDOS, " ".join("o `%s:`" % c for c in mudados) if mudados else "o `testes:`, tirando um padrão"))
+            faltas.append("%s (muda %s)" % (COMANDOS, " ".join("o `%s:`" % c for c in mudados) if mudados
+                                            else "o `sistemas:`, tirando %s" % ", ".join(sorted(sistemas_tirados)) if sistemas_tirados
+                                            else "o `testes:`, tirando um padrão"))
     for a in arquivos:
         caminho_dele = os.path.join(fonte, a)
         dados_dele = open(caminho_dele, "rb").read() if os.path.isfile(caminho_dele) and not os.path.islink(caminho_dele) else b""
@@ -886,15 +909,20 @@ def publicar(copia, comandos):
         dizer("fluxo principal: passou" if codigo == 0 else "ALERTA: o teste do fluxo principal falhou no publicado: " + ultima_linha(saida))
 
 
-# ---------------------------------------------------------------- a publicação espera o GitHub aprovar (opção C, Rafa, 04/12/2026)
+# ---------------------------------------------------------------- a publicação espera o GitHub aprovar (opção C, 04/12/2026)
 # Com a automação do repositório ligada (o commit tem .github/workflows/esteira.yml e o remoto é o GitHub), a entrega grava, envia e devolve na hora;
 # quem espera o teste do GitHub é o publicador, um processo à parte (o terminal do agente desiste de um comando em até 10 minutos, e a fila de entregas
 # não pode ficar parada). Aprovou: publica a mesma montagem que foi testada aqui. Reprovou: roda o teste de novo uma vez (falha da máquina do GitHub
-# ou defeito?); reprovou de novo: não publica e avisa. Sem relógio próprio: o limite é o do próprio teste (timeout-minutes do fluxo).
+# ou defeito?); reprovou de novo: não publica agora, e o ponto que falhou (o sistema e o passo) volta ao time, que corrige e entrega de novo; a
+# próxima entrega aprovada testa nos sistemas outra vez e publica tudo junto (a regra do dono do Delta-11, 08/12: "se um dos três reprova, não publica. Pelo
+# contrário, passa de novo para o time revisar e corrigir o ponto onde falhou. E aí, tenta novamente"). Na rodada `publicacao_rodadas_max` seguida
+# sem passar, o dono é avisado. Sem relógio próprio: o limite é o do próprio teste (timeout-minutes do fluxo).
 FLUXO_DO_GITHUB = ".github/workflows/esteira.yml"
+LIBERADO_SEM_GITHUB = ".delta-11/publicar-sem-github.md"  # só o ATLAS escreve, quando o dono insiste em publicar sem o teste do GitHub
 PUBLICACOES_ESPERANDO = ".delta-11/esteira/publicar"
 RESULTADO_DA_PUBLICACAO = ".delta-11/esteira/publicacao.md"
 ULTIMA_PUBLICADA = ".delta-11/esteira/publicado"
+RODADAS_REPROVADAS = ".delta-11/esteira/rodadas-reprovadas"  # quantas rodadas seguidas o teste do GitHub reprovou; zera quando publica
 APARECER_MAX = float(os.environ.get("DELTA11_PULSO_APARECER_MAX") or 180)  # segundos para o teste do GitHub aparecer depois do envio (aparece em segundos,
 # seja qual for o tamanho do código); as duas variáveis só encurtam a espera no pulso, com o `gh` de mentira
 INTERVALO_DO_GITHUB = float(os.environ.get("DELTA11_PULSO_INTERVALO_DO_GITHUB") or 20)
@@ -906,14 +934,65 @@ def gh(*args):
     return feito.returncode, feito.stdout or ""
 
 
-def o_github_confere(commit):
-    """True se a publicação deste commit espera o GitHub: remoto no GitHub, o fluxo da esteira no commit e o `gh` com login neste computador."""
-    if ENSAIO or "github.com" not in (remoto() or "") or git("cat-file", "-e", "%s:%s" % (commit, FLUXO_DO_GITHUB))[0] != 0:
-        return False
+def falta_para_o_github(commit):
+    """O que falta para o GitHub conferir este commit ('' quando nada falta). Sem a conferência, a publicação espera (decisão de 05/12),
+    a não ser que o dono tenha liberado publicar sem ela (LIBERADO_SEM_GITHUB); com tudo no lugar, a conferência volta sozinha."""
+    if "github.com" not in (remoto() or ""):
+        return ("o produto não está ligado ao GitHub (sem conta, o ATLAS pede ao dono que crie uma, grátis, e faça o login com `gh auth login`; "
+                "depois o BACK liga o remoto)")
+    if git("cat-file", "-e", "%s:%s" % (commit, FLUXO_DO_GITHUB))[0] != 0:
+        return "falta o teste do GitHub, %s (o BACK copia .delta-11/motor/modelos/esteira-automacao.yml)" % FLUXO_DO_GITHUB
     if not shutil.which("gh") or gh("auth", "status")[0] != 0:
-        dizer("Aviso: publico sem esperar a conferência do GitHub: falta o `gh` com login neste computador (o dono roda `gh auth login`)")
-        return False
-    return True
+        return "falta o login do GitHub neste computador (o dono roda `gh auth login`)"
+    return ""
+
+
+def liberado_sem_github():
+    return os.path.isfile(os.path.join(RAIZ, LIBERADO_SEM_GITHUB))
+
+
+def conferir_o_fluxo_do_github(copia):
+    """O teste do GitHub do produto escolhe as máquinas pela linha `sistemas:` (`sh esteira --maquinas`); o modelo antigo, de uma máquina
+    só, testaria um programa de Windows numa máquina Linux."""
+    caminho = os.path.join(copia, FLUXO_DO_GITHUB)
+    if os.path.isfile(caminho) and "esteira --maquinas" not in open(caminho, encoding="utf-8", errors="replace").read():
+        recusar("o teste do GitHub (%s) é do modelo antigo, de uma máquina só: o BACK copia de novo .delta-11/motor/modelos/esteira-automacao.yml, "
+                "mantendo os passos das ferramentas do produto, e o entrega (o modelo novo testa numa máquina de cada sistema da linha `sistemas:`)" % FLUXO_DO_GITHUB)
+
+
+def sistemas_que_reprovaram(rodada):
+    """O ponto que falhou, para o time corrigir: cada sistema cuja máquina reprovou, com os passos que falharam nela."""
+    codigo, saida = gh("run", "view", rodada, "--json", "jobs")
+    trabalhos = (json.loads(saida) if codigo == 0 and saida.strip().startswith("{") else {}).get("jobs") or []
+    nomes = {"ubuntu": "Linux", "macos": "Mac", "windows": "Windows"}
+    pontos = {}
+    for trabalho in trabalhos:
+        if trabalho.get("conclusion") in ("success", "skipped", None):
+            continue
+        for chave, nome in nomes.items():
+            if chave in (trabalho.get("name") or "").lower():
+                passos = [s.get("name") for s in trabalho.get("steps") or [] if s.get("conclusion") == "failure" and s.get("name")]
+                pontos[nome] = nome + (" (no passo %s)" % ", ".join("\"%s\"" % p for p in passos) if passos else "")
+    return [pontos[n] for n in sorted(pontos)]
+
+
+def publicacao_rodadas_max():
+    """`publicacao_rodadas_max` (valores.md, pelo mapa da trava): na rodada seguida que chega a ele sem passar, o dono é avisado."""
+    caminho = os.path.join(RAIZ, MAPA)
+    return int(json.load(open(caminho, encoding="utf-8")).get("publicacao_rodadas_max", 3)) if os.path.isfile(caminho) else 3
+
+
+def rodadas_reprovadas(somar=False, zerar=False):
+    caminho = os.path.join(RAIZ, RODADAS_REPROVADAS)
+    try:
+        feitas = int(open(caminho, encoding="utf-8").read().strip() or 0)
+    except (OSError, ValueError):
+        feitas = 0
+    feitas = 0 if zerar else feitas + (1 if somar else 0)
+    os.makedirs(os.path.dirname(caminho), exist_ok=True)
+    with open(caminho, "w", encoding="utf-8") as arquivo:
+        arquivo.write("%d\n" % feitas)
+    return feitas
 
 
 def soltar(argumentos):
@@ -951,7 +1030,7 @@ def contar_o_resultado(texto):
 
 
 def esperar_o_github(commit):
-    """'aprovou', 'reprovou' (duas vezes), 'nao-comecou' ou 'sem-resposta'."""
+    """('aprovou' | 'reprovou' (duas vezes) | 'nao-comecou' | 'sem-resposta', a rodada)."""
     inicio, rodada, de_novo = time.time(), None, False
     while True:
         if rodada is None:
@@ -960,19 +1039,21 @@ def esperar_o_github(commit):
             if achadas:
                 rodada = str(achadas[0]["databaseId"])
             elif time.time() - inicio > APARECER_MAX:
-                return "nao-comecou"
+                return "nao-comecou", None
         if rodada is not None:
-            codigo, saida = gh("run", "view", rodada, "--json", "status,conclusion,attempt")
+            # Pela API, e não por `gh run view --json attempt`: um `gh` antigo não conhece o campo `attempt` e responde erro a cada pergunta,
+            # e a espera ficaria cega até o fim (aconteceu na publicação do Delta-11 em 05/12). `{owner}/{repo}` o `gh` tira do remoto da pasta.
+            codigo, saida = gh("api", "repos/{owner}/{repo}/actions/runs/%s" % rodada)
             estado = json.loads(saida) if codigo == 0 and saida.strip().startswith("{") else {}
-            if estado.get("status") == "completed" and (not de_novo or estado.get("attempt", 1) >= 2):
+            if estado.get("status") == "completed" and (not de_novo or estado.get("run_attempt", 1) >= 2):
                 if estado.get("conclusion") == "success":
-                    return "aprovou"
+                    return "aprovou", rodada
                 if de_novo:
-                    return "reprovou"
+                    return "reprovou", rodada
                 gh("run", "rerun", rodada, "--failed")
                 de_novo = True
         if time.time() - inicio > FILA_DO_GITHUB_MAX:
-            return "sem-resposta"
+            return "sem-resposta", rodada
         time.sleep(INTERVALO_DO_GITHUB)
 
 
@@ -997,7 +1078,7 @@ def comando_publicar_depois(commit):
     except (OSError, ValueError):
         recusar("não achei o pedido de publicação do commit %s" % commit[:10])
     try:
-        veredito = esperar_o_github(commit)
+        veredito, rodada = esperar_o_github(commit)
         if veredito == "aprovou" and ja_tem_uma_mais_nova(commit):
             contar_o_resultado("O GitHub aprovou o commit %s, mas um mais novo já veio depois: quem publica é o dele." % commit[:10])
         elif veredito == "aprovou":
@@ -1010,11 +1091,19 @@ def comando_publicar_depois(commit):
                     publicar(os.path.join(pedido["pasta"], "copia"), pedido["comandos"])
                     with open(os.path.join(RAIZ, ULTIMA_PUBLICADA), "w", encoding="utf-8") as arquivo:
                         arquivo.write(commit + "\n")
+                    rodadas_reprovadas(zerar=True)
                     contar_o_resultado("Publicado: o GitHub aprovou o commit %s, e a mesma montagem testada aqui foi ao ar." % commit[:10])
         elif veredito == "reprovou":
-            contar_o_resultado("ALERTA: não publiquei o commit %s: o teste do GitHub reprovou duas vezes (rodou de novo uma vez, para separar falha da máquina "
-                               "do GitHub de defeito). É defeito de verdade: o construtor conserta, e a próxima entrega aprovada publica tudo junto. "
-                               "O que falhou: `gh run list --commit %s`." % (commit[:10], commit[:10]))
+            quebrados = sistemas_que_reprovaram(rodada)
+            feitas, maximo = rodadas_reprovadas(somar=True), publicacao_rodadas_max()
+            ponto = ("ALERTA: não publiquei o commit %s: o teste do GitHub reprovou duas vezes%s (rodou de novo uma vez, para separar falha da máquina "
+                     "do GitHub de defeito); rodada %d de %d sem passar." % (commit[:10], " no " + " e no ".join(quebrados) if quebrados else "", feitas, maximo))
+            if feitas < maximo:
+                contar_o_resultado(ponto + " Volta ao time: o construtor do que falhou corrige esse ponto e entrega pela esteira; a próxima entrega aprovada "
+                                   "testa de novo nos sistemas e publica tudo junto. Sem chamar o dono. O que falhou, inteiro: `gh run view %s --log-failed`." % rodada)
+            else:
+                contar_o_resultado(ponto + " Avise o dono agora, em uma linha, com o ponto que falhou e o que o time já tentou; o time segue corrigindo. "
+                                   "O que falhou, inteiro: `gh run view %s --log-failed`." % rodada)
         elif veredito == "nao-comecou":
             contar_o_resultado("ALERTA: não publiquei o commit %s: o GitHub não começou o teste em %d minutos (o arquivo do teste quebrado, o GitHub fora do ar "
                                "ou a cota de minutos do plano acabou). Quando resolver, a próxima entrega publica tudo junto." % (commit[:10], APARECER_MAX // 60))
@@ -1027,6 +1116,107 @@ def comando_publicar_depois(commit):
         except OSError:
             pass
     raise Pronto()
+
+
+# ---------------------------------------------------------------- o que vai e o que não vai ao GitHub (Parte C, 05/12/2026)
+# Antes de gravar, a esteira lê o conteúdo de cada arquivo entregue (a lista do .gitignore barra só pelo nome): um segredo, ou um comentário
+# que fala da conversa e não do código, faz a entrega ser recusada, e nada sobe. Por programa, nunca por uma IA achando. A recusa diz o
+# arquivo e a linha, nunca o segredo. O SHIELD libera um arquivo de propósito (um teste com chave falsa) com `Aval: <arquivo>`.
+FORMATOS_DE_SEGREDO = [
+    ("chave da Anthropic", r"sk-ant-[A-Za-z0-9_-]{20,}"),
+    ("chave da OpenAI", r"\bsk-(?:proj-|svcacct-)?[A-Za-z0-9_-]{32,}"),
+    ("token do GitHub", r"\b(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{40,})"),
+    ("chave da AWS", r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b"),
+    ("chave do Google", r"\bAIza[0-9A-Za-z_-]{35}\b"),
+    ("chave do Stripe", r"\b[sr]k_live_[0-9A-Za-z]{20,}"),
+    ("token do Slack", r"\bxox[abposr]-[0-9A-Za-z-]{10,}"),
+    ("chave privada", r"-----BEGIN [A-Z ]*PRIVATE KEY-----"),
+    ("senha dentro de um endereço", r"\b[a-z][a-z0-9+.-]*://[^/\s:@'\"]+:[^/\s@'\"]{3,}@(?!localhost\b|127\.0\.0\.1\b|0\.0\.0\.0\b|example\.)[^\s/'\"]+"),
+]
+# Só frases que falam da conversa com a IA, nunca do produto (um app de conversa diz "na conversa" no próprio código).
+FRASES_DE_CONVERSA = ("o dono pediu", "a dona pediu", "conforme combinado", "como combinado", "conforme conversado", "como conversamos",
+                      "como você pediu", "como voce pediu", "conforme você pediu", "nesta conversa", "as requested", "as discussed",
+                      "per our conversation", "as you asked", "per the user's request", "the user asked me")
+# Um comentário de verdade: a marca no começo da linha, ou depois de um espaço e antes de outro (`href="#"` não é comentário).
+COMENTARIO_DE_CODIGO = re.compile(r"^\s*(?:#|//|--|/\*|\*|<!--)|\s(?://|#|--)\s")
+EXTENSOES_DE_CODIGO = {".py", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", ".vue", ".svelte", ".swift", ".go", ".rs", ".java", ".kt", ".rb",
+                       ".php", ".cs", ".c", ".h", ".cpp", ".css", ".scss", ".html", ".sh", ".sql", ".yml", ".yaml", ".toml"}
+REPOSITORIO_PUBLICO = ".delta-11/esteira/repositorio-publico.md"
+
+
+def segredos_do_produto():
+    """Os valores do cofre e do .env (8 caracteres ou mais): um deles escrito num arquivo é um segredo de verdade, sem adivinhar."""
+    valores = set(v for v in cofre().values() if len(v) >= 8)
+    for nome in (".env", ".env.local"):
+        caminho = os.path.join(RAIZ, nome)
+        if os.path.isfile(caminho):
+            for linha in open(caminho, encoding="utf-8", errors="replace").read().splitlines():
+                if "=" in linha and not linha.lstrip().startswith("#"):
+                    valor = linha.split("=", 1)[1].strip().strip('"').strip("'")
+                    if len(valor) >= 8:
+                        valores.add(valor)
+    return valores
+
+
+def achar_segredos(texto, valores=()):
+    """[(linha, o tipo)] dos segredos no texto: os valores do produto e os formatos conhecidos. Nunca devolve o segredo."""
+    achados = []
+    for n, linha in enumerate(texto.splitlines(), 1):
+        if any(v in linha for v in valores):
+            achados.append((n, "um segredo do cofre ou do .env"))
+            continue
+        for tipo, formato in FORMATOS_DE_SEGREDO:
+            if re.search(formato, linha):
+                achados.append((n, tipo))
+                break
+    return achados
+
+
+def conferir_o_que_sobe(nomes, arquivos, fonte, head, valores):
+    """C1 e C2: segredo em qualquer arquivo entregue; comentário de conversa nas linhas novas do código. Com o aval, passa."""
+    com_aval = avais(nomes)
+    problemas = []
+    for a in arquivos:
+        caminho = os.path.join(fonte, a)
+        if a in com_aval or not os.path.isfile(caminho) or os.path.islink(caminho) or os.path.getsize(caminho) > 2000000:
+            continue
+        dados = open(caminho, "rb").read()
+        if b"\0" in dados[:8000]:
+            continue  # um arquivo que não é texto (uma imagem)
+        texto = dados.decode("utf-8", "replace")
+        for linha, tipo in achar_segredos(texto, valores)[:1]:
+            problemas.append("%s, linha %d, tem %s: tire-o do arquivo (o ATLAS o põe no cofre)" % (a, linha, tipo))
+        if os.path.splitext(a)[1].lower() in EXTENSOES_DE_CODIGO:
+            velho = set((conteudo_no(head, a) or b"").decode("utf-8", "replace").splitlines())
+            for n, linha in enumerate(texto.splitlines(), 1):
+                marca = COMENTARIO_DE_CODIGO.search(linha)
+                if linha in velho or not marca:
+                    continue
+                comentario = linha[marca.start():].lower()
+                frase = next((f for f in FRASES_DE_CONVERSA if f in comentario), None)
+                if frase:
+                    problemas.append("%s, linha %d: o comentário fala da conversa (\"%s\"), não do código; diga o que o código faz" % (a, n, frase))
+                    break
+    if problemas:
+        recusar("o que subiria ao GitHub não pode subir: " + "; ".join(problemas[:3]))
+
+
+def conferir_se_ficou_publico():
+    """C3: o repositório do produto ficou público? As anotações dos agentes (.delta-11/) ficam visíveis: a esteira avisa o ATLAS uma vez."""
+    aviso = os.path.join(RAIZ, REPOSITORIO_PUBLICO)
+    if ENSAIO or "github.com" not in (remoto() or "") or not shutil.which("gh"):
+        return
+    codigo, saida = gh("repo", "view", "--json", "visibility")
+    visibilidade = (json.loads(saida) if codigo == 0 and saida.strip().startswith("{") else {}).get("visibility", "")
+    if visibilidade.upper() == "PUBLIC":
+        if not os.path.isfile(aviso):
+            os.makedirs(os.path.dirname(aviso), exist_ok=True)
+            with open(aviso, "w", encoding="utf-8") as arquivo:
+                arquivo.write("O repositório do produto no GitHub está público: as anotações dos agentes (.delta-11/) ficam visíveis a qualquer pessoa. "
+                              "(%s)\n" % datetime.datetime.now().strftime("%Y-%m-%d %H:%M"))
+            dizer("Aviso: o repositório do produto no GitHub está público; o ATLAS conta ao dono o que fica visível")
+    elif visibilidade and os.path.isfile(aviso):
+        os.remove(aviso)
 
 
 # ---------------------------------------------------------------- o git: remoto, commit, índice
@@ -1517,7 +1707,7 @@ def guardar_no_ramo_e_tirar(copia, nome):
 def tirar_copias_orfas(falar):
     """As cópias que ninguém mais usa. Da esteira: a pasta sumiu (o sinal, o registro do git e o ramo saem); ou nenhuma Camada 3 está aberta e a
     cópia está limpa (a pasta e o ramo saem). Toda cópia, da esteira ou do Claude Code, sem Camada 3 aberta e sem arquivo mexido há HORAS_PARADA
-    horas, foi abandonada: o trabalho dela vai para um commit do ramo dela e a pasta sai (decisão do Rafa, 05/12/2026: pasta esquecida no
+    horas, foi abandonada: o trabalho dela vai para um commit do ramo dela e a pasta sai (decisão de 05/12/2026: pasta esquecida no
     computador do aluno não fica; o trabalho fica no git). Uma cópia com trabalho mexida há pouco não é tocada: `falar` diz como descartá-la."""
     do_claude_code = copias_do_claude_code()
     if not copias_registradas() and not do_claude_code:
@@ -1678,9 +1868,32 @@ def conferir_pecas(arquivos, fonte, head):
                 recusar("%s pede %s %s, e a lista preparada fixa a versão %s: use a versão exata da lista" % (a, nome, versao, lista[chave]))
 
 
+def conferir_as_camadas_que_passaram(nomes):
+    """A tranca de 05/12: enquanto uma camada que já passou deve o fruto pelas regras de agora (o projeto veio de uma versão anterior, ou
+    pulou uma etapa), só entra entrega com a primeira dessas camadas reaberta. O SCOUT, que mantém no ar o que já está, não para."""
+    if "scout" in nomes:
+        return
+    programa = os.path.join(RAIZ, ".claude/hooks/delta-11/conferencia.py")
+    if not os.path.isfile(programa):  # falha fechada: sem a conferência, ninguém sabe se uma camada de antes deve
+        recusar("falta a conferência por programa (.claude/hooks/delta-11/conferencia.py): o motor do Delta-11 não está instalado por inteiro "
+                "(quem mantém o Delta-11 roda `instalar.py --atualizar <pasta do produto>`)")
+    especificacao = importlib.util.spec_from_file_location("conferencia_da_esteira", programa)
+    conferencia = importlib.util.module_from_spec(especificacao)
+    especificacao.loader.exec_module(conferencia)
+    devendo = conferencia.camadas_que_devem(Path(RAIZ))
+    if not devendo:
+        return
+    primeira = devendo[0][0]
+    if any(re.fullmatch(r"camada-%d(?:-r\d+)?" % primeira, c) for c in camadas_abertas()):
+        return
+    recusar("pelas regras de agora, faltam coisas numa camada que já passou: %s O ATLAS conta ao dono e reabre a Camada %d; até lá, só entra "
+            "entrega nela" % (conferencia.dizer_o_que_devem(devendo), primeira))
+
+
 def entregar(nomes, arquivos, fonte, apagar=(), candidata=None, base=None, dependencias=()):
     head = head_atual()
     ramo()
+    conferir_as_camadas_que_passaram(nomes)
     arquivos = expandir([caminho_limpo(a) for a in arquivos], fonte)
     if not arquivos:
         recusar("nenhum arquivo entregue: sh esteira <nome> <arquivos>")
@@ -1706,6 +1919,7 @@ def entregar(nomes, arquivos, fonte, apagar=(), candidata=None, base=None, depen
         if candidata:
             fonte = mesclar_candidata(candidata, arquivos, head, base)
         conferir_testes(nomes, arquivos, fonte, head, parar)
+        conferir_o_que_sobe(nomes, arquivos, fonte, head, segredos_do_produto())
         arvore = arvore_com(head, arquivos, fonte)
         if arvore == git("rev-parse", head + "^{tree}")[1].strip():
             recusar("nenhuma mudança nos arquivos entregues")
@@ -1715,6 +1929,8 @@ def entregar(nomes, arquivos, fonte, apagar=(), candidata=None, base=None, depen
         else:
             copia = montar_copia(arvore, os.path.join(RODADA, "copia"))
             comandos = comandos_de(copia)
+            sistemas_do_produto(comandos)
+            conferir_o_fluxo_do_github(copia)
             montar_e_testar(copia, comandos)
         novo = commitar(head, arvore, nomes, arquivos, fonte)
         if novo is None:
@@ -1724,13 +1940,22 @@ def entregar(nomes, arquivos, fonte, apagar=(), candidata=None, base=None, depen
         if apagar:
             guardar_linhas_e_apagar(apagar)
         enviado = enviar()
+        if enviado:
+            conferir_se_ficou_publico()
         if copia:
-            if comandos.get("publicar") and o_github_confere(novo):
+            falta = falta_para_o_github(novo) if comandos.get("publicar") and not ENSAIO else ""
+            if comandos.get("publicar") and not ENSAIO and not falta:
                 if enviado:
                     deixar_a_publicacao_esperando(copia, comandos, novo)
                 else:
                     dizer("ALERTA: não publiquei: o envio ao GitHub falhou, então o GitHub não pôde conferir este commit; a próxima entrega envia e publica tudo junto")
+            elif falta and not liberado_sem_github():
+                contar_o_resultado("ALERTA: não publiquei o commit %s: a publicação espera o teste do GitHub, e %s. Quando isso se resolver, a próxima "
+                                   "entrega publica tudo junto. Se o dono insistir em publicar sem o teste, o ATLAS explica uma vez o que se perde e "
+                                   "escreve %s" % (novo[:10], falta, LIBERADO_SEM_GITHUB))
             else:
+                if falta:
+                    dizer("o dono liberou publicar sem o teste do GitHub (%s): publico sem a conferência, porque %s" % (LIBERADO_SEM_GITHUB, falta))
                 publicar(copia, comandos)
         raise Pronto()
     recusar("outras mudanças entraram sem parar; entregue de novo")
@@ -1812,8 +2037,8 @@ def comando_remoto(nomes, endereco):
     elif rodar(["git", "push", "-q", "-u", "origin", ramo()], env=com_credencial())[0] != 0:
         recusar("não consegui enviar ao remoto")
     dizer("remoto ligado: %s. Para a automação do repositório, o BACK copia .delta-11/motor/modelos/esteira-automacao.yml "
-          "para .github/workflows/esteira.yml (com as ferramentas do produto) e o entrega; ela roda na máquina Linux do GitHub sem "
-          "nenhuma opção do instalador" % endereco)
+          "para .github/workflows/esteira.yml (com as ferramentas do produto) e o entrega; ela roda numa máquina do GitHub de cada sistema "
+          "da linha `sistemas:`, sem nenhuma opção do instalador" % endereco)
     raise Pronto()
 
 
@@ -1826,6 +2051,7 @@ def ultima_linha_da_mensagem(commit):
 def comando_automacao(alvo):
     """A cada envio: recusa commit do produto (fora de .delta-11/ e .claude/) sem `Esteira: entrou` (a junção e o do instalador não
     contam) e roda a montagem e todos os testes no último commit do envio."""
+    SEM_GIT["DELTA11_AUTOMACAO"] = "1"  # a caixa do produto aceita, só aqui e só no GitHub, a pasta instalada em outro sistema
     de, ate = alvo.split("..", 1) if ".." in alvo else (None, alvo)
     ultimo = git("rev-parse", "-q", "--verify", ate + "^{commit}")[1].strip()
     if not ultimo:
@@ -1843,6 +2069,13 @@ def comando_automacao(alvo):
         if all(a.startswith((".delta-11/", ".claude/")) for a in mudados):
             continue
         recusar("o commit %s mexe no produto sem `%s`: não passou pela esteira" % (commit[:10], MARCA))
+    achados = []
+    for a in (a for a in envio if a):
+        dados = git_bytes("show", "%s:%s" % (ultimo, a))[1] if git("cat-file", "-e", "%s:%s" % (ultimo, a))[0] == 0 else b""
+        if dados and b"\0" not in dados[:8000] and len(dados) <= 2000000:
+            achados += ["%s, linha %d, tem %s" % (a, linha, tipo) for linha, tipo in achar_segredos(dados.decode("utf-8", "replace"))[:1]]
+    if achados:
+        recusar("o envio tem segredo num arquivo (troque-o já: ele já está no GitHub): " + "; ".join(achados[:3]))
     if all(a.startswith(".delta-11/") for a in envio if a):
         dizer("o envio muda só .delta-11/: nada a montar nem a testar")
         raise Pronto()
@@ -1866,6 +2099,13 @@ def principal(args):
         try:
             tirar_copias_orfas(lambda texto: print(texto if texto.startswith("- ") else "- " + texto, flush=True))
         except Exception:
+            return 1
+        return 0
+    if args == ["--maquinas"]:  # o teste do GitHub do produto pergunta em quais máquinas rodar (a linha `sistemas:`); sem relato
+        try:
+            print(json.dumps([MAQUINAS_DO_GITHUB[s] for s in sistemas_do_produto(comandos_de(RAIZ))]), flush=True)
+        except Recusa as recusa:
+            print("RECUSOU: %s" % recusa, flush=True)
             return 1
         return 0
     global RODANDO

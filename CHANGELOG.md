@@ -1,5 +1,45 @@
 # CHANGELOG — Formação Δ-11
 
+## Delta-11 v7.1.8 (2026-12-05) — testes nos sistemas certos, o Linux, o que não sobe ao GitHub e as camadas que já passaram
+
+### Por que existe
+
+- **O teste do GitHub era só no Linux.** O produto de um aluno pode ser feito para o Mac ou para o Windows, mas a máquina do
+  GitHub [o GitHub Actions, o fiscal de fora que testa cada envio] que conferia o produto era sempre Linux.
+- **O Delta-11 não rodava no Linux.** O instalador recusava quem tinha um computador Linux.
+- **Coisas que não deviam iam ao GitHub.** Nada impedia uma chave secreta ou um comentário com trechos da conversa com o
+  agente de subir junto com o código.
+- **Regra nova não valia para o que já tinha passado.** Num projeto atualizado do 6 para o 7, o time já estava na Camada 3,
+  mas os 3 a 5 protótipos da Camada 1 nunca tinham sido feitos, e nada avisava.
+
+### O que mudou
+
+- **Cada produto diz para quais sistemas é feito.** O `esteira-comandos.txt` ganha a linha `sistemas:` (linux, mac,
+  windows). Site, loja ou serviço na internet: linux. App de Mac: mac. Programa de computador: o dono escolhe. Sem a linha,
+  a esteira recusa, e o ATLAS decide pelo tipo do produto ou pergunta ao dono. O teste do GitHub roda numa máquina de cada
+  sistema da linha.
+- **Sem o GitHub ligado, a publicação espera.** Sem conta, sem o repositório ou sem o login do GitHub, o produto não é
+  publicado e o time é avisado. Para algo pequeno, o dono pode liberar escrevendo `.delta-11/publicar-sem-github.md`.
+- **O Delta-11 roda no Linux.** Precisa da caixa de areia do Linux: `sudo apt install bubblewrap socat`. O WSL continua
+  recusado: no Windows, use o Windows direto.
+- **Segredo e lixo de conversa não sobem.** A esteira recusa o envio com chave secreta (das contas mais usadas, do cofre ou
+  do `.env`) e com comentário no código que fala da conversa ("conforme combinado", "o dono pediu"...). Se o repositório
+  do GitHub estiver público, o time é avisado.
+- **Toda atualização confere as camadas que já passaram, pelas regras de agora.** O que faltar, o ATLAS conta ao dono e
+  reabre a camada, e a esteira trava as camadas seguintes até lá.
+- **Toda versão do Delta-11 é testada no Linux, no Mac e no Windows antes de chegar a você.** Se um dos três reprova, a versão
+  não sai naquela hora: o ponto que falhou volta para corrigir, e ela é testada de novo nos três até passar.
+- **Reprovou no GitHub, o time corrige e tenta de novo.** No seu produto, quando o teste do GitHub reprova, o sistema e o passo que
+  falharam voltam ao time, que corrige e entrega de novo; a próxima entrega aprovada publica tudo junto. Você só é chamado se
+  reprovar 3 vezes seguidas (`publicacao_rodadas_max`).
+- **O Windows não quebra mais por causa de um acento ou de um travessão.** Todo programa do Delta-11 escreve no mesmo alfabeto
+  (UTF-8) em qualquer sistema, e uma trava impede que um programa novo nasça sem isso.
+
+### Como testar
+
+- Atualize o projeto: `bash ~/Documents/VSCODE/Formacao-delta-11/instalar.sh --atualizar ~/projetos/meu-produto`.
+- Abra a conversa: se faltar a linha `sistemas:` ou alguma camada estiver devendo, o ATLAS conta e trata antes de seguir.
+
 **O que é:** a história das versões do Delta-11 contada em texto: por que cada versão existe, o que mudou e como testar.
 Complementa o histórico do git, sem substituí-lo.
 

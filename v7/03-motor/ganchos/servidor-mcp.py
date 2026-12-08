@@ -636,14 +636,25 @@ class Servidor:
         return sem_chaves_de_ia(ambiente)
 
     def executar_na_caixa(self, comando: str, papel: str, olhar: bool, pasta: Path, base: Path, principal: Path, git: Path | None, ambiente: dict, tempo: int) -> str:
-        if self.sistema != "mac":
-            raise recusar(f"a caixa do terminal deste sistema ({self.sistema}) ainda não existe: no Windows, a caixa vem da etapa 3W do plano; em outro sistema, o Delta-11 v7 não roda. Sem caixa, o terminal não roda.")  # Etapa 3-nova — o Linux sai
-        if caixa.MAC.preso_em_outra_caixa():
-            raise recusar(caixa.PRESO)
+        if self.sistema not in ("mac", "linux"):
+            raise recusar(f"a caixa do terminal deste sistema ({self.sistema}) não existe: o Delta-11 v7 roda no Mac, no Windows e no Linux. Sem caixa, o terminal não roda.")
         arquivos_privados = ()
         if papel == "atlas":
             arquivos_privados = tuple(lugar["fixo"] for lugar in self.mapa()["lugares"]
                                      if lugar["fixo"] in (".env", ".env.local") and not trava.pode_ler(papel, lugar))
+        if self.sistema == "linux":  # 05/12: a caixa do Linux, o bubblewrap, com o desenho da do Mac
+            linux = SISTEMAS.carregar("linux")
+            if linux.preso_em_outra_caixa():
+                raise recusar(caixa.PRESO)
+            motivo = linux.motivo_sem_caixa()
+            if motivo:
+                raise recusar(f"sem a caixa do Linux, o terminal não roda ({motivo}).")
+            prefixo = linux.comando_da_caixa(base, principal, git, olhar, [], mapa=self.mapa(), caches=caixa.caches_liberados(principal),
+                                             temporarios=caixa.temporarios(), ataque=caixa.e_copia_de_ataque(base), arquivos_privados=arquivos_privados)
+            interprete = "/bin/bash" if Path("/bin/bash").exists() else "/bin/sh"
+            return self.executar([*prefixo, interprete, "-c", comando], pasta, {**ambiente, caixa.DENTRO: "1"}, tempo)
+        if caixa.MAC.preso_em_outra_caixa():
+            raise recusar(caixa.PRESO)
         try:
             regras = caixa.perfil(base, principal, git, olhar, True, arquivos_privados=arquivos_privados)
         except SystemExit as erro:  # a caixa do produto recusa (um `ambiente:` fora do lugar, por exemplo) com o motivo na saída de erros
@@ -737,4 +748,7 @@ def main(argv: list[str]) -> int:
 
 
 if __name__ == "__main__":
+    for fluxo in (sys.stdout, sys.stderr):  # a saída em UTF-8 em qualquer sistema (com -I, o Windows ignora o PYTHONUTF8 e escreveria na página de código dele)
+        if hasattr(fluxo, "reconfigure"):  # sem saída (uma tarefa sem janela), não há o que mudar
+            fluxo.reconfigure(encoding="utf-8")
     sys.exit(main(sys.argv[1:]))

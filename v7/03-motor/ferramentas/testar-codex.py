@@ -103,7 +103,7 @@ def main() -> int:
         def gancho(programa: str, e: dict | str, *argumentos: str, ambiente: dict | None = None) -> subprocess.CompletedProcess:
             texto = e if isinstance(e, str) else json.dumps(e, ensure_ascii=False)
             return subprocess.run([sys.executable, "-B", str(ganchos / programa), *(argumentos or (PROGRAMA,))], input=texto, capture_output=True, text=True,
-                                  encoding="utf-8", env=ambiente or sem_projeto)
+                                  encoding="utf-8", errors="replace", env=ambiente or sem_projeto)
 
         def vigia(papel: str, ferramenta: str, entrada, **mais) -> subprocess.CompletedProcess:
             return gancho("trava.py", evento(papel, ferramenta, entrada, **mais))
@@ -416,7 +416,7 @@ def main() -> int:
         def vigia_do_claude(papel_: str, ferramenta: str, entrada, **mais) -> subprocess.CompletedProcess:
             e = {"session_id": "esta-conversa", "transcript_path": "/u/.claude/projects/-p/esta-conversa.jsonl", "cwd": str(p), "permission_mode": "default", "hook_event_name": "PreToolUse",
                  "tool_name": ferramenta, "tool_input": entrada, "tool_use_id": "toolu_abc123", "agent_type": papel_, "agent_id": f"ag-{papel_}", **mais}
-            return subprocess.run([sys.executable, "-B", str(ganchos / "trava.py"), "claude-code"], input=json.dumps(e, ensure_ascii=False), capture_output=True, text=True, encoding="utf-8",
+            return subprocess.run([sys.executable, "-B", str(ganchos / "trava.py"), "claude-code"], input=json.dumps(e, ensure_ascii=False), capture_output=True, text=True, encoding="utf-8", errors="replace",
                                   env={**sem_projeto, "CLAUDE_PROJECT_DIR": str(p)})
         feito = vigia_do_claude("front", "mcp__delta11__escrever", {"caminho": "src/telas/açaí.js", "conteudo": "olá\n"})
         liberado_pelo_claude = json.loads(feito.stdout)["hookSpecificOutput"] if feito.stdout else {}
@@ -503,7 +503,7 @@ def main() -> int:
             """O `processo_vivo` do tradutor instalado no produto, num processo à parte (como o gancho o roda), olhando a casa de mentira."""
             codigo = ("import importlib.util,sys\nsys.path.insert(0, sys.argv[1])\nspec = importlib.util.spec_from_file_location('codex_instalado', sys.argv[1] + '/motores/codex.py')\n"
                       "m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)\nprint(m.processo_vivo(int(sys.argv[2]), sys.argv[3]))")
-            feito = subprocess.run([sys.executable, "-I", "-B", "-c", codigo, str(ganchos), str(pid), sessao], capture_output=True, text=True, env={**sem_projeto, "DELTA11_PULSO_CASA": str(casa)}, encoding="utf-8")
+            feito = subprocess.run([sys.executable, "-I", "-B", "-c", codigo, str(ganchos), str(pid), sessao], capture_output=True, text=True, env={**sem_projeto, "DELTA11_PULSO_CASA": str(casa)}, encoding="utf-8", errors="replace")
             return feito.stdout.strip() == "True" if feito.returncode == 0 else feito.stderr
         conferir("(f) um processo chamado codex, sem conversa conhecida: vivo (vale o processo)", viva(vivo.pid) is True)
         conferir("(f) com o arquivo da conversa mexido há pouco: vivo", viva(vivo.pid, "conv-recente") is True and viva(vivo.pid, "conv-comprimida") is True)

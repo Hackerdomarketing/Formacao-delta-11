@@ -236,27 +236,63 @@ def produto_com_tela(luz: str) -> bool | None:
     return None
 
 
-def regras_de_tela_desde(raiz: Path) -> str:
-    """A transição (passo 0 do plano v2 de 30/11): o instalador grava em `.delta-11/motor/VERSAO` a data da primeira instalação ou
-    atualização com as regras de tela novas (`regras_de_tela_desde`), e as seguintes a mantêm. Vazio sem o campo."""
-    try:
-        import json
-        valor = json.loads((raiz / ".delta-11" / "motor" / "VERSAO").read_text(encoding="utf-8")).get("regras_de_tela_desde", "")
-    except (OSError, ValueError, AttributeError):
-        return ""
-    m = re.match(r"(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2}):?(\d{2})?", valor if isinstance(valor, str) else "")
-    return f"{m.group(1)}-{m.group(2)}{m.group(3)}{m.group(4) or '00'}" if m else ""
-
-
 def peso_da_regra_nova(raiz: Path, quadro: str) -> str:
-    """FALTA na camada aberta depois da atualização que trouxe as regras novas de tela; INFORMA na aberta antes (o produto que estava
-    no meio não paga de novo o que já fez). Sem a data na VERSAO, ou sem saber quando a camada abriu, a regra vale inteira."""
-    desde, aberta = regras_de_tela_desde(raiz), aberta_em(raiz, quadro)
-    return "INFORMA" if desde and aberta and aberta < desde else "FALTA"
+    """Toda regra vale inteira, também para o produto que estava no meio quando ela chegou (decisão de 05/12: o que faltou volta)."""
+    return "FALTA"
 
 
 def dizer_regra_nova(nivel: str, texto: str) -> str:
-    return f"{nivel}: {texto}" + (" (regra nova de tela: esta camada abriu antes da atualização do motor que a trouxe; só informa)" if nivel == "INFORMA" else "")
+    return f"{nivel}: {texto}"
+
+
+# As camadas que já passaram, pelas regras de agora (05/12). Um projeto que veio de uma versão anterior do Delta-11 (o v6, um v7 antigo)
+# ou que pulou uma camada pode estar adiante sem o fruto de uma camada de antes, como os protótipos da Camada 1. A conferência olha cada
+# camada abaixo da mais alta do quadro: ela existe, e o fruto dela (a Luz com a cara do produto e as direções, na 1; as tarefas e o fluxo,
+# na 2) não tem falta. O aviso de abertura leva a lista ao ATLAS, que conta ao dono e reabre a primeira; a esteira só aceita entrega
+# nessa camada até ela não dever mais.
+ONDE_ESTA_A_REGRA = {
+    1: "`.delta-11/motor/modelos/luz-do-produto.md` (Amostras) e `.delta-11/motor/modelos/experiencia-do-produto.md` (As direções)",
+    2: "`.delta-11/motor/modelos/experiencia-do-produto.md` (tarefas.md e o fluxo)",
+}
+
+
+def camadas_do_quadro(raiz: Path) -> dict[int, list[str]]:
+    """Cada número de camada que existe no quadro, com as pastas dela (a original e as reabertas, `camada-1-r1`), em ordem."""
+    quadro = raiz / ".delta-11" / "quadro"
+    achadas: dict[int, list[str]] = {}
+    for nome in sorted(os.listdir(quadro)) if quadro.is_dir() else []:
+        achado = re.fullmatch(r"camada-([1-7])(?:-r(\d+))?", nome)
+        pasta = quadro / nome
+        if achado and pasta.is_dir() and ((pasta / "abertura.md").is_file() or (pasta / "quadro.md").is_file()):
+            achadas.setdefault(int(achado.group(1)), []).append(nome)
+    for numero in achadas:
+        achadas[numero].sort(key=lambda n: int(n.split("-r")[1]) if "-r" in n else 0)
+    return achadas
+
+
+def camadas_que_devem(raiz: Path) -> list[tuple[int, list[str]]]:
+    """[(número, o que falta)] das camadas abaixo da mais alta do quadro que, pelas regras de agora, não existem ou devem o fruto."""
+    achadas = camadas_do_quadro(raiz)
+    if not achadas:
+        return []
+    devendo = []
+    for numero in range(1, max(achadas)):
+        if numero not in achadas:
+            devendo.append((numero, [f"a Camada {numero} nunca foi feita nesta versão do Delta-11 (o projeto veio de uma versão anterior ou pulou a camada)"]))
+            continue
+        faltas = [l.removeprefix("FALTA: ") for l in conferir_a_experiencia(raiz, achadas[numero][-1]) if l.startswith("FALTA")] if numero in (1, 2) else []
+        if faltas:
+            devendo.append((numero, faltas))
+    return devendo
+
+
+def dizer_o_que_devem(devendo: list[tuple[int, list[str]]]) -> str:
+    """O texto para o ATLAS (o aviso de abertura) e para a recusa da esteira: cada camada, o que falta e onde está a regra."""
+    partes = []
+    for numero, faltas in devendo:
+        regra = f" A regra: {ONDE_ESTA_A_REGRA[numero]}." if numero in ONDE_ESTA_A_REGRA else " A regra: `.delta-11/motor/modelos/camadas.md`."
+        partes.append(f"Camada {numero}: " + "; ".join(f.rstrip(". ") for f in faltas[:4]) + "." + regra)
+    return " ".join(partes)
 
 
 def versao_do_codigo(raiz: Path, arvore: str) -> str:
@@ -337,7 +373,7 @@ def ler_o_telas_json(raiz: Path) -> dict | None:
 
 
 def conferir_as_direcoes(raiz: Path, nivel: str) -> list[str]:
-    """A Camada 1 com tela, só pelo resultado (decisões do Rafa de 30/11: a Luz é livre, como o Claude Design, e a direção aprovada
+    """A Camada 1 com tela, só pelo resultado (decisões de 30/11: a Luz é livre, como o Claude Design, e a direção aprovada
     é o começo do produto, sem ser refeita): cada direção em `.delta-11/luz/amostras/<direção>/` é uma cópia da base pronta, com
     as telas marcadas com `data-tela` no código, ou, sem base pronta do tipo, páginas soltas que abrem por `inicio.html`, com todo
     link levando a uma tela que existe; e há pelo menos `direcoes_min` direções. Se ela monta e se os cliques funcionam, vê o
@@ -372,8 +408,8 @@ def conferir_as_direcoes(raiz: Path, nivel: str) -> list[str]:
         fora = sorted(set(paginas) - vistas)
         if fora:
             saida.append(dizer_regra_nova(nivel, f"na direção {nome}, telas que nenhum link alcança a partir de `inicio.html`: {', '.join(fora)}."))
-    if direcoes and len(direcoes) < minimo:
-        saida.append(dizer_regra_nova(nivel, f"{len(direcoes)} direção(ões) na amostra; o dono escolhe entre pelo menos {minimo} (`direcoes_min`)."))
+    if len(direcoes) < minimo:  # nenhuma também falta (05/12: um projeto atualizado chegou à Camada 4 sem nenhum protótipo)
+        saida.append(dizer_regra_nova(nivel, f"{len(direcoes)} direção(ões) na amostra; o dono escolhe entre pelo menos {minimo} protótipos (`direcoes_min`)."))
     if direcoes and not saida:
         saida.append(f"OK: {len(direcoes)} direção(ões) prontas para o dono abrir, cada uma com as telas marcadas ou abrindo por `inicio.html`.")
     return saida

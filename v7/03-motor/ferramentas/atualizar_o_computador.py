@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Toda execução do instalador atualiza o computador inteiro (decisão do Rafa, 05/12/2026).
+"""Toda execução do instalador atualiza o computador inteiro (decisão de 05/12/2026).
 
 O aluno só sabe colar o comando do README, ou pede ao Claude Code para atualizar (e o Claude Code segue o README). Por isso não
 existe atualização de um projeto só: criar um produto (`instalar.py <pasta>`), atualizar (`--atualizar <pasta>`) ou passar de versão

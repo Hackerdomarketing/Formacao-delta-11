@@ -113,7 +113,7 @@ def pedidos_de(mac: MacDeMentira, modelo: str) -> list[tuple]:
 
 
 def casos_simulados(base: Path) -> list[tuple[str, bool]]:
-    comandos = "testar: sh testes.sh\ntestes: testes/\napp: Gastos.app\natalho: ctrl+option+g\n"
+    comandos = "testar: sh testes.sh\ntestes: testes/\napp: Gastos.app\natalho: ctrl+option+g\nsistemas: mac\n"
     p = produto(base, "produto", comandos)
     resultados = []
 
@@ -156,7 +156,7 @@ def casos_simulados(base: Path) -> list[tuple[str, bool]]:
     mac = MacDeMentira()
     tipo, texto = pedir(q, mac, "ver")
     caso("hora liberada além de `tela_liberada_max`: RECUSA", tipo == "recusa" and "tela_liberada_max" in texto and not mac.pedidos)
-    sem_app = produto(base, "sem-app", "testar: sh testes.sh\ntestes: testes/\n")
+    sem_app = produto(base, "sem-app", "testar: sh testes.sh\ntestes: testes/\nsistemas: mac\n")
     tipo, texto = pedir(sem_app, MacDeMentira(), "ver")
     caso("sem `app:` em esteira-comandos.txt: RECUSA, ensinando", tipo == "recusa" and "não declara o app" in texto)
     for errado in ("../Gastos", 'Gas"tos', "Gastos:x"):
@@ -249,7 +249,7 @@ def casos_simulados(base: Path) -> list[tuple[str, bool]]:
              and {"automacao": "Automação", "acessibilidade": "Acessibilidade"}[qual] in texto)
     caso("os modelos fixos não montam código com texto de fora (sem eval nem do shell script)", not any(
         "eval(" in m or "do shell script" in m or "doShellScript" in m for m in tela.MODELOS.values()))
-    feito = subprocess.run([sys.executable, "-I", "-B", ".claude/hooks/delta-11/tela-do-app.py"], cwd=p, capture_output=True, text=True, encoding="utf-8")
+    feito = subprocess.run([sys.executable, "-I", "-B", ".claude/hooks/delta-11/tela-do-app.py"], cwd=p, capture_output=True, text=True, encoding="utf-8", errors="replace")
     caso("o programa, sem ação, sai com 2 e diz RECUSOU", feito.returncode == 2 and "RECUSOU" in feito.stderr)
     return resultados
 
@@ -262,7 +262,7 @@ def ensaio_de_verdade(base: Path) -> tuple[bool | None, str]:
     passos = []
 
     def rodar(*argumentos: str) -> subprocess.CompletedProcess:
-        feito = subprocess.run([sys.executable, "-I", "-B", ".claude/hooks/delta-11/tela-do-app.py", *argumentos], cwd=p, capture_output=True, text=True, timeout=180, encoding="utf-8")
+        feito = subprocess.run([sys.executable, "-I", "-B", ".claude/hooks/delta-11/tela-do-app.py", *argumentos], cwd=p, capture_output=True, text=True, timeout=180, encoding="utf-8", errors="replace")
         passos.append(f"{' '.join(argumentos)} -> {feito.returncode}: {(feito.stdout + feito.stderr).strip()[:160]}")
         return feito
     try:

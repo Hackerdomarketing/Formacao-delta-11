@@ -3,10 +3,11 @@ name: esteira
 # A automação do repositório do Delta-11 v7: o mesmo programa da esteira (o do motor) confere de novo cada envio.
 # Recusa commit do produto (fora de .delta-11/ e .claude/) sem a linha final `Esteira: entrou` (a junção e o do instalador,
 # `Delta-11: instalado`, não contam) e roda, pela caixa do produto, os comandos de esteira-comandos.txt no último commit.
+# Roda numa máquina de cada sistema da linha `sistemas:` de esteira-comandos.txt (linux, mac, windows): o primeiro trabalho pergunta
+# à esteira quais são (`sh esteira --maquinas`), e o segundo roda em todas ao mesmo tempo; uma que reprova não derruba as outras.
 # O modelo mora no motor; quando o produto ganha repositório remoto, o BACK o copia para .github/workflows/esteira.yml,
 # acrescenta no lugar marcado os passos que instalam as ferramentas do produto e o entrega pela esteira.
-# O instalador também o põe em .github/workflows/esteira.yml quando o dono instala com `--automacao`. A caixa do produto aceita, aqui,
-# um produto instalado no Mac ou no Windows porque esta máquina é Linux (o Delta-11 não instala no Linux: o único Linux que abre um produto é este).
+# O instalador também o põe em .github/workflows/esteira.yml quando o dono instala com `--automacao`.
 # Sem `concurrency`: nenhum envio cancela a conferência de outro.
 on:
   push:
@@ -16,13 +17,36 @@ permissions:
   contents: read
 
 jobs:
+  maquinas:
+    runs-on: ubuntu-latest
+    outputs:
+      lista: ${{ steps.lista.outputs.lista }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: lista
+        run: |
+          lista=$(sh esteira --maquinas) || { echo "$lista"; exit 1; }
+          echo "lista=$lista" >> "$GITHUB_OUTPUT"
+
   conferir:
-    runs-on: ubuntu-latest  # um programa de Mac (app de Mac, SwiftPM, Xcode) usa macos-latest
+    needs: maquinas
+    strategy:
+      fail-fast: false
+      matrix:
+        maquina: ${{ fromJSON(needs.maquinas.outputs.lista) }}
+    name: conferir no ${{ matrix.maquina }}
+    runs-on: ${{ matrix.maquina }}
     timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
       # As ferramentas do produto (o BACK escreve aqui), por exemplo:
       # - uses: actions/setup-node@v4
       #   with:

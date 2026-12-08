@@ -459,7 +459,7 @@ def conferir_ferramenta_de_fora(mapa: dict, papel: str, ferramenta: str, dados: 
     de_fora = mapa["ferramentas_de_fora"]
     partes = ferramenta.split("__", 2)
     servidor, nome = (partes[1], partes[2]) if len(partes) == 3 else ("", ferramenta)
-    livre = papel in de_fora.get("livres", [])  # o ATLAS (decisão do Rafa, 2026-11-28): todo conector da conversa
+    livre = papel in de_fora.get("livres", [])  # o ATLAS (decisão de 2026-11-28): todo conector da conversa
     if livre and servidor not in TELA_DO_DONO:
         return  # um conector que não é a tela do dono: as regras abaixo (ver e mexer, os programas proibidos) são da tela dele
     if not livre and servidor not in de_fora["servidores"]:
@@ -919,7 +919,7 @@ def conferir_powershell(mapa: dict, papel: str, comando: str, cwd: Path, raiz: P
 
 # Lei "Porta única do dono" (passo 8 do PRD 2, a primeira lei a virar programa): o que chega ao dono sai só do ATLAS.
 FERRAMENTAS_QUE_FALAM_COM_O_DONO = ("AskUserQuestion", "PushNotification")
-AVISO_NA_TELA_DO_DONO = re.compile(r"\b(osascript|terminal-notifier)\b")
+AVISO_NA_TELA_DO_DONO = re.compile(r"\b(osascript|terminal-notifier|notify-send|zenity|kdialog)\b")  # o Mac e o Linux (05/12)
 
 
 def decidir(pedido: dict, raiz: Path, recem_criados: frozenset = frozenset()) -> None:
@@ -982,7 +982,7 @@ def decidir(pedido: dict, raiz: Path, recem_criados: frozenset = frozenset()) ->
         barrar(f"o {papel} não tem terminal: quem constrói roda o produto; o ATLAS e o CRONOS olham pelo terminal vigiado; os outros pedem a quem tem.")
     elif ferramenta == "Bash":
         if dados.get("dangerouslyDisableSandbox") and papel not in (mapa.get("ferramentas_de_fora") or {}).get("livres", []):
-            barrar(f"o {papel} roda o terminal dentro da caixa de areia: fora dela, só o ATLAS (decisão do Rafa, 2026-11-29).")
+            barrar(f"o {papel} roda o terminal dentro da caixa de areia: fora dela, só o ATLAS (decisão de 2026-11-29).")
         conferir_terminal(mapa, papel, dados.get("command", ""), cwd, raiz, base)
     elif ferramenta == "PowerShell" and e_windows():  # o terminal do Windows (Etapa 3W): conferido pelo leitor oficial do PowerShell
         conferir_powershell(mapa, papel, dados.get("command", ""), cwd, raiz, base)
@@ -1041,6 +1041,9 @@ def main() -> None:
 
 
 if __name__ == "__main__":
+    for fluxo in (sys.stdout, sys.stderr):  # a saída em UTF-8 em qualquer sistema (com -I, o Windows ignora o PYTHONUTF8 e escreveria na página de código dele)
+        if hasattr(fluxo, "reconfigure"):  # sem saída (uma tarefa sem janela), não há o que mudar
+            fluxo.reconfigure(encoding="utf-8")
     try:
         main()
     except SystemExit:

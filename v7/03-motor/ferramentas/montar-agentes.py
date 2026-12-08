@@ -28,7 +28,7 @@ MAPA = SAIDA / "lugares.json"
 AGENTS_MD = MOTOR / "porta-de-entrada" / "AGENTS.md"
 CONSTRUTORES = ["vault", "engine", "front", "pixel", "form", "back", "shield"]
 CODIGO_E_COPIAS = "o código do produto e as cópias das candidatas (`.claude/worktrees/`)"
-SO_OLHAM = ("cronos",)  # terminal vigiado só para conferir (decisão do Rafa, 2026-11-21; o ATLAS saiu daqui em 2026-11-28: terminal livre)
+SO_OLHAM = ("cronos",)  # terminal vigiado só para conferir (decisão de 2026-11-21; o ATLAS saiu daqui em 2026-11-28: terminal livre)
 # Quem mexe no código lê só o brief, o código e estes lugares (a carga dele); listar o resto só gastaria leitura.
 # A caixa de areia barra o terminal de todos aqui (relativo à raiz do produto); a configuração da pasta usa esta lista.
 NAO_GRAVA_PELO_TERMINAL = [".delta-11", ".git", "esteira", "CLAUDE.md", "CLAUDE.local.md", "AGENTS.md", ".mcp.json", ".gitignore", ".worktreeinclude", ".claude/rules", ".claude/CLAUDE.md", ".codex", 
@@ -39,7 +39,7 @@ CAIXA_DO_PRODUTO = "python3 -I -B .claude/hooks/delta-11/caixa-do-produto.py"
 # Ver e usar a janela de um app de Mac: também fora da caixa de areia, só para quem constrói e quem confere o app.
 TELA_DO_APP = "python3 -I -B .claude/hooks/delta-11/tela-do-app.py"
 PORTAS_DO_ATLAS = "python3 -I -B .claude/hooks/delta-11/portas-do-atlas.py"
-USAM_AS_PORTAS = ["atlas"]  # o disco e o GitHub, que a caixa não alcança (decisão do Rafa, 2026-11-22)
+USAM_AS_PORTAS = ["atlas"]  # o disco e o GitHub, que a caixa não alcança (decisão de 2026-11-22)
 USAM_A_TELA = ["revisor"]  # a tela do Mac do dono: só quem confere usando, na hora que ele libera; quem constrói prova pelo código
 # Também as chaves pessoais de quem usa o computador: a rede da caixa do produto é livre.
 NAO_LE_PELO_TERMINAL = [".delta-11/teste-guardado", ".delta-11/cofre", ".delta-11/leitor", "~/.claude", "~/.ssh", "~/.aws", "~/.gnupg", "~/.netrc", "~/.docker/config.json", "~/.secretctl", "~/.codex", "~/.delta-11"]
@@ -216,7 +216,7 @@ def trecho_do_motor(agente: dict, lugares: list[dict], rotas: list[dict]) -> str
                 linhas.append("Você lê também: " + ", ".join(le) + ".")
             if any(not pode_ler(nome, l) for l in lugares):
                 linhas.append("A trava barra a leitura do que não está nestas listas" + (", fora o código." if nome in CONSTRUTORES + ["scout"] else "."))
-    if nome == "atlas" and agente["terminal"] == "livre":  # decisão do Rafa, 2026-11-28: o ATLAS livre
+    if nome == "atlas" and agente["terminal"] == "livre":  # decisão de 2026-11-28: o ATLAS livre
         linhas.append("Você herda cada ferramenta da conversa (skills, rede, conectores, o cofre). Terminal livre: instale, rode, pesquise; "
                       "se a caixa de areia barrar (pasta, site, painel, navegador), rode de novo fora dela (`dangerouslyDisableSandbox`). "
                       "O commit fica com a esteira; o código do produto é do time. Para rodar o produto: `" + CAIXA_DO_PRODUTO + " <comando>`."
@@ -321,6 +321,7 @@ def mapa(agentes: list[dict], lugares: list[dict], rotas: list[dict]) -> str:
         "vigia_de_fora_intervalo_minutos": v["vigia_de_fora_intervalo"][0],
         "cronos_nascer_max_segundos": v["cronos_nascer_max"][0],
         "espaco_livre_min_gb": v["espaco_livre_min"][0],
+        "publicacao_rodadas_max": v["publicacao_rodadas_max"][0],
         "tela_liberada_max_horas": v["tela_liberada_max"][0],
         "lugares_que_o_terminal_nao_le": NAO_LE_PELO_TERMINAL,
         "caixa_do_produto": CAIXA_DO_PRODUTO,
@@ -523,4 +524,7 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    for fluxo in (sys.stdout, sys.stderr):  # a saída em UTF-8 em qualquer sistema (com -I, o Windows ignora o PYTHONUTF8 e escreveria na página de código dele)
+        if hasattr(fluxo, "reconfigure"):  # sem saída (uma tarefa sem janela), não há o que mudar
+            fluxo.reconfigure(encoding="utf-8")
     sys.exit(main())

@@ -1,6 +1,6 @@
 # Base pronta: site ou app na internet
 
-A "casa que já fica de pé" de todo produto do tipo `site-ou-app-na-internet` do cardápio (decisão do Rafa, 2026-11-28).
+A "casa que já fica de pé" de todo produto do tipo `site-ou-app-na-internet` do cardápio (decisão de 2026-11-28).
 Na Camada 1, cada direção que o dono vê é uma cópia desta base, com as telas já feitas (modelo da Experiência, "As direções").
 Na Camada 2 do produto, o CRONOS manda o BACK entregar a base pela esteira, como a primeira entrada (o firmamento): o BACK copia para a raiz do produto a direção que o dono escolheu (a pasta que o item 11 da Luz cita, em `.delta-11/luz/amostras/<direção>/`), tudo menos `node_modules/`, `dist/` e este arquivo; produto sem direção escolhida copia desta pasta. Produto que já existe não recebe esta base de novo: da direção escolhida (uma cópia do código dele), entram pela esteira só os arquivos que mudaram. Ele entrega cada arquivo pelo território dele (tabela abaixo), e o Inspetor revisa a entrada inteira: é a revisão das telas aprovadas antes de começar. Depois, cada camada constrói por cima, sem refazer tela.
 

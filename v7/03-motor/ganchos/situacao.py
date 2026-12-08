@@ -9,6 +9,7 @@ rotas do ATLAS. Nunca muda nada além de tirar do registro de CRONOS os de conve
 """
 from __future__ import annotations
 
+import importlib.util
 import json
 import os
 import re
@@ -102,6 +103,25 @@ def vigia_de_fora(raiz: Path, mapa: dict) -> list[str]:
     return frases
 
 
+def o_que_as_camadas_devem(raiz: Path) -> list[str]:
+    """As camadas que já passaram e, pelas regras de agora, não existem ou devem o fruto (a conferência por programa). Nunca derruba a
+    conversa: se a conferência falha, não diz nada."""
+    try:
+        especificacao = importlib.util.spec_from_file_location("conferencia_do_aviso", AQUI / "conferencia.py")
+        conferencia = importlib.util.module_from_spec(especificacao)
+        especificacao.loader.exec_module(conferencia)
+        devendo = conferencia.camadas_que_devem(raiz)
+    except Exception:
+        return []
+    if not devendo:
+        return []
+    primeira = devendo[0][0]
+    return [f"- ANTES DE QUALQUER OUTRO TRABALHO: pelas regras de agora do Delta-11, faltam coisas em camadas que já passaram (o projeto veio de "
+            f"uma versão anterior, ou pulou uma etapa). {conferencia.dizer_o_que_devem(devendo)} Leia a regra de cada falta, nos caminhos acima. "
+            f"Conte ao dono em uma linha e reabra a Camada {primeira} (chame o CRONOS para a reabertura); a esteira só aceita entrega "
+            f"na Camada {primeira} até ela não dever mais."]
+
+
 def main() -> None:
     try:
         pedido = motor.ler(aceita_vazio=True)  # pelo tradutor do programa dito no comando
@@ -131,6 +151,7 @@ def main() -> None:
     else:
         cabeca = "Situação do produto, contada pelo motor do Delta-11 ao abrir esta conversa (nenhum CRONOS desta conversa está vivo):"
     linhas = [cabeca]
+    linhas += o_que_as_camadas_devem(raiz)  # antes de tudo: o time não segue em cima de uma camada que ficou errada (05/12)
     if pedido.get("motor") == "codex":
         herdados = []
         for nome in sorted(mapa["agentes"]):
@@ -194,8 +215,14 @@ def main() -> None:
     publicacao = raiz / ".delta-11" / "esteira" / "publicacao.md"  # a publicação que esperou o GitHub (opção C): o que deu errado chega ao time
     if publicacao.is_file():
         primeira = publicacao.read_text(encoding="utf-8", errors="replace").strip().splitlines()[:1]
-        if primeira and primeira[0].startswith("ALERTA"):
+        if primeira and primeira[0].startswith("ALERTA") and "Volta ao time" in primeira[0]:  # reprovou antes da última rodada: é do time (08/12)
+            linhas.append("- A última publicação não foi ao ar: " + primeira[0].removeprefix("ALERTA: ") + " Leve ao CRONOS da camada aberta (sem "
+                          "camada aberta, abra um pedido de conserto); não chame o dono por isso.")
+        elif primeira and primeira[0].startswith("ALERTA"):
             linhas.append("- A última publicação não foi ao ar: " + primeira[0].removeprefix("ALERTA: ") + " Conte ao dono em uma linha e leve ao CRONOS.")
+    if (raiz / ".delta-11" / "esteira" / "repositorio-publico.md").is_file():  # Parte C (05/12): o dono escolhe, sabendo o que fica visível
+        linhas.append("- O repositório do produto no GitHub está público: as anotações dos agentes (.delta-11/) ficam visíveis a qualquer pessoa. "
+                      "Conte ao dono em uma linha e pergunte se ele quer voltar a privado (`gh repo edit --visibility private`); a escolha é dele.")
     esperando = raiz / ".delta-11" / "esteira" / "publicar"
     if esperando.is_dir() and any(esperando.glob("*.json")):
         linhas.append(f"- {len(list(esperando.glob('*.json')))} publicação(ões) esperando o teste do GitHub aprovar; sai sozinha.")
@@ -204,6 +231,11 @@ def main() -> None:
     if not all(any(re.match(rf"\s*{chave}\s*:\s*\S", l) for l in dos_comandos) for chave in ("testar", "testes")):
         linhas.append("- esteira-comandos.txt ainda não tem as linhas `testar:` e `testes:`: a esteira recusa tudo até os comandos serem escritos "
                       "(quem os escreve: o BACK).")
+    elif dos_comandos and not any(re.match(r"\s*sistemas\s*:\s*\S", l) for l in dos_comandos):
+        linhas.append("- Falta dizer para quais sistemas é o produto (a linha `sistemas:` de esteira-comandos.txt): sem ela, a esteira recusa tudo. "
+                      "Pelo tipo (site, loja ou serviço na internet: linux; app de Mac: mac) decida você; num programa de computador, ou na dúvida, "
+                      "pergunte ao dono (Mac, Windows, Linux, um ou mais). O BACK põe a linha.")
+    if not all(any(re.match(rf"\s*{chave}\s*:\s*\S", l) for l in dos_comandos) for chave in ("testar", "testes")):
         if (raiz / ".delta-11" / "motor" / "esteira-propria-trocada.md").is_file():
             linhas.append("- A esteira que o produto tinha construído foi trocada pela do motor: os testes e pulsos antigos dela continuam no código "
                           "(um pedido os tira, ou o `testar:` os chama).")
@@ -253,6 +285,9 @@ def main() -> None:
 
 
 if __name__ == "__main__":
+    for fluxo in (sys.stdout, sys.stderr):  # a saída em UTF-8 em qualquer sistema (com -I, o Windows ignora o PYTHONUTF8 e escreveria na página de código dele)
+        if hasattr(fluxo, "reconfigure"):  # sem saída (uma tarefa sem janela), não há o que mudar
+            fluxo.reconfigure(encoding="utf-8")
     try:
         main()
     except Exception as erro:

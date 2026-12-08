@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Regressões de geração e atualização da porta Codex; só pastas descartáveis."""
 import os
+import sys
 import importlib.util
 import json
 import tempfile
@@ -106,4 +107,7 @@ class ConfigCodex(unittest.TestCase):
 
 
 if __name__ == '__main__':
+    for fluxo in (sys.stdout, sys.stderr):  # a saída em UTF-8 em qualquer sistema (com -I, o Windows ignora o PYTHONUTF8 e escreveria na página de código dele)
+        if hasattr(fluxo, "reconfigure"):  # sem saída (uma tarefa sem janela), não há o que mudar
+            fluxo.reconfigure(encoding="utf-8")
     unittest.main()

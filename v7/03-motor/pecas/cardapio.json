@@ -297,7 +297,7 @@
      "npx biome check --write --no-errors-on-unmatched"
     ],
     "conferir-tipos": "npx tsc --noEmit",
-    "para": "o código escrito sempre do mesmo jeito (Biome, consertando sozinho) e o erro de tipo achado antes de rodar (TypeScript). O Biome entrou em 2026-11-28 antes de ser testado, por ordem do Rafa (implementar tudo e testar depois): o teste dele está no plano de testes"
+    "para": "o código escrito sempre do mesmo jeito (Biome, consertando sozinho) e o erro de tipo achado antes de rodar (TypeScript). O Biome entrou em 2026-11-28 antes de ser testado, por ordem de quem mantém o Delta-11 (implementar tudo e testar depois): o teste dele está no plano de testes"
    }
   },
   "programa-de-terminal-python": {

@@ -2,7 +2,7 @@
 """A passagem de um projeto do Delta-11 antigo para o v7 (`instalar.py --passar-do-v6 <pasta>`).
 
 O Delta-11 antigo é qualquer versão antes do v7 (da 3 à 6): todas instalam no projeto a mesma `.delta-11/`, com `kanban.md`, `operativos/`,
-`memoria/` e `protocolos/`. A passagem SUBSTITUI (decisão do Rafa, 05/12/2026: "não quero que guarde. quero uma substituição"): o Delta-11
+`memoria/` e `protocolos/`. A passagem SUBSTITUI (decisão de 05/12/2026: "não quero que guarde. quero uma substituição"): o Delta-11
 antigo é guardado no git (o commit "estado antes do v7", a marca `antes-do-v7` e o trabalho de cada cópia de agente no ramo dela) e sai
 da pasta; nada dele fica no computador. A ordem é sempre: recusar cedo (antes de mudar qualquer coisa), guardar no git, só então mudar,
 e apagar o antigo só depois do commit da passagem, quando deu certo.

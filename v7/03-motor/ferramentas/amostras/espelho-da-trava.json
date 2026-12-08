@@ -1,6 +1,6 @@
 {
  "o_que_e": "O que cada gancho do motor respondeu, chamada a chamada, ao pulso da trava (testar-trava.py), no Claude Code: o código de saída, a saída e a frase de erro, sem a pasta temporária, a pasta pessoal e a hora. O pulso dos motores (testar-motores.py) exige a mesma resposta pelo tradutor de cada programa de agentes.",
- "gravado_de": "2026-11-29: papel PESQUISADOR",
+ "gravado_de": "a trava do motor do commit 3660123, pelo tradutor do Claude Code",
  "chamadas": [
   {
    "gancho": "trava.py",
@@ -644,14 +644,14 @@
    "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"npm test\", \"dangerouslyDisableSandbox\": true}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"front\"}",
    "codigo": 2,
    "saida": "",
-   "erro": "TRAVA DO DELTA-11: o front roda o terminal dentro da caixa de areia: fora dela, só o ATLAS (decisão do Rafa, 2026-11-29). Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+   "erro": "TRAVA DO DELTA-11: o front roda o terminal dentro da caixa de areia: fora dela, só o ATLAS (decisão de 2026-11-29). Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
   },
   {
    "gancho": "trava.py",
    "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"ls\", \"dangerouslyDisableSandbox\": true}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"cronos\"}",
    "codigo": 2,
    "saida": "",
-   "erro": "TRAVA DO DELTA-11: o cronos roda o terminal dentro da caixa de areia: fora dela, só o ATLAS (decisão do Rafa, 2026-11-29). Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+   "erro": "TRAVA DO DELTA-11: o cronos roda o terminal dentro da caixa de areia: fora dela, só o ATLAS (decisão de 2026-11-29). Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
   },
   {
    "gancho": "trava.py",
@@ -2784,6 +2784,13 @@
   {
    "gancho": "trava.py",
    "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"osascript -e 'display notification \\\"x\\\"'\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"shield\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: Porta única do dono: só o ATLAS fala com o dono. Escreva `PARA CRONOS:` na sua linha do quadro, e o pedido chega a ele pelo ATLAS. Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"notify-send oi\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"shield\"}",
    "codigo": 2,
    "saida": "",
    "erro": "TRAVA DO DELTA-11: Porta única do dono: só o ATLAS fala com o dono. Escreva `PARA CRONOS:` na sua linha do quadro, e o pedido chega a ele pelo ATLAS. Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"

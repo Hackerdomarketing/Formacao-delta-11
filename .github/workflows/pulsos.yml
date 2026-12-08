@@ -1,0 +1,130 @@
+# A bateria do Delta-11 v7 nos três sistemas (05/12/2026), antes de cada publicação aos alunos. Mora na Formação, que é pública: lá as
+# máquinas do GitHub (Linux, Mac e Windows) não cobram minutos. A fonte deste arquivo é a oficina (ferramentas-da-oficina/pulsos-da-formacao.yml);
+# o programa da publicação (ferramentas-da-oficina/publicar-aos-alunos.py) o copia para .github/workflows/pulsos.yml da Formação.
+# Roda no ramo de candidata (`candidata-<versão>`), nunca no main: quem instala pelo README pega o main e nunca recebe uma candidata.
+# Cada pulso é um passo, e nenhum derruba os outros; o último passo de cada máquina diz o que falhou.
+name: pulsos
+
+on:
+  push:
+    branches: ["candidata-*"]
+  workflow_dispatch:
+
+concurrency:
+  group: pulsos-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    name: bateria no Linux
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - name: Git sem troca de fim de linha
+        run: |
+          git config --global core.autocrlf false
+          git config --global user.name "Pulso do Delta-11"
+          git config --global user.email "pulso@delta-11.invalid"
+          git config --global init.defaultBranch main
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: A caixa de areia do Linux (bubblewrap e socat) aberta
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q bubblewrap socat ripgrep jq zsh
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          bwrap --ro-bind / / --dev /dev --proc /proc true && echo "bubblewrap abre"
+      - name: A bateria inteira
+        run: bash .github/workflows/bateria.sh
+      - name: Guardar a saída inteira de cada pulso
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: saidas-linux
+          path: saidas/
+          retention-days: 14
+
+  mac:
+    name: bateria no Mac
+    runs-on: macos-latest
+    timeout-minutes: 90
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - name: Git sem troca de fim de linha
+        run: |
+          git config --global core.autocrlf false
+          git config --global user.name "Pulso do Delta-11"
+          git config --global user.email "pulso@delta-11.invalid"
+          git config --global init.defaultBranch main
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: A bateria inteira
+        run: bash .github/workflows/bateria.sh
+      - name: Guardar a saída inteira de cada pulso
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: saidas-mac
+          path: saidas/
+          retention-days: 14
+
+  windows:
+    name: bateria no Windows
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - name: Git sem troca de fim de linha
+        shell: pwsh
+        run: |
+          git config --global core.autocrlf false
+          git config --global user.name "Pulso do Delta-11"
+          git config --global user.email "pulso@delta-11.invalid"
+          git config --global init.defaultBranch main
+      - uses: actions/checkout@v4
+      # O temporário num disco local, fora do perfil do usuário: a conta do cercado não lê o perfil, e o D: da máquina do GitHub diz ser de rede.
+      - name: O temporário num disco local, fora do perfil do usuário
+        shell: pwsh
+        run: |
+          $pasta = "C:\temporario-dos-pulsos"
+          New-Item -ItemType Directory -Force $pasta | Out-Null
+          icacls $pasta /grant "*S-1-5-32-545:(OI)(CI)M" | Out-Null
+          "TEMP=$pasta" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          "TMP=$pasta" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: O cercado da Anthropic e a conta dele (sandbox-runtime 0.0.83)
+        shell: pwsh
+        run: |
+          npm install -g @anthropic-ai/sandbox-runtime@0.0.83
+          $srt = (Get-Command srt).Source
+          $cli = Join-Path (Split-Path $srt) "node_modules/@anthropic-ai/sandbox-runtime/dist/cli.js"
+          node $cli windows-install --skip-profile-grant
+      - name: A bateria inteira (com a prova da junção do Windows)
+        shell: bash
+        run: bash .github/workflows/bateria.sh
+      - name: Guardar a saída inteira de cada pulso
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: saidas-windows
+          path: saidas/
+          retention-days: 14

@@ -361,9 +361,44 @@ def conferir_nomes_de_valores(textos: dict[Path, str], valores: dict[str, tuple[
                 falhas.append(f"`{nome}` em {nome_de(p)} não existe em valores.md")
 
 
+# Todo programa do Delta-11 que começa sozinho escreve em UTF-8 (08/12/2026). Eles rodam com `python -I`, que ignora o PYTHONUTF8, e no
+# Windows a saída iria na página de código dele: um "—" virava um byte que quem lê em UTF-8 não entende (a v7.1.8 parou assim no teste do
+# Windows; em 03/12, sete programas tinham recebido a proteção um a um, e dezoito ficaram sem). Não há um lugar só que valha para todos (o
+# `-I` também tira a pasta do programa da busca de módulos): cada programa traz a proteção, e este vigia trava o que nascer sem ela.
+COMECA_SOZINHO = re.compile(r"^(?:if __name__ == [\"']__main__[\"']|sys\.exit\()", re.MULTILINE)
+SAIDA_EM_UTF8 = re.compile(r"reconfigure\(encoding=\"utf-8\"|em_utf8\(sys\.stdout\)")
+FORA_DA_CONFERENCIA_DO_ALFABETO = {"bibliotecas-de-terceiros", "__pycache__", "node_modules", "bases"}
+
+
+def conferir_saida_em_utf8(falhas: list[str]) -> None:
+    sem = sorted(nome_de(p) for p in V7.rglob("*.py")
+                 if not FORA_DA_CONFERENCIA_DO_ALFABETO & set(p.relative_to(V7).parts)
+                 and COMECA_SOZINHO.search(texto := p.read_text(encoding="utf-8", errors="replace")) and not SAIDA_EM_UTF8.search(texto))
+    if sem:
+        falhas.append("programa(s) que começam sozinhos sem a saída em UTF-8 (no Windows, um acento ou um travessão quebra quem lê; ponha, "
+                      "ao começar, `for fluxo in (sys.stdout, sys.stderr): fluxo.reconfigure(encoding=\"utf-8\")`, com `hasattr`): " + ", ".join(sem))
+
+
+def conferir_programas_compilam(falhas: list[str]) -> None:
+    """Todo programa do Delta-11 se lê sem erro de escrita, também o que só roda no Windows: um argumento repetido na prova da junção do
+    Windows passou pela gravação no Mac e só quebrou na máquina Windows do GitHub (08/12). Compilar não roda nada."""
+    quebrados = []
+    for p in sorted(V7.rglob("*.py")):
+        if FORA_DA_CONFERENCIA_DO_ALFABETO & set(p.relative_to(V7).parts):
+            continue
+        try:
+            compile(p.read_text(encoding="utf-8", errors="replace"), str(p), "exec")
+        except SyntaxError as erro:
+            quebrados.append(f"{nome_de(p)}, linha {erro.lineno}: {erro.msg}")
+    if quebrados:
+        falhas.append("programa(s) com erro de escrita (não abrem em nenhum sistema): " + "; ".join(quebrados))
+
+
 def main() -> int:
     falhas: list[str] = []
     conferir_lugares(falhas)
+    conferir_saida_em_utf8(falhas)
+    conferir_programas_compilam(falhas)
     valores = ler_valores(falhas)
     textos = ler_fontes(falhas)
     conferir_nomes_de_valores(textos, valores, falhas)
@@ -391,4 +426,7 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    for fluxo in (sys.stdout, sys.stderr):  # a saída em UTF-8 em qualquer sistema (com -I, o Windows ignora o PYTHONUTF8 e escreveria na página de código dele)
+        if hasattr(fluxo, "reconfigure"):  # sem saída (uma tarefa sem janela), não há o que mudar
+            fluxo.reconfigure(encoding="utf-8")
     sys.exit(main())

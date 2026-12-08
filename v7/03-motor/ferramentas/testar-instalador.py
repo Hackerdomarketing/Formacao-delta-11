@@ -45,14 +45,14 @@ PROGRAMA = "claude-code"  # o programa de agentes padrão, que a instalação es
 def situacao(pasta: Path) -> str:
     """O aviso de abertura da conversa, como o ATLAS o lê ao abrir a pasta (o comando do gancho diz o programa de agentes)."""
     return subprocess.run([sys.executable, "-B", str(pasta / ".claude/hooks/delta-11/situacao.py"), PROGRAMA], input="{}", capture_output=True, text=True,
-                          env={**AMBIENTE, "CLAUDE_PROJECT_DIR": str(pasta)}, encoding="utf-8").stdout
+                          env={**AMBIENTE, "CLAUDE_PROJECT_DIR": str(pasta)}, encoding="utf-8", errors="replace").stdout
 
 
 ULTIMAS_INSTALACOES: list[tuple[tuple[str, ...], subprocess.CompletedProcess]] = []
 
 
 def instalar(*args: str, ambiente: dict | None = None) -> subprocess.CompletedProcess:
-    feito = subprocess.run([sys.executable, "-B", str(INSTALAR), *args], capture_output=True, text=True, env=AMBIENTE if ambiente is None else ambiente, encoding="utf-8")
+    feito = subprocess.run([sys.executable, "-B", str(INSTALAR), *args], capture_output=True, text=True, env=AMBIENTE if ambiente is None else ambiente, encoding="utf-8", errors="replace")
     ULTIMAS_INSTALACOES.append((args, feito))
     del ULTIMAS_INSTALACOES[:-3]
     return feito
@@ -103,7 +103,7 @@ def conferir_tudo() -> int:
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp).resolve()
         # O pulso da esteira roda uma vez aqui; a marca (com a impressão digital da esteira e do pulso) poupa as instalações deste pulso.
-        esteira = subprocess.run([sys.executable, "-I", "-B", str(MOTOR / "ferramentas" / "testar-esteira.py")], capture_output=True, text=True, env=AMBIENTE, encoding="utf-8")
+        esteira = subprocess.run([sys.executable, "-I", "-B", str(MOTOR / "ferramentas" / "testar-esteira.py")], capture_output=True, text=True, env=AMBIENTE, encoding="utf-8", errors="replace")
         conferir("a esteira do motor passa no pulso dela", esteira.returncode == 0)
         if esteira.returncode:
             print((esteira.stdout + esteira.stderr).strip() or "pulso sem saída")
@@ -148,7 +148,7 @@ def conferir_tudo() -> int:
         casa = [g["matcher"].split("|") for g in ganchos.get("PreToolUse", []) if any("trava.py" in texto_do_gancho(h) for h in g["hooks"])]
         conferir("a trava confere o terminal do Mac (`Bash`) e o do Windows (`PowerShell`), este até a etapa 3W só para barrar",
                  bool(casa) and all("Bash" in m and "PowerShell" in m for m in casa))
-        powershell = subprocess.run([sys.executable, "-B", str(novo / ".claude/hooks/delta-11/trava.py"), "claude-code"], capture_output=True, text=True, encoding="utf-8",
+        powershell = subprocess.run([sys.executable, "-B", str(novo / ".claude/hooks/delta-11/trava.py"), "claude-code"], capture_output=True, text=True, encoding="utf-8", errors="replace",
                                     cwd=novo, env={**AMBIENTE, "CLAUDE_PROJECT_DIR": str(novo)},
                                     input=json.dumps({"hook_event_name": "PreToolUse", "session_id": "x", "cwd": str(novo), "agent_id": "a1", "agent_type": "FRONT", "tool_name": "PowerShell",
                                                       "tool_input": {"command": "Set-Content -Path .git\\config -Value x" if no_windows else "Get-ChildItem"}}))
@@ -166,10 +166,10 @@ def conferir_tudo() -> int:
                   "tela-do-app.py", "lugares.json")) and any("tela-do-app.py" in c for c in FORA_DA_CAIXA))
         conferir("tabela de territórios e contrato da esteira nos modelos", (novo / ".delta-11/motor/modelos/territorios.md").is_file()
                  and (novo / ".delta-11/motor/modelos/esteira.md").is_file())
-        log = subprocess.run(["git", "-C", str(novo), "log", "--oneline"], capture_output=True, text=True, env=AMBIENTE, encoding="utf-8").stdout
-        status = subprocess.run(["git", "-C", str(novo), "status", "--short"], capture_output=True, text=True, env=AMBIENTE, encoding="utf-8").stdout
+        log = subprocess.run(["git", "-C", str(novo), "log", "--oneline"], capture_output=True, text=True, env=AMBIENTE, encoding="utf-8", errors="replace").stdout
+        status = subprocess.run(["git", "-C", str(novo), "status", "--short"], capture_output=True, text=True, env=AMBIENTE, encoding="utf-8", errors="replace").stdout
         conferir("a instalação vira commit e a pasta fica limpa", "instalado" in log and not status.strip())
-        git_novo = lambda *a: subprocess.run(["git", "-C", str(novo), *a], capture_output=True, text=True, env=AMBIENTE, encoding="utf-8").stdout
+        git_novo = lambda *a: subprocess.run(["git", "-C", str(novo), *a], capture_output=True, text=True, env=AMBIENTE, encoding="utf-8", errors="replace").stdout
         da_esteira = (MOTOR / "esteira" / "esteira").read_text(encoding="utf-8")
         conferir("a esteira do motor vai para a raiz, no commit `Delta-11: instalado`", (novo / "esteira").read_text(encoding="utf-8") == da_esteira
                  and git_novo("show", "HEAD:esteira") == da_esteira and git_novo("log", "-1", "--format=%B").strip().endswith("Delta-11: instalado"))
@@ -193,7 +193,7 @@ def conferir_tudo() -> int:
         conferir("o programa da esteira (Python) vai ao lado da trava, em .claude/hooks/delta-11/esteira.py, no mesmo commit; o `esteira` da raiz é o sh curto que o chama",
                  (novo / ".claude/hooks/delta-11/esteira.py").read_text(encoding="utf-8") == programa_da_esteira
                  and git_novo("show", "HEAD:.claude/hooks/delta-11/esteira.py") == programa_da_esteira
-                 and "python3 -I -B" in da_esteira and "#PYTHON" not in da_esteira and len(da_esteira.splitlines()) < 30)
+                 and '"$PY" -I -B' in da_esteira and "command -v python3 || command -v python" in da_esteira and "#PYTHON" not in da_esteira and len(da_esteira.splitlines()) < 30)
         comandos = novo / "esteira-comandos.txt"
         conferir("o modelo de esteira-comandos.txt nasce na raiz, sem `testar:` (a esteira recusa até o BACK escrevê-lo), e entra no commit",
                  comandos.is_file() and all(l.startswith("#") for l in comandos.read_text(encoding="utf-8").splitlines() if l.strip())
@@ -214,7 +214,7 @@ def conferir_tudo() -> int:
         caches = subprocess.run([sys.executable, "-I", "-B", "-c", "import importlib.util, sys; from pathlib import Path; "
                                  "s = importlib.util.spec_from_file_location('caixa', sys.argv[1]); m = importlib.util.module_from_spec(s); s.loader.exec_module(m); "
                                  "print(chr(10).join(str(c) for c in m.caches_liberados(Path(sys.argv[2]))))",
-                                 str(trava / "caixa-do-produto.py"), str(novo)], capture_output=True, text=True, env=AMBIENTE, encoding="utf-8").stdout.splitlines()
+                                 str(trava / "caixa-do-produto.py"), str(novo)], capture_output=True, text=True, env=AMBIENTE, encoding="utf-8", errors="replace").stdout.splitlines()
         so_no_mac("a caixa do produto lê pelo tradutor os caches que a caixa de areia do Claude Code libera",
                  caches == [str(Path(c).expanduser()) for c in caixa.get("filesystem", {}).get("allowWrite", [])] and len(caches) > 1)
         sem_tradutor = tmp / "programa-sem-tradutor"
@@ -254,7 +254,7 @@ def conferir_tudo() -> int:
         subprocess.run(["git", "-C", str(ignora_delta), "add", "-A"], env=AMBIENTE)
         subprocess.run(["git", "-C", str(ignora_delta), "-c", "user.name=p", "-c", "user.email=p@p", "commit", "-qm", "base"], env=AMBIENTE)
         feito = instalar(str(ignora_delta))
-        rastreados = subprocess.run(["git", "-C", str(ignora_delta), "ls-files"], capture_output=True, text=True, env=AMBIENTE, encoding="utf-8").stdout
+        rastreados = subprocess.run(["git", "-C", str(ignora_delta), "ls-files"], capture_output=True, text=True, env=AMBIENTE, encoding="utf-8", errors="replace").stdout
         conferir("instala numa pasta que ignorava .delta-11/ (o motor e o registro entram no git, o cofre não)",
                  feito.returncode == 0 and ".delta-11/motor/VERSAO" in rastreados and ".delta-11/cofre" not in rastreados)
         ignora = tmp / "ignora-claude"
@@ -264,7 +264,7 @@ def conferir_tudo() -> int:
         subprocess.run(["git", "-C", str(ignora), "add", "-A"], env=AMBIENTE)
         subprocess.run(["git", "-C", str(ignora), "-c", "user.name=p", "-c", "user.email=p@p", "commit", "-qm", "base"], env=AMBIENTE)
         feito = instalar(str(ignora))
-        rastreados = subprocess.run(["git", "-C", str(ignora), "ls-files"], capture_output=True, text=True, env=AMBIENTE, encoding="utf-8").stdout
+        rastreados = subprocess.run(["git", "-C", str(ignora), "ls-files"], capture_output=True, text=True, env=AMBIENTE, encoding="utf-8", errors="replace").stdout
         conferir("instala numa pasta que ignorava .claude/ (o motor entra no git)", feito.returncode == 0 and ".claude/hooks/delta-11/trava.py" in rastreados)
         com_agente = tmp / "com-agente"
         (com_agente / ".claude" / "agents").mkdir(parents=True)
@@ -280,7 +280,7 @@ def conferir_tudo() -> int:
         subprocess.run(["git", "-C", str(md), "add", "-A"], env=AMBIENTE)
         subprocess.run(["git", "-C", str(md), "-c", "user.name=p", "-c", "user.email=p@p", "commit", "-qm", "base"], env=AMBIENTE)
         feito = instalar(str(md))
-        rastreados = subprocess.run(["git", "-C", str(md), "ls-files"], capture_output=True, text=True, env=AMBIENTE, encoding="utf-8").stdout
+        rastreados = subprocess.run(["git", "-C", str(md), "ls-files"], capture_output=True, text=True, env=AMBIENTE, encoding="utf-8", errors="replace").stdout
         conferir("instala numa pasta que ignorava *.md (os modelos, a Luz e os agentes entram no git)", feito.returncode == 0
                  and ".delta-11/motor/modelos/esteira.md" in rastreados and ".claude/agents/atlas.md" in rastreados and "CLAUDE.md" in rastreados.split())
         velho = tmp / "gitignore-antigo"
@@ -361,7 +361,7 @@ def conferir_tudo() -> int:
             versao["sistema"] = outro_sistema
             versao_da_copia.write_text(json.dumps(versao, indent=1) + "\n", encoding="utf-8")
             caixa_da_copia = lambda: subprocess.run([sys.executable, "-I", "-B", str(copia_de_outro_sistema / ".claude/hooks/delta-11/caixa-do-produto.py"), "sh", "-c", "echo x > prova-da-caixa"],
-                                                    capture_output=True, text=True, cwd=copia_de_outro_sistema, env={**AMBIENTE, "GITHUB_ACTIONS": "true"}, encoding="utf-8")  # nem a variável do GitHub é passagem livre: só `automacao: sim` na VERSAO
+                                                    capture_output=True, text=True, cwd=copia_de_outro_sistema, env={**AMBIENTE, "GITHUB_ACTIONS": "true"}, encoding="utf-8", errors="replace")  # nem a variável do GitHub é passagem livre: só `automacao: sim` na VERSAO
             recusada = caixa_da_copia()
             conferir(f"a caixa do produto recusa uma pasta instalada em outro sistema (`sistema: {outro_sistema}`), com a frase certa, sem rodar o comando",
                      recusada.returncode == 2 and f"esta pasta foi instalada em outro sistema ({outro_sistema}); rode o instalador com --atualizar" in recusada.stderr
@@ -379,7 +379,7 @@ def conferir_tudo() -> int:
             import contextlib
             import importlib.util
             import io
-            def caixa_confere(automacao: bool, com_sandbox_exec: bool) -> bool:
+            def caixa_confere(automacao: bool, com_sandbox_exec: bool, marcas_do_github: dict | None = None) -> bool:
                 """A caixa da cópia, neste computador (não Linux), deixa passar (True) ou recusa (False) a pasta instalada em outro sistema?"""
                 versao_da_copia.write_text(json.dumps({**{k: v for k, v in versao.items() if k != "automacao"}, "sistema": outro_sistema, **({"automacao": "sim"} if automacao else {})}, indent=1) + "\n", encoding="utf-8")
                 spec = importlib.util.spec_from_file_location("caixa_da_copia_em_automacao", copia_de_outro_sistema / ".claude/hooks/delta-11/caixa-do-produto.py")
@@ -387,13 +387,19 @@ def conferir_tudo() -> int:
                 spec.loader.exec_module(caixa_modulo)
                 caixa_modulo.MAC.tem_sandbox_exec = lambda: com_sandbox_exec
                 try:
-                    with mock.patch.dict(os.environ, {"GITHUB_ACTIONS": "true"}), contextlib.redirect_stderr(io.StringIO()):
+                    with mock.patch.dict(os.environ, marcas_do_github or {"GITHUB_ACTIONS": "true"}), contextlib.redirect_stderr(io.StringIO()):
+                        if marcas_do_github is None:
+                            os.environ.pop("DELTA11_AUTOMACAO", None)
                         caixa_modulo.conferir_o_sistema_da_pasta(copia_de_outro_sistema)
                     return True
                 except SystemExit:
                     return False
-            conferir("fora do Linux, a divergência de sistema recusa sempre: nem `automacao: sim`, nem a variável do GitHub, nem a falta de `sandbox-exec` abrem a passagem",
+            conferir("a divergência de sistema recusa: nem `automacao: sim`, nem só a variável do GitHub, nem a falta de `sandbox-exec` abrem a passagem",
                      not any(caixa_confere(automacao, sandbox) for automacao in (False, True) for sandbox in (False, True)))
+            conferir("o teste do GitHub em qualquer sistema (05/12): com as duas marcas, a da esteira em `--automacao` e a do GitHub, a pasta de outro sistema passa; "
+                     "com só a da esteira, não",
+                     caixa_confere(False, True, {"GITHUB_ACTIONS": "true", "DELTA11_AUTOMACAO": "1"})
+                     and not caixa_confere(False, True, {"GITHUB_ACTIONS": "", "DELTA11_AUTOMACAO": "1"}))
         com_automacao = tmp / "produto-em-automacao"
         feito = instalar("--automacao", str(com_automacao))
         versao_automacao = json.loads((com_automacao / ".delta-11/motor/VERSAO").read_text(encoding="utf-8")) if (com_automacao / ".delta-11/motor/VERSAO").is_file() else {}
@@ -418,7 +424,7 @@ def conferir_tudo() -> int:
             conferir("recusa pasta dentro da fonte do v7 (o repositório onde o motor mora), sem criar nada",
                      feito.returncode != 0 and "fonte do v7" in feito.stdout + feito.stderr and not dentro_da_fonte.exists())
             feito = subprocess.run([sys.executable, "-B", str(INSTALAR), str(fonte_v6_do_registro / "produto-de-mentira")], capture_output=True, text=True,
-                                   env={**AMBIENTE, "DELTA11_REGISTRY": str(registro_de_mentira)}, encoding="utf-8")
+                                   env={**AMBIENTE, "DELTA11_REGISTRY": str(registro_de_mentira)}, encoding="utf-8", errors="replace")
             conferir("recusa pasta dentro da fonte da v6.4.1 que o registro do sincronizador indica, sem criar nada",
                      feito.returncode != 0 and "fonte da v6.4.1" in feito.stdout + feito.stderr and not (fonte_v6_do_registro / "produto-de-mentira").exists())
         finally:
@@ -431,7 +437,7 @@ def conferir_tudo() -> int:
         (novo / ".claude/hooks/delta-11/guardar-registro.sh").write_text("#!/bin/sh\n", encoding="utf-8")
         (novo / "esteira").write_text("#!/bin/sh\necho esteira de uma versão anterior\n", encoding="utf-8")
         (novo / ".claude/hooks/delta-11/esteira.py").write_text("print('programa de uma versão anterior')\n", encoding="utf-8")
-        do_produto = "testar: sh testes/rodar.sh\ntestes: testes/\n"
+        do_produto = "testar: sh testes/rodar.sh\ntestes: testes/\nsistemas: linux\n"
         comandos.write_text(do_produto, encoding="utf-8")
         git_novo("add", "esteira", "esteira-comandos.txt")
         git_novo("-c", f"core.hooksPath={os.devnull}", "commit", "-qm", "back: esteira-comandos.txt\n\nEsteira: entrou")
@@ -486,9 +492,10 @@ def conferir_tudo() -> int:
         conferir("a atualização mantém as portas e o AGENTS.md neutro (não o guarda como se fosse de outro sistema)",
                  json.loads((novo / ".delta-11/motor/VERSAO").read_text(encoding="utf-8")).get("portas") == ["claude-code", "codex"] and (novo / "AGENTS.md").read_text(encoding="utf-8") == agents_md
                  and not (novo / ".delta-11/motor/instrucoes-anteriores/AGENTS.md").exists())
-        # Um produto com acento no nome (o "é" escrito como "e" mais o acento, como o Finder às vezes grava): instala e atualiza.
+        # Um produto com acento no nome (o "é" escrito como "e" mais o acento, como o Finder às vezes grava): instala e atualiza. As duas formas são a
+        # mesma pasta só no Mac (o disco do Mac as iguala); no Windows e no Linux são nomes diferentes, e o caso vale com a mesma forma dos dois lados.
         import unicodedata
-        acentuado = tmp / unicodedata.normalize("NFC" if no_windows else "NFD", "produto-do-léo")
+        acentuado = tmp / unicodedata.normalize("NFD" if sistemas.qual() == "mac" else "NFC", "produto-do-léo")
         feito = instalar(str(acentuado))
         if feito.returncode == 0:
             feito = instalar("--atualizar", str(tmp / unicodedata.normalize("NFC", "produto-do-léo")))
@@ -501,7 +508,7 @@ def conferir_tudo() -> int:
                  and git_novo("log", "-1", "--format=%B").strip().endswith("Delta-11: instalado"))
         conferir("a atualização troca a esteira antiga pelo par novo: o sh curto na raiz e o programa em Python ao lado da trava, os dois no commit",
                  (novo / ".claude/hooks/delta-11/esteira.py").read_text(encoding="utf-8") == programa_da_esteira
-                 and git_novo("show", "HEAD:.claude/hooks/delta-11/esteira.py") == programa_da_esteira and "python3 -I -B" in (novo / "esteira").read_text(encoding="utf-8"))
+                 and git_novo("show", "HEAD:.claude/hooks/delta-11/esteira.py") == programa_da_esteira and '"$PY" -I -B' in (novo / "esteira").read_text(encoding="utf-8"))
         # Atualizar com uma camada aberta: a lista do que está pela metade vai ao aviso de abertura (para o CRONOS).
         (novo / ".delta-11/quadro/camada-2").mkdir(parents=True, exist_ok=True)
         (novo / ".delta-11/quadro/camada-2/abertura.md").write_text("# Abertura\n", encoding="utf-8")
@@ -512,7 +519,7 @@ def conferir_tudo() -> int:
         rodando = novo / ".delta-11/esteira/rodando"
         rodando.mkdir(parents=True, exist_ok=True)
         comeco = (gavetas["windows"].inicio_do_processo(os.getpid()) if no_windows
-                  else subprocess.run(["ps", "-o", "lstart=", "-p", str(os.getpid())], capture_output=True, text=True, encoding="utf-8").stdout.strip())
+                  else subprocess.run(["ps", "-o", "lstart=", "-p", str(os.getpid())], capture_output=True, text=True, encoding="utf-8", errors="replace").stdout.strip())
         (rodando / f"back-{os.getpid()}").write_text("camada-2\n" + comeco + "\n", encoding="utf-8")
         com_entrega = instalar("--atualizar", str(novo))
         conferir("atualizar com uma entrega rodando: recusa, sem mexer em nada", com_entrega.returncode != 0 and "entrega está rodando" in com_entrega.stdout + com_entrega.stderr)
@@ -542,7 +549,7 @@ def conferir_tudo() -> int:
         (casa / ".claude" / "settings.json").write_text('{"sandbox":{"excludedCommands":["docker *","sh *"],"filesystem":{"allowWrite":["~/fora"]},'
                                                         '"enableWeakerNetworkIsolation":true}}', encoding="utf-8")
         pessoal = tmp / "com-pessoal"
-        feito = subprocess.run([sys.executable, "-B", str(INSTALAR), str(pessoal)], capture_output=True, text=True, env={**AMBIENTE, "DELTA11_PULSO_CONFIGURACAO_PESSOAL": str(casa / ".claude" / "settings.json")}, encoding="utf-8")
+        feito = subprocess.run([sys.executable, "-B", str(INSTALAR), str(pessoal)], capture_output=True, text=True, env={**AMBIENTE, "DELTA11_PULSO_CONFIGURACAO_PESSOAL": str(casa / ".claude" / "settings.json")}, encoding="utf-8", errors="replace")
         l4 = json.loads((pessoal / ".claude" / "settings.local.json").read_text(encoding="utf-8")) if feito.returncode == 0 else {}
         conferir("desfaz na pasta os afrouxamentos da configuração pessoal, sem barrar a esteira",
                  "Bash(docker *)" in l4.get("permissions", {}).get("deny", []) and "Bash(sh *)" not in l4.get("permissions", {}).get("deny", [])
@@ -563,7 +570,7 @@ def conferir_tudo() -> int:
         (dito / ".claude/settings.json").write_text(configuracao.replace(".py " + PROGRAMA + '"', '.py"'), encoding="utf-8")
         sem_programa = not any(c.endswith(PROGRAMA) for c in comandos_de(dito))  # como era antes do tradutor
         aviso_sem_programa = subprocess.run([sys.executable, "-B", str(dito / ".claude/hooks/delta-11/situacao.py")], input="{}", capture_output=True,
-                                            text=True, env={**AMBIENTE, "CLAUDE_PROJECT_DIR": str(dito)}, encoding="utf-8").stdout
+                                            text=True, env={**AMBIENTE, "CLAUDE_PROJECT_DIR": str(dito)}, encoding="utf-8", errors="replace").stdout
         feito = instalar("--atualizar", str(dito))
         so_no_mac("uma pasta instalada antes do tradutor (sem o programa nos comandos): o aviso de abertura diz que a trava barra tudo; "
                  "a atualização põe o claude-code na VERSAO e nos comandos",
@@ -722,9 +729,9 @@ def conferir_tudo() -> int:
                  all((lambda d: d["name"] == m.stem and d["description"] and d["developer_instructions"] and d["features"] == {"shell_tool": False} and d["model_reasoning_effort"] in ("high", "medium"))
                      (tomllib.loads(m.read_text(encoding="utf-8"))) for m in modelos_do_codex))
         conferir(".codex/ fica fora do git (tem o caminho desta pasta)", subprocess.run(["git", "-C", str(novo), "check-ignore", "-q", ".codex/config.toml"], env=AMBIENTE).returncode == 0
-                 and subprocess.run(["git", "-C", str(novo), "ls-files", ".codex"], capture_output=True, text=True, env=AMBIENTE, encoding="utf-8").stdout.strip() == "")
+                 and subprocess.run(["git", "-C", str(novo), "ls-files", ".codex"], capture_output=True, text=True, env=AMBIENTE, encoding="utf-8", errors="replace").stdout.strip() == "")
         foto_do_novo = Path(CASA_DE_MENTIRA) / ".delta-11" / "registro" / id_novo
-        comparar_novo = subprocess.run([sys.executable, "-B", str(novo / ".claude/hooks/delta-11/impressao_digital.py"), "--comparar", str(novo)], capture_output=True, text=True, env=AMBIENTE, encoding="utf-8")
+        comparar_novo = subprocess.run([sys.executable, "-B", str(novo / ".claude/hooks/delta-11/impressao_digital.py"), "--comparar", str(novo)], capture_output=True, text=True, env=AMBIENTE, encoding="utf-8", errors="replace")
         conferir("a instalação grava a impressão digital fora da pasta (na casa, permissão 600), e a comparação logo depois diz que nada mudou",
                  foto_do_novo.is_file() and (no_windows or stat.S_IMODE(foto_do_novo.stat().st_mode) == 0o600) and comparar_novo.returncode == 0 and "Nada mudou" in comparar_novo.stdout and not (Path.home() / ".delta-11" / "registro" / id_novo).exists())
         conferir("a instalação padrão não diz os passos do Codex (o Codex está no backlog: eles só saem com `--portas codex`)", "confia nela" not in saida_da_primeira_instalacao and "/hooks" not in saida_da_primeira_instalacao)
@@ -741,14 +748,14 @@ def conferir_tudo() -> int:
             return {**AMBIENTE, "PATH": f"{bin_do_pulso}{os.pathsep}{AMBIENTE.get('PATH', '')}"}
         velho = codex_de_mentira("0.162.1")
         pasta_velha = tmp / "produto-com-codex-velho"
-        feito = subprocess.run([sys.executable, "-B", str(INSTALAR), str(pasta_velha)], capture_output=True, text=True, env=velho, encoding="utf-8")
+        feito = subprocess.run([sys.executable, "-B", str(INSTALAR), str(pasta_velha)], capture_output=True, text=True, env=velho, encoding="utf-8", errors="replace")
         conferir("a instalação padrão com um Codex mais velho que o 0.170.0 instala e avisa, com o comando de atualizar (que é do dono)",
                  feito.returncode == 0 and "0.162.1" in feito.stdout and "0.170.0" in feito.stdout and "npm install -g @openai/codex@latest" in feito.stdout and "do dono" in feito.stdout)
         pedida = tmp / "produto-com-porta-pedida-e-codex-velho"
-        feito = subprocess.run([sys.executable, "-B", str(INSTALAR), "--portas", "claude-code,codex", str(pedida)], capture_output=True, text=True, env=velho, encoding="utf-8")
+        feito = subprocess.run([sys.executable, "-B", str(INSTALAR), "--portas", "claude-code,codex", str(pedida)], capture_output=True, text=True, env=velho, encoding="utf-8", errors="replace")
         conferir("com a porta do Codex pedida e um Codex mais velho: recusa, diz como atualizar, e não cria a pasta", feito.returncode != 0 and "0.162.1" in feito.stdout and not pedida.exists())
         certo = codex_de_mentira("0.170.0")
-        feito = subprocess.run([sys.executable, "-B", str(INSTALAR), "--portas", "claude-code,codex", str(pedida)], capture_output=True, text=True, env=certo, encoding="utf-8")
+        feito = subprocess.run([sys.executable, "-B", str(INSTALAR), "--portas", "claude-code,codex", str(pedida)], capture_output=True, text=True, env=certo, encoding="utf-8", errors="replace")
         conferir("com o Codex 0.170.0 e a porta pedida: instala sem aviso de versão e diz os dois passos únicos do Codex (confiar na pasta, aprovar em /hooks)",
                  feito.returncode == 0 and "foi conferido na" not in feito.stdout and "confia nela" in feito.stdout and "/hooks" in feito.stdout)
         # Vigias de fora que casam tudo: só avisa.
@@ -757,7 +764,7 @@ def conferir_tudo() -> int:
         (Path(CASA_DE_MENTIRA) / "etc-codex").mkdir(exist_ok=True)
         (Path(CASA_DE_MENTIRA) / "etc-codex" / "hooks.json").write_text(json.dumps({"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "true"}]}]}}), encoding="utf-8")
         com_vigia_de_fora = tmp / "produto-com-vigia-de-fora"
-        feito = subprocess.run([sys.executable, "-B", str(INSTALAR), "--portas", "claude-code,codex", str(com_vigia_de_fora)], capture_output=True, text=True, env=certo, encoding="utf-8")
+        feito = subprocess.run([sys.executable, "-B", str(INSTALAR), "--portas", "claude-code,codex", str(com_vigia_de_fora)], capture_output=True, text=True, env=certo, encoding="utf-8", errors="replace")
         conferir("com a porta do Codex pedida, um vigia global do usuário que casa com tudo: o instalador avisa (o de sistema que casa só com `Bash`, não)",
                  feito.returncode == 0 and (Path(CASA_DE_MENTIRA) / ".codex" / "hooks.json").as_posix() in feito.stdout and "etc-codex" not in feito.stdout and "updatedInput" in feito.stdout)
         (Path(CASA_DE_MENTIRA) / ".codex" / "hooks.json").unlink()
@@ -769,7 +776,7 @@ def conferir_tudo() -> int:
         (do_dono / ".codex" / "hooks.json").write_text(json.dumps({"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "echo do-dono"}]}]}}), encoding="utf-8")
         (do_dono / ".codex" / "agents" / "meu-revisor.toml").write_text('name = "meu-revisor"\ndescription = "x"\ndeveloper_instructions = "y"\n', encoding="utf-8")
         (do_dono / ".codex" / "agents" / "front.toml").write_text('name = "front"\ndescription = "MARCA-DO-DONO"\ndeveloper_instructions = "MARCA-DO-DONO"\n', encoding="utf-8")
-        feito = subprocess.run([sys.executable, "-B", str(INSTALAR), str(do_dono)], capture_output=True, text=True, env=certo, encoding="utf-8")
+        feito = subprocess.run([sys.executable, "-B", str(INSTALAR), str(do_dono)], capture_output=True, text=True, env=certo, encoding="utf-8", errors="replace")
         junto = tomllib.loads((do_dono / ".codex/config.toml").read_text(encoding="utf-8")) if (do_dono / ".codex/config.toml").is_file() else {}
         hooks_juntos = json.loads((do_dono / ".codex/hooks.json").read_text(encoding="utf-8")) if (do_dono / ".codex/hooks.json").is_file() else {}
         guardados = do_dono / ".delta-11/motor/instrucoes-anteriores"
@@ -781,14 +788,14 @@ def conferir_tudo() -> int:
                  and (do_dono / ".codex/agents/meu-revisor.toml").is_file() and "MARCA-DO-DONO" not in (do_dono / ".codex/agents/front.toml").read_text(encoding="utf-8")
                  and (guardados / "codex-agente-front.toml").read_text(encoding="utf-8").count("MARCA-DO-DONO") == 2)
         antes_da_atualizacao = ((do_dono / ".codex/config.toml").read_text(encoding="utf-8"), (do_dono / ".codex/hooks.json").read_text(encoding="utf-8"), sorted(a.name for a in guardados.iterdir()))
-        feito = subprocess.run([sys.executable, "-B", str(INSTALAR), "--atualizar", str(do_dono)], capture_output=True, text=True, env=certo, encoding="utf-8")
+        feito = subprocess.run([sys.executable, "-B", str(INSTALAR), "--atualizar", str(do_dono)], capture_output=True, text=True, env=certo, encoding="utf-8", errors="replace")
         depois_da_atualizacao = ((do_dono / ".codex/config.toml").read_text(encoding="utf-8"), (do_dono / ".codex/hooks.json").read_text(encoding="utf-8"), sorted(a.name for a in guardados.iterdir()))
-        comparar_dono = subprocess.run([sys.executable, "-B", str(do_dono / ".claude/hooks/delta-11/impressao_digital.py"), "--comparar", str(do_dono)], capture_output=True, text=True, env=AMBIENTE, encoding="utf-8")
+        comparar_dono = subprocess.run([sys.executable, "-B", str(do_dono / ".claude/hooks/delta-11/impressao_digital.py"), "--comparar", str(do_dono)], capture_output=True, text=True, env=AMBIENTE, encoding="utf-8", errors="replace")
         conferir("a atualização não duplica vigias, não guarda cópia de novo, deixa o config.toml igual e regrava a impressão digital (nada mudou depois dela)",
                  feito.returncode == 0 and antes_da_atualizacao == depois_da_atualizacao and comparar_dono.returncode == 0)
         # Só a porta do Claude Code: nada do Codex.
         so_claude = tmp / "produto-so-do-claude"
-        feito = subprocess.run([sys.executable, "-B", str(INSTALAR), "--portas", "claude-code", str(so_claude)], capture_output=True, text=True, env=certo, encoding="utf-8")
+        feito = subprocess.run([sys.executable, "-B", str(INSTALAR), "--portas", "claude-code", str(so_claude)], capture_output=True, text=True, env=certo, encoding="utf-8", errors="replace")
         id_so_claude = json.loads((so_claude / ".delta-11/motor/VERSAO").read_text(encoding="utf-8"))["id"] if (so_claude / ".delta-11/motor/VERSAO").is_file() else "?"
         # A foto da impressão digital: no Mac só quem tem a porta do Codex a ganha; no Windows ela vale para o produto de qualquer programa (a terceira camada do `#840`).
         tem_a_foto = (Path(CASA_DE_MENTIRA) / ".delta-11" / "registro" / id_so_claude).exists()
@@ -797,12 +804,14 @@ def conferir_tudo() -> int:
                  feito.returncode == 0 and not (so_claude / ".codex").exists() and tem_a_foto == no_windows and "/hooks" not in feito.stdout
                  and "Codex" not in feito.stdout)
         conferir("o AGENTS.md neutro do produto diz a página do ATLAS no Codex e o que fazer sem o aviso de abertura", ".codex/config.toml" in agents_md and "/hooks" in agents_md)
-        # Etapa 3-nova — o Linux sai. O instalador, com o sistema simulado (a detecção de verdade, `sistemas.qual`, com o núcleo e o ambiente de cada caso), recusa o Linux,
-        # o WSL1 e o WSL2 antes de mexer em qualquer coisa: código 1, a frase, e a pasta nem nasce. O Windows e o Mac não passam por esta recusa.
+        # O Linux entra (05/12); o WSL continua fora. O instalador, com o sistema simulado (a detecção de verdade, `sistemas.qual`, com o núcleo e o ambiente de cada
+        # caso), recusa o WSL1 e o WSL2 antes de mexer em qualquer coisa; no Linux, sem a caixa de areia (o bubblewrap), para e diz o comando. Código 1, e a pasta nem nasce.
         def instalar_simulando(sistema_do_python: str, kernel: str, ambiente_do_caso: dict, pasta: Path) -> tuple[int, str]:
             """O `main()` do instalador, no mesmo processo, num computador de mentira: (código de saída, o que ele disse)."""
             sistema_de_verdade = instalador.sistemas_do_motor
-            instalador.sistemas_do_motor = lambda: type("Simulado", (), {"qual": staticmethod(lambda: sistemas.qual(sistema_do_python, kernel, ambiente_do_caso))})
+            gaveta_sem_caixa = type("LinuxSemCaixa", (), {"SEM_BWRAP": "falta o bubblewrap (`bwrap`)", "motivo_sem_caixa": staticmethod(lambda: "falta o bubblewrap (`bwrap`)")})
+            instalador.sistemas_do_motor = lambda: type("Simulado", (), {"qual": staticmethod(lambda: sistemas.qual(sistema_do_python, kernel, ambiente_do_caso)),
+                                                                          "carregar": staticmethod(lambda nome: gaveta_sem_caixa)})
             dito_pelo_instalador = io.StringIO()
             argumentos_de_antes = sys.argv
             sys.argv = [str(INSTALAR), str(pasta)]
@@ -818,8 +827,9 @@ def conferir_tudo() -> int:
             return codigo, dito_pelo_instalador.getvalue()
         no_linux_puro, no_wsl_2, no_wsl_1 = tmp / "produto-no-linux", tmp / "produto-no-wsl2", tmp / "produto-no-wsl1"
         codigo_linux, fala_linux = instalar_simulando("Linux", "Linux version 6.8.0-generic (buildd)", {}, no_linux_puro)
-        conferir("Linux: o instalador recusa com a frase simples (\"roda no Mac e no Windows; neste computador (Linux), ele não instala\"), sai com 1 e a pasta não é criada",
-                 codigo_linux == 1 and "o Delta-11 v7 roda no Mac e no Windows; neste computador (Linux), ele não instala." in fala_linux and "Nada foi instalado" in fala_linux and not no_linux_puro.exists())
+        conferir("Linux sem o bubblewrap: o instalador para antes de mexer em qualquer coisa, diz que precisa da caixa de areia e o que falta, sai com 1 e a pasta não é criada",
+                 codigo_linux == 1 and "no Linux, o Delta-11 precisa da caixa de areia antes de instalar: falta o bubblewrap" in fala_linux and "Nada foi instalado" in fala_linux
+                 and not no_linux_puro.exists())
         codigo_wsl2, fala_wsl2 = instalar_simulando("Linux", wsl2, {}, no_wsl_2)
         conferir("WSL2: o instalador recusa, diz que no Windows o Delta-11 roda direto no Windows, fora do WSL, sai com 1 e a pasta não é criada",
                  codigo_wsl2 == 1 and "(WSL2)" in fala_wsl2 and "No Windows, o Delta-11 roda direto no Windows, fora do WSL" in fala_wsl2 and not no_wsl_2.exists())
@@ -828,34 +838,37 @@ def conferir_tudo() -> int:
                  codigo_wsl1 == 1 and "(WSL1)" in fala_wsl1 and "No Windows, o Delta-11 roda direto no Windows, fora do WSL" in fala_wsl1 and not no_wsl_1.exists())
         codigo_wsl_pelo_nome, fala_wsl_pelo_nome = instalar_simulando("Linux", "Linux version 6.8.0-generic", {"WSL_DISTRO_NAME": "Ubuntu"}, tmp / "produto-no-wsl-pelo-nome")
         conferir("WSL reconhecido só por WSL_DISTRO_NAME: também recusa, sem criar a pasta", codigo_wsl_pelo_nome == 1 and "fora do WSL" in fala_wsl_pelo_nome and not (tmp / "produto-no-wsl-pelo-nome").exists())
-        conferir("nenhuma frase da recusa promete o Linux (nem \"ainda\", nem \"na etapa\"): diz o que é, e só",
-                 not any(w in (fala_linux + fala_wsl2 + fala_wsl1).lower() for w in ("ainda", "etapa", "em breve", "depois")))
+        conferir("nenhuma frase da recusa do WSL promete o WSL (nem \"ainda\", nem \"na etapa\"): diz o que é, e só",
+                 not any(w in (fala_wsl2 + fala_wsl1).lower() for w in ("ainda", "etapa", "em breve", "depois")))
         def a_recusa_do_linux_pega(sistema_simulado: str) -> bool:
-            """`recusar_linux_e_wsl()` sozinha, com o sistema dito: recusou (True) ou deixou passar (False)?"""
+            """`recusar_o_wsl_e_conferir_o_linux()` sozinha, com o sistema dito (e, no Linux, sem o bubblewrap): recusou (True) ou deixou passar (False)?"""
             sistema_de_verdade = instalador.sistemas_do_motor
-            instalador.sistemas_do_motor = lambda: type("Simulado", (), {"qual": staticmethod(lambda: sistema_simulado)})
+            sem_caixa = type("LinuxSemCaixa", (), {"SEM_BWRAP": "falta", "motivo_sem_caixa": staticmethod(lambda: "falta o bubblewrap")})
+            instalador.sistemas_do_motor = lambda: type("Simulado", (), {"qual": staticmethod(lambda: sistema_simulado), "carregar": staticmethod(lambda nome: sem_caixa)})
             try:
                 with contextlib.redirect_stdout(io.StringIO()):
-                    instalador.recusar_linux_e_wsl()
+                    instalador.recusar_o_wsl_e_conferir_o_linux()
                 return False
             except SystemExit:
                 return True
             finally:
                 instalador.sistemas_do_motor = sistema_de_verdade
-        conferir("a recusa do Linux e do WSL não é a do Windows nem a do Mac: neles ela deixa passar (o Windows tem o bloco dele, o Mac instala como sempre)",
+        conferir("a recusa do WSL e a conferência da caixa do Linux não são do Windows nem do Mac: neles passa; o WSL e o Linux sem bubblewrap param",
                  not a_recusa_do_linux_pega("mac") and not a_recusa_do_linux_pega("windows") and all(a_recusa_do_linux_pega(s) for s in ("linux", "wsl1", "wsl2")))
         # Etapa 3-nova — a automação segue. A esteira do repositório roda numa máquina Linux do GitHub, mas não instala nada: roda `sh esteira --automacao` num produto que o dono
         # instalou no Mac. Então a recusa do Linux (que vale para INSTALAR) não pode quebrá-la: o fluxo, a esteira da raiz e a caixa do produto não passam pelo instalador.
         fluxo_do_modelo = [l for l in (MOTOR / "esteira" / "esteira-automacao.yml").read_text(encoding="utf-8").splitlines() if not l.lstrip().startswith("#")]
-        conferir("a automação segue: o fluxo do GitHub roda numa máquina Linux (`ubuntu-latest`) e só chama `sh esteira --automacao`, nunca o instalador (a recusa vale para instalar)",
-                 any("runs-on: ubuntu-latest" in l for l in fluxo_do_modelo) and sum("sh esteira --automacao" in l for l in fluxo_do_modelo) == 2
-                 and not any("instalar" in l for l in fluxo_do_modelo))
+        conferir("a automação segue: o fluxo do GitHub pergunta as máquinas à esteira (`sh esteira --maquinas`, numa máquina Linux), roda numa de cada sistema "
+                 "(`matrix`, sem uma derrubar as outras) e só chama `sh esteira --automacao`, nunca o instalador (a recusa vale para instalar)",
+                 any("runs-on: ubuntu-latest" in l for l in fluxo_do_modelo) and any("sh esteira --maquinas" in l for l in fluxo_do_modelo)
+                 and any("fromJSON(needs.maquinas.outputs.lista)" in l for l in fluxo_do_modelo) and any("fail-fast: false" in l for l in fluxo_do_modelo)
+                 and sum("sh esteira --automacao" in l for l in fluxo_do_modelo) == 2 and not any("instalar" in l for l in fluxo_do_modelo))
         conferir("a esteira da raiz do produto (o `sh` que a automação chama) não chama o instalador", "instalar.py" not in (com_automacao / "esteira").read_text(encoding="utf-8"))
 
         if no_windows:
             print('  pulado — a máquina Linux de mentira da automação, com a caixa do produto e a gaveta do Linux (só vale no Mac: ela sonda os processos pelo `ps`)')
         else:
-            def a_maquina_aceita(sistema_da_maquina: str, gravado: str) -> bool:
+            def a_maquina_aceita(sistema_da_maquina: str, gravado: str, no_github: bool = True) -> bool:
                 """Uma máquina de mentira (`Linux`, a do GitHub, ou `Windows`), sem `sandbox-exec` e sem `automacao` na VERSAO, confere uma pasta
                 instalada em `gravado`: passa (True) ou recusa (False)?"""
                 versao_da_copia.write_text(json.dumps({**{k: v for k, v in versao.items() if k != "automacao"}, "sistema": gravado}, indent=1) + "\n", encoding="utf-8")
@@ -864,7 +877,8 @@ def conferir_tudo() -> int:
                 especificacao_da_caixa.loader.exec_module(caixa_na_maquina)
                 caixa_na_maquina.MAC.tem_sandbox_exec = lambda: False
                 try:
-                    with mock.patch.object(platform, "system", return_value=sistema_da_maquina), mock.patch.dict(os.environ, {}, clear=False), contextlib.redirect_stderr(io.StringIO()):
+                    marcas = {"GITHUB_ACTIONS": "true", "DELTA11_AUTOMACAO": "1"} if no_github else {"GITHUB_ACTIONS": "", "DELTA11_AUTOMACAO": ""}
+                    with mock.patch.object(platform, "system", return_value=sistema_da_maquina), mock.patch.dict(os.environ, marcas, clear=False), contextlib.redirect_stderr(io.StringIO()):
                         os.environ.pop("WSL_DISTRO_NAME", None)
                         if caixa_na_maquina.SISTEMAS.qual() != sistema_da_maquina.lower():  # o computador do pulso é um Mac: sem `/proc/version`, a gaveta cai em `linux`
                             return False
@@ -872,17 +886,22 @@ def conferir_tudo() -> int:
                     return True
                 except SystemExit:
                     return False
-            conferir("a automação funciona sem opção do instalador: na máquina Linux (a do GitHub), a pasta instalada no Mac ou no Windows passa pela caixa do produto, sem `automacao: sim`",
+            conferir("a automação funciona sem opção do instalador: na máquina Linux do GitHub, a pasta instalada no Mac ou no Windows passa pela caixa do produto, sem `automacao: sim`",
                      a_maquina_aceita("Linux", "mac") and a_maquina_aceita("Linux", "windows"))
-            conferir("a passagem é só do Linux: num Windows, a pasta instalada no Mac continua recusada", not a_maquina_aceita("Windows", "mac"))
+            conferir("fora do teste do GitHub, nem o Linux é passagem: a pasta instalada no Mac, num Linux comum, é recusada", not a_maquina_aceita("Linux", "mac", no_github=False))
             with mock.patch.object(platform, "system", return_value="Linux"):
                 gaveta_da_maquina_linux = sistemas.gaveta()
             conferir("a automação segue: a gaveta da máquina Linux (a que a esteira usa) entrega os processos e o `python3`, igual ao Mac",
                      gaveta_da_maquina_linux.NOME == "linux" and gaveta_da_maquina_linux.processo_existe(os.getpid()) and not gaveta_da_maquina_linux.processo_existe(2 ** 22 + 12345)
                      and gaveta_da_maquina_linux.comando_do_python() == "python3")
-        conferir("a gaveta do Linux (a da máquina da automação) recusa o que não é dela com a frase `o Delta-11 v7 não roda no Linux`, sem promessa de etapa",
-                 all("o Delta-11 v7 não roda no Linux" in recusa_de(gavetas["linux"], f, *a) and "etapa" not in recusa_de(gavetas["linux"], f, *a)
-                     for f, a in (("perfil_do_sandbox_exec", ()), ("preso_em_outra_caixa", ()))) and gavetas["linux"].tem_sandbox_exec() is False)
+        conferir("a gaveta do Linux: o sandbox-exec é do Mac (recusa dizendo que lá a caixa é o `bwrap`), e a caixa dela é o bubblewrap, com o desenho da do Mac",
+                 "a caixa é o `bwrap`" in recusa_de(gavetas["linux"], "perfil_do_sandbox_exec") and gavetas["linux"].tem_sandbox_exec() is False
+                 and callable(getattr(gavetas["linux"], "comando_da_caixa", None)) and callable(getattr(gavetas["linux"], "teste_de_verdade", None)))
+        caixa_de_mentira = gavetas["linux"].comando_da_caixa(tmp, tmp, None, False, [], mapa={"lugares_que_o_terminal_nao_grava": [], "lugares_que_o_terminal_nao_le": [".env"]},
+                                                             caches=[], temporarios=[], ataque=False)
+        conferir("a caixa do Linux: tudo só para ler, a pasta do produto gravável, `.git` de volta só para ler, o segredo escondido",
+                 caixa_de_mentira[:3] == ["bwrap", "--ro-bind", "/"] and caixa_de_mentira[-1] == "--"
+                 and ["--bind", str(tmp), str(tmp)] == caixa_de_mentira[caixa_de_mentira.index("--bind"):caixa_de_mentira.index("--bind") + 3])
         # --sem-automacao (do trabalho do Linux que foi cancelado: vale para todos os sistemas): desliga o modo de automação de uma pasta que o tinha.
         ligada = tmp / "produto-para-desligar-a-automacao"
         feito = instalar("--automacao", str(ligada))

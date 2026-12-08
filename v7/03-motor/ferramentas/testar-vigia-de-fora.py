@@ -91,6 +91,7 @@ def main() -> int:
         escrever(quadro / "camada-2" / "linhas" / "back-1.md", "# back-1\nSituação: trabalhando\n")
 
         os.environ["HOME"] = str(base / "casa")  # as medidas procuram as conversas na casa do dono: aqui, uma de mentira
+        os.environ["USERPROFILE"] = str(base / "casa")  # no Windows, a casa vem desta variável, não do HOME
         vigia = carregar(ganchos, "vigia_de_fora", "vigia-de-fora.py")
         import motor
         falso = AvisoFalso(motor.gaveta_do_sistema())
@@ -432,4 +433,7 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    for fluxo in (sys.stdout, sys.stderr):  # a saída em UTF-8 em qualquer sistema (com -I, o Windows ignora o PYTHONUTF8 e escreveria na página de código dele)
+        if hasattr(fluxo, "reconfigure"):  # sem saída (uma tarefa sem janela), não há o que mudar
+            fluxo.reconfigure(encoding="utf-8")
     sys.exit(main())

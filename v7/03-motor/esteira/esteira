@@ -4,10 +4,12 @@
 # Na raiz, sozinha na linha: sh esteira <nome> <arquivos>. O programa é Python (.claude/hooks/delta-11/esteira.py, ao lado da trava)
 # e roda isolado (-I -B), na versão do último commit, não na da pasta (sem ele no último commit, a da pasta).
 PROGRAMA=.claude/hooks/delta-11/esteira.py
+# O Python: `python3` (Mac e Linux) ou, sem ele, `python` (a máquina Windows do GitHub, no bash dela).
+PY=$(command -v python3 || command -v python) || { echo "RECUSOU: não achei o Python (python3 ou python)"; exit 1; }
 if git cat-file -e "HEAD:$PROGRAMA" 2>/dev/null; then
   COPIA=$(mktemp "${TMPDIR:-/tmp}/esteira-programa-XXXXXX") && git show "HEAD:$PROGRAMA" > "$COPIA" \
     || { echo "RECUSOU: não consegui ler o programa da esteira (o último commit)"; exit 1; }
-  DELTA11_ESTEIRA_COPIA="$COPIA" exec python3 -I -B "$COPIA" "$@"
+  DELTA11_ESTEIRA_COPIA="$COPIA" exec "$PY" -I -B "$COPIA" "$@"
 fi
 [ -f "$PROGRAMA" ] || { echo "RECUSOU: não achei o programa da esteira ($PROGRAMA): o motor do Delta-11 não está instalado por inteiro"; exit 1; }
-exec python3 -I -B "$PROGRAMA" "$@"
+exec "$PY" -I -B "$PROGRAMA" "$@"

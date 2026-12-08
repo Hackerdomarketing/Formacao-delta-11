@@ -72,7 +72,7 @@ def main() -> int:
             shutil.copy2(GANCHOS / programa, ganchos / programa)
         sem_projeto = {k: v for k, v in os.environ.items() if not k.startswith("GIT_") and k != "CLAUDE_PROJECT_DIR"}
         git_do_pulso = {**sem_projeto, "GIT_AUTHOR_NAME": "pulso", "GIT_AUTHOR_EMAIL": "p@x", "GIT_COMMITTER_NAME": "pulso", "GIT_COMMITTER_EMAIL": "p@x"}
-        git = lambda *a: subprocess.run(["git", "-C", str(p), *a], capture_output=True, text=True, env=git_do_pulso, check=True, encoding="utf-8")
+        git = lambda *a: subprocess.run(["git", "-C", str(p), *a], capture_output=True, text=True, env=git_do_pulso, check=True, encoding="utf-8", errors="replace")
         git("add", "src")
         git("commit", "-q", "-m", "pulso")
         git("branch", "-M", "principal")
@@ -102,11 +102,11 @@ def main() -> int:
                  "tool_name": ferramenta, "tool_input": entrada, "tool_response": "ok", "tool_use_id": "c1"}
             if papel:
                 e["agent_type"], e["agent_id"] = papel, agente or f"019e-{papel}"
-            return subprocess.run([sys.executable, "-B", str(ganchos / "relogio.py"), "codex"], input=json.dumps(e), capture_output=True, text=True, encoding="utf-8", env=sem_projeto)
+            return subprocess.run([sys.executable, "-B", str(ganchos / "relogio.py"), "codex"], input=json.dumps(e), capture_output=True, text=True, encoding="utf-8", errors="replace", env=sem_projeto)
 
         def abertura() -> str:
             e = {"session_id": "esta-conversa", "transcript_path": None, "cwd": str(p), "hook_event_name": "SessionStart", "model": "m", "permission_mode": "default", "source": "startup"}
-            return subprocess.run([sys.executable, "-B", str(ganchos / "situacao.py"), "codex"], input=json.dumps(e), capture_output=True, text=True, encoding="utf-8", env=sem_projeto).stdout
+            return subprocess.run([sys.executable, "-B", str(ganchos / "situacao.py"), "codex"], input=json.dumps(e), capture_output=True, text=True, encoding="utf-8", errors="replace", env=sem_projeto).stdout
 
         def contexto(feito: subprocess.CompletedProcess) -> str:
             try:
@@ -250,7 +250,7 @@ def main() -> int:
         arquivos = [p / ".delta-11" / "estado" / f"p{i}.md" for i in range(6)]
         for a in arquivos:
             a.write_text(f"{a.name}\n", encoding="utf-8")
-        processos = [subprocess.Popen([sys.executable, "-B", str(ganchos / "relogio.py"), "codex"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=sem_projeto, encoding="utf-8")
+        processos = [subprocess.Popen([sys.executable, "-B", str(ganchos / "relogio.py"), "codex"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=sem_projeto, encoding="utf-8", errors="replace")
                      for _ in arquivos]
         for processo, a in zip(processos, arquivos):
             processo.stdin.write(json.dumps({"session_id": "esta-conversa", "cwd": str(p), "hook_event_name": "PostToolUse", "tool_name": "mcp__delta11__escrever", "tool_input": {"caminho": f".delta-11/estado/{a.name}", "conteudo": "x"},
@@ -264,7 +264,7 @@ def main() -> int:
         conferir("seis escritas liberadas ao mesmo tempo entram todas na foto (ninguém sobrescreve ninguém)", all(f".delta-11/estado/{a.name}" in registrados for a in arquivos) and digital.comparar(p) == [],
                  f"{sorted(registrados)} {digital.comparar(p)}")
         conferir("a tranca da foto não ficou para trás", not list(destino.parent.glob("*.tranca")) and not list(destino.parent.glob("*.novo")))
-        # O time aprova sozinho (decisão do Rafa, 2026-11-21): o CRONOS ou o ATLAS escreve, pela trava, uma nota em `.delta-11/registro/impressao-aprovada/` que cita cada mudança.
+        # O time aprova sozinho (decisão de 2026-11-21): o CRONOS ou o ATLAS escreve, pela trava, uma nota em `.delta-11/registro/impressao-aprovada/` que cita cada mudança.
         aprovadas = p / ".delta-11" / "registro" / "impressao-aprovada"
         aprovadas.mkdir(parents=True, exist_ok=True)
         rel_aprovada = lambda nome: f".delta-11/registro/impressao-aprovada/{nome}"
@@ -313,9 +313,9 @@ def main() -> int:
         # O dono regrava de propósito.
         (p / ".codex" / "config.toml").write_text(original + "# o dono mudou de propósito\n", encoding="utf-8")
         conferir("antes de o dono aprovar, a mudança é aviso", any("config.toml mudou" in a for a in digital.comparar(p)))
-        feito = subprocess.run([sys.executable, "-B", str(ganchos / "impressao_digital.py"), "--regravar", str(p)], capture_output=True, text=True, env=sem_projeto, encoding="utf-8")
+        feito = subprocess.run([sys.executable, "-B", str(ganchos / "impressao_digital.py"), "--regravar", str(p)], capture_output=True, text=True, env=sem_projeto, encoding="utf-8", errors="replace")
         conferir("o dono aprova com `--regravar <pasta do produto>`: a foto é gravada de novo e o aviso some", feito.returncode == 0 and digital.comparar(p) == [] and (os.name == "nt" or stat.S_IMODE(destino.stat().st_mode) == 0o600), feito.stdout + feito.stderr)
-        feito = subprocess.run([sys.executable, "-B", str(ganchos / "impressao_digital.py"), "--comparar", str(p)], capture_output=True, text=True, env=sem_projeto, encoding="utf-8")
+        feito = subprocess.run([sys.executable, "-B", str(ganchos / "impressao_digital.py"), "--comparar", str(p)], capture_output=True, text=True, env=sem_projeto, encoding="utf-8", errors="replace")
         conferir("`--comparar` sai 0 quando nada mudou", feito.returncode == 0 and "Nada mudou" in feito.stdout, feito.stdout)
         # O servidor de cada papel (`--papel`, para um programa sem gancho depois da ferramenta) registra ele mesmo a escrita liberada.
         do_documentador = SERVIDOR_DO_PULSO.Cliente(p, "--papel", "documentador", casa=casa)

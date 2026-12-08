@@ -6,3 +6,4 @@ conferir-tipos: npx tsc --noEmit
 testar: npm run testar
 testes: tests/ *.test.ts *.test.tsx *.spec.ts
 capturas: npm run capturas
+sistemas: linux

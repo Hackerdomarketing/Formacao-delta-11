@@ -100,7 +100,7 @@ def montar_o_produto(p: Path) -> None:
     shutil.rmtree(p / ".git")
     subprocess.run(["git", "init", "-q", str(p)], check=True, env={k: v for k, v in os.environ.items() if not k.startswith("GIT_")})
     ganchos = p / ".claude" / "hooks" / "delta-11"
-    for programa in ("servidor-mcp.py", "carimbo.py"):
+    for programa in ("servidor-mcp.py", "carimbo.py", "conferencia.py"):  # a conferência: a esteira confere por ela as camadas de antes
         shutil.copy2(GANCHOS / programa, ganchos / programa)
     (p / ".delta-11" / "motor").mkdir(parents=True, exist_ok=True)
     (p / ".delta-11" / "motor" / "VERSAO").write_text(json.dumps({"id": ID_DO_PRODUTO, "motor": TRAVA_DO_PULSO.PROGRAMA, "sistema": SISTEMAS.qual()}) + "\n", encoding="utf-8")
@@ -243,7 +243,7 @@ def main() -> int:
             erro, texto = servidor.chamar("terminal", {"comando": "echo conserto > src/telas/inicio.js"}, papel="destruidor")
             vigia = frase_do_vigia("destruidor", "Bash", {"command": "echo conserto > src/telas/inicio.js"})
             conferir("o Destruidor (terminal vigiado) não grava pelo terminal: a frase é a do vigia", erro and texto.strip() == vigia and "vigiado" in texto, texto)
-            if no_mac:
+            if no_mac or SISTEMAS.qual() == "linux":  # 05/12: o Linux tem a caixa dele (o bubblewrap), com o mesmo desenho da do Mac
                 erro, texto = servidor.chamar("terminal", {"comando": "echo dentro > src/telas/da-caixa.txt && cat src/telas/da-caixa.txt"}, papel="front")
                 preso = "caixa de areia do Claude Code" in texto
                 if preso:
@@ -269,7 +269,7 @@ def main() -> int:
                 print("  pulado — o terminal do FRONT no Windows roda no cercado (srt), com roteiros de PowerShell: provado por provar-juncao-windows.py")
             else:
                 erro, texto = servidor.chamar("terminal", {"comando": "echo oi"}, papel="front")
-                conferir("fora do Mac, o terminal recusa até a caixa existir (etapas 3 e 3W do plano)", erro and "ainda não existe" in texto, texto)
+                conferir("num sistema sem caixa, o terminal recusa (o Delta-11 roda no Mac, no Windows e no Linux)", erro and "não existe" in texto, texto)
 
             # ---------- a esteira ----------
             erro, texto = servidor.chamar("esteira", {"argumentos": ["engine", "src/servidor/rota.js"]}, papel="front")
@@ -455,7 +455,7 @@ def main() -> int:
         conferir("(Junção) a esteira sem `sh`: o servidor roda o programa do ÚLTIMO COMMIT (copiado para `esteira-programa-*.py`, isolado `-I -B`), não o da pasta",
                  argv[:3] == [sys.executable, "-I", "-B"] and copia.name.startswith("esteira-programa-") and copia.read_bytes() == versao_do_commit
                  and ambiente_da_esteira["DELTA11_ESTEIRA_COPIA"] == str(copia) and argv[4:] == ["--help"], argv)
-        rodou = subprocess.run(argv, cwd=e, env=ambiente_da_esteira, capture_output=True, text=True, encoding="utf-8")
+        rodou = subprocess.run(argv, cwd=e, env=ambiente_da_esteira, capture_output=True, text=True, encoding="utf-8", errors="replace")
         conferir("(Junção) ... a esteira roda (o uso é dito, saída 1, não o `SystemExit(7)` da pasta) e a cópia temporária some sozinha", rodou.returncode == 1 and "RECUSOU: uso:" in rodou.stdout and not copia.exists(),
                  (rodou.returncode, rodou.stdout[-200:], rodou.stderr[-200:]))
         sem_commit = Path(tmp_esteira).resolve() / "produto sem commit do programa"
@@ -464,7 +464,7 @@ def main() -> int:
             subprocess.run(["git", "-C", str(sem_commit), *args], capture_output=True, env=sem_git, check=True)
         (sem_commit / ".claude" / "hooks" / "delta-11" / "esteira.py").write_text("print('DA-PASTA')\n", encoding="utf-8")
         argv, ambiente_da_esteira = servidor_da_esteira.Servidor.esteira_pelo_python(["back", "a.txt"], sem_commit, sem_git)
-        da_pasta = subprocess.run(argv, cwd=sem_commit, env=ambiente_da_esteira, capture_output=True, text=True, encoding="utf-8")
+        da_pasta = subprocess.run(argv, cwd=sem_commit, env=ambiente_da_esteira, capture_output=True, text=True, encoding="utf-8", errors="replace")
         conferir("(Junção) sem o programa no último commit, roda o da pasta (isolado, com os argumentos)", argv[:3] == [sys.executable, "-I", "-B"] and argv[3].endswith("esteira.py") and "DELTA11_ESTEIRA_COPIA" not in ambiente_da_esteira
                  and da_pasta.stdout.strip() == "DA-PASTA", (argv, da_pasta.stdout))
         (sem_commit / ".claude" / "hooks" / "delta-11" / "esteira.py").unlink()
