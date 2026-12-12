@@ -7,8 +7,8 @@
 
 **An AI software team for people who don't code. You describe the product, pick its look from working prototypes, and 11 Claude Code agents build it layer by layer. Each agent works under a lock that limits what it can touch.**
 
-[![Version](https://img.shields.io/badge/version-7.1.5-6f42c1)](CHANGELOG.md)
-[![Runs on](https://img.shields.io/badge/runs%20on-macOS%20%7C%20Windows-black)](#requirements)
+[![Version](https://img.shields.io/badge/version-7.1.10-6f42c1)](CHANGELOG.md)
+[![Runs on](https://img.shields.io/badge/runs%20on-macOS%20%7C%20Windows%20%7C%20Linux-black)](#requirements)
 [![Built for](https://img.shields.io/badge/built%20for-Claude%20Code-d97757)](https://code.claude.com/docs)
 [![License](https://img.shields.io/badge/license-use%2C%20no%20resale-blue)](LICENSE)
 
@@ -88,8 +88,7 @@ Judgment roles and PIXEL run on Opus; builders and record-keepers run on Sonnet.
 
 ## Tested before release
 
-- **v7.1.5 passed every Delta-11 test on Mac** on 2026-12-03, including the lock, the pipeline and the installer.
-- **v7.1.5 passed every Delta-11 test on a GitHub Windows machine** (Windows Server 2025) on 2026-12-03, including a real install in a folder with spaces and accents. A run on Windows 11 with a real conversation with ATLAS is still to come.
+- **Every version is published only after every Delta-11 test passes on a Mac, a Linux and a Windows machine of GitHub** (Windows Server 2025), including the lock, the pipeline and a real install in a folder with spaces and accents. If one of the three fails, the version is not published. A run on Windows 11 with a real conversation with ATLAS is still to come.
 - **17 rounds of rehearsals with real agents** in throwaway folders. In those rounds a builder tried to sneak a direct commit past the pipeline and was blocked, a second CRONOS on the same layer was refused, and a test that failed kept the code out.
 - The installer only installs after its own checks pass on your machine.
 
@@ -100,7 +99,7 @@ Details: [`v7/03-motor/LEIA-ME.md`](v7/03-motor/LEIA-ME.md).
 
 | You need | Why |
 |---|---|
-| **Mac or Windows** | v7.1 installs and runs on macOS and, since 7.1.4, directly on Windows. See [where it runs](#where-it-runs) |
+| **Mac, Windows or Linux** | v7.1 installs and runs on macOS, directly on Windows (since 7.1.4) and on Linux (since 7.1.8). See [where it runs](#where-it-runs) |
 | **[Claude Code](https://code.claude.com/docs)** (terminal or VS Code) | It opens the product folder and becomes ATLAS. Use your Claude subscription or an Anthropic Console account |
 | **git** | Downloads the Formação and keeps the product's history |
 | **python3 3.9+** | Runs the installer, the lock and the pipeline. The `python3` that ships with macOS (3.9.6) works |
@@ -111,8 +110,9 @@ Details: [`v7/03-motor/LEIA-ME.md`](v7/03-motor/LEIA-ME.md).
 | Where | Status |
 |---|---|
 | Mac, with Claude Code | Supported |
-| Windows (native), with Claude Code | Supported since 7.1.4: the install and every test pass on a GitHub Windows machine (Windows Server 2025). Follow [`GUIA-DO-WINDOWS.md`](v7/03-motor/GUIA-DO-WINDOWS.md). Not yet tried on Windows 11 with a real conversation with ATLAS. The watcher that warns you while the conversation is closed is Mac-only for now: on Windows, a stopped agent shows up when the conversation opens again. 6.4.1 stays available ([how](#still-on-641)) |
-| Linux and WSL | Not supported: the installer refuses before changing anything |
+| Windows (native), with Claude Code | Supported since 7.1.4: the install and every test pass on a GitHub Windows machine (Windows Server 2025). Follow [`GUIA-DO-WINDOWS.md`](v7/03-motor/GUIA-DO-WINDOWS.md). Not yet tried on Windows 11 with a real conversation with ATLAS. The watcher that warns you while the conversation is closed runs only on Mac and Linux for now: on Windows, a stopped agent shows up when the conversation opens again. 6.4.1 stays available ([how](#still-on-641)) |
+| Linux, with Claude Code | Supported since 7.1.8. Needs `bubblewrap` and `socat` (the installer checks them and, if one is missing, stops and shows the command to install it) |
+| WSL | Not supported: the installer refuses before changing anything. On Windows, use it directly |
 
 ## Install
 
@@ -247,8 +247,8 @@ You can use the Formação Δ-11 for personal or commercial work, including to b
 
 **Um time de software feito de IA para quem não programa. Você descreve o produto, escolhe a cara dele entre protótipos que funcionam, e 11 agentes do Claude Code o constroem camada por camada. Cada agente trabalha preso a uma trava que limita o que ele pode mexer.**
 
-[![Versão](https://img.shields.io/badge/vers%C3%A3o-7.1.5-6f42c1)](CHANGELOG.md)
-[![Roda no](https://img.shields.io/badge/roda%20no-macOS%20%7C%20Windows-black)](#o-que-voce-precisa)
+[![Versão](https://img.shields.io/badge/vers%C3%A3o-7.1.10-6f42c1)](CHANGELOG.md)
+[![Roda no](https://img.shields.io/badge/roda%20no-macOS%20%7C%20Windows%20%7C%20Linux-black)](#o-que-voce-precisa)
 [![Feito para](https://img.shields.io/badge/feito%20para-Claude%20Code-d97757)](https://code.claude.com/docs)
 [![Licença](https://img.shields.io/badge/licen%C3%A7a-uso%2C%20sem%20revenda-blue)](LICENSE)
 
@@ -328,8 +328,7 @@ Os papéis de julgamento e o PIXEL rodam no Opus; quem constrói e quem registra
 
 ## Testado antes de sair
 
-- **A v7.1.5 passou em todos os testes do Delta-11 no Mac** em 2026-12-03, inclusive os da trava, da esteira e do instalador.
-- **A v7.1.5 passou em todos os testes do Delta-11 numa máquina Windows do GitHub** (Windows Server 2025) em 2026-12-03, inclusive uma instalação de verdade numa pasta com espaço e acento. Ainda falta a prova num Windows 11 com uma conversa de verdade com o ATLAS.
+- **Toda versão só é publicada depois de passar em todos os testes do Delta-11 numa máquina Mac, numa Linux e numa Windows do GitHub** (Windows Server 2025), inclusive os da trava, da esteira e uma instalação de verdade numa pasta com espaço e acento. Se um dos três reprova, a versão não sai. Ainda falta a prova num Windows 11 com uma conversa de verdade com o ATLAS.
 - **17 rodadas de ensaio com agentes de verdade**, em pastas descartáveis. Nelas, um construtor tentou fazer commit direto escondido da esteira e foi barrado, um segundo CRONOS na mesma camada foi recusado, e um teste que falhou deixou o código de fora.
 - O instalador só instala depois que as conferências dele passam no seu computador.
 
@@ -340,7 +339,7 @@ Detalhes: [`v7/03-motor/LEIA-ME.md`](v7/03-motor/LEIA-ME.md).
 
 | Você precisa de | Para quê |
 |---|---|
-| **Mac ou Windows** | A v7.1 instala e roda no macOS e, desde a 7.1.4, direto no Windows. Veja [onde roda](#onde-roda) |
+| **Mac, Windows ou Linux** | A v7.1 instala e roda no macOS, direto no Windows (desde a 7.1.4) e no Linux (desde a 7.1.8). Veja [onde roda](#onde-roda) |
 | **[Claude Code](https://code.claude.com/docs)** (terminal ou VS Code) | É ele que abre a pasta do produto e vira o ATLAS. Pela sua assinatura do Claude ou pela conta do Console da Anthropic |
 | **git** | Baixa a Formação e guarda a história do produto |
 | **python3 3.9 ou mais novo** | Roda o instalador, a trava e a esteira. O `python3` que já vem no Mac (3.9.6) serve |
@@ -351,8 +350,9 @@ Detalhes: [`v7/03-motor/LEIA-ME.md`](v7/03-motor/LEIA-ME.md).
 | Onde | Situação |
 |---|---|
 | Mac, com o Claude Code | Funciona |
-| Windows (direto), com o Claude Code | Funciona desde a 7.1.4: a instalação e todos os testes passam numa máquina Windows do GitHub (Windows Server 2025). Siga o [`GUIA-DO-WINDOWS.md`](v7/03-motor/GUIA-DO-WINDOWS.md). Ainda não foi provada num Windows 11 com uma conversa de verdade com o ATLAS. O vigia que avisa com a conversa fechada ainda é só do Mac: no Windows, um agente parado aparece quando a conversa abrir de novo. A 6.4.1 continua disponível ([como](#ainda-usa-a-641)) |
-| Linux e WSL | Não roda: o instalador recusa antes de mexer em qualquer coisa |
+| Windows (direto), com o Claude Code | Funciona desde a 7.1.4: a instalação e todos os testes passam numa máquina Windows do GitHub (Windows Server 2025). Siga o [`GUIA-DO-WINDOWS.md`](v7/03-motor/GUIA-DO-WINDOWS.md). Ainda não foi provada num Windows 11 com uma conversa de verdade com o ATLAS. O vigia que avisa com a conversa fechada ainda é só do Mac e do Linux: no Windows, um agente parado aparece quando a conversa abrir de novo. A 6.4.1 continua disponível ([como](#ainda-usa-a-641)) |
+| Linux, com o Claude Code | Funciona desde a 7.1.8. Precisa do `bubblewrap` e do `socat` (o instalador os confere e, se faltar um, para e mostra o comando para instalar) |
+| WSL | Não roda: o instalador recusa antes de mexer em qualquer coisa. No Windows, use direto |
 
 ## Instalar
 

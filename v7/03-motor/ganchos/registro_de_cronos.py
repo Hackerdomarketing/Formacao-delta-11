@@ -525,6 +525,28 @@ def papel_da_linha(linha: Path) -> str:
     return re.sub(r"-\d+\.md$", "", linha.name).lower()
 
 
+def substituida(linha: Path) -> bool:
+    """O CRONOS anotou no quadro dele que o agente desta linha foi substituído: uma linha do `quadro.md` cita o nome desta linha (`front-3`)
+    e diz `substituído` (a Situação do brief, ou a seção "Briefs devolvidos e agentes substituídos"). Decisão do dono de 12/12: quem fecha a
+    linha de quem caiu é o CRONOS, no quadro, que é dele; ninguém escreve na linha de outro. Antes, a linha de quem caiu dizia "trabalhando"
+    para sempre (no painel, os falsos travados; no vigia, o falso trabalho parado), e a primeira tentativa adivinhava pela hora de uma linha
+    mais nova do mesmo papel: com dois agentes do mesmo papel trabalhando juntos, o que caía sumia dos alarmes sem ninguém no lugar dele."""
+    try:
+        texto = (linha.parent.parent / "quadro.md").read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return False
+    cita = re.compile(r"(?<![\w-])" + re.escape(linha.stem) + r"(?:\.md)?(?![\w-])", re.IGNORECASE)
+    return any(cita.search(l) and re.search(r"substitu[ií]d", l, re.IGNORECASE) for l in texto.splitlines())
+
+
+def roda_por_ela(linha: Path, rodando: list[tuple[list[str], list[str]]]) -> bool:
+    """Algo roda agora por conta desta linha: a esteira entregando pelo papel dela, ou um comando longo do produto pela caixa no quadro dela
+    (a caixa não sabe de quem é o comando: enquanto ela roda, nenhuma linha daquele quadro conta como caída). Uma conta só, a do vigia e a
+    do painel."""
+    papel, quadro = papel_da_linha(linha), linha.parent.parent.name
+    return any(papel in nomes or (nomes == ["caixa"] and quadro in dela) for nomes, dela in rodando)
+
+
 def travados(registro: dict, raiz: Path) -> list[str]:
     """As linhas dos agentes deste CRONOS com a situação "trabalhando" e paradas há mais de `travado_max` com o Mac
     acordado: o agente dá sinal e não avança (valores.md). Linha mudada antes deste CRONOS começar é de um lote que já
@@ -543,10 +565,10 @@ def travados(registro: dict, raiz: Path) -> list[str]:
                 quando = linha.stat().st_mtime
             except OSError:
                 continue
-            if not trabalhando_na_linha(linha) or comeco > quando or acordado_desde(quando) <= limite:
+            if not trabalhando_na_linha(linha) or comeco > quando or acordado_desde(quando) <= limite or substituida(linha):
                 continue
             papel = papel_da_linha(linha)
-            if (papel == "cronos" and quadro_vivo) or any(papel in nomes for nomes, _ in rodando):
+            if (papel == "cronos" and quadro_vivo) or roda_por_ela(linha, rodando):
                 continue
             achados.append(f"{quadro}/linhas/{linha.name}")
     return achados
@@ -608,7 +630,7 @@ def parados_no_meio(raiz: Path) -> list[str]:
             continue
         conclusao = conclusao_do_quadro(pasta)
         paradas = [l.name for l in sorted((pasta / "linhas").glob("*.md")) if trabalhando_na_linha(l)
-                   and l.stat().st_mtime > conclusao and acordado_desde(l.stat().st_mtime) > limite]
+                   and l.stat().st_mtime > conclusao and acordado_desde(l.stat().st_mtime) > limite and not substituida(l)]
         if paradas:
             frases.append(f"{pasta.name}: {', '.join(paradas)} dizem trabalhando, sem nenhum CRONOS vivo nele")
     return frases

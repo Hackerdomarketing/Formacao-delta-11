@@ -5,7 +5,7 @@ com a carga ao nascer (o tamanho do primeiro pedido dele) e uma estimativa do ga
 
 Os tokens vêm só dos números de uso que o programa de agentes grava nas conversas: cada linha é varrida só até achar esses
 números, e o texto da conversa nunca é interpretado nem copiado. O motor lê as conversas do Claude Code (`~/.claude/projects/`) e as
-do Codex (`~/.codex/sessions/`); o Codex roda pela assinatura e sai em tokens, "sem preço". Quem usa: a página de estado e o vigia de fora (vigia-de-fora.py) e, à mão, quem mantém o Delta-11:
+do Codex (`~/.codex/sessions/`); o Codex roda pela assinatura e sai em tokens, "sem preço". Quem usa: o vigia de fora (vigia-de-fora.py), que leva as medidas ao painel, e, à mão, quem mantém o Delta-11:
 
     python3 -I -B .claude/hooks/delta-11/medidas.py <pasta do produto>      (imprime as medidas em JSON)
 """

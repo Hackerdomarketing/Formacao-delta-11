@@ -46,7 +46,7 @@ def montar(papel: str) -> str:
     partes = [sem_inclusoes(texto_papel)]
     if "construtor.md" not in extras:
         partes.append((FONTES / "nucleo.md").read_text(encoding="utf-8").strip())
-        if papel in QUEM_CONDUZ:  # o núcleo da condução só para quem conduz (C11 do PRD 2): quem confere lê só o que usa
+        if papel in QUEM_CONDUZ:  # o núcleo da condução só para quem conduz: quem confere lê só o que usa
             conducao = (FONTES / "conducao.md").read_text(encoding="utf-8").strip()
             if papel == "ATLAS":  # o ATLAS não divide nem constrói (Elon, 2026-11-29): sai da página dele o que é trabalho do CRONOS e dos Construtores
                 conducao = "\n".join(l for l in conducao.splitlines() if not re.match(r"- \*\*(Território|Brief|Aviso de produto):\*\*|[23]\. ", l))

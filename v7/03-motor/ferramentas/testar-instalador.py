@@ -18,6 +18,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import time
 import tomllib
 from importlib.util import module_from_spec, spec_from_file_location  # no topo: dentro de `conferir_tudo` o nome `importlib` é local (mais abaixo)
 from pathlib import Path
@@ -316,7 +317,7 @@ def conferir_tudo() -> int:
             except SystemExit:
                 recusou = True
         conferir("recusa um sistema que não é o Mac, o Linux nem o Windows, dizendo para seguir no v6.4.1", recusou and "não roda neste sistema" in dito.getvalue() and "v6.4.1" in dito.getvalue())
-        with mock.patch.object(platform, "system", return_value="Windows"):  # Etapa 3W: o Windows deixou de ser recusado; passa pela conferência do cercado
+        with mock.patch.object(platform, "system", return_value="Windows"):  # o Windows deixou de ser recusado; passa pela conferência do cercado
             try:
                 instalador.recusar_sistema_sem_caixa()
                 segue_no_windows = True
@@ -531,6 +532,115 @@ def conferir_tudo() -> int:
                  and "Pela-metade.swift" in aviso_metade and "back-2026-10-25-020400-000.log" in aviso_metade and "leve ao CRONOS a lista" in aviso_metade and "instante da atualização" in aviso_metade
                  and "consulta o ARQUITETO se o produto for grande" in aviso_metade
                  and (novo / "Pela-metade.swift").is_file())
+        # 12/12 — o que a atualização faz com o que o time deixou na pasta: converte os avais antigos (sem a impressão do teste) que ainda valem, não conta como
+        # "mudança do produto" o que não é do produto (os estudos do ATLAS em `referencias/`, o `.codex/`), não conta como "entrega sem fim" o relato do `--impressao`
+        # (`MOSTROU`) e some com a página de estado antiga (`.delta-11/estado.html`, que o painel substituiu).
+        com_avais = tmp / "produto-dos-avais"
+        feito = instalar(str(com_avais))
+        conferir("(12/12) o produto de mentira dos avais instala", feito.returncode == 0)
+
+        def escrever_no_produto(pasta: Path, relativo: str, texto: str) -> Path:
+            alvo = pasta / relativo
+            alvo.parent.mkdir(parents=True, exist_ok=True)
+            alvo.write_text(texto, encoding="utf-8")
+            return alvo
+        linhas_do_time = com_avais / ".delta-11/quadro/camada-1/linhas"
+        escrever_no_produto(com_avais, ".delta-11/quadro/camada-1/abertura.md", "# Abertura\n")
+        escrever_no_produto(com_avais, ".delta-11/quadro/camada-1/quadro.md", "# Quadro\n\nSituação: aberta\n")
+        testes_dos_avais = {"a": "echo a\n", "b": "echo b\n", "c": "echo c\n", "d": "echo d\n", "e": "echo e\n", "f": "echo f\n", "g": "echo g\n"}
+        teste_de_fora = escrever_no_produto(tmp, "fora-do-produto-dos-avais/x.test.sh", "echo fora\n")  # um arquivo velho FORA da pasta do produto
+        for letra, conteudo in testes_dos_avais.items():
+            escrever_no_produto(com_avais, f"testes/{letra}.test.sh", conteudo)
+        impressao_do_teste = lambda letra: hashlib.sha256((com_avais / f"testes/{letra}.test.sh").read_bytes()).hexdigest()[:12]
+        original_das_linhas = {
+            "shield-1.md": "Situação: encerrado\nEntreguei os testes.\nAval: testes/a.test.sh\nFim.\n",  # o aval antigo, o teste não mudou desde a linha: converte
+            "shield-2.md": "Aval: testes/b.test.sh\n",  # o teste foi mudado DEPOIS da linha: fica como está
+            "shield-3.md": "Aval: testes/c.test.sh deadbeef0000\n",  # já no formato novo: ninguém toca
+            "revisor-1.md": "- Aval: testes/d.test.sh\n",  # a linha do Revisor também converte
+            "front-1.md": "Aval: testes/e.test.sh\n",  # outro papel não dá aval: fica como está
+            "shield-4.md": "Aval: testes/nao-existe.test.sh\n",  # o teste citado não existe: fica como está
+            "shield-5.md": "Aval: `testes/f.test.sh`\n",  # com crases, como o SHIELD às vezes escreve
+            # 12/12, o teste de fora e a linha com vários testes (o conserto das duas falhas do conversor): o aval de um arquivo de fora da pasta do produto não converte;
+            # a linha antiga com vários testes vira uma linha por teste que vale, e os que não valem ficam numa linha no formato antigo
+            "shield-6.md": "Aval: ../fora-do-produto-dos-avais/x.test.sh\n",  # fora da pasta, com `..`: fica como está
+            "shield-7.md": f"Aval: {teste_de_fora}\n",  # fora da pasta, caminho absoluto (no Windows, com letra de disco): fica como está
+            "shield-8.md": "Aval: testes/a.test.sh, testes/g.test.sh, testes/b.test.sh\n",  # a e g valem, b mudou depois: duas linhas novas e `Aval: testes/b.test.sh`
+            "shield-9.md": "- Aval: `testes/a.test.sh`; testes/g.test.sh\n",  # os dois valem: duas linhas novas, nenhuma no formato antigo
+            "shield-10.md": "Aval: testes/../testes/a.test.sh\n",  # com `..` no meio, mesmo caindo dentro: fica como está
+        }
+        for nome_da_linha, texto_da_linha in original_das_linhas.items():
+            escrever_no_produto(com_avais, f".delta-11/quadro/camada-1/linhas/{nome_da_linha}", texto_da_linha)
+        # As horas, bem separadas (no Windows a precisão do mtime é outra): a linha foi escrita há muito tempo; os testes são mais velhos que ela, menos o `b`.
+        hora_das_linhas = int(time.time()) - 100000
+        for nome_da_linha in original_das_linhas:
+            os.utime(linhas_do_time / nome_da_linha, (hora_das_linhas, hora_das_linhas))
+        for letra in testes_dos_avais:
+            hora_do_teste = hora_das_linhas + 500 if letra == "b" else hora_das_linhas - 500
+            os.utime(com_avais / f"testes/{letra}.test.sh", (hora_do_teste, hora_do_teste))
+        os.utime(teste_de_fora, (hora_das_linhas - 500, hora_das_linhas - 500))
+        # O que não é do produto: os estudos do ATLAS e o `.codex/` (um produto de antes do `.gitignore` o ignorar) não contam; um arquivo do produto conta.
+        git_dos_avais = lambda *a: subprocess.run(["git", "-C", str(com_avais), *a], capture_output=True, text=True, env=AMBIENTE, encoding="utf-8", errors="replace").stdout
+        git_dos_avais("add", "-A")
+        git_dos_avais("-c", "user.name=p", "-c", "user.email=p@p", "-c", f"core.hooksPath={os.devnull}", "commit", "-qm", "o time deixou as linhas")
+        gitignore_dos_avais = com_avais / ".gitignore"
+        gitignore_dos_avais.write_text("".join(l + "\n" for l in gitignore_dos_avais.read_text(encoding="utf-8").splitlines() if l != ".codex/"), encoding="utf-8")
+        git_dos_avais("add", ".gitignore")
+        git_dos_avais("-c", "user.name=p", "-c", "user.email=p@p", "-c", f"core.hooksPath={os.devnull}", "commit", "-qm", "gitignore de antes do .codex/")
+        escrever_no_produto(com_avais, "referencias/estudo-do-atlas.md", "# o que o ATLAS estudou\n")
+        escrever_no_produto(com_avais, "src/x.js", "// ficou sem entrega\n")
+        escrever_no_produto(com_avais, ".delta-11/estado.html", "<p>a página de estado antiga</p>\n")
+        escrever_no_produto(com_avais, ".delta-11/esteira/shield-2026-12-12-100000-001.log", "esteira do Delta-11 v7\n$ --impressao testes/a.test.sh\nMOSTROU: nada entrou; a linha do aval está acima\n")
+        escrever_no_produto(com_avais, ".delta-11/esteira/back-2026-12-12-100100-001.log", "esteira do Delta-11 v7\n$ swift test\n")
+        antes_do_aviso = git_dos_avais("status", "--porcelain", "--untracked-files=all")
+        conferir("(12/12) antes de atualizar, o git do produto de mentira mostra `.codex/`, `referencias/` e `src/x.js` como soltos (sem isso, o caso abaixo não provaria nada)",
+                 all(parte in antes_do_aviso for parte in (".codex/", "referencias/estudo-do-atlas.md", "src/x.js")))
+        atualizou_os_avais = instalar("--atualizar", str(com_avais))
+        conferir("(12/12) a atualização do produto com avais antigos, relatos e estudos soltos termina bem", atualizou_os_avais.returncode == 0)
+        lido = lambda nome_da_linha: (linhas_do_time / nome_da_linha).read_text(encoding="utf-8")
+        conferir("(12/12) o aval antigo de um teste que não mudou desde a linha vira `Aval: <teste> <12 letras da impressão> (convertido na atualização)`; o resto da linha fica; "
+                 "a hora da linha continua a mesma",
+                 lido("shield-1.md") == f"Situação: encerrado\nEntreguei os testes.\nAval: testes/a.test.sh {impressao_do_teste('a')} (convertido na atualização)\nFim.\n"
+                 and abs((linhas_do_time / "shield-1.md").stat().st_mtime - hora_das_linhas) < 2)
+        conferir("(12/12) o aviso da atualização diz quantos avais converteu e quais",
+                 "Converti para o formato novo 7 aval(is)" in atualizou_os_avais.stdout and "testes/a.test.sh" in atualizou_os_avais.stdout)
+        conferir("(12/12) o teste mudado DEPOIS da linha do aval: a linha fica como estava (o aval não vale para o que ninguém viu)", lido("shield-2.md") == original_das_linhas["shield-2.md"])
+        conferir("(12/12) o aval que já está no formato novo não é tocado", lido("shield-3.md") == original_das_linhas["shield-3.md"])
+        conferir("(12/12) a linha do Revisor também converte", lido("revisor-1.md") == f"- Aval: testes/d.test.sh {impressao_do_teste('d')} (convertido na atualização)\n")
+        conferir("(12/12) `Aval:` na linha de outro papel (o FRONT) não é tocado", lido("front-1.md") == original_das_linhas["front-1.md"])
+        conferir("(12/12) o aval de um teste que não existe fica como estava", lido("shield-4.md") == original_das_linhas["shield-4.md"])
+        conferir("(12/12) o aval com o teste entre crases converte, sem as crases", lido("shield-5.md") == f"Aval: testes/f.test.sh {impressao_do_teste('f')} (convertido na atualização)\n")
+        conferir("(12/12) o aval de um teste de FORA da pasta do produto (`../fora/x.sh` e o caminho absoluto) não é convertido, mesmo velho e existente",
+                 lido("shield-6.md") == original_das_linhas["shield-6.md"] and lido("shield-7.md") == original_das_linhas["shield-7.md"])
+        conferir("(12/12) um aval com `..` no meio do caminho não é convertido", lido("shield-10.md") == original_das_linhas["shield-10.md"])
+        conferir("(12/12) a linha antiga com três testes (dois valem, um mudou depois) vira uma linha nova por teste que vale e uma linha antiga só com o que não vale",
+                 lido("shield-8.md") == f"Aval: testes/a.test.sh {impressao_do_teste('a')} (convertido na atualização)\n"
+                                        f"Aval: testes/g.test.sh {impressao_do_teste('g')} (convertido na atualização)\nAval: testes/b.test.sh\n")
+        conferir("(12/12) a linha antiga com dois testes que valem (um entre crases, separados por `;`) vira duas linhas novas, com o `- ` do começo, e nenhuma linha antiga",
+                 lido("shield-9.md") == f"- Aval: testes/a.test.sh {impressao_do_teste('a')} (convertido na atualização)\n"
+                                        f"- Aval: testes/g.test.sh {impressao_do_teste('g')} (convertido na atualização)\n")
+        # A prova de ponta a ponta: a leitura de `avais` da esteira (o programa que o produto instalou; ele roda a entrega ao ser carregado, então só as funções da
+        # leitura são tiradas do arquivo) aceita o texto que a conversão escreveu.
+        import ast
+        arvore_da_esteira = ast.parse((com_avais / ".claude/hooks/delta-11/esteira.py").read_text(encoding="utf-8"))
+        leitura_da_esteira = {"os": os, "re": re, "posixpath": __import__("posixpath"), "RAIZ": str(com_avais), "recusar": lambda motivo: (_ for _ in ()).throw(SystemExit(motivo))}
+        for definicao in arvore_da_esteira.body:
+            if isinstance(definicao, ast.FunctionDef) and definicao.name in ("situacao", "camada_aberta", "camadas_abertas", "listados", "enderecos", "avais"):
+                exec(compile(ast.Module([definicao], []), "esteira.py", "exec"), leitura_da_esteira)
+        avais_lidos = {f"{arquivo} {marca_do_teste}" for arquivo, marca_do_teste in leitura_da_esteira["avais"]()}
+        conferir("(12/12) a esteira do produto (`avais`) lê as linhas convertidas como avais da impressão certa de cada teste (o parêntese é ignorado) e não lê as que ficaram sem impressão",
+                 {f"testes/a.test.sh {impressao_do_teste('a')}", f"testes/d.test.sh {impressao_do_teste('d')}",
+                                                          f"testes/f.test.sh {impressao_do_teste('f')}", "testes/c.test.sh deadbeef0000",
+                                                          f"testes/g.test.sh {impressao_do_teste('g')}"} <= avais_lidos
+                 and not any(a.startswith(("testes/b.test.sh", "testes/e.test.sh", "testes/nao-existe")) for a in avais_lidos))
+        pela_metade_dos_avais = (com_avais / ".delta-11/motor/atualizado-com-camada-aberta.md").read_text(encoding="utf-8") if (com_avais / ".delta-11/motor/atualizado-com-camada-aberta.md").is_file() else ""
+        conferir("(12/12) o que é de fora do produto (`referencias/` com os estudos do ATLAS, `.codex/`) não entra na lista \"mudanças do produto que nenhuma entrega juntou\"; um arquivo do produto (`src/x.js`) continua nela",
+                 "Mudanças do produto que nenhuma entrega juntou" in pela_metade_dos_avais and "src/x.js" in pela_metade_dos_avais
+                 and "referencias/" not in pela_metade_dos_avais and ".codex/" not in pela_metade_dos_avais)
+        conferir("(12/12) o relato que termina em `MOSTROU` (o `--impressao`) não conta como entrega sem fim; o relato sem ENTROU, RECUSOU nem MOSTROU continua contando",
+                 "shield-2026-12-12-100000-001.log" not in pela_metade_dos_avais and "back-2026-12-12-100100-001.log" in pela_metade_dos_avais and "Entregas sem fim" in pela_metade_dos_avais)
+        conferir("(12/12) a página de estado antiga (`.delta-11/estado.html`) some na atualização (o painel a substituiu)", not (com_avais / ".delta-11/estado.html").exists())
+        conferir("(12/12) `.delta-11/estado.html` não está mais na lista do que fica fora do git (uma instalação nova não a ignora)",
+                 ".delta-11/estado.html" not in (novo / ".gitignore").read_text(encoding="utf-8").splitlines())
         propria = tmp / "com-esteira-propria"
         (propria / "pulsos").mkdir(parents=True)
         subprocess.run(["git", "init", "-q", str(propria)], env=AMBIENTE)
@@ -577,7 +687,7 @@ def conferir_tudo() -> int:
                  sem_programa and "a trava barra tudo" in aviso_sem_programa and feito.returncode == 0
                  and json.loads((dito / ".delta-11/motor/VERSAO").read_text(encoding="utf-8")).get("motor") == PROGRAMA
                  and all(c.endswith(".py " + PROGRAMA) for c in comandos_de(dito)))
-        # Etapa 3W — o instalador no Windows: o que é função pura roda aqui (a instalação de verdade, no fluxo `pulsos-windows` e no teste final)
+        # O instalador no Windows: o que é função pura roda aqui (a instalação de verdade é provada num Windows por `provar-juncao-windows.py`, que a bateria roda no teste do GitHub, e no teste final)
         lista_antiga = "Read, Grep, Glob, Write, Edit, Bash, SendMessage, Agent(arquiteto, cronos), mcp__claude-in-chrome__*"
         reescrito = instalador.agente_para_o_windows(f"---\nname: front\ntools: {lista_antiga}\nmodel: sonnet\n---\ncorpo com Bash no texto\n")
         sem_terminal = instalador.agente_para_o_windows("---\ntools: Read, Write, Agent(a, b)\nmodel: sonnet\n---\n")
@@ -606,8 +716,8 @@ def conferir_tudo() -> int:
         filtrada = gavetas["windows"].sem_o_que_nao_existe_na_casa(lista_de_proibidos, Path("C:/Users/dono"), {}, manter_dentro=Path("C:/Users/dono/produto"))
         conferir("(3W) o `srt-win` cria um arquivo vazio em cada lugar proibido que não existe: o que não existe na casa do dono sai da lista (sem coringa e fora do produto), o resto fica",
                  filtrada == ["C:\\Users\\dono\\NTUSER.DAT*", "C:\\Users\\dono\\produto\\.delta-11\\cofre", "D:\\fora\\segredo"])
-        # Etapa 3W — Windows direto: o que da gaveta do Windows roda também no Mac (listas, comandos, textos), provado sem um Windows.
-        # O que chama o Windows de verdade roda no fluxo `pulsos-windows` do GitHub (ferramentas/provar-cercado-windows.py).
+        # Windows direto: o que da gaveta do Windows roda também no Mac (listas, comandos, textos), provado sem um Windows.
+        # O que chama o Windows de verdade se prova num Windows: a junção, por `provar-juncao-windows.py` (a bateria a roda no teste do GitHub); o cercado, à mão, por `provar-cercado-windows.py`.
         win = gavetas["windows"]
         mapa_win = json.loads((MOTOR / "agentes" / "lugares.json").read_text(encoding="utf-8"))
         if platform.system() != "Windows":
@@ -642,9 +752,6 @@ def conferir_tudo() -> int:
                  all(c[0] == "icacls" and c[2] == "/deny" for c in comandos) and len(comandos) == 2
                  and any(t.endswith(".git /deny srt-sandbox:(OI)(CI)(D,DC)") for t in textos) and any(t.endswith(".claude /deny srt-sandbox:(OI)(CI)(D,DC)") for t in textos)
                  and not any(t.endswith("pacote /deny srt-sandbox:(D)") or t.endswith("produto /deny srt-sandbox:(D)") for t in textos) and not any("ausente" in t for t in textos))
-        antigos = [" ".join(c) for c in win.comandos_da_tranca(produto_win, alvo_do_meio, existe=ausente, com_pastas_de_cima=True)]
-        conferir("(3W) a forma antiga da tranca (com a raiz e o meio) continua disponível só para a prova comparar",
-                 any(t.endswith("pacote /deny srt-sandbox:(D)") for t in antigos) and any(t.endswith("interno /deny srt-sandbox:(D)") for t in antigos) and any(t.endswith("produto /deny srt-sandbox:(D)") for t in antigos))
         a_segurar = win.pastas_a_segurar([produto_win / ".git", produto_win / "CLAUDE.md", produto_win / "pacote" / "interno" / ".claude", produto_win / "ausente"],
                                          existe=ausente, e_pasta=lambda caminho: Path(caminho).suffix == "" and Path(caminho).name != "CLAUDE.md")
         conferir("(3W) as alças abertas (a tranca sem permissão): só as proteções que existem e são PASTAS (não o arquivo, não o que falta)",
@@ -855,7 +962,7 @@ def conferir_tudo() -> int:
                 instalador.sistemas_do_motor = sistema_de_verdade
         conferir("a recusa do WSL e a conferência da caixa do Linux não são do Windows nem do Mac: neles passa; o WSL e o Linux sem bubblewrap param",
                  not a_recusa_do_linux_pega("mac") and not a_recusa_do_linux_pega("windows") and all(a_recusa_do_linux_pega(s) for s in ("linux", "wsl1", "wsl2")))
-        # Etapa 3-nova — a automação segue. A esteira do repositório roda numa máquina Linux do GitHub, mas não instala nada: roda `sh esteira --automacao` num produto que o dono
+        # A automação segue. A esteira do repositório roda numa máquina Linux do GitHub, mas não instala nada: roda `sh esteira --automacao` num produto que o dono
         # instalou no Mac. Então a recusa do Linux (que vale para INSTALAR) não pode quebrá-la: o fluxo, a esteira da raiz e a caixa do produto não passam pelo instalador.
         fluxo_do_modelo = [l for l in (MOTOR / "esteira" / "esteira-automacao.yml").read_text(encoding="utf-8").splitlines() if not l.lstrip().startswith("#")]
         conferir("a automação segue: o fluxo do GitHub pergunta as máquinas à esteira (`sh esteira --maquinas`, numa máquina Linux), roda numa de cada sistema "

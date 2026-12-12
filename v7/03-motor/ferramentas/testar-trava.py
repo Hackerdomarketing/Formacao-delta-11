@@ -778,8 +778,8 @@ def igual_ao_vigia(p: Path, papel: str, ferramenta: str, entrada: dict, cwd: str
 
 
 def terminal_do_windows(p: Path) -> list[tuple[str, bool]]:
-    """Etapa 3W — Windows direto: o terminal PowerShell conferido pela trava, com um leitor de mentira no lugar do leitor oficial (que só roda
-    no Windows; o de verdade é provado pelo fluxo `pulsos-windows`). Devolve (descrição, deu certo) de cada caso. No Mac, a trava segue barrando
+    """Windows direto: o terminal PowerShell conferido pela trava, com um leitor de mentira no lugar do leitor oficial (que só roda
+    no Windows; o de verdade é provado num Windows, por `provar-cercado-windows.py`, rodado à mão). Devolve (descrição, deu certo) de cada caso. No Mac, a trava segue barrando
     o PowerShell sem conferir: o primeiro caso prova isso."""
     arquivo = p / ".claude" / "hooks" / "delta-11" / "trava.py"
     especificacao = importlib.util.spec_from_file_location("trava_do_terminal_windows", arquivo)
@@ -971,7 +971,7 @@ def main() -> int:
                 falhas.append(nome)
             extras += 1
         (p / ".delta-11/estado/camada-1.md").unlink()
-        # As leis novas do PRD 2 (passo 8): porta única do dono, ordem das camadas, Luz selada e paralelo.
+        # As leis de processo que viraram programa: porta única do dono, ordem das camadas, Luz selada e paralelo.
         quadros = p / ".delta-11/quadro"
         selar = lambda pasta: ((quadros / pasta).mkdir(parents=True, exist_ok=True), (quadros / pasta / "selo.md").write_text("SELADO\n", encoding="utf-8"))
         def tirar(*caminhos):
@@ -1425,7 +1425,7 @@ def main() -> int:
         print(f"  {'ok' if certo else 'ERRADO'} — leitor do teste sem a pasta em curso não lê nada")
         if not certo:
             falhas.append("leitor sem pasta em curso")
-        # Etapa 3W — Windows direto: o terminal PowerShell conferido pelo leitor (de mentira aqui; o de verdade, no fluxo pulsos-windows)
+        # Windows direto: o terminal PowerShell conferido pelo leitor (de mentira aqui; o de verdade, provado à mão num Windows por `provar-cercado-windows.py`)
         do_windows = terminal_do_windows(p)
         for nome_do_caso, deu_certo in do_windows:
             print(f"  {'ok' if deu_certo else 'ERRADO'} — {nome_do_caso}")

@@ -28,3 +28,7 @@ Para devolver, registre `Devolver para correção: <arquivo>` na sua linha. Mant
 PARA <PAPEL>: <o quê, onde, o que falta>
 
 Se substituir outro Inspetor, leia a devolução original. Depois de conferir a correção na diferença exata, registre na sua linha a versão aprovada e, por arquivo resolvido, `Correção conferida: <linha-original.md> <base>/<árvore> <arquivo>`. Cada devolução conserva sua própria prova.
+
+## Defeito do próprio Delta-11
+Achou um defeito do Delta-11 (do motor, das instruções dos agentes ou das regras; não do produto)? Sem parar o trabalho, anote num arquivo novo `.delta-11/registro/defeitos-do-delta-11/<AAAA-MM-DD>-<nome-curto>.md`: `Título:`, `Parte:`, `O que aconteceu:`, `O que prova:`. Sem nome do produto, dado do dono ou segredo.
+O time é parte do Delta-11, tanto quanto o motor: o Delta-11 é o motor, as instruções de cada agente e as regras. Quando um agente erra por seguir uma instrução do Delta-11, ou por faltar uma, o defeito é do Delta-11, nunca "descuido do time". Antes de dizer que um agente ignorou uma instrução, releia a página dele: se a ordem não está lá com todas as letras, o defeito é da página.

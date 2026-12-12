@@ -10,5 +10,5 @@
     "types": ["vite/client"]
   },
   "include": ["src", "tests"],
-  "exclude": ["tests/**/*.spec.ts", "playwright.config.ts"]
+  "exclude": ["tests/**/*.spec.ts", "playwright.config.ts", "supabase/functions", "node_modules", "dist"]
 }

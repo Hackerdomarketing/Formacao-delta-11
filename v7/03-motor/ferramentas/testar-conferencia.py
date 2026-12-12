@@ -53,7 +53,7 @@ def produto() -> Path:
 
 
 
-# Os casos do PRD 2 (itens 2.5 e 2.5b do plano de testes): o rascunho do estado, a comparação do estado com o quadro, o PESOU MAIS,
+# Os casos do arquivo de estado e do teste do fruto: o rascunho do estado, a comparação do estado com o quadro, o PESOU MAIS,
 # os tamanhos (FALTA), o "sem depois" (só aviso) e o recorte do teste do fruto (`olhar fruto <N>`) para as 7 camadas.
 import json
 import os
@@ -225,7 +225,7 @@ def sem_falta(texto: str) -> bool:
 
 
 def casos_da_experiencia(base: Path) -> list[tuple[str, bool, str]]:
-    """O pulso da cerca da Experiência (M22 de 30/11 e o plano v2): o produto certo passa, e cada quebra plantada dá FALTA, também na
+    """O pulso da cerca da Experiência : o produto certo passa, e cada quebra plantada dá FALTA, também na
     camada aberta antes da atualização que trouxe a regra (05/12); e as camadas que já passaram são conferidas pelas regras de agora."""
     resultados = []
     def caso(nome: str, mudar, quadro: str, esperado: str, certo_sem_falta: bool = False) -> None:
@@ -250,7 +250,7 @@ def casos_da_experiencia(base: Path) -> list[tuple[str, bool, str]]:
          lambda r: (direcao_solta(r, "clara"), shutil.rmtree(r / "src")), "camada-2", "OK: o fluxo liga 2 tela(s)", True)
     foto = "INFORMA" if os.name == "nt" else "FALTA"  # no Windows a foto ainda só informa (conferencia.conferir_as_fotos)
     caso(f"uma tela sem foto: {foto}", lambda r: (r / ".delta-11/esteira/capturas/inicio-celular.png").unlink(), "camada-3",
-         f"{foto}: foto ausente em .delta-11/esteira/capturas/: inicio-celular.png.")
+         f"{foto}: foto ausente em .delta-11/esteira/capturas/: inicio-celular.png (o teste das telas grava")
     def codigo_novo(r: Path) -> None:
         escrever(r, "src/telas/Telas.tsx", TELAS_NO_CODIGO + "// mudou\n")
         git(r, "add", "-A")
@@ -318,6 +318,93 @@ def casos_da_experiencia(base: Path) -> list[tuple[str, bool, str]]:
     caso("05/12: a Camada 1 sem nenhum protótipo falta (antes, sem a pasta das direções, nada era dito)",
          lambda r: [shutil.rmtree(d) for d in (r / ".delta-11/luz/amostras").iterdir() if d.is_dir() and d.name != "node_modules"],
          "camada-1", "FALTA: 0 direção(ões) na amostra")
+    # 12/12 — as fotos: a mensagem diz de onde elas vêm e quais nomes procura (o teste das telas, `capturas:`, `<tela>-computador.png`/`<tela>-celular.png`).
+    # As fotos que a esteira achatou de uma subpasta (os arquivos soltos em `capturas/`, com a `versao.txt` da versão que entrou por último) dão OK
+    # no caso "Camada 3 certa" acima.
+    caso(f"12/12 sem fotos da esteira (sem `versao.txt`): {foto}, e a mensagem diz que elas vêm do teste das telas (a linha `capturas:` de esteira-comandos.txt)",
+         lambda r: (r / ".delta-11/esteira/capturas/versao.txt").unlink(), "camada-3",
+         f"{foto}: sem as fotos da esteira em .delta-11/esteira/capturas/: elas vêm só do teste das telas (a linha `capturas:` de esteira-comandos.txt)")
+    caso(f"12/12 foto ausente: {foto}, com o nome da que falta e os nomes que o teste das telas grava (`<tela>-computador.png`, `<tela>-celular.png`)",
+         lambda r: (r / ".delta-11/esteira/capturas/encomenda-computador.png").unlink(), "camada-3",
+         "encomenda-computador.png (o teste das telas grava `<tela>-computador.png` e `<tela>-celular.png` em `test-results/capturas/`")
+    # 12/12 — as fotos de ESTADO: o teste das telas tira também `<tela>-<estado>-computador.png` e `-celular.png` de cada estado que `tests/telas.json` declara;
+    # a conferência cobra essas fotos como cobra as das telas.
+    def com_o_estado_vazio(r: Path, fotos: tuple = ("computador", "celular")) -> None:
+        dados = json.loads(json.dumps(TELAS_JSON))
+        dados["telas"][1]["estados"] = [{"nome": "vazio", "endereco": "/encomenda?vazio=1"}]
+        escrever(r, "tests/telas.json", json.dumps(dados, ensure_ascii=False))
+        git(r, "add", "-A")
+        git(r, "commit", "-q", "-m", "shield: tests/telas.json\n\nEsteira: entrou")
+        escrever(r, ".delta-11/esteira/capturas/versao.txt", globals()["conferencia"].versao_do_codigo(r, "HEAD") + "\n")  # as fotos são da versão que entrou por último (o módulo; `conferencia` é outra coisa mais abaixo, aqui dentro)
+        for onde in fotos:
+            escrever(r, f".delta-11/esteira/capturas/encomenda-vazio-{onde}.png", "png")
+    caso("12/12 com um estado declarado em `tests/telas.json` e todas as fotos (a da tela e a do estado, no computador e no celular): OK, sem FALTA",
+         com_o_estado_vazio, "camada-3", "OK: cada estado de tela declarado em tests/telas.json tem a foto no computador e no celular.", True)
+    caso(f"12/12 com um estado declarado e a foto dele no celular ausente: {foto}, com o nome da que falta",
+         lambda r: com_o_estado_vazio(r, ("computador",)), "camada-3", f"{foto}: foto de estado ausente em .delta-11/esteira/capturas/: encomenda-vazio-celular.png")
+    caso(f"12/12 com um estado declarado e as duas fotos dele ausentes: {foto}, com o nome das duas",
+         lambda r: com_o_estado_vazio(r, ()), "camada-3", "encomenda-vazio-computador.png, encomenda-vazio-celular.png")
+    raiz_sem_estados = produto_com_tela(base, f"tela-{len(resultados):02d}")
+    saida_sem_estados = experiencia(raiz_sem_estados, "camada-3")
+    resultados.append(("12/12 sem estados declarados (`tests/telas.json` sem `estados`) a conferência diz o mesmo de antes: nada sobre estado",
+                       "OK: cada tela tem a foto no computador e no celular" in saida_sem_estados and "estado" not in saida_sem_estados.lower().replace("tests/telas.json igual", "") and sem_falta(saida_sem_estados), saida_sem_estados))
+    # 12/12 — o dono que já chega com o visual decidido: com as duas linhas da Luz certas e UMA direção montada, o mínimo de `direcoes_min` não falta.
+    palavras_do_dono = 'Confirmada pelo dono: "ficou do jeito que eu queria"'
+
+    def com_a_cara_do_dono(linha_da_cara: str, linha_confirmada: str = palavras_do_dono, so_a_clara: bool = True, arquivos: tuple = ()):
+        def mudar(r: Path) -> None:
+            if so_a_clara:
+                for sobra in ("escura", "colorida"):
+                    shutil.rmtree(r / ".delta-11/luz/amostras" / sobra)
+            for relativo, texto in arquivos:
+                if relativo.endswith("/"):
+                    (r / relativo).mkdir(parents=True, exist_ok=True)
+                else:
+                    escrever(r, relativo, texto)
+            luz = r / ".delta-11/luz.md"
+            luz.write_text(luz.read_text(encoding="utf-8") + "".join(l + "\n" for l in (linha_da_cara, linha_confirmada) if l), encoding="utf-8")
+        return mudar
+    caso("12/12 a cara trazida pelo dono em `referencias/` (existe, não está vazia) e confirmada por ele, com UMA direção montada: sem FALTA do mínimo, e diz que uma direção basta",
+         com_a_cara_do_dono("Cara trazida pelo dono: referencias/marca/", arquivos=(("referencias/marca/logo.png", "png"),)), "camada-1",
+         "INFORMA: uma direção basta: a cara trazida pelo dono (referencias/marca/), montada e confirmada por ele na Luz.", True)
+    caso("12/12 as duas linhas em negrito, como o resto da Luz: uma direção basta",
+         com_a_cara_do_dono("**Cara trazida pelo dono:** referencias/marca/", '**Confirmada pelo dono:** "ficou do jeito que eu queria"',
+                            arquivos=(("referencias/marca/logo.png", "png"),)), "camada-1", "INFORMA: uma direção basta", True)
+    caso("12/12 a cara trazida pelo dono é um arquivo, escrito entre crases, com `./` na frente: uma direção basta",
+         com_a_cara_do_dono("- Cara trazida pelo dono: `./referencias/desenho.png`", arquivos=(("referencias/desenho.png", "png"),)), "camada-1",
+         "INFORMA: uma direção basta: a cara trazida pelo dono (./referencias/desenho.png)", True)
+
+    def sem_a_excecao(nome: str, mudar, esperado: str = "FALTA: 1 direção(ões) na amostra; o dono escolhe entre pelo menos 3") -> None:
+        """A exceção do dono não vale: volta o mínimo de sempre (FALTA) e a conferência não diz que uma direção basta."""
+        raiz = produto_com_tela(base, f"dono-{len(resultados):02d}")
+        mudar(raiz)
+        saida = experiencia(raiz, "camada-1")
+        resultados.append((nome, esperado in saida and "uma direção basta" not in saida, saida))
+    sem_a_excecao("12/12 sem a linha `Confirmada pelo dono:`, a cara trazida não basta: FALTA o mínimo",
+                  com_a_cara_do_dono("Cara trazida pelo dono: referencias/marca/", "", arquivos=(("referencias/marca/logo.png", "png"),)))
+    sem_a_excecao("12/12 confirmada com o texto do modelo (`\"<as palavras dele>\"`, com o sinal `<`): FALTA o mínimo",
+                  com_a_cara_do_dono("Cara trazida pelo dono: referencias/marca/", 'Confirmada pelo dono: "<as palavras dele>"', arquivos=(("referencias/marca/logo.png", "png"),)))
+    sem_a_excecao("12/12 confirmada com menos de 3 letras (`\"ok\"`): FALTA o mínimo",
+                  com_a_cara_do_dono("Cara trazida pelo dono: referencias/marca/", 'Confirmada pelo dono: "ok"', arquivos=(("referencias/marca/logo.png", "png"),)))
+    sem_a_excecao("12/12 o caminho da cara trazida não existe: FALTA o mínimo", com_a_cara_do_dono("Cara trazida pelo dono: referencias/nao-existe/"))
+    sem_a_excecao("12/12 o caminho da cara trazida é uma pasta vazia: FALTA o mínimo",
+                  com_a_cara_do_dono("Cara trazida pelo dono: referencias/vazia/", arquivos=(("referencias/vazia/", ""),)))
+    sem_a_excecao("12/12 o caminho da cara trazida fica fora de `referencias/` (`src/`, que existe e não está vazio): FALTA o mínimo",
+                  com_a_cara_do_dono("Cara trazida pelo dono: src/telas/"))
+    sem_a_excecao("12/12 a cara trazida aponta a pasta das amostras, que é o time quem monta (a exceção viraria um jeito de pular os protótipos): FALTA o mínimo",
+                  com_a_cara_do_dono("Cara trazida pelo dono: .delta-11/luz/amostras/clara/"))
+    sem_a_excecao("12/12 a cara trazida sai de `referencias/` com `..`: FALTA o mínimo", com_a_cara_do_dono("Cara trazida pelo dono: referencias/../src/telas/"))
+    sem_a_excecao("12/12 a cara trazida é `referencias/` inteira (o instalador sempre põe um arquivo nela): FALTA o mínimo",
+                  com_a_cara_do_dono("Cara trazida pelo dono: referencias/", arquivos=(("referencias/COMO-USAR.md", "como usar"),)))
+    sem_a_excecao("12/12 confirmada só com espaços entre as aspas: FALTA o mínimo",
+                  com_a_cara_do_dono("Cara trazida pelo dono: referencias/marca/", 'Confirmada pelo dono: "     "', arquivos=(("referencias/marca/logo.png", "png"),)))
+    def nenhuma_montada(r: Path) -> None:
+        for pasta_da_direcao in (r / ".delta-11/luz/amostras").iterdir():
+            if pasta_da_direcao.is_dir() and pasta_da_direcao.name != "node_modules":
+                shutil.rmtree(pasta_da_direcao)
+        com_a_cara_do_dono("Cara trazida pelo dono: referencias/marca/", so_a_clara=False, arquivos=(("referencias/marca/logo.png", "png"),))(r)
+    sem_a_excecao("12/12 as duas linhas certas mas NENHUMA direção montada: FALTA (a cara só vale montada)", nenhuma_montada,
+                  esperado="FALTA: 0 direção(ões) na amostra; o dono escolhe entre pelo menos 3")
     conferencia = carregar_a_conferencia()
     def devendo(nome: str, mudar, esperado) -> None:
         raiz = produto_com_tela(base, f"devendo-{len(resultados):02d}")
@@ -335,6 +422,38 @@ def casos_da_experiencia(base: Path) -> list[tuple[str, bool, str]]:
             lambda a: [n for n, _ in a] == [2] and "nunca foi feita" in a[0][1][0])
     devendo("reaberta e certa de novo, a Camada 1 não deve: vale a última reabertura",
             lambda r: escrever(r, ".delta-11/quadro/camada-1-r1/quadro.md", "# Quadro\n\nSituação: selado\n"), lambda a: a == [])
+    return resultados
+
+
+def casos_da_contagem_de_devolucoes(base: Path) -> list[tuple[str, bool, str]]:
+    """12/12: a conferência conta as devoluções do Inspetor (`gargalo_e_retrabalho`) também quando a linha vem em negrito e com o motivo depois
+    do nome do arquivo, ou sem acento; e não conta a frase que só cita as palavras no meio do texto."""
+    resultados = []
+
+    def contadas(nome: str, linhas_do_inspetor: dict[str, str], quantas: int) -> None:
+        pasta_do_caso = base / f"devolucoes-{len(resultados):02d}"
+        pasta_do_caso.mkdir()
+        raiz = produto_de_mentira(pasta_do_caso)
+        for arquivo, texto in linhas_do_inspetor.items():
+            escrever(raiz, f".delta-11/quadro/camada-2/linhas/{arquivo}", texto)
+        saida = "\n".join(conferencia.conferir(raiz, "camada-2"))
+        resultados.append((nome, f", {quantas} devolução(ões) do Inspetor," in saida, saida))
+    contadas("12/12 a devolução em negrito e com o motivo depois do arquivo (`**Devolver para correção:** src/a.js (achado 1: ...)`) conta",
+             {"inspetor-1.md": "**Devolver para correção:** src/a.js (achado 1: o botão não aparece no celular)\n"}, 1)
+    contadas("12/12 a devolução sem acento (`Devolver para correcao: src/a.js`) conta", {"inspetor-1.md": "Devolver para correcao: src/a.js\n"}, 1)
+    contadas("12/12 o negrito pode fechar antes dos dois-pontos, e a linha pode vir numa lista: `- **Devolver para correção**: src/b.js` conta",
+             {"inspetor-1.md": "- **Devolver para correção**: src/b.js\n"}, 1)
+    contadas("12/12 as três formas, em linhas de dois Inspetores, somam 3; a frase que só cita as palavras no meio do texto não conta",
+             {"inspetor-1.md": "**Devolver para correção:** src/a.js (achado 1: x)\nDevolver para correcao: src/b.js\nNão preciso Devolver para correção: nada.\n",
+              "inspetor-2.md": "Devolver para correção: src/c.js\n"}, 3)
+    contadas("12/12 uma linha com dois arquivos (`Devolver para correção: src/a.js, src/b.js`) conta 2, como a esteira que barra cada um",
+             {"inspetor-1.md": "Devolver para correção: src/a.js, src/b.js\n"}, 2)
+    contadas("12/12 uma linha com três arquivos, entre crases, um deles com o motivo entre parênteses, conta 3",
+             {"inspetor-1.md": "- **Devolver para correção:** `src/a.js`, src/b.js (achado 1: o botão some no celular; ver c.d), `src/c.js`\n"}, 3)
+    contadas("12/12 uma linha sem nenhum arquivo reconhecível (só o motivo) segue contando 1",
+             {"inspetor-1.md": "Devolver para correção: o botão de pagar não abre no celular.\n"}, 1)
+    contadas("12/12 os arquivos separados por `;`, ou por espaço, e o nome curto que é o fim de outro (`c.js` junto de `src/c.js`) não conta duas vezes",
+             {"inspetor-1.md": "Devolver para correção: src/a.js; src/b.js\nDevolver para correção: src/c.js c.js src/c.js\n"}, 3)
     return resultados
 
 
@@ -426,7 +545,7 @@ def main() -> int:
 
     with tempfile.TemporaryDirectory() as pasta_dos_casos_novos:
         base = Path(pasta_dos_casos_novos).resolve()
-        for nome, certo, saida in casos_da_conferencia(base) + casos_da_experiencia(base) + casos_do_recorte(base):
+        for nome, certo, saida in casos_da_conferencia(base) + casos_da_experiencia(base) + casos_da_contagem_de_devolucoes(base) + casos_do_recorte(base):
             conferir(nome, certo, " | ".join(saida.strip().splitlines()[-8:]))
 
     if erros:

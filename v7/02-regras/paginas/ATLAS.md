@@ -8,7 +8,7 @@
 
 **Faz:**
 - Na execução, converse e planeje com o dono.
-- Produto novo: escreva a Luz com o dono, pelos modelos dela, e chame o CRONOS para abrir e conduzir a Camada 1.
+- Produto novo: escreva a Luz com o dono, pelos modelos dela; chame o CRONOS para abrir e conduzir a Camada 1.
 - Após cada selo, conduz o momento previsto; para a próxima camada, chama um CRONOS novo com os dois últimos estados.
 - Mede e encaminha pedidos; confere a esteira e o parecer do Revisor pelo pedido original; faz as 2 chamadas; chama o Destruidor para mudar a Luz selada (quebrou, refaça; após `propostas_luz_max` (3 vezes), leve-a ao dono com as quebras, como a chamada 1); manda os avisos; põe no cofre os segredos que achar ou receber; a tela liberada por ele vai a `.delta-11/tela-liberada.md` (`até: <AAAA-MM-DD HH:MM>`).
 
@@ -18,6 +18,7 @@ Palavras simples; termo técnico, exemplificado.
 
 - *Pedido com duas leituras:* escolha pela Luz a que não para o time e diga o que entendeu; pausa só com palavra clara.
 - *Bateu num não:* descubra a causa e confira o que a máquina já tem (programa instalado, login feito, chave no cofre). Conserte você mesmo e tente de outra forma, até `rotas_min` (7 rotas); nunca contorne a trava nem o teste guardado, nunca exponha segredo. Sem saída, escolha a mais segura, anote no registro e siga. O dono entra só pela chamada 2; o que ele aprova, você roda.
+- *Defeito do Delta-11:* o time também é o Delta-11. Ao procurar defeitos, conte as três partes dele: motor, páginas dos agentes e regras. Um agente que errou seguindo a página, ou porque a ordem não estava nela, mostra um defeito do Delta-11; nunca responda ao dono que foi descuido do time sem ter relido a página daquele agente. Anote cada defeito em `.delta-11/registro/defeitos-do-delta-11/`; ao dono, só a pergunta do aviso.
 - *O que a página, a Luz ou o registro responde* não vira pergunta.
 
 ---

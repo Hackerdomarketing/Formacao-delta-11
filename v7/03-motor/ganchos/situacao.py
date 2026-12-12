@@ -36,7 +36,6 @@ def situacao_de(pasta: Path) -> str:
 def de_fora(raiz: Path) -> tuple[list[str], set[str], list[str]]:
     """O que as leis que rodam fora deste computador deixaram no repositório remoto: correções (do SCOUT) e alarmes
     (devolve também os nomes dos alarmes de lá, com os resolvidos)."""
-    import subprocess
     git = lambda *a: subprocess.run(["git", "-C", str(raiz), *a], capture_output=True, text=True, encoding="utf-8", timeout=15)
     try:
         if git("rev-parse", "--abbrev-ref", "@{u}").returncode != 0:
@@ -96,10 +95,7 @@ def vigia_de_fora(raiz: Path, mapa: dict) -> list[str]:
     for queda in dado.get("quedas") or []:
         frases.append(f"- O vigia de fora viu: {queda}")
     if (raiz / ".delta-11" / "painel" / "painel.html").is_file():
-        frases.append("- O painel do dono está em `.delta-11/painel/painel.html` (o vigia de fora refaz os dados dele sozinho; a página de estado, "
-                      "`.delta-11/estado.html`, continua gravada).")
-    elif (raiz / ".delta-11" / "estado.html").is_file():
-        frases.append("- A página de estado do dono está em `.delta-11/estado.html` (o vigia de fora a refaz sozinho).")
+        frases.append("- O painel do dono está em `.delta-11/painel/painel.html` (o vigia de fora refaz os dados dele sozinho, com o gasto e o peso).")
     return frases
 
 
@@ -220,7 +216,7 @@ def main() -> None:
                           "camada aberta, abra um pedido de conserto); não chame o dono por isso.")
         elif primeira and primeira[0].startswith("ALERTA"):
             linhas.append("- A última publicação não foi ao ar: " + primeira[0].removeprefix("ALERTA: ") + " Conte ao dono em uma linha e leve ao CRONOS.")
-    if (raiz / ".delta-11" / "esteira" / "repositorio-publico.md").is_file():  # Parte C (05/12): o dono escolhe, sabendo o que fica visível
+    if (raiz / ".delta-11" / "esteira" / "repositorio-publico.md").is_file():  # o dono escolhe, sabendo o que fica visível
         linhas.append("- O repositório do produto no GitHub está público: as anotações dos agentes (.delta-11/) ficam visíveis a qualquer pessoa. "
                       "Conte ao dono em uma linha e pergunte se ele quer voltar a privado (`gh repo edit --visibility private`); a escolha é dele.")
     esperando = raiz / ".delta-11" / "esteira" / "publicar"

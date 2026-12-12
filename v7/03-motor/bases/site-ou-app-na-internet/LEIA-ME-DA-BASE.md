@@ -22,8 +22,15 @@ Na Camada 2 do produto, o CRONOS manda o BACK entregar a base pela esteira, como
 | `tests/capturas.spec.ts`, `tests/telas.json` | o teste das telas: clica o fluxo, tira as fotos e conta os cliques de cada tarefa | shield |
 
 As peças são as da base do cardápio, nas versões exatas dele; as de `quando_precisar` entram só quando a Luz pede.
-Estrutura: a da pesquisa P-4 (`reports/2026-11-25-pesquisa-estrutura-de-pastas-profissional/relatorio.md`, seção 5.1, alternativa React com Vite).
+Estrutura: React com Vite, organizada como um projeto profissional.
 O padronizador é o Biome (`biome.json`); ele passou no teste de 28/11 (arruma o código sem mudar o que ele faz e não briga com o TypeScript).
+
+## Quem confere cada pasta de código
+- **Biome (`npm run padronizar`):** toda pasta de código do produto, inclusive `supabase/functions/`. Só ficam de fora `node_modules/`, `dist/`, `test-results/`, `playwright-report/`, `coverage/`, `.delta-11/`, `.claude/`, `.codex/` e `referencias/`.
+- **TypeScript (`npm run conferir-tipos`, `tsconfig.json`):** `src/` e `tests/` (sem os `*.spec.ts` e o `playwright.config.ts`). O código de `supabase/functions/` é feito para outro ambiente (o Deno) e fica de fora de propósito: ele tem o conferidor de tipos dele, na linha `conferir-tipos:` de `esteira-comandos.txt`.
+- **Vitest (`npm run testar`):** os `tests/**/*.test.ts` e `tests/**/*.test.tsx`. **Playwright:** os `tests/**/*.spec.ts`, à parte.
+
+Pasta nova de código (por exemplo, a de uma parte do negócio que não mora em `src/`): o BACK a acrescenta a esta lista, no conferidor que a cobre, e confere que `npm run padronizar` passa nela. Os testes têm tempos-limite folgados (`playwright.config.ts` e `vite.config.ts`) porque a máquina roda vários agentes ao mesmo tempo; não os aperte.
 
 ## O teste das telas (`capturas: npm run capturas`)
 A linha `capturas:` de `esteira-comandos.txt` roda, na cópia limpa da esteira, `npm run capturas`: instala o navegador de teste (o Chromium do Playwright; a segunda vez só confere) e roda `tests/capturas.spec.ts`. É um comando só, sem `&&` na linha da esteira, e roda igual no Mac e no PowerShell do Windows. A esteira dá uma porta livre a cada rodada (`PORTA_DAS_CAPTURAS`) e o `playwright.config.ts` sobe sempre um servidor novo desta pasta (`reuseExistingServer: false`); depois, ela guarda as fotos e os cliques em `.delta-11/esteira/capturas/`, com a versão do código.

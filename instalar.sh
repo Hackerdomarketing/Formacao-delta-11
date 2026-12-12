@@ -8,8 +8,9 @@
 # Delta-11, ou passa para o v7 um projeto que ainda usa a 6.4.1.
 #
 # Ele chama o instalador do motor (v7/03-motor/ferramentas/instalar.py) e passa
-# todos os argumentos do jeito que vieram. Funciona no Mac; no Windows, o comando
-# está no v7/03-motor/GUIA-DO-WINDOWS.md (Linux e WSL não instalam).
+# todos os argumentos do jeito que vieram. Funciona no Mac e no Linux (no Linux precisa
+# do bubblewrap e do socat); no Windows, o comando está no v7/03-motor/GUIA-DO-WINDOWS.md
+# (o WSL não instala).
 #
 # Como usar:
 #   bash instalar.sh ~/projetos/meu-produto

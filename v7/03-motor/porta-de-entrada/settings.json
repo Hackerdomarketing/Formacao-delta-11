@@ -99,6 +99,10 @@
           {
             "type": "command",
             "command": "python3 -B \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/delta-11/situacao.py claude-code"
+          },
+          {
+            "type": "command",
+            "command": "python3 -B \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/delta-11/defeitos_do_delta_11.py claude-code"
           }
         ]
       }
@@ -153,6 +157,26 @@
           {
             "type": "command",
             "command": "python3 -B \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/delta-11/cronos-vivo.py claude-code"
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -B \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/delta-11/defeitos_do_delta_11.py claude-code"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -B \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/delta-11/defeitos_do_delta_11.py claude-code"
           }
         ]
       }

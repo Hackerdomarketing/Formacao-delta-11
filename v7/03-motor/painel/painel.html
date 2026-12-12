@@ -19,8 +19,8 @@
 /* ═══════════════════════════════════════════════════════════════
    PAINEL v10 · Centro de Comando Δ-11 · Delta-11 v6.3 (2026-10-14)
    Refinamento profundo — 12 correções da crítica de beleza
-   v6.3: lê kanban-data.js + pulsos-data.js + monitor-data.js, sinal de
-   vida por agente (inclusive worktrees), alertas do vigia, idade real
+   v6.3: lê kanban-data.js + pulsos-data.js + monitor-data.js + medidas-data.js, sinal de
+   vida por agente, alertas do vigia, idade real
    dos dados, "monitoramento parcial", seções abertas preservadas.
    ═══════════════════════════════════════════════════════════════ */
 
@@ -1516,7 +1516,6 @@ body::before {
 }
 .sinal-nome { color: var(--ink-90); font-weight: 700; letter-spacing: var(--ls-mono); }
 .sinal-detalhe { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sinal-detalhe .onde { color: var(--ink-50); }
 .sinais-vazio {
   grid-column: 1 / -1;
   font-family: var(--font-body);
@@ -1524,6 +1523,25 @@ body::before {
   color: var(--ink-50);
   font-style: italic;
 }
+
+.medidas {
+  padding: var(--s-4);
+  background: linear-gradient(180deg, var(--surface-3), var(--surface-2));
+  border: var(--border-md) solid var(--line-2);
+  border-radius: var(--r-lg);
+  font-family: var(--font-mono);
+  font-size: var(--t-2xs);
+  color: var(--ink-70);
+}
+.medidas p { margin: 0 0 var(--s-2); }
+.medidas p:last-child { margin-bottom: 0; }
+.medidas strong { color: var(--ink-90); }
+.medidas-vazio { color: var(--ink-50); font-style: italic; }
+.medidas-tabela { width: 100%; border-collapse: collapse; margin: var(--s-2) 0; }
+.medidas-tabela th, .medidas-tabela td { padding: 3px var(--s-2); text-align: left; border-bottom: 1px solid var(--line-2); font-weight: 400; }
+.medidas-tabela th { color: var(--ink-50); }
+.medidas-tabela td:first-child { color: var(--ink-90); font-weight: 700; letter-spacing: var(--ls-mono); }
+.medidas-tabela td:nth-child(n+2), .medidas-tabela th:nth-child(n+2) { text-align: right; }
 
 .alertas { display: flex; flex-direction: column; gap: var(--s-2); }
 .alerta-item {
@@ -1642,15 +1660,17 @@ body::before {
   <div class="drawer-body" id="drawer-body">Carregando...</div>
 </aside>
 
-<!-- v7 (2026-11-29): o painel do v6.3, igual, lendo três arquivos por <script src> (funciona abrindo o arquivo direto, file://).
-     Os três são gravados pelo motor do Delta-11 v7 (.claude/hooks/delta-11/painel.py, que o vigia de fora roda), traduzidos do
+<!-- v7 (2026-11-29): o painel do v6.3, igual, lendo quatro arquivos por <script src> (funciona abrindo o arquivo direto, file://).
+     Os quatro são gravados pelo motor do Delta-11 v7 (.claude/hooks/delta-11/painel.py, que o vigia de fora roda), traduzidos do
      que o time já escreve no quadro; nenhum agente os escreve.
      kanban-data.js  → a camada aberta, a situação do quadro e as tarefas de cada papel
      pulsos-data.js  → o último sinal de cada agente que trabalha agora
-     monitor-data.js → os alertas do vigia de fora, só deste produto -->
+     monitor-data.js → os alertas do vigia de fora, só deste produto
+     medidas-data.js → o gasto (estimativa por papel), a carga de cada agente ao nascer e o peso do processo contra o do produto -->
 <script src="kanban-data.js" data-arquivo="kanban-data.js"></script>
 <script src="pulsos-data.js" data-arquivo="pulsos-data.js"></script>
 <script src="monitor-data.js" data-arquivo="monitor-data.js"></script>
+<script src="medidas-data.js" data-arquivo="medidas-data.js"></script>
 <script>
 const AGENTES = ['ATLAS','CRONOS','ARQUITETO','FRONT','PIXEL','FORM','BACK','ENGINE','VAULT','SHIELD','PESQUISADOR',
   'DESTRUIDOR','REVISOR','INSPETOR','SELADOR','DOCUMENTADOR','SCOUT'];
@@ -1670,7 +1690,7 @@ const DADOS_VELHOS_MIN = 10;     // C-141: dados mais velhos que isso deixam o i
 const MONITOR_VELHO_MIN = 15;    // o vigia externo roda a cada 5 min; 15 min sem exame = vigia parado
 const REFRESH_MS = 5000;
 const RERENDER_MS = 30000;
-const ARQUIVOS_DE_DADOS = ['kanban-data.js', 'pulsos-data.js', 'monitor-data.js'];
+const ARQUIVOS_DE_DADOS = ['kanban-data.js', 'pulsos-data.js', 'monitor-data.js', 'medidas-data.js'];
 
 // ── DATAS ──────────────────────────────────────
 // C-140: aceita ISO completo ("2026-10-14T13:05:00-03:00"), ISO no começo de um texto
@@ -1749,18 +1769,12 @@ function esc(str) {
   return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 function nomeAgente(valor) { return String(valor || '').trim().toUpperCase(); }
-function ultimaParteDoCaminho(caminho) {
-  const partes = String(caminho || '').replace(/[\\/]+$/, '').split(/[\\/]/);
-  return partes[partes.length - 1] || String(caminho || '');
-}
 
 // SVG chevron reutilizável
 const CHEVRON_SVG = `<svg class="drawer-agent-chevron" viewBox="0 0 12 12" aria-hidden="true"><path d="M4 2 L8 6 L4 10" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>`;
 
 // ── SINAL DE VIDA (C-143, C-144, N-002) ─────────
-// Fonte principal: pulsos-data.js (automático, gravado pelo motor do v7, ganchos/painel.py, na pasta
-// principal, inclusive quando o agente trabalha numa worktree). Fonte de reserva: o campo
-// heartbeats do kanban-data.js (quadros antigos). Vale o sinal mais recente das duas.
+// Fonte: pulsos-data.js (automático, gravado pelo motor do v7, ganchos/painel.py). Vale o sinal mais recente de cada agente.
 function sinalDoAgente(agente, data) {
   const candidatos = [];
   const pulsos = window.D11_PULSOS && window.D11_PULSOS.agentes;
@@ -1769,20 +1783,15 @@ function sinalDoAgente(agente, data) {
       if (nomeAgente(chave) !== agente) return;
       const r = pulsos[chave] || {};
       const quando = parseTS(r.ultimo_sinal);
-      if (quando) candidatos.push({ quando, ferramenta: r.ferramenta || '', worktree: r.worktree || null, fonte: 'pulsos-data.js' });
+      if (quando) candidatos.push({ quando, ferramenta: r.ferramenta || '', fonte: 'pulsos-data.js' });
     });
   }
-  ((data && data.heartbeats) || []).forEach(h => {
-    if (!h || nomeAgente(h.agente) !== agente) return;
-    const quando = parseTS(h.ultima_atividade);
-    if (quando) candidatos.push({ quando, ferramenta: h.tarefa_atual || '', worktree: null, fonte: 'kanban-data.js' });
-  });
-  if (candidatos.length === 0) return { cor: 'nenhum', min: null, quando: null, ferramenta: '', worktree: null, fonte: null };
+  if (candidatos.length === 0) return { cor: 'nenhum', min: null, quando: null, ferramenta: '', fonte: null };
   candidatos.sort((a, b) => b.quando - a.quando);
   const s = candidatos[0];
   const min = Math.max(0, (Date.now() - s.quando.getTime()) / 60000);
   const cor = min <= SINAL_VERDE_MIN ? 'verde' : min <= SINAL_AMARELO_MIN ? 'amarelo' : 'vermelho';
-  return { cor, min: Math.floor(min), quando: s.quando, ferramenta: s.ferramenta, worktree: s.worktree, fonte: s.fonte };
+  return { cor, min: Math.floor(min), quando: s.quando, ferramenta: s.ferramenta, fonte: s.fonte };
 }
 function textoDoSinal(sinal) {
   if (!sinal || sinal.cor === 'nenhum') return 'sem sinal';
@@ -1813,14 +1822,14 @@ function traduzirAlerta(a) {
     return `${ag} parou de trabalhar${a.motivo ? ' (' + a.motivo + ')' : ''}${quando ? ' · ' + quando : ''}.`;
   }
   if (a.tipo === 'travado') {
-    return `${ag} está em silêncio${a.silencio_min != null ? ' há ' + a.silencio_min + ' min' : ''}. Pode ter travado.`;
+    return `${ag} caiu${a.silencio_min != null ? ' (a anotação dele não muda há ' + a.silencio_min + ' min)' : ''}. O CRONOS põe outro no lugar; você não precisa fazer nada.`;
   }
   if (a.tipo === 'orfa') return `${ag} tem tarefa em andamento, mas ninguém está trabalhando nela.`;
   return `${ag}: ${a.mensagem || a.motivo || a.tipo || 'alerta do vigia'}.`;
 }
 function tituloDoAlerta(a) {
   if (a.tipo === 'morte') return 'Agente parou';
-  if (a.tipo === 'travado') return 'Agente em silêncio';
+  if (a.tipo === 'travado') return 'Agente caiu';
   if (a.tipo === 'orfa') return 'Tarefa sem dono';
   return 'Alerta do vigia';
 }
@@ -1850,9 +1859,14 @@ function verdictOf(data) {
   if (!data) return { state: 'ok', icon: '●', text: 'Aguardando', line: 'Nenhuma missão em execução.' };
   const blocked = data.bloqueado || [];
   const doing = data.fazendo || [];
+  const presos = blocked.filter(t => !t.caiu);  // quem caiu não espera decisão do dono: o CRONOS põe outro no lugar (12/12)
+  if (presos.length > 0) {
+    return { state: 'critical', icon: '⚠', text: presos.length > 1 ? `${presos.length} travados` : 'Travado',
+      line: `${presos.length > 1 ? 'Agentes' : 'Um agente'} precisa da sua decisão para destravar.` };
+  }
   if (blocked.length > 0) {
-    return { state: 'critical', icon: '⚠', text: blocked.length > 1 ? `${blocked.length} travados` : 'Travado',
-      line: `${blocked.length > 1 ? 'Agentes' : 'Um agente'} precisa da sua decisão para destravar.` };
+    return { state: 'watch', icon: '!', text: blocked.length > 1 ? `${blocked.length} agentes caíram` : 'Um agente caiu',
+      line: 'O CRONOS põe outro no lugar; não precisa de você.' };
   }
   const monitor = dadosDoMonitor();
   if (monitor && monitor.alertas.length > 0) {
@@ -1928,8 +1942,7 @@ function wavesOf(data) {
   const mc = s.match(/^camada\s*(\d+)/i);  // v7: as 7 camadas do produto
   if (mc) return { curr: parseInt(mc[1]), total: 7 };
   const m2 = s.match(/onda\s*(\d+)/i);
-  const totalOndas = data && parseInt(data.total_ondas);
-  if (m2) { if (totalOndas > 0) return { curr: parseInt(m2[1]), total: totalOndas }; return { curr: parseInt(m2[1]), total: null }; }
+  if (m2) return { curr: parseInt(m2[1]), total: null };
   return null;
 }
 function faseTag(fc) {
@@ -2019,7 +2032,7 @@ function renderOperatives(data) {
   `;
 }
 
-// N-002: último sinal de cada agente, inclusive dos que trabalham em worktree.
+// N-002: último sinal de cada agente.
 function renderSinais(data) {
   const ativos = agentesAtivos(data);
   const linhas = AGENTES.map(a => ({ agente: a, sinal: sinalDoAgente(a, data), ativo: ativos.includes(a) }))
@@ -2036,10 +2049,8 @@ function renderSinais(data) {
       else {
         partes.push(`<span class="sinal-texto" data-cor="${s.cor}">${esc(tempoRel(s.quando))}</span>`);
         if (s.ferramenta) partes.push(esc(s.ferramenta));
-        partes.push(`<span class="onde">${s.worktree ? 'na cópia ' + esc(ultimaParteDoCaminho(s.worktree)) : 'na pasta principal'}</span>`);
       }
-      const titulo = s.worktree ? ` title="${esc(s.worktree)}"` : '';
-      return `<div class="sinal-item" role="listitem"${titulo}><span class="sinal-dot" data-cor="${s.cor}" aria-hidden="true"></span><span class="sinal-nome">${esc(l.agente)}</span><span class="sinal-detalhe">${partes.join(' · ')}</span></div>`;
+      return `<div class="sinal-item" role="listitem"><span class="sinal-dot" data-cor="${s.cor}" aria-hidden="true"></span><span class="sinal-nome">${esc(l.agente)}</span><span class="sinal-detalhe">${partes.join(' · ')}</span></div>`;
     }).join('');
   }
   return `
@@ -2049,6 +2060,35 @@ function renderSinais(data) {
         <span class="section-meta">verde até ${SINAL_VERDE_MIN} min · amarelo até ${SINAL_AMARELO_MIN} · vermelho acima</span>
       </div>
       <div class="sinais" role="list">${corpo}</div>
+    </section>
+  `;
+}
+
+// Gasto e peso (medidas-data.js, feito pelo vigia de fora): o preço de tabela estimado, nunca a conta de uma assinatura.
+function milhar(n) { return Number(n || 0).toLocaleString('pt-BR'); }
+function dolar(n) { return 'US$ ' + Number(n || 0).toFixed(2).replace('.', ','); }
+function renderMedidas() {
+  const m = window.D11_MEDIDAS;
+  if (!m) return '';
+  const g = m.gasto || {};
+  const peso = m.peso || {};
+  let gasto;
+  if (g.informado) {
+    const linhas = (g.por_papel || []).map(r => `<tr><td>${esc(r.papel)}</td><td>${esc(r.vezes)}</td><td>${dolar(r.gasto)}${r.sem_preco ? ' · há modelo sem preço' : ''}</td><td>${milhar(r.maior_carga_ao_nascer)}</td></tr>`).join('');
+    gasto = `<p>Estimativa pelo preço de tabela: <strong>${dolar(g.total)}</strong> em ${esc(g.partidas)} agentes.</p>
+      <table class="medidas-tabela"><thead><tr><th>Papel</th><th>Vezes</th><th>Gasto</th><th>Carga ao nascer (tokens)</th></tr></thead><tbody>${linhas}</tbody></table>`;
+  } else {
+    gasto = `<p class="medidas-vazio">Gasto: não informado (${esc(g.motivo || 'ainda não medido')}).</p>`;
+  }
+  const pesoTexto = (peso.processo != null || peso.produto != null)
+    ? `<p>Palavras de processo: <strong>${milhar(peso.processo)}</strong> · palavras do produto: <strong>${milhar(peso.produto)}</strong></p>` : '';
+  return `
+    <section class="section" aria-labelledby="medidas-lbl">
+      <div class="section-header" data-level="tertiary">
+        <span id="medidas-lbl" class="section-title-mono">Gasto e peso</span>
+        <span class="section-meta">${m.medido_em ? 'medido ' + esc(tempoRel(m.medido_em) || 'sem horário') : ''}</span>
+      </div>
+      <div class="medidas">${gasto}${pesoTexto}</div>
     </section>
   `;
 }
@@ -2265,13 +2305,15 @@ function renderMain(data) {
     `;
   }
 
+  html += renderMedidas();
+
   html += `
     <section class="engineer">
       <button class="engineer-toggle" type="button" aria-expanded="false" aria-controls="eng-content" onclick="toggleEngineer(this)">
         para engenharia · ver dados brutos
       </button>
       <div id="eng-content" class="engineer-content">
-        <div class="engineer-title"><span>Dados brutos</span><span>kanban-data.js · pulsos-data.js · monitor-data.js</span></div>
+        <div class="engineer-title"><span>Dados brutos</span><span>kanban-data.js · pulsos-data.js · monitor-data.js · medidas-data.js</span></div>
         ${renderEngineerRaw(data)}
       </div>
     </section>
@@ -2287,7 +2329,7 @@ function renderMain(data) {
 
 function renderEngineerRaw(data) {
   let html = '';
-  ['projeto','complexidade','fase_atual','total_ondas','ultima_atualizacao','agente_atualizador'].forEach(k => {
+  ['projeto','fase_atual','ultima_atualizacao','agente_atualizador'].forEach(k => {
     if (data[k] !== undefined && data[k] !== null && data[k] !== '') html += `<div class="engineer-row"><span class="key">${esc(k)}:</span> <span class="val">${esc(data[k])}</span></div>`;
   });
   const doing = data.fazendo || [];
@@ -2295,21 +2337,17 @@ function renderEngineerRaw(data) {
     html += `<div class="engineer-row" style="margin-top:8px"><span class="key">FAZENDO (${doing.length}):</span></div>`;
     doing.forEach(t => html += `<div class="engineer-row" style="padding-left:12px">${esc(t.id || '?')} · ${esc(t.agente || '?')} · início ${esc(t.inicio || '?')} · ${esc((t.desc || '').substring(0,120))}</div>`);
   }
-  const hbs = data.heartbeats || [];
-  if (hbs.length > 0) {
-    html += `<div class="engineer-row" style="margin-top:8px"><span class="key">HEARTBEATS (kanban-data.js):</span></div>`;
-    hbs.forEach(h => html += `<div class="engineer-row" style="padding-left:12px">${esc(h.agente)} · ${esc(h.ultima_atividade)} · ${esc(h.tarefa_atual || '')}</div>`);
-  }
   const pulsos = window.D11_PULSOS;
   html += `<div class="engineer-row" style="margin-top:8px"><span class="key">PULSOS (pulsos-data.js):</span> <span class="val">${pulsos ? 'atualizado_em ' + esc(pulsos.atualizado_em || '—') : esc(estadoDosArquivos['pulsos-data.js'] === 'faltando' ? 'arquivo não encontrado' : 'vazio')}</span></div>`;
   if (pulsos && pulsos.agentes && typeof pulsos.agentes === 'object') {
     Object.keys(pulsos.agentes).forEach(n => {
       const r = pulsos.agentes[n] || {};
-      html += `<div class="engineer-row" style="padding-left:12px">${esc(n)} · ${esc(r.ultimo_sinal || '?')} · ${esc(r.ferramenta || '')} · ${esc(r.worktree || 'pasta principal')}</div>`;
+      html += `<div class="engineer-row" style="padding-left:12px">${esc(n)} · ${esc(r.ultimo_sinal || '?')} · ${esc(r.ferramenta || '')}</div>`;
     });
   }
   const monitor = dadosDoMonitor();
   html += `<div class="engineer-row" style="margin-top:8px"><span class="key">MONITOR (monitor-data.js):</span> <span class="val">${monitor ? esc((window.D11_MONITOR.verificado_em || '—') + ' · ' + monitor.alertas.length + ' alerta(s)') : esc(estadoDosArquivos['monitor-data.js'] === 'faltando' ? 'arquivo não encontrado' : 'sem exame ainda')}</span></div>`;
+  html += `<div class="engineer-row" style="margin-top:8px"><span class="key">MEDIDAS (medidas-data.js):</span> <span class="val">${window.D11_MEDIDAS ? esc('medido ' + (window.D11_MEDIDAS.medido_em || '—')) : esc(estadoDosArquivos['medidas-data.js'] === 'faltando' ? 'arquivo não encontrado' : 'sem medida ainda')}</span></div>`;
   return html;
 }
 
@@ -2365,8 +2403,7 @@ function renderDrawer(data) {
     if (prog.done > 0) metaLine.push(`<span class="m-done">${prog.done} feito</span>`);
     if (metaLine.length === 0) metaLine.push(`<span>sem tarefas atribuídas</span>`);
     if (sinal.cor !== 'nenhum' || prog.doing > 0) {
-      const onde = sinal.worktree ? ` (cópia ${esc(ultimaParteDoCaminho(sinal.worktree))})` : '';
-      metaLine.push(`<span class="sinal-texto" data-cor="${sinal.cor}">${esc(textoDoSinal(sinal))}${onde}</span>`);
+      metaLine.push(`<span class="sinal-texto" data-cor="${sinal.cor}">${esc(textoDoSinal(sinal))}</span>`);
     }
 
     let tasksHtml = '';
@@ -2502,10 +2539,10 @@ function updatePulse() {
   }
 }
 
-// ── C-144: recarrega os 3 arquivos de dados (script src com ?t= para furar o cache) ──
+// ── C-144: recarrega os arquivos de dados (script src com ?t= para furar o cache) ──
 let lastHash = '';
 function hash(d) { try { return JSON.stringify(d); } catch (e) { return String(Date.now()); } }
-function hashDosDados() { return hash([window.KANBAN_DATA || null, window.D11_PULSOS || null, window.D11_MONITOR || null]); }
+function hashDosDados() { return hash([window.KANBAN_DATA || null, window.D11_PULSOS || null, window.D11_MONITOR || null, window.D11_MEDIDAS || null]); }
 function renderAll() {
   renderMain(window.KANBAN_DATA);
   if (document.getElementById('drawer').dataset.open === '1') renderDrawer(window.KANBAN_DATA);

@@ -145,7 +145,7 @@ def copia_de_ataque(principal: Path, nome: str) -> None:
 
 
 def recorte_do_fruto(raiz: Path, camada: str) -> str:
-    """O teste do fruto recortado para uma camada (passo 5 do PRD 2, C11): a linha da tabela daquela camada, os parágrafos que valem para
+    """O teste do fruto recortado para uma camada: a linha da tabela daquela camada, os parágrafos que valem para
     toda camada (a lista fechada do que bloqueia o selo incluída) e os parágrafos daquela camada. O texto continua num lugar só, o modelo
     `.delta-11/motor/modelos/testes-do-fruto.md`; o programa só recorta."""
     if not re.fullmatch(r"[1-7]", camada):
@@ -213,6 +213,45 @@ def perfil(raiz: Path, principal: Path, git: Path | None, olhar: bool, sem_ambie
         sair(str(recusa))
 
 
+class SinalDeVida:
+    """Enquanto um comando do produto roda pela caixa (a bateria de testes leva meia hora com a máquina cheia), deixa o mesmo sinal que a
+    esteira deixa em `.delta-11/esteira/rodando/`: o CRONOS que espera esse comando não conta como caído, e o quadro não conta como trabalho
+    parado (12/12: durante um comando longo nada se escreve, e o vigia dizia "nenhum coordenador vivo" com o CRONOS trabalhando)."""
+
+    def __init__(self, principal: Path):
+        self.sinal = None
+        if os.environ.get("DELTA11_PELA_ESTEIRA"):
+            return  # chamada pela esteira, que já deixa o sinal dela
+        try:
+            quadros = principal / ".delta-11" / "quadro"
+            abertos = []
+            for pasta in sorted(p for p in quadros.iterdir() if p.is_dir()) if quadros.is_dir() else []:
+                # o mesmo critério do vigia (`quadro_aberto` de registro_de_cronos.py): só é quadro a pasta com `abertura.md` ou um `quadro.md` com texto
+                # (a pasta `camada-N` vazia que o instalador cria não é), e aberto é o que a Situação não diz selado, encerrado, feito nem parada
+                texto = (pasta / "quadro.md").read_text(encoding="utf-8", errors="replace") if (pasta / "quadro.md").is_file() else ""
+                if not (pasta / "abertura.md").is_file() and not texto:
+                    continue
+                achado = re.search(r"situa[cç][aã]o\W*:\W*([^\n|]+)", texto, re.IGNORECASE)
+                valor = achado.group(1).strip().strip("*_ ").lower() if achado else ""
+                if not (valor.startswith(("selad", "encerrad", "feit")) or re.match(r"parada\b", valor)):
+                    abertos.append(pasta.name)
+            comeco = SISTEMAS.gaveta().inicio_do_processo(os.getpid())
+            if abertos and comeco:
+                pasta = principal / ".delta-11" / "esteira" / "rodando"
+                pasta.mkdir(parents=True, exist_ok=True)
+                self.sinal = pasta / f"caixa-{os.getpid()}"
+                self.sinal.write_text(" ".join(abertos) + "\n" + comeco + "\n", encoding="utf-8")
+        except (OSError, AttributeError):
+            self.sinal = None  # sem o sinal, o comando roda igual: ele só evita um alarme falso
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *erro):
+        if self.sinal:
+            self.sinal.unlink(missing_ok=True)
+
+
 def main() -> None:
     args = sys.argv[1:]
     olhar = args[:1] == ["olhar"]
@@ -243,7 +282,6 @@ def main() -> None:
         copia_de_ataque(principal, args[1] if len(args) > 1 else "")
         return
     if args[:1] == ["conferencia"]:  # a conferência por programa da camada (só lê): o Selador não refaz à mão o que ela verifica
-        import importlib.util
         especificacao = importlib.util.spec_from_file_location("conferencia_do_delta11", AQUI / "conferencia.py")
         conferencia = importlib.util.module_from_spec(especificacao)
         especificacao.loader.exec_module(conferencia)
@@ -252,7 +290,6 @@ def main() -> None:
         print(recorte_do_fruto(principal, args[1] if len(args) > 1 else ""), end="")
         return
     if args[:1] == ["pecas"]:  # a preparação das peças prontas (o CRONOS): confere na loja, busca o manual e grava só em .delta-11/pecas/
-        import importlib.util
         especificacao = importlib.util.spec_from_file_location("pecas_do_delta11", AQUI / "pecas.py")
         pecas = importlib.util.module_from_spec(especificacao)
         especificacao.loader.exec_module(pecas)
@@ -289,7 +326,9 @@ def main() -> None:
         mapa = json.loads((principal / ".claude" / "hooks" / "delta-11" / "lugares.json").read_text(encoding="utf-8"))
         caixa = LINUX.comando_da_caixa(raiz, principal, git, olhar, [], mapa=mapa, caches=caches_liberados(principal), temporarios=temporarios(),
                                        ataque=e_copia_de_ataque(raiz))
-        sys.exit(subprocess.run([*caixa, *args], cwd=raiz if raiz_pedida else os.getcwd(), env={**os.environ, DENTRO: "1"}).returncode)
+        with SinalDeVida(principal):
+            codigo = subprocess.run([*caixa, *args], cwd=raiz if raiz_pedida else os.getcwd(), env={**os.environ, DENTRO: "1"}).returncode
+        sys.exit(codigo)
     if not MAC.tem_sandbox_exec():
         # A máquina do teste do GitHub (a automação do repositório): descartável, não guarda cofre nem conversas.
         print("caixa do produto: sem sandbox-exec nesta máquina; rodando sem a caixa (só vale fora do computador do dono).", file=sys.stderr)
@@ -301,8 +340,10 @@ def main() -> None:
     with tempfile.NamedTemporaryFile("w", suffix=".sb", prefix="caixa-do-produto-", delete=False, encoding="utf-8") as arquivo:
         arquivo.write(regras_da_caixa)
     try:
-        sys.exit(subprocess.run(["sandbox-exec", "-f", arquivo.name, *args], cwd=raiz if raiz_pedida else os.getcwd(),
-                                env={**os.environ, DENTRO: "1"}).returncode)
+        with SinalDeVida(principal):
+            codigo = subprocess.run(["sandbox-exec", "-f", arquivo.name, *args], cwd=raiz if raiz_pedida else os.getcwd(),
+                                    env={**os.environ, DENTRO: "1"}).returncode
+        sys.exit(codigo)
     finally:
         os.remove(arquivo.name)
 

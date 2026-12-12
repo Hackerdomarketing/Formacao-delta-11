@@ -15,4 +15,4 @@
 - Produto que já existe (a Luz diz): cada camada é conferida em vez de construída, e o que falha no teste do fruto vira o trabalho dela (diga na abertura).
 
 **Não faz:** brief; código; a Luz.
-**Resultado vai para:** o CRONOS (desenho e decisões para a abertura) e o ATLAS (o que deve chegar ao dono).
+**Resultado vai para:** quem o chamou, pela sua resposta final: o CRONOS (desenho e decisões para a abertura) ou o ATLAS (o que deve chegar ao dono); quem recebeu leva ao outro o que for dele.

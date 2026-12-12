@@ -214,7 +214,7 @@ def selada(base: Path, rel: str) -> bool:
 
 
 def conferir_luz_selada(base: Path, rel: str) -> None:
-    """Lei "Luz selada" (passo 8 do PRD 2): com a Camada 1 selada, a Luz só muda numa reabertura da Camada 1 ainda aberta (`camada-1-r<n>`,
+    """Lei "Luz selada": com a Camada 1 selada, a Luz só muda numa reabertura da Camada 1 ainda aberta (`camada-1-r<n>`,
     sem selo SELADO), que nasce da resposta do dono (Ajustar no momento 1, ou a chamada 1)."""
     if rel.lower() != ".delta-11/luz.md":
         return
@@ -229,7 +229,7 @@ def conferir_luz_selada(base: Path, rel: str) -> None:
 
 
 def conferir_ordem_das_camadas(base: Path, rel: str, alvo: Path) -> None:
-    """Lei "Ordem das camadas" (passo 8 do PRD 2): a abertura de uma camada nova só nasce com a anterior selada (o selo dela diz SELADO,
+    """Lei "Ordem das camadas": a abertura de uma camada nova só nasce com a anterior selada (o selo dela diz SELADO,
     no quadro dela ou numa reabertura dela). Reescrever uma abertura que já existe não é abrir a camada."""
     achado = re.fullmatch(r"\.delta-11/quadro/camada-([2-7])/abertura\.md", rel.lower())
     if not achado or alvo.exists():
@@ -620,7 +620,7 @@ def conferir_chamada(mapa: dict, papel: str, dados: dict, pedido: dict, raiz: Pa
 
 
 def conferir_paralelo(raiz: Path) -> None:
-    """Lei "Paralelo" (passo 8 do PRD 2): numa camada, no máximo `paralelo_max` agentes chamados trabalhando ao mesmo tempo (o CRONOS não
+    """Lei "Paralelo": numa camada, no máximo `paralelo_max` agentes chamados trabalhando ao mesmo tempo (o CRONOS não
     conta). Conta as linhas do quadro de cada camada aberta que dizem `trabalhando`; o limite vem de `.delta-11/motor/valores.json`."""
     try:
         limite = json.loads((raiz / ".delta-11" / "motor" / "valores.json").read_text(encoding="utf-8"))["valores"]["paralelo_max"][0]
@@ -934,7 +934,7 @@ def conferir_powershell(mapa: dict, papel: str, comando: str, cwd: Path, raiz: P
             barrar(f"o terminal não grava em {caminho}: ali ficam o histórico do git, as regras e as portas do Delta-11, e só o instalador e a esteira mexem nelas.")
 
 
-# Lei "Porta única do dono" (passo 8 do PRD 2, a primeira lei a virar programa): o que chega ao dono sai só do ATLAS.
+# Lei "Porta única do dono" (a primeira lei a virar programa): o que chega ao dono sai só do ATLAS.
 FERRAMENTAS_QUE_FALAM_COM_O_DONO = ("AskUserQuestion", "PushNotification")
 AVISO_NA_TELA_DO_DONO = re.compile(r"\b(osascript|terminal-notifier|notify-send|zenity|kdialog)\b")  # o Mac e o Linux (05/12)
 

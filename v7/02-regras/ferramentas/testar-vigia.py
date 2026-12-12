@@ -155,6 +155,10 @@ QUEBRAS_NAS_FONTES.update({
     "jeito de adiar: vira tarefa da próxima rodada": acrescentar("fontes/papeis/FORM.md", "O resto vira tarefa da próxima rodada."),
     "jeito de adiar: fica de lado até a reabertura": acrescentar("fontes/papeis/VAULT.md", "Isso fica de lado até a reabertura."),
     "marca TODO numa página de papel": acrescentar("fontes/papeis/FRONT.md", "TODO: revisar."),
+    # 12/12, a lei "Pulso": a lei que roda sem dizer o teste que a provoca, o caso que saiu do teste e o teste que a gravação deixou de rodar.
+    "lei que roda sem o teste que a provoca": trocar("fontes/leis-do-processo.md", " `testar-trava.py` — `Paralelo: o CRONOS chama o quarto agente da camada` |", " |"),
+    "lei cujo caso saiu do teste": trocar("../03-motor/ferramentas/testar-trava.py", '"Paralelo: o CRONOS chama o quarto agente da camada"', '"o CRONOS chama mais um"'),
+    "lei cujo teste a gravação não roda": trocar("ferramentas/ganchos/pre-commit", " testar-vigia-de-fora.py; do", "; do"),
     # 08/12: um programa novo do motor sem a saída em UTF-8 (no Windows, o travessão dele quebraria quem lê a resposta).
     "programa que começa sozinho sem a saída em UTF-8": criar("../03-motor/ferramentas/programa-sem-a-protecao.py",
                                                               'import sys\n\nif __name__ == "__main__":\n    print("—")\n'),
@@ -166,10 +170,10 @@ QUEBRAS_NAS_FONTES.update({
 # O motivo que o vigia tem de dar para cada quebra (travar por outro motivo não conta).
 # A primeira chave que aparece no nome da quebra decide; a ordem importa.
 MOTIVOS = [
+    ("lei que roda sem", "roda sem teste que a provoca"), ("caso saiu do teste", "o caso que não está em"), ("a gravação não roda", "não é rodado pela gravação"),
     ("sem a saída em UTF-8", "sem a saída em UTF-8"),
     ("erro de escrita", "erro de escrita"),
     ("para quem mantém", "regra de papel escondida"), ("valor repetido", "repete o valor"), ("sem crase", "citado sem crase"),
-    ("quantidade", "número com unidade"),
     ("modelo fora do formato", "fora do formato dos modelos"), ("fora do lugar", "fora do lugar"), ("registro", "registro tem de dizer que não vale"),
     ("nome de valor", "não existe em valores.md"), ("nome", "nome de projeto"), ("valor fora", "fora do formato"), ("outro valor", "aparece com outro valor"),
     ("inclusão de fonte", "não existe em fontes"), ("incluída duas vezes", "a mesma fonte duas vezes"),
@@ -180,9 +184,6 @@ MOTIVOS = [
     ("proibida", "palavra proibida"), ("adiar", "palavra proibida"), ("nenhuma página inclui", "não entra em página nenhuma"),
     ("subpasta", "fora do formato das fontes"), (".txt", "fora do formato das fontes"), ("codificação", "não está em UTF-8"),
     ("núcleo", "sem o núcleo"), ("editada à mão", "desatualizada"), ("sem fonte", "página sem fonte"),
-    ("número", "número com unidade"), ("hora", "número com unidade"), ("porcentagem", "número com unidade"),
-    ("multiplicador", "número com unidade"), ("unidade", "número com unidade"),
-    ("ordinal", "número com unidade"), ("fração", "número com unidade"), ("quantidade vaga", "número com unidade"),
 ]
 
 
@@ -207,7 +208,8 @@ def rodar_vigia(raiz: Path, ambiente: dict[str, str]) -> subprocess.CompletedPro
 def copia_limpa(destino: Path) -> Path:
     raiz = destino / "v7" / "02-regras"
     for pasta in ("fontes", "paginas", "ferramentas", "registro", "modelos"):
-        shutil.copytree(RAIZ / pasta, raiz / pasta, ignore=shutil.ignore_patterns("__pycache__"))
+        if (RAIZ / pasta).is_dir():  # a pasta registro/ pode nem existir
+            shutil.copytree(RAIZ / pasta, raiz / pasta, ignore=shutil.ignore_patterns("__pycache__"))
     if (RAIZ / "00-plano-camada-2.md").is_file():  # só existe no repositório de construção
         shutil.copy2(RAIZ / "00-plano-camada-2.md", raiz / "00-plano-camada-2.md")
     # A Luz, os estados e os textos do motor que os agentes leem: o vigia também os confere.
@@ -221,6 +223,8 @@ def copia_limpa(destino: Path) -> Path:
         shutil.copytree(motor / "modelos", raiz.parent / "03-motor" / "modelos")
         (raiz.parent / "03-motor" / "ferramentas").mkdir(parents=True, exist_ok=True)
         shutil.copy2(motor / "ferramentas" / "montar-agentes.py", raiz.parent / "03-motor" / "ferramentas" / "montar-agentes.py")
+        for teste in sorted((motor / "ferramentas").glob("testar-*.py")):  # a lei "Pulso" procura neles o caso que provoca cada lei
+            shutil.copy2(teste, raiz.parent / "03-motor" / "ferramentas" / teste.name)
     return raiz
 
 

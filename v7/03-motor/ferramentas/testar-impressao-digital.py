@@ -317,25 +317,26 @@ def main() -> int:
         conferir("o dono aprova com `--regravar <pasta do produto>`: a foto é gravada de novo e o aviso some", feito.returncode == 0 and digital.comparar(p) == [] and (os.name == "nt" or stat.S_IMODE(destino.stat().st_mode) == 0o600), feito.stdout + feito.stderr)
         feito = subprocess.run([sys.executable, "-B", str(ganchos / "impressao_digital.py"), "--comparar", str(p)], capture_output=True, text=True, env=sem_projeto, encoding="utf-8", errors="replace")
         conferir("`--comparar` sai 0 quando nada mudou", feito.returncode == 0 and "Nada mudou" in feito.stdout, feito.stdout)
-        # O servidor de cada papel (`--papel`, para um programa sem gancho depois da ferramenta) registra ele mesmo a escrita liberada.
-        do_documentador = SERVIDOR_DO_PULSO.Cliente(p, "--papel", "documentador", casa=casa)
-        do_atlas = SERVIDOR_DO_PULSO.Cliente(p, "--papel", "atlas", casa=casa)
+        # O servidor de ferramentas (`--carimbo`): ele só escreve; quem registra a escrita na foto é o relógio, depois da ferramenta (o servidor não registra por conta própria).
+        SERVIDOR_DO_PULSO.CARIMBO.criar_chave(SERVIDOR_DO_PULSO.ID_DO_PRODUTO)
+        chave_do_servidor = CARIMBO.ler_chave(SERVIDOR_DO_PULSO.ID_DO_PRODUTO)
+        do_servidor = SERVIDOR_DO_PULSO.Cliente(p, "--carimbo", chave=chave_do_servidor, casa=casa)
         try:
-            do_documentador.pedir("initialize", {"protocolVersion": "2025-06-18"})
-            do_atlas.pedir("initialize", {"protocolVersion": "2025-06-18"})
-            erro, texto = do_documentador.chamar("escrever", {"caminho": ".delta-11/estado/pelo-servidor.md", "conteudo": "um\n"})
-            conferir("o servidor de um papel (`--papel`) escreve em .delta-11/: a escrita liberada entra na foto, sem relógio",
-                     not erro and ".delta-11/estado/pelo-servidor.md" in foto_agora()["arquivos"] and digital.comparar(p) == [], f"{texto} {digital.comparar(p)}")
-            erro, texto = do_documentador.chamar("editar", {"caminho": ".delta-11/estado/pelo-servidor.md", "antigo": "um", "novo": "dois"})
-            conferir("e a edição pelo servidor do papel também: o hash novo entra na foto", not erro and digital.comparar(p) == [], f"{texto} {digital.comparar(p)}")
+            do_servidor.pedir("initialize", {"protocolVersion": "2025-06-18"})
+            erro, texto = do_servidor.chamar("escrever", {"caminho": ".delta-11/estado/pelo-servidor.md", "conteudo": "um\n"}, papel="documentador")
+            conferir("o servidor escreve em .delta-11/ e não registra na foto por conta própria: o arquivo novo só entra quando o relógio rodar",
+                     not erro and ".delta-11/estado/pelo-servidor.md" not in foto_agora()["arquivos"], f"{texto} {digital.comparar(p)}")
+            registrado = relogio("documentador", "mcp__delta11__escrever", {"caminho": ".delta-11/estado/pelo-servidor.md", "conteudo": "um\n"}, agente="019e-doc")
+            conferir("o relógio, depois da escrita pelo servidor, a põe na foto: o aviso some", ".delta-11/estado/pelo-servidor.md" in foto_agora()["arquivos"] and digital.comparar(p) == [], f"{contexto(registrado)[-300:]} {digital.comparar(p)}")
             (p / ".delta-11" / "estado" / "pelo-servidor.md").write_text("mudou fora da trava\n", encoding="utf-8")
             conferir("o mesmo arquivo mudado fora da trava: aviso", any("pelo-servidor.md mudou" in a for a in digital.comparar(p)), digital.comparar(p))
-            erro, texto = do_atlas.chamar("escrever", {"caminho": rel_aprovada("pelo-servidor.md"), "conteudo": "Aprovo `.delta-11/estado/pelo-servidor.md` mudou: é trabalho do time.\n"})
-            conferir("a nota de aprovação que o ATLAS escreve pelo servidor dele vale na hora: a foto é regravada, e o resultado da escrita diz",
-                     not erro and "o time aprovou" in texto and digital.comparar(p) == [], f"{texto} {digital.comparar(p)}")
+            texto_da_nota = "Aprovo `.delta-11/estado/pelo-servidor.md` mudou: é trabalho do time.\n"
+            erro, texto = do_servidor.chamar("escrever", {"caminho": rel_aprovada("pelo-servidor.md"), "conteudo": texto_da_nota}, papel="atlas")
+            aprovado = relogio("", "mcp__delta11__escrever", {"caminho": rel_aprovada("pelo-servidor.md"), "conteudo": texto_da_nota}, agente="019e-atlas")
+            conferir("a nota de aprovação que o ATLAS escreve pelo servidor dele vale quando o relógio a registra: a foto é regravada, e o relógio diz",
+                     not erro and "o time aprovou" in contexto(aprovado) and digital.comparar(p) == [], f"{texto} {contexto(aprovado)[-300:]} {digital.comparar(p)}")
         finally:
-            do_documentador.encerrar()
-            do_atlas.encerrar()
+            do_servidor.encerrar()
         # Sem o `.codex`, de novo (o produto só do Claude Code): nada é escrito na casa.
         shutil.rmtree(casa / ".delta-11" / "registro")
         shutil.move(str(p / ".codex"), str(raiz / "codex-guardado"))

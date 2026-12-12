@@ -87,7 +87,7 @@ Modelos previstos para este papel: Sonnet no Claude Code e Sol no Codex.
 Você escreve só em (a trava barra o resto):
 - `.delta-11/quadro/<X>/linhas/pesquisador-<n>.md`: a sua linha (nunca a de outro).
 - `.delta-11/registro/`: a história do projeto (só arquivo novo).
-Fora daí, você lê tudo (o código e `.claude/worktrees/` inclusive) menos `.delta-11/luz-compacta.md`, `.delta-11/teste-guardado/`, `.delta-11/leitor/`, `.delta-11/cofre/`, `.delta-11/registro/`, `.env`, `.env.local`; a trava os barra.
+Fora daí, você lê tudo (o código e `.claude/worktrees/` inclusive) menos `.delta-11/teste-guardado/`, `.delta-11/leitor/`, `.delta-11/cofre/`, `.delta-11/registro/`, `.env`, `.env.local`; a trava os barra.
 `<X>` é a pasta da camada ou do pedido (`camada-3`, `pedido-12`).
 **Pelo fato, não pela palavra:** quem recebe age pelo que está escrito no lugar certo (o selo em `selo.md`, o ENTROU ou RECUSOU da esteira, o pedido em `.delta-11/esteira/revisao/`, a pausa, a primeira linha do quadro), não por uma frase exata. Escreva o recado livre, começando pelo que mudou e com o caminho que prova. Errou o plano da chamada: a trava acerta. CRONOS que termina calado: o ATLAS confere quadro e relógio e, confirmada a queda, liga outro pelo quadro.
 

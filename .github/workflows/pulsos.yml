@@ -1,6 +1,5 @@
 # A bateria do Delta-11 v7 nos três sistemas (05/12/2026), antes de cada publicação aos alunos. Mora na Formação, que é pública: lá as
-# máquinas do GitHub (Linux, Mac e Windows) não cobram minutos. A fonte deste arquivo é a oficina (ferramentas-da-oficina/pulsos-da-formacao.yml);
-# o programa da publicação (ferramentas-da-oficina/publicar-aos-alunos.py) o copia para .github/workflows/pulsos.yml da Formação.
+# máquinas do GitHub (Linux, Mac e Windows) não cobram minutos. Este arquivo é escrito pela publicação do Delta-11 a cada versão: não o edite aqui.
 # Roda no ramo de candidata (`candidata-<versão>`), nunca no main: quem instala pelo README pega o main e nunca recebe uma candidata.
 # Cada pulso é um passo, e nenhum derruba os outros; o último passo de cada máquina diz o que falhou.
 name: pulsos

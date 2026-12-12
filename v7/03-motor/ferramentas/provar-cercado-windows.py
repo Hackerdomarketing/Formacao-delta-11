@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""As provas do cercado do Windows (Etapa 3W, item 1 do plano), feitas na máquina Windows do GitHub (`windows-latest`).
+"""As provas do cercado do Windows (o `srt-win` e a tranca do `.git`), feitas à mão numa máquina Windows (por exemplo a `windows-latest` do GitHub).
 
 Só roda no Windows (no Mac imprime que pulou). Cada prova imprime uma linha `RESULTADO <número> <PASSOU|FALHOU|VISTO> — o que se viu`:
 PASSOU e FALHOU são provas com resposta certa; VISTO é um fato registrado (para quem mantém decidir). O programa sai com 1 se alguma
@@ -551,7 +551,7 @@ def provas_do_sistema() -> None:
 
 def resumo() -> None:
     caminho = os.environ.get("GITHUB_STEP_SUMMARY")
-    linhas = ["## Provas do cercado do Windows (Etapa 3W)", "", "| prova | resultado | o que se viu |", "|---|---|---|"]
+    linhas = ["## Provas do cercado do Windows", "", "| prova | resultado | o que se viu |", "|---|---|---|"]
     linhas += [f"| `{n}` | {r} | {t.replace('|', '/')[:300]} |" for n, r, t in RESULTADOS]
     texto = "\n".join(linhas) + "\n"
     if caminho:

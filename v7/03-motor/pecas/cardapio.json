@@ -147,7 +147,7 @@
      "versao": "2.6.9",
      "licenca": "MIT OR Apache-2.0",
      "territorio": "back",
-     "para": "deixar todo o código escrito do mesmo jeito, consertando sozinho (o padronizador desta base); entra provisório, até o teste do plano de testes aprovar",
+     "para": "deixar todo o código escrito do mesmo jeito, consertando sozinho (o padronizador desta base); entra provisório, até o teste dele aprovar",
      "context7": "",
      "pergunta": "biome check --write num projeto React com TypeScript, biome.json mínimo"
     },
@@ -297,7 +297,7 @@
      "npx biome check --write --no-errors-on-unmatched"
     ],
     "conferir-tipos": "npx tsc --noEmit",
-    "para": "o código escrito sempre do mesmo jeito (Biome, consertando sozinho) e o erro de tipo achado antes de rodar (TypeScript). O Biome entrou em 2026-11-28 antes de ser testado, por ordem de quem mantém o Delta-11 (implementar tudo e testar depois): o teste dele está no plano de testes"
+    "para": "o código escrito sempre do mesmo jeito (Biome, consertando sozinho) e o erro de tipo achado antes de rodar (TypeScript). O Biome entrou em 2026-11-28 antes de ser testado, por ordem de quem mantém o Delta-11 (implementar tudo e testar depois). Uma parte do produto com outro conferidor de tipos, como uma função em Deno (a cobrança no Supabase), ganha a linha dela em esteira-comandos.txt: `conferir-tipos: deno check --no-remote <o arquivo de entrada da função>`"
    }
   },
   "programa-de-terminal-python": {

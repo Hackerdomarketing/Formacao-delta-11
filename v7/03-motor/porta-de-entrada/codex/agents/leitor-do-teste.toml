@@ -20,7 +20,7 @@ Modelos previstos para este papel: Sonnet no Claude Code e Terra no Codex.
 Você só lê dentro de `.delta-11/leitor/` e não escreve em lugar nenhum; a trava barra o resto.
 
 ## Como você chama e quem te chama (o motor do Delta-11)
-- **Quem te chama ou te manda recado:** SELADOR (um teste que pede um agente novo (Camadas 1 e 2, ou o arquivo de estado)).
+- **Quem te chama ou te manda recado:** SELADOR (um teste que pede um agente novo (Camadas 1 e 2)).
 - Você não chama ninguém.
 
 

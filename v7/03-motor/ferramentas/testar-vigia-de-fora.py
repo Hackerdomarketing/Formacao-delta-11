@@ -2,11 +2,11 @@
 """Pulso do vigia de fora da conversa (ganchos/vigia-de-fora.py), das medidas (ganchos/medidas.py) e do lançador que o sistema roda.
 
 Com uma cópia dos ganchos numa pasta temporária, um produto de mentira e um aviso de mentira no lugar da notificação, prova que:
-a queda com a conversa fechada avisa uma vez e só uma; o time esperando o dono avisa; um time em ordem não avisa; a página de
-estado é escrita com o que pede o dono, o caminho e as medidas; o sinal de vida é gravado e o aviso de abertura diz quando ele
-para; o lançador, com a pasta do produto apagada, apaga a própria ficha e o registro; as medidas contam cada resposta uma vez,
-a carga ao nascer e o gasto pelo preço de tabela; o painel do dono sai do quadro nos três arquivos que ele lê (a camada aberta, a
-transmissão, cada estado de tarefa, a espera do dono, a gravação atômica) e abre no fato novo e ao começar a conversa, uma vez a
+a queda com a conversa fechada avisa uma vez e só uma; o time esperando o dono avisa; um time em ordem não avisa; o painel
+recebe o gasto, a carga ao nascer e o peso, pela mesma conta das medidas; o nome no topo do painel vem do nome curto, da Luz
+cortada ou da pasta; o sinal de vida é gravado e o aviso de abertura diz quando ele para; o lançador, com a pasta do produto apagada, apaga a própria ficha e o registro; as medidas contam cada resposta uma vez,
+a carga ao nascer e o gasto pelo preço de tabela; o painel do dono sai do quadro nos arquivos que ele lê (a camada aberta, a
+transmissão, cada estado de tarefa, a espera do dono, as medidas, a gravação atômica) e abre no fato novo e ao começar a conversa, uma vez a
 cada 8 horas por produto, venha de quem vier; o trabalho parado no meio avisa uma vez, mesmo com outra linha do quadro andando. Não usa a notificação de verdade nem o LaunchAgent do Mac.
 
 Uso: python3 -I -B 03-motor/ferramentas/testar-vigia-de-fora.py
@@ -106,11 +106,25 @@ def main() -> int:
 
         codigo, saida = rodar()
         caso("time em ordem: nada a avisar", codigo == 0 and falso.avisos == [], saida + repr(falso.avisos))
-        pagina = raiz / ".delta-11" / "estado.html"
-        texto = pagina.read_text(encoding="utf-8") if pagina.is_file() else ""
-        caso("a página de estado é escrita, com o caminho e quanto falta", "1 de 7 camadas seladas" in texto and "2. Regras</b>: aberta agora" in texto, texto[:400])
-        caso("a página diz quem trabalha", "camada-2: back-1" in texto, texto[:600])
-        caso("a página traz o peso do processo e do produto", "palavras do produto: 4" in texto, texto[-900:])
+        # O painel do dono (o "Centro de comando" do v6): o vigia traduz o quadro e as medidas para os arquivos que ele lê.
+        caso("produto sem o painel instalado: o vigia não cria a pasta do painel nem a página de estado antiga",
+             not (raiz / ".delta-11" / "painel").exists() and not (raiz / ".delta-11" / "estado.html").exists())
+        pasta_do_painel = raiz / ".delta-11" / "painel"
+        pasta_do_painel.mkdir(parents=True)
+        shutil.copy2(MOTOR / "painel" / "painel.html", pasta_do_painel / "painel.html")
+        pagina = pasta_do_painel / "painel.html"
+
+        def ler_js(nome: str, variavel: str):
+            texto = (pasta_do_painel / nome).read_text(encoding="utf-8")
+            corpo = texto.split(f"window.{variavel} = ", 1)[1].rsplit(";", 1)[0]
+            return json.loads(corpo)
+
+        rodar()
+        caso("a página de estado não é mais gravada", not (raiz / ".delta-11" / "estado.html").exists())
+        medidas_do_painel = ler_js("medidas-data.js", "D11_MEDIDAS")
+        caso("o painel recebe o peso do processo e do produto", medidas_do_painel.get("peso", {}).get("produto") == 4, repr(medidas_do_painel))
+        caso("sem conversa nenhuma, o painel diz que o gasto não foi informado, e por quê", medidas_do_painel.get("gasto", {}).get("informado") is False
+             and medidas_do_painel["gasto"].get("motivo"), repr(medidas_do_painel))
         sinal = ganchos / "vivos" / "vigia" / "sinal.json"
         caso("o sinal de vida é gravado", sinal.is_file() and json.loads(sinal.read_text(encoding="utf-8")).get("quando", 0) > 0)
 
@@ -118,8 +132,8 @@ def main() -> int:
                                          "motor": "claude-code", "sessao": "s1", "mudou": time.time(), "inicio_da_vez": time.time()})
         codigo, saida = rodar()
         caso("a conversa fechou com o CRONOS trabalhando: avisa o dono", len(falso.avisos) == 1 and "fechou com o CRONOS de camada-2" in falso.avisos[0], repr(falso.avisos))
-        caso("e abre a página", falso.abertas == [str(pagina)], repr(falso.abertas))
-        caso("a página mostra a queda no que pede o dono", "fechou com o CRONOS de camada-2" in pagina.read_text(encoding="utf-8"))
+        caso("e abre o painel", falso.abertas == [str(pagina)], repr(falso.abertas))
+        caso("o painel mostra a queda nos alertas", "fechou com o CRONOS de camada-2" in (pasta_do_painel / "monitor-data.js").read_text(encoding="utf-8"))
         codigo, saida = rodar()
         caso("o mesmo fato não avisa de novo", len(falso.avisos) == 1 and len(falso.abertas) == 1, repr(falso.avisos))
         reg.gravar("cronos-cedo.json", {"agente": "cronos-cedo", "quadro": "camada-5", "trabalhando": True, "pid": pid_morto(),
@@ -184,7 +198,8 @@ def main() -> int:
         escrever(ganchos / "vivos" / "vigia" / "ficha.json", json.dumps({"nome": "x", "ficha": str(base / "ficha-que-existe.plist"), "intervalo_minutos": 2, "registro": "r"}))
         escrever(base / "ficha-que-existe.plist", "x")
         frases = situacao.vigia_de_fora(raiz, mapa)
-        caso("o aviso de abertura aponta a página", any("estado.html" in f for f in frases), repr(frases))
+        caso("o aviso de abertura aponta o painel e não fala mais da página de estado", any("painel/painel.html" in f for f in frases)
+             and not any("estado.html" in f for f in frases), repr(frases))
         dado = json.loads(sinal.read_text(encoding="utf-8"))
         dado["quando"] = time.time() - 3600
         sinal.write_text(json.dumps(dado), encoding="utf-8")
@@ -193,11 +208,6 @@ def main() -> int:
         frases = situacao.vigia_de_fora(raiz, mapa)
         caso("o vigia que parou de dar sinal é dito ao ATLAS (Sinal de vida)", any("parou de dar sinal" in f for f in frases), repr(frases))
 
-        # O painel do dono (o "Centro de comando" do v6): o vigia traduz o quadro para os três arquivos que ele lê.
-        caso("produto sem o painel instalado: o vigia não cria a pasta do painel", not (raiz / ".delta-11" / "painel").exists())
-        pasta_do_painel = raiz / ".delta-11" / "painel"
-        pasta_do_painel.mkdir(parents=True)
-        shutil.copy2(MOTOR / "painel" / "painel.html", pasta_do_painel / "painel.html")
         c3 = quadro / "camada-3"
         escrever(c3 / "abertura.md", "# Abertura da camada 3\n")
         tabela = ("| Brief | Território | Quem faz (linha) | Depende de | Começou | Acabou | Situação |\n|---|---|---|---|---|---|---|\n"
@@ -226,17 +236,12 @@ def main() -> int:
                      f"# Pedido de revisão do código\n\nVersão: {cabeca}/{arvore}\nAutor: {quem}\nCamada: camada-3\nArquivos:\n- servidor/a.ts\n- servidor/b.ts\n")
         escrever(c3 / "linhas" / "inspetor-2.md", f"# Linha de inspetor-2\n\nSituação: encerrado\n\nVersão aprovada: {cabeca}/{'b' * 40}\n")
 
-        def ler_js(nome: str, variavel: str):
-            texto = (pasta_do_painel / nome).read_text(encoding="utf-8")
-            corpo = texto.split(f"window.{variavel} = ", 1)[1].rsplit(";", 1)[0]
-            return json.loads(corpo)
-
         rodar()
         try:
             kanban, pulsos, monitor = ler_js("kanban-data.js", "KANBAN_DATA"), ler_js("pulsos-data.js", "D11_PULSOS"), ler_js("monitor-data.js", "D11_MONITOR")
         except (OSError, IndexError, ValueError) as falha:
             kanban, pulsos, monitor = {}, {}, {}
-            caso("os três arquivos do painel saem no formato que o painel lê (window.X = {...};)", False, repr(falha))
+            caso("os arquivos do painel saem no formato que o painel lê (window.X = {...};)", False, repr(falha))
         caso("o painel mostra a camada aberta pelo nome", kanban.get("fase_atual") == "Camada 3 · Coração", repr(kanban.get("fase_atual")))
         caso("a transmissão do gerente é a situação do quadro", (kanban.get("mensagem_cronos") or {}).get("texto") == "Situação: trabalhando (pelo cronos-1)"
              and (kanban.get("mensagem_cronos") or {}).get("precisa_comandante") is None, repr(kanban.get("mensagem_cronos")))
@@ -255,8 +260,26 @@ def main() -> int:
         caso("os papéis do v7 têm coluna no a fazer", set(kanban.get("a_fazer", {})) >= {"ARQUITETO", "INSPETOR", "SELADOR", "PESQUISADOR", "SCOUT"}, repr(list(kanban.get("a_fazer", {}))))
         caso("o sinal de vida de quem trabalha sai em pulsos-data.js", "BACK" in pulsos.get("agentes", {}) and pulsos["agentes"]["BACK"].get("ultimo_sinal"), repr(pulsos))
         caso("sem fato do vigia, o monitor sai sem alerta", monitor.get("alertas") == [] and monitor.get("verificado_em"), repr(monitor))
+        caso("a camada aberta leva o nome oficial da camada, o mesmo do núcleo comum", vigia.painel.NOMES_DAS_CAMADAS == {
+            1: "Luz", 2: "Regras", 3: "Coração", 4: "Ritmo", 5: "Expansão", 6: "Consciência", 7: "Centro"}, repr(vigia.painel.NOMES_DAS_CAMADAS))
+        caso("o painel não leva mais os campos da versão 6 que ninguém preenche", not ({"heartbeats", "total_ondas", "complexidade"} & set(kanban))
+             and all("aprovado" not in t for t in kanban.get("concluido", [])) and all("worktree" not in a for a in pulsos.get("agentes", {}).values()), repr(list(kanban)))
         caso("o painel lê os mesmos nomes de papel que o motor grava", all(f"'{p.upper()}'" in (pasta_do_painel / "painel.html").read_text(encoding="utf-8")
                                                                             for p in vigia.painel.PAPEIS))
+        # O nome no topo: o nome curto escrito, senão o título da Luz cortado, senão a pasta.
+        outro = base / "outro-produto"
+        nome_de = lambda: vigia.painel.projeto(outro)
+        caso("sem Luz nem nome curto, o topo mostra o nome da pasta", nome_de() == "outro-produto", nome_de())
+        escrever(outro / ".delta-11" / "luz.md", "# Luz do produto: Caderno de Receitas — para quem cozinha em casa\n\ncorpo\n")
+        caso("sem nome curto, o título da Luz é cortado no primeiro \" — \" ou \":\"", nome_de() == "Caderno de Receitas", nome_de())
+        escrever(outro / ".delta-11" / "luz.md", "# Luz — Cantinho do Estudo (a versão para quem começa)\n")
+        caso("e antes de um parêntese", nome_de() == "Cantinho do Estudo", nome_de())
+        escrever(outro / ".delta-11" / "luz.md", "# Luz do produto: " + "Aplicativo para organizar a agenda de todos os professores da escola " * 2 + "\n")
+        caso("título sem corte e comprido: no máximo 48 letras, sem partir palavra", 0 < len(nome_de()) <= 49 and nome_de().endswith("…")
+             and nome_de()[:-1] in "Aplicativo para organizar a agenda de todos os professores da escola", nome_de())
+        escrever(outro / ".delta-11" / "nome-do-produto.txt", "\nCaderno Vivo\nsegunda linha que não conta\n")
+        caso("com o nome curto escrito, vale a primeira linha dele, sem olhar a Luz", nome_de() == "Caderno Vivo", nome_de())
+
         # 08/12, os defeitos do painel achados num produto de verdade.
         estado = vigia.painel.estado_da_tarefa
         caso("\"pronto para entregar\" não é concluído; \"pronto às 20:29\" é", estado("pronto para entregar", "", "", False, False) == "fazendo"
@@ -289,7 +312,7 @@ def main() -> int:
         kanban, monitor = ler_js("kanban-data.js", "KANBAN_DATA"), ler_js("monitor-data.js", "D11_MONITOR")
         caso("esperando o dono vira precisa_comandante", (kanban.get("mensagem_cronos") or {}).get("precisa_comandante") == "esperando o dono: escolher a candidata do editor",
              repr(kanban.get("mensagem_cronos")))
-        caso("no fato novo, o vigia abre o painel (e não a página de estado)", falso.abertas[antes:] == [str(pasta_do_painel / "painel.html")], repr(falso.abertas[antes:]))
+        caso("no fato novo, o vigia abre o painel", falso.abertas[antes:] == [str(pasta_do_painel / "painel.html")], repr(falso.abertas[antes:]))
         caso("a espera do dono também vai aos alertas do painel", any(a.get("tipo") == "dono" and "camada-3" in a.get("mensagem", "") for a in monitor.get("alertas", [])), repr(monitor))
         caso("os fatos do vigia viram alertas que o painel entende", [a["tipo"] for a in vigia.painel.alertas(
             {"queda:c1:1": "A conversa do time fechou com o CRONOS de camada-3 trabalhando.", "travado:camada-3/linhas/back-1.md:1": "travado",
@@ -349,6 +372,303 @@ def main() -> int:
              len(falso.abertas) == abertas + 1, repr(falso.abertas[abertas:]))
         escrever(c4 / "quadro.md", "# Quadro\n\nSituação: encerrada\n")
 
+        # 12/12, o agente que cai (defeito 9 de 08/12): ninguém escreve na linha de outro; quem a fecha é o CRONOS, no quadro dele
+        # (a Situação `substituído` do brief, ou o nome da linha na tabela dos substituídos). Sem isso, a linha segue dizendo "trabalhando".
+        TRES_HORAS, DEZ_HORAS = 3 * 3600, 10 * 3600
+        cabeca_da_tabela = ("## Briefs\n| Brief | Território | Quem faz (linha) | Depende de | Começou | Acabou | Situação |\n"
+                            "|---|---|---|---|---|---|---|\n")
+
+        def cronos_de(nome: str) -> dict:
+            return {"agente": "cronos-da-queda", "quadro": nome, "trabalhando": True, "pid": os.getpid(), "motor": "claude-code",
+                    "sessao": "sq", "mudou": 1, "inicio_da_vez": 1}
+
+        def montar_quadro(nome: str, texto: str, linhas: dict) -> Path:
+            """Um quadro aberto com as linhas "trabalhando" dadas (nome da linha -> há quantos segundos ela não muda)."""
+            pasta = quadro / nome
+            shutil.rmtree(pasta, ignore_errors=True)
+            escrever(pasta / "abertura.md", f"# Abertura de {nome}\n")
+            escrever(pasta / "quadro.md", texto)
+            for arquivo, parada_ha in linhas.items():
+                linha = pasta / "linhas" / arquivo
+                escrever(linha, f"# Linha de {linha.stem}\n\nSituação: trabalhando\n")
+                os.utime(linha, (time.time() - parada_ha, time.time() - parada_ha))
+            return pasta
+
+        @contextlib.contextmanager
+        def com_cronos_vivo(registros_falsos: list):
+            guardado = reg.registros, reg.roda, reg.ativo
+            reg.registros, reg.roda, reg.ativo = (lambda: registros_falsos), (lambda *a: True), (lambda r: True)
+            try:
+                yield
+            finally:
+                reg.registros, reg.roda, reg.ativo = guardado
+
+        def observar_queda(nome: str, texto: str, linhas: dict) -> dict:
+            """O que cada lugar diz de um quadro com linhas "trabalhando" paradas: o detector de travados, o de trabalho parado, o vigia
+            (com e sem CRONOS vivo, pelo `quedas` e pela rodada inteira) e o painel."""
+            montar_quadro(nome, texto, linhas)
+            antes = len(falso.avisos)
+            vigia.painel.MARCA_DE_ABERTURA.unlink(missing_ok=True)
+            rodar()
+            kanban, monitor = ler_js("kanban-data.js", "KANBAN_DATA"), ler_js("monitor-data.js", "D11_MONITOR")
+            visto = {"travados": reg.travados(cronos_de(nome), raiz),
+                     "parados": [f for f in reg.parados_no_meio(raiz) if f.startswith(nome + ":")],
+                     "chaves_sem_cronos": [k for k in vigia.quedas(reg, raiz) if nome in k],
+                     "avisos": [a for a in falso.avisos[antes:] if nome in a],
+                     "alertas": [a for a in monitor.get("alertas", []) if nome in json.dumps(a, ensure_ascii=False)],
+                     "bloqueadas": [t for t in kanban.get("bloqueado", []) if t["id"].startswith(("front", "back"))],
+                     "fazendo": [t["id"] for t in kanban.get("fazendo", [])],
+                     "substituidas": sorted(l.stem for l in (quadro / nome / "linhas").glob("*.md") if reg.substituida(l))}
+            with com_cronos_vivo([cronos_de(nome)]):
+                visto["travado_com_cronos"] = {k: f for k, f in vigia.quedas(reg, raiz).items() if k.startswith("travado:") and nome in k}
+            shutil.rmtree(quadro / nome, ignore_errors=True)
+            return visto
+
+        def sem_alarme(visto: dict) -> bool:
+            return (not visto["travados"] and not visto["parados"] and not visto["chaves_sem_cronos"] and not visto["avisos"]
+                    and not visto["alertas"] and not visto["bloqueadas"] and not visto["travado_com_cronos"])
+
+        uma_linha = lambda nome_da_linha, situacao_do_brief: (
+            f"# Quadro\n\nSituação: aberto\n\n{cabeca_da_tabela}| briefs/front-1.md (a tela do editor) | Estrutura da tela | linhas/{nome_da_linha}.md | — | 10:00 | | {situacao_do_brief} |\n")
+        controle = observar_queda("pedido-91", uma_linha("front-3", "trabalhando"), {"front-3.md": TRES_HORAS})
+        caso("controle: a linha que diz trabalhando e não muda há mais de travado_max, sem nada no quadro, é queda para todos (travados, parado, painel)",
+             controle["travados"] == ["pedido-91/linhas/front-3.md"] and len(controle["parados"]) == 1 and len(controle["avisos"]) == 1
+             and [(t["agente"], t["caiu"]) for t in controle["bloqueadas"]] == [("FRONT", True)], repr(controle))
+        no_brief = observar_queda("pedido-92", uma_linha("front-3", "substituído"), {"front-3.md": TRES_HORAS})
+        caso("o CRONOS marcou o brief como substituído com o nome da linha: não é travado, nem trabalho parado, nem aviso, nem alerta, nem tarefa caída no painel",
+             sem_alarme(no_brief) and "front-3" not in no_brief["fazendo"], repr(no_brief))
+        so_na_tabela = ("# Quadro\n\nSituação: aberto\n\n## Briefs devolvidos e agentes substituídos (a conta do peso)\n| Brief | O que aconteceu | Quando |\n|---|---|---|\n"
+                        "| briefs/front-1.md | o agente front-3 caiu e foi substituído por front-4 | 11:10 |\n")
+        na_tabela = observar_queda("pedido-93", so_na_tabela, {"front-3.md": TRES_HORAS})
+        caso("anotado só na tabela dos briefs devolvidos e agentes substituídos (o nome da linha e a palavra na mesma linha): o mesmo, nenhum alarme",
+             sem_alarme(na_tabela) and "front-3" not in na_tabela["fazendo"], repr(na_tabela))
+        dois_do_mesmo_papel = observar_queda("pedido-94", "# Quadro\n\nSituação: aberto\n", {"front-3.md": TRES_HORAS, "front-4.md": 0})
+        caso("dois agentes do mesmo papel, o front-3 parado e o front-4 escrito agora, sem nada no quadro: o front-3 segue caído (a hora da linha mais nova não o esconde)",
+             dois_do_mesmo_papel["travados"] == ["pedido-94/linhas/front-3.md"] and len(dois_do_mesmo_papel["parados"]) == 1
+             and "front-3.md" in dois_do_mesmo_papel["parados"][0] and "front-4.md" not in dois_do_mesmo_papel["parados"][0]
+             and [(t["id"], t["caiu"]) for t in dois_do_mesmo_papel["bloqueadas"]] == [("front-3", True)] and dois_do_mesmo_papel["fazendo"] == ["front-4"]
+             and len(dois_do_mesmo_papel["travado_com_cronos"]) == 1, repr(dois_do_mesmo_papel))
+        o_30 = ("# Quadro\n\nSituação: aberto\n\n" + cabeca_da_tabela
+                + "| briefs/front-2.md (a outra tela) | Estrutura da tela | linhas/front-30.md | — | 10:00 | | substituído |\n")
+        nome_inteiro = observar_queda("pedido-95", o_30, {"front-3.md": TRES_HORAS, "front-30.md": TRES_HORAS})
+        caso("o quadro diz que o front-30 foi substituído: o front-3 não é dado por substituído (o nome casa inteiro), e o front-30 sai dos alarmes",
+             nome_inteiro["travados"] == ["pedido-95/linhas/front-3.md"] and [t["id"] for t in nome_inteiro["bloqueadas"]] == ["front-3"]
+             and len(nome_inteiro["parados"]) == 1 and "front-30.md" not in nome_inteiro["parados"][0] and "front-3.md" in nome_inteiro["parados"][0]
+             and nome_inteiro["substituidas"] == ["front-30"] and dois_do_mesmo_papel["substituidas"] == [] and no_brief["substituidas"] == ["front-3"],
+             repr(nome_inteiro))
+
+        # O texto da queda sem substituto: o agente caiu, o CRONOS põe outro no lugar, o dono não precisa fazer nada. Quem espera o dono é só o bloqueio de verdade.
+        queda = dois_do_mesmo_papel["bloqueadas"][0] if dois_do_mesmo_papel["bloqueadas"] else {}
+        caso("no painel, o agente caído leva caiu=true, precisa=CRONOS e a frase de que o CRONOS põe outro no lugar (nunca a decisão do dono)",
+             queda.get("caiu") is True and queda.get("precisa") == "CRONOS" and "caiu" in queda.get("motivo", "")
+             and "CRONOS põe outro no lugar" in queda.get("motivo", "") and "decisão" not in queda.get("motivo", ""), repr(queda))
+        montar_quadro("pedido-96", "# Quadro\n\nSituação: aberto\n", {})
+        escrever(quadro / "pedido-96" / "linhas" / "back-1.md", "# Linha de back-1\n\nSituação: bloqueado: falta a chave do banco, só o dono tem\n")
+        vigia.painel.gravar(raiz)
+        preso = [t for t in ler_js("kanban-data.js", "KANBAN_DATA").get("bloqueado", []) if t["id"] == "back-1"]
+        shutil.rmtree(quadro / "pedido-96", ignore_errors=True)
+        caso("o bloqueio de verdade (a linha diz bloqueado) segue pedindo o dono: caiu=false, precisa=ATLAS",
+             len(preso) == 1 and preso[0]["caiu"] is False and preso[0]["precisa"] == "ATLAS" and "falta a chave" in preso[0]["motivo"], repr(preso))
+        texto_do_painel = (MOTOR / "painel" / "painel.html").read_text(encoding="utf-8")
+        caso("o painel não diz mais \"Pode ter travado\" nem \"em silêncio\" do agente que caiu; diz que caiu, que o CRONOS põe outro e que não precisa de você",
+             "Pode ter travado" not in texto_do_painel and "está em silêncio" not in texto_do_painel and "não precisa de você" in texto_do_painel
+             and "!t.caiu" in texto_do_painel and "o CRONOS põe outro no lugar" in texto_do_painel.replace("O CRONOS", "o CRONOS"))
+        node = shutil.which("node")
+        if node:
+            programa_js = r"""
+const fs = require('fs');
+const html = fs.readFileSync(process.env.PAINEL_HTML, 'utf8');
+const pegar = nome => { const m = html.match(new RegExp('function ' + nome + '\\([^)]*\\) \\{[\\s\\S]*?\\n\\}\\n')); if (!m) throw new Error('falta ' + nome); return m[0]; };
+const fabrica = new Function('dadosDoMonitor', 'agentesAtivos', 'sinalDoAgente', 'minSince', 'nomeAgente', 'tempoRel', 'TASK_OLD_MIN',
+  pegar('verdictOf') + pegar('traduzirAlerta') + pegar('tituloDoAlerta') + 'return { verdictOf, traduzirAlerta, tituloDoAlerta };');
+const p = fabrica(() => null, () => [], () => ({ cor: 'verde' }), () => null, x => x, () => '', 120);
+console.log(JSON.stringify({
+  caiu: p.verdictOf({ bloqueado: [{ agente: 'FRONT', caiu: true }], fazendo: [] }),
+  preso: p.verdictOf({ bloqueado: [{ agente: 'FRONT', caiu: false }], fazendo: [] }),
+  misto: p.verdictOf({ bloqueado: [{ agente: 'FRONT', caiu: true }, { agente: 'BACK', caiu: false }], fazendo: [] }),
+  alerta: p.traduzirAlerta({ tipo: 'travado', agente: 'FRONT', silencio_min: 95 }),
+  titulo: p.tituloDoAlerta({ tipo: 'travado' }),
+}));
+"""
+            feito_js = subprocess.run([node, "-e", programa_js], capture_output=True, text=True, encoding="utf-8", timeout=60,
+                                      env={**os.environ, "PAINEL_HTML": str(MOTOR / "painel" / "painel.html")})
+            try:
+                js = json.loads(feito_js.stdout)
+            except ValueError:
+                js = {}
+                caso("as funções do painel.html rodam no node, sem navegador", False, feito_js.stdout + feito_js.stderr)
+            if js:
+                caso("painel, o veredito de quem caiu: \"Um agente caiu\", o CRONOS põe outro e não precisa de você (estado de atenção, não de emergência)",
+                     js["caiu"]["text"] == "Um agente caiu" and js["caiu"]["state"] == "watch" and "não precisa de você" in js["caiu"]["line"]
+                     and "O CRONOS põe outro no lugar" in js["caiu"]["line"], repr(js.get("caiu")))
+                caso("painel, o bloqueio de verdade segue pedindo a decisão do dono (emergência)",
+                     js["preso"]["state"] == "critical" and "precisa da sua decisão" in js["preso"]["line"], repr(js.get("preso")))
+                caso("painel, um que caiu e um preso: só o preso conta como \"precisa de você\" (o veredito lê o campo caiu)",
+                     js["misto"]["text"] == "Travado" and js["misto"]["state"] == "critical", repr(js.get("misto")))
+                caso("painel, o alerta do vigia diz que o agente caiu, que o CRONOS põe outro no lugar e que o dono não precisa fazer nada",
+                     "caiu" in js["alerta"] and "O CRONOS põe outro no lugar" in js["alerta"] and "não precisa fazer nada" in js["alerta"]
+                     and "travado" not in js["alerta"].lower() and js["titulo"] == "Agente caiu", repr((js.get("alerta"), js.get("titulo"))))
+
+        # O vigia avisa o dono com as mesmas palavras: com um CRONOS vivo para pôr outro no lugar, só diz que caiu; sem nenhum, segue pedindo o dono.
+        frase_do_vigia = next(iter(dois_do_mesmo_papel["travado_com_cronos"].values()), "")
+        caso("o vigia, com o CRONOS vivo, diz que o agente caiu, que o CRONOS põe outro no lugar e que o dono não precisa fazer nada (e não \"está travado\")",
+             "caiu" in frase_do_vigia and "O CRONOS põe outro no lugar" in frase_do_vigia and "não precisa fazer nada" in frase_do_vigia
+             and "pedido-94" in frase_do_vigia and "front-3" in frase_do_vigia and "está travado" not in frase_do_vigia, frase_do_vigia)
+        caso("o vigia, sem nenhum CRONOS vivo para pôr outro no lugar, segue chamando o dono: abrir a conversa e pedir ao ATLAS",
+             len(dois_do_mesmo_papel["avisos"]) == 1 and "sem nenhum CRONOS vivo" in dois_do_mesmo_papel["avisos"][0]
+             and "Abra a conversa e peça ao ATLAS" in dois_do_mesmo_papel["avisos"][0], repr(dois_do_mesmo_papel["avisos"]))
+
+        # O sinal de vida da caixa do produto (12/12): um comando longo rodando pela caixa não escreve nada no quadro; o sinal diz que o time espera.
+        caixa = carregar(ganchos, "caixa_do_produto", "caixa-do-produto.py")
+        caso("a caixa do produto tem o sinal de vida (SinalDeVida)", hasattr(caixa, "SinalDeVida"))
+        fonte_da_caixa = (ganchos / "caixa-do-produto.py").read_text(encoding="utf-8")
+        caso("a caixa deixa o sinal nos dois jeitos de rodar um comando (a caixa do Linux e a do Mac)",
+             len(re.findall(r"with SinalDeVida\(principal\):\n\s+codigo = subprocess\.run", fonte_da_caixa)) == 2)
+
+        def produto_da_caixa(nome: str, quadros: dict) -> Path:
+            """Um produto de mentira só com quadros (nome -> texto do quadro.md; None = a pasta vazia, como as `camada-N` que o instalador cria)."""
+            mini = base / nome
+            for pasta, texto in quadros.items():
+                (mini / ".delta-11" / "quadro" / pasta).mkdir(parents=True)
+                if texto is not None:
+                    escrever(mini / ".delta-11" / "quadro" / pasta / "abertura.md", f"# Abertura de {pasta}\n")
+                    escrever(mini / ".delta-11" / "quadro" / pasta / "quadro.md", texto)
+            return mini
+
+        def sinais_de(mini: Path) -> list:
+            pasta = mini / ".delta-11" / "esteira" / "rodando"
+            return sorted(a.name for a in pasta.glob("*")) if pasta.is_dir() else []
+
+        if hasattr(caixa, "SinalDeVida"):
+            inicio_deste = motor.gaveta_do_sistema().inicio_do_processo(os.getpid())
+            com_um_aberto = produto_da_caixa("produto-caixa-1", {"camada-7": "# Quadro\n\nSituação: selada\n", "camada-8": "# Quadro\n\nSituação: trabalhando\n"})
+            with caixa.SinalDeVida(com_um_aberto):
+                durante = sinais_de(com_um_aberto)
+                conteudo = (com_um_aberto / ".delta-11" / "esteira" / "rodando" / f"caixa-{os.getpid()}").read_text(encoding="utf-8").splitlines() if durante else []
+                lidas = reg.esteiras_rodando(com_um_aberto)
+            caso("durante o comando, a caixa deixa .delta-11/esteira/rodando/caixa-<pid>: na 1ª linha o quadro aberto (não o selado), na 2ª a hora de início do processo",
+                 durante == [f"caixa-{os.getpid()}"] and conteudo == ["camada-8", inicio_deste], repr((durante, conteudo)))
+            caso("o motor lê o sinal da caixa: esteiras_rodando devolve aquele quadro", lidas == [(["caixa"], ["camada-8"])], repr(lidas))
+            caso("e o sinal some depois do comando (esteiras_rodando volta a vazio)", sinais_de(com_um_aberto) == [] and reg.esteiras_rodando(com_um_aberto) == [])
+            try:
+                with caixa.SinalDeVida(com_um_aberto):
+                    raise RuntimeError("o comando falhou")
+            except RuntimeError:
+                pass
+            caso("o comando que falha também apaga o sinal", sinais_de(com_um_aberto) == [], repr(sinais_de(com_um_aberto)))
+            os.environ["DELTA11_PELA_ESTEIRA"] = "1"
+            try:
+                with caixa.SinalDeVida(com_um_aberto):
+                    pela_esteira = sinais_de(com_um_aberto)
+            finally:
+                del os.environ["DELTA11_PELA_ESTEIRA"]
+            caso("chamada pela esteira (DELTA11_PELA_ESTEIRA=1), a caixa não deixa sinal: a esteira já deixa o dela", pela_esteira == [], repr(pela_esteira))
+            todos_fechados = produto_da_caixa("produto-caixa-2", {"camada-7": "# Quadro\n\nSituação: selada\n", "camada-8": "# Quadro\n\nSituação: encerrado\n",
+                                                                  "pedido-1": "# Quadro\n\nSituação: feito (pedido)\n", "pedido-2": "# Quadro\n\nSituação: parada (o Parar do dono)\n"})
+            sem_quadro = base / "produto-caixa-3"
+            sem_quadro.mkdir()
+            with caixa.SinalDeVida(todos_fechados), caixa.SinalDeVida(sem_quadro):
+                sem_aberto = sinais_de(todos_fechados) + sinais_de(sem_quadro)
+            caso("sem nenhum quadro aberto (todos selados, encerrados, feitos ou parados, ou nenhum quadro), a caixa não deixa sinal", sem_aberto == [], repr(sem_aberto))
+            com_pasta_vazia = produto_da_caixa("produto-caixa-4", {"camada-5": None, "camada-8": "# Quadro\n\nSituação: trabalhando\n"})
+            so_pasta_vazia = produto_da_caixa("produto-caixa-5", {"camada-5": None, "camada-6": None})
+            with caixa.SinalDeVida(com_pasta_vazia), caixa.SinalDeVida(so_pasta_vazia):
+                citados = [(a.read_text(encoding="utf-8").splitlines() or [""])[0].split() for a in (com_pasta_vazia / ".delta-11/esteira/rodando").glob("caixa-*")]
+                so_vazia = sinais_de(so_pasta_vazia)
+            abertos_pelo_motor = [q for q in ("camada-5", "camada-8") if reg.quadro_aberto(com_pasta_vazia, q)]
+            caso("a caixa conta como aberto o mesmo que o motor: uma pasta de quadro vazia (sem abertura.md nem quadro.md, como as camada-N que o instalador cria) não conta",
+                 citados == [abertos_pelo_motor] and so_vazia == [], repr((citados, abertos_pelo_motor, so_vazia)))
+
+            # O sinal da caixa vale para quem espera: o trabalho do quadro não é "parado no meio", e a linha do CRONOS não é "travada".
+            esperando = produto_da_caixa("produto-caixa-6", {"camada-8": "# Quadro\n\nSituação: trabalhando\n"})
+            for nome_da_linha in ("cronos-1.md", "back-1.md"):
+                linha = esperando / ".delta-11" / "quadro" / "camada-8" / "linhas" / nome_da_linha
+                escrever(linha, f"# Linha de {linha.stem}\n\nSituação: trabalhando\n")
+                os.utime(linha, (time.time() - TRES_HORAS, time.time() - TRES_HORAS))
+            os.utime(esperando / ".delta-11" / "quadro" / "camada-8" / "quadro.md", (time.time() - TRES_HORAS, time.time() - TRES_HORAS))
+            cronos_8 = cronos_de("camada-8")
+            antes_da_caixa = (reg.parados_no_meio(esperando), reg.travados(cronos_8, esperando))
+            with caixa.SinalDeVida(esperando):
+                parados_durante, travados_durante = reg.parados_no_meio(esperando), reg.travados(cronos_8, esperando)
+                se_mexe = reg.quadro_se_mexe(cronos_8, esperando)
+            caso("controle: sem a caixa rodando, o quadro parado há horas é trabalho parado e a linha do CRONOS é travada",
+                 len(antes_da_caixa[0]) == 1 and "sem nenhum CRONOS vivo" in antes_da_caixa[0][0] and "camada-8/linhas/cronos-1.md" in antes_da_caixa[1], repr(antes_da_caixa))
+            caso("com o sinal caixa-<pid> de um processo vivo citando o quadro: nenhum trabalho parado no meio, a linha do CRONOS não é travada e o quadro se mexe",
+                 parados_durante == [] and "camada-8/linhas/cronos-1.md" not in travados_durante and se_mexe, repr((parados_durante, travados_durante, se_mexe)))
+            caso("controle: sem a caixa rodando, a linha do BACK parada há horas também é travada", "camada-8/linhas/back-1.md" in antes_da_caixa[1], repr(antes_da_caixa))
+            caso("com a caixa rodando um comando longo no quadro, a linha de quem espera o comando (o BACK) não conta como caída, no vigia nem no painel",
+                 travados_durante == [] and reg.roda_por_ela(esperando / ".delta-11/quadro/camada-8/linhas/back-1.md", [(["caixa"], ["camada-8"])])
+                 and not reg.roda_por_ela(esperando / ".delta-11/quadro/camada-8/linhas/back-1.md", [(["caixa"], ["camada-9"])])
+                 and reg.roda_por_ela(esperando / ".delta-11/quadro/camada-8/linhas/back-1.md", [(["back"], [])]), repr(travados_durante))
+
+
+        # Rodando um comando de verdade pela caixa (onde a caixa do computador deixa: dentro de outra caixa ou sem a do Linux, ela recusa e isto não vale).
+        montar_quadro("pedido-97", "# Quadro\n\nSituação: trabalhando\n", {})
+        escrever(raiz / ".claude" / "settings.json", "{}")  # a caixa lê daqui os caches que o programa de agentes libera
+        feito_na_caixa = subprocess.run([sys.executable, "-I", "-B", str(ganchos / "caixa-do-produto.py"), "/bin/sh", "-c",
+                                         "ls .delta-11/esteira/rodando; head -n 1 .delta-11/esteira/rodando/caixa-*"],
+                                        cwd=raiz, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120)
+        if feito_na_caixa.returncode == 0:
+            caso("rodando um comando de verdade pela caixa: o sinal existe durante, cita o quadro aberto, e some quando o comando acaba",
+                 "caixa-" in feito_na_caixa.stdout and "pedido-97" in feito_na_caixa.stdout
+                 and not list((raiz / ".delta-11" / "esteira" / "rodando").glob("caixa-*")), feito_na_caixa.stdout + feito_na_caixa.stderr)
+        elif not (feito_na_caixa.returncode == 2 and feito_na_caixa.stderr.startswith("caixa do produto:")):
+            caso("rodando um comando de verdade pela caixa: o comando roda", False, feito_na_caixa.stdout + feito_na_caixa.stderr)
+        shutil.rmtree(quadro / "pedido-97", ignore_errors=True)
+        (raiz / ".claude" / "settings.json").unlink(missing_ok=True)
+
+        # Painel e vigia contam o "parado há quanto tempo" pela mesma conta: o Mac dormindo não conta, e a esteira rodando é sinal de quem a roda.
+        sono_de_antes = reg.SONO.read_text(encoding="utf-8") if reg.SONO.is_file() else None
+
+        def mac_dormiu(horas: float) -> None:
+            """Finge um Mac que dormiu `horas` das últimas 10: um trecho acordado de 10 horas atrás, e o relógio que para no sono já `horas` atrás do da parede."""
+            reg.SONO.parent.mkdir(parents=True, exist_ok=True)
+            reg.SONO.write_text(json.dumps([[time.time() - DEZ_HORAS + 10, reg.deslocamento() - horas * 3600, reg.ligado_em(), reg.acordado_agora()]]), encoding="utf-8")
+
+        def mac_acordado() -> None:
+            if sono_de_antes is None:
+                reg.SONO.unlink(missing_ok=True)
+            else:
+                reg.SONO.write_text(sono_de_antes, encoding="utf-8")
+
+        def painel_diz(nome: str, linha_texto: str) -> dict:
+            pasta = quadro / nome
+            vigia.painel.gravar(raiz)
+            kanban = ler_js("kanban-data.js", "KANBAN_DATA")
+            return {"sem_sinal": vigia.painel.sem_sinal(pasta / "linhas" / linha_texto, True),
+                    "travados": reg.travados(cronos_de(nome), raiz),
+                    "bloqueadas": [t["id"] for t in kanban["bloqueado"]], "fazendo": [t["id"] for t in kanban["fazendo"]]}
+
+        montar_quadro("pedido-98", "# Quadro\n\nSituação: trabalhando\n", {"back-1.md": DEZ_HORAS})
+        try:
+            mac_dormiu(9.9)
+            dormiu = painel_diz("pedido-98", "back-1.md")
+            alerta_dormido = vigia.painel.alertas({f"travado:pedido-98/linhas/back-1.md:{int(time.time() - DEZ_HORAS)}": "x"}, time.time())
+        finally:
+            mac_acordado()
+        acordado = painel_diz("pedido-98", "back-1.md")
+        alerta_acordado = vigia.painel.alertas({f"travado:pedido-98/linhas/back-1.md:{int(time.time() - DEZ_HORAS)}": "x"}, time.time())
+        shutil.rmtree(quadro / "pedido-98", ignore_errors=True)
+        caso("controle: com o Mac acordado as 10 horas, a linha parada é travada no painel e no vigia (a mesma resposta)",
+             acordado["sem_sinal"] and acordado["travados"] == ["pedido-98/linhas/back-1.md"] and acordado["bloqueadas"] == ["back-1"], repr(acordado))
+        caso("a linha trabalhando com 10 horas, num Mac que dormiu quase todo o tempo: o painel não a dá por travada (como o vigia), e segue fazendo",
+             not dormiu["sem_sinal"] and dormiu["travados"] == [] and dormiu["bloqueadas"] == [] and dormiu["fazendo"] == ["back-1"], repr(dormiu))
+        caso("o alerta de travado conta o silêncio com o Mac acordado: depois de uma noite de sono não diz 10 horas",
+             alerta_dormido[0]["silencio_min"] < 90 and alerta_acordado[0]["silencio_min"] >= 590, repr((alerta_dormido, alerta_acordado)))
+        montar_quadro("pedido-99", "# Quadro\n\nSituação: trabalhando\n", {"front-1.md": TRES_HORAS})
+        sinal_da_esteira = raiz / ".delta-11" / "esteira" / "rodando" / f"front-{os.getpid()}"
+        escrever(sinal_da_esteira, "pedido-99\n" + motor.gaveta_do_sistema().inicio_do_processo(os.getpid()) + "\n")
+        try:
+            com_esteira = painel_diz("pedido-99", "front-1.md")
+        finally:
+            sinal_da_esteira.unlink(missing_ok=True)
+        sem_esteira = painel_diz("pedido-99", "front-1.md")
+        shutil.rmtree(quadro / "pedido-99", ignore_errors=True)
+        caso("a esteira rodando pelo papel da linha é sinal dele: o painel não o dá por caído (como o vigia); sem a esteira, dá",
+             not com_esteira["sem_sinal"] and com_esteira["travados"] == [] and com_esteira["bloqueadas"] == [] and com_esteira["fazendo"] == ["front-1"]
+             and sem_esteira["sem_sinal"] and sem_esteira["travados"] == ["pedido-99/linhas/front-1.md"], repr((com_esteira, sem_esteira)))
+        vigia.painel.gravar(raiz)
+
         especificacao = importlib.util.spec_from_file_location("instalar", MOTOR / "ferramentas" / "instalar.py")
         instalar = importlib.util.module_from_spec(especificacao)
         especificacao.loader.exec_module(instalar)
@@ -407,6 +727,18 @@ def main() -> int:
         caso("a carga ao nascer é o primeiro pedido inteiro", atlas and atlas[0]["carga_ao_nascer"] == 1010, json.dumps(gasto))
         caso("o gasto sai pelo preço de tabela do modelo (Sonnet e Opus)", gasto.get("por_papel", {}).get("atlas", {}).get("gasto") == round((10 * 2 + 1000 * 4 + 100 * 10) / 1e6, 2)
              and gasto.get("partidas") == 2 and "cronos" in gasto.get("por_papel", {}), json.dumps(gasto))
+        rodar()
+        medidas_do_painel = ler_js("medidas-data.js", "D11_MEDIDAS")
+        do_gasto = medidas_do_painel.get("gasto", {})
+        por_papel = {linha["papel"]: linha for linha in do_gasto.get("por_papel", [])}
+        caso("o painel recebe o gasto total, o gasto por papel e a carga ao nascer, pela mesma conta das medidas",
+             do_gasto.get("informado") is True and do_gasto.get("total") == gasto["gasto_total"] and do_gasto.get("partidas") == gasto["partidas"]
+             and por_papel.get("atlas", {}).get("maior_carga_ao_nascer") == 1010 and por_papel.get("leitor-do-teste", {}).get("sem_preco") is True
+             and por_papel.get("cronos", {}).get("gasto") == gasto["por_papel"]["cronos"]["gasto"], json.dumps(medidas_do_painel, ensure_ascii=False))
+        caso("o painel mostra o maior gasto primeiro", [l["gasto"] for l in do_gasto.get("por_papel", [])] == sorted((l["gasto"] for l in do_gasto.get("por_papel", [])), reverse=True))
+        antes_das_medidas = (pasta_do_painel / "medidas-data.js").read_text(encoding="utf-8")
+        vigia.painel.gravar(raiz)
+        caso("o aviso de abertura não mede de novo: as medidas de antes ficam", (pasta_do_painel / "medidas-data.js").read_text(encoding="utf-8") == antes_das_medidas)
         escrever(raiz / "app" / "novo.py", "um dois tres\n")
         tocado = base / "fsmonitor-rodou"
         escrever(base / "fsmonitor.sh", f"#!/bin/sh\ntouch {tocado}\n")
@@ -452,7 +784,7 @@ def main() -> int:
         print(f"FALHOU — {len(FALHAS)} caso(s):")
         print("\n".join("  - " + f for f in FALHAS))
         return 1
-    print("OK — o vigia de fora, o painel, a página de estado e as medidas passaram em todos os casos.")
+    print("OK — o vigia de fora, o painel (com o gasto e o peso) e as medidas passaram em todos os casos.")
     return 0
 
 

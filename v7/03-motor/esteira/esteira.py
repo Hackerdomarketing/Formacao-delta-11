@@ -49,14 +49,15 @@ CAIXA = ".claude/hooks/delta-11/caixa-do-produto.py"
 MAPA = ".claude/hooks/delta-11/lugares.json"
 COMANDOS = "esteira-comandos.txt"
 CHAVES = ("instalar", "montar", "testar", "testes", "vermelho", "publicar", "fluxo-principal", "ambiente", "app", "atalho", "padronizar", "conferir-tipos", "capturas", "sistemas")
-REPETIVEIS = ("ambiente", "padronizar")  # uma linha por lugar; uma linha por padronizador
+REPETIVEIS = ("ambiente", "padronizar", "conferir-tipos")  # uma linha por lugar; uma linha por padronizador; uma por conferidor de tipos (12/12: a
+# parte de cobrança em Deno tem o conferidor dela, e juntar dois com `&&` não roda igual no PowerShell)
 # Mudar um destes (ou tirar um padrão de `testes:`) pode apagar ou desligar testes na cópia: pede o aval.
 COMANDOS_QUE_PEDEM_AVAL = ("instalar", "montar", "testar", "vermelho", "fluxo-principal", "conferir-tipos", "capturas")
 FORMATO = ("o formato de esteira-comandos.txt (na raiz, do BACK; uma linha por comando): `instalar: <comando>` e "
            "`montar: <comando>` (opcionais), `testar: <comando que roda todos os testes>`, `testes: <padrões dos arquivos de teste, ex.: tests/ *.test.js>`, "
            "e opcionais `vermelho: <comando que roda os testes com o sentinela, o teste que só falha com $DELTA11_VERMELHO, dizendo-a>`, "
            "`publicar: <comando>`, `fluxo-principal: <comando>`, `ambiente: <onde o app grava no Mac do dono>` (uma por lugar), "
-           "`app: <nome do app de Mac>` e `atalho: <a combinação global dele>`, `padronizar: <o padronizador da base, no modo que conserta sozinho; a esteira põe os arquivos entregues no fim>` (um por linha) e `conferir-tipos: <o conferidor de tipos da base>` (os dois vêm do cardápio, campo `padrao`), e `capturas: <o teste que clica o fluxo e tira as fotos das telas em test-results/capturas/>` (numa porta livre que a esteira dá em $PORTA_DAS_CAPTURAS), e `sistemas: <para quais sistemas é o produto: linux, mac, windows, um ou mais>` (obrigatória); `#` começa um comentário")
+           "`app: <nome do app de Mac>` e `atalho: <a combinação global dele>`, `padronizar: <o padronizador da base, no modo que conserta sozinho; a esteira põe os arquivos entregues no fim>` (um por linha) e `conferir-tipos: <um conferidor de tipos por linha: o da base e o de cada outra parte de código, como a de Deno>` (os dois vêm do cardápio, campo `padrao`), e `capturas: <o teste que clica o fluxo e tira as fotos das telas em test-results/capturas/>` (numa porta livre que a esteira dá em $PORTA_DAS_CAPTURAS), e `sistemas: <para quais sistemas é o produto: linux, mac, windows, um ou mais>` (obrigatória); `#` começa um comentário")
 # `sistemas:` (05/12): para quais sistemas o produto é feito; o teste do GitHub roda uma máquina de cada. Obrigatória: sem ela, a esteira
 # recusa (não fica como anotação que se esquece). Tirar um sistema pede o aval; pôr um, não.
 MAQUINAS_DO_GITHUB = {"linux": "ubuntu-latest", "mac": "macos-latest", "windows": "windows-latest"}
@@ -139,6 +140,44 @@ class Recusa(Exception):
 
 class Pronto(Exception):
     pass
+
+
+class SoMostrou(Exception):
+    """Um comando que só mostra (o `--impressao`): nada entrou, e o relato dele não conta como entrega."""
+
+
+JUNTANDO = None  # enquanto é uma lista, as conferências que não dependem umas das outras anotam aqui em vez de recusar (12/12)
+
+
+def anotar(motivo):
+    """Uma recusa que não impede as outras conferências: durante a juntada, vai para a lista; fora dela, recusa já."""
+    if JUNTANDO is None:
+        recusar(motivo)
+    JUNTANDO.append(" ".join(str(motivo).split())[:600])
+
+
+def juntar(*conferencias):
+    """Roda conferências que não dependem umas das outras e devolve todos os problemas, não só o primeiro (12/12: uma entrega levou 3 recusas
+    em 2 minutos, cada uma mostrando só o problema seguinte). Uma que não consegue seguir (recusa direto) conta como um problema."""
+    global JUNTANDO
+    JUNTANDO = []
+    try:
+        for conferencia in conferencias:
+            try:
+                conferencia()
+            except Recusa as recusa:
+                JUNTANDO.append(str(recusa))
+        return [m for i, m in enumerate(JUNTANDO) if m not in JUNTANDO[:i]]
+    finally:
+        JUNTANDO = None
+
+
+def recusar_todos(problemas):
+    if len(problemas) == 1:
+        recusar(problemas[0], 1600)
+    # As linhas do aval vão inteiras (o agente as copia): o limite cresce com a quantidade de problemas, sem cortar o último
+    recusar("%d problemas nesta entrega, todos de uma vez: %s" % (len(problemas), " | ".join("(%d) %s" % (i, m) for i, m in enumerate(problemas, 1))),
+            max(4000, sum(len(m) for m in problemas) + 60 * len(problemas)))
 
 
 def recusar(motivo, limite=400):
@@ -434,17 +473,19 @@ def pedir_revisao(nomes, arquivos, versao, abertas=()):
     return relativo
 
 
-MARCA_DE_DEVOLUCAO = re.compile(r"^\W*devolver para correção[\s*_]*:(.*)$", re.I)
+MARCA_DE_DEVOLUCAO = re.compile(r"^\W*devolver para corre[cç][aã]o[\s*_]*:(.*)$", re.I)  # a mesma forma que a conferência conta
 
 
-def arquivo_devolvido(resto, arquivos):
-    """O arquivo que uma linha `Devolver para correção:` cita, também com o motivo depois do nome (`src/a.ts (achado 1: ...)`) ou entre
-    crases; None se não é um destes arquivos (08/12: com o motivo depois do nome, a devolução não contava e nem barrava a entrega)."""
-    texto = resto.strip().lstrip("*_` ")
+def arquivos_devolvidos(resto, arquivos):
+    """Os arquivos que uma linha `Devolver para correção:` cita, um ou vários (`src/a.ts, src/b.ts`), também com o motivo depois do nome
+    (`src/a.ts (achado 1: ...)`) ou entre crases (08/12: com o motivo depois do nome, a devolução não contava; 12/12: com dois nomes na
+    linha, só o primeiro barrava)."""
+    citados = []
     for arquivo in sorted(arquivos, key=len, reverse=True):
-        if re.match(re.escape(arquivo) + r"`?(?:$|[\s,;:.)(—–-])", texto):
-            return arquivo
-    return None
+        if re.search(r"(?:^|[\s,;(*_`])" + re.escape(arquivo) + r"`?(?=$|[\s,;:.)(*_`—–-])", resto.strip()):
+            if not any(arquivo in maior for maior in citados):  # `a.ts` dentro de `src/a.ts` não é outro arquivo
+                citados.append(arquivo)
+    return citados
 
 
 def devolucoes_de_pe(arquivos, versao):
@@ -460,11 +501,12 @@ def devolucoes_de_pe(arquivos, versao):
             texto = ficha.read_text(encoding="utf-8", errors="replace")
             for linha in texto.splitlines():
                 marca = MARCA_DE_DEVOLUCAO.match(linha.strip())
-                arquivo = arquivo_devolvido(marca[1], arquivos) if marca else None
-                if arquivo:
+                for arquivo in arquivos_devolvidos(marca[1], arquivos) if marca else []:
                     devolucoes.append((ficha.name, arquivo))
             if re.search(r"^\W*versão aprovada:[ \t]*" + re.escape(versao) + r"[ \t]*$", texto, re.I | re.M):
-                conferidas.update(re.findall(r"^\W*Correção conferida: (\S+) " + re.escape(versao) + r" (.+?)\s*$", texto, re.M))
+                # 12/12: com um texto depois do nome (`... src/a.ts (era o achado 2)`), a devolução nunca fechava; o nome pode ter espaço
+                for linha, resto in re.findall(r"^\W*Corre[cç][aã]o conferida:\s*(\S+)\s+" + re.escape(versao) + r"\s+(.+?)\s*$", texto, re.M | re.I):
+                    conferidas.update((linha.strip("`"), arquivo) for arquivo in arquivos_devolvidos(resto, arquivos))
         abertas += [d for d in devolucoes if d not in conferidas and d not in abertas]
     return abertas
 
@@ -539,15 +581,15 @@ def conferir_arquivos(arquivos, fonte, head):
     for a in arquivos:
         na_pasta = os.path.lexists(os.path.join(fonte, a))
         if not na_pasta and git("cat-file", "-e", "%s:%s" % (head, a))[0] != 0:
-            recusar("%s não existe na pasta nem no último commit (para apagar, entregue um arquivo que já entrou)" % a)
+            anotar("%s não existe na pasta nem no último commit (para apagar, entregue um arquivo que já entrou)" % a)
         partes = a.split("/")
         for k in range(1, len(partes) + 1):
             trecho = "/".join(partes[:k])
             real = existentes.get(trecho.lower())
             if real is not None and real != trecho:
-                recusar("%s tem a grafia de %s com outras maiúsculas (o disco do Mac não as diferencia): use %s" % (a, real, real))
+                anotar("%s tem a grafia de %s com outras maiúsculas (o disco do Mac não as diferencia): use %s" % (a, real, real))
         if na_pasta and git("check-ignore", "-q", "--", a, cwd=fonte)[0] == 0:
-            recusar("%s fica fora do git pelo .gitignore: o que a montagem gera não se entrega" % a)
+            anotar("%s fica fora do git pelo .gitignore: o que a montagem gera não se entrega" % a)
 
 
 def conferir_donos(nomes, arquivos, fonte, parar, dependencias=()):
@@ -558,45 +600,50 @@ def conferir_donos(nomes, arquivos, fonte, parar, dependencias=()):
     scout = nomes == ["scout"]
     if "scout" in nomes and not scout:
         recusar("o SCOUT entrega sozinho, nunca numa entrega conjunta")
+    ja_recusados = set()  # na juntada, o arquivo recusado aqui não ganha um segundo motivo (o do território) mais abaixo
     for a in arquivos:
         baixo = a.lower()
         if baixo.startswith(".delta-11/alarmes/"):
             if not scout:
-                recusar("só o SCOUT entrega em .delta-11/alarmes/ (%s)" % a)
+                anotar("só o SCOUT entrega em .delta-11/alarmes/ (%s)" % a)
+                ja_recusados.add(a)
             continue
         if do_motor(a):
-            recusar("%s é do motor do Delta-11 (o instalador o põe e o troca): nenhuma entrega o muda" % a)
+            anotar("%s é do motor do Delta-11 (o instalador o põe e o troca): nenhuma entrega o muda" % a)
+            ja_recusados.add(a)
         if baixo == ".gitignore" and not set(nomes) & {"back", "scout"} and enderecos() is not None:
-            recusar(".gitignore é do BACK (e do SCOUT); sem enderecos.txt, de qualquer Construtor")
+            anotar(".gitignore é do BACK (e do SCOUT); sem enderecos.txt, de qualquer Construtor")
     tabela = enderecos()
     if tabela is None:
         lista = Path(RAIZ, ".delta-11/regras/estrutura.txt")
         caminhos = lista.read_text(encoding="utf-8").splitlines() if lista.is_file() else []
         declarados = [c.strip() for c in caminhos if c.strip() and not c.lstrip().startswith("#")]
         for a in arquivos:
-            if a in {".gitignore", "esteira-comandos.txt"} or a.lower().startswith(".delta-11/alarmes/"):
+            if a in {".gitignore", "esteira-comandos.txt"} or a.lower().startswith(".delta-11/alarmes/") or a in ja_recusados:
                 continue
             if git("cat-file", "-e", "HEAD:" + a)[0] == 0:
                 continue
             if not any(a.startswith(c) if c.endswith("/") else a == c for c in declarados):
-                recusar("%s sem endereço declarado: peça ao CRONOS para registrar o caminho em estrutura.txt" % a)
+                anotar("%s sem endereço declarado: peça ao CRONOS para registrar o caminho em estrutura.txt" % a)
     if scout:
         return
     apaga_no_parar = parar and "back" in nomes
     por_dono = {}
     for a in arquivos:
-        if a in dependencias or (apaga_no_parar and not os.path.lexists(os.path.join(fonte, a))):
+        if a in dependencias or a in ja_recusados or (apaga_no_parar and not os.path.lexists(os.path.join(fonte, a))):
             continue  # a dependência da candidata; no Parar, o BACK apaga em qualquer território
         if tabela is None:
             continue
         dono = dono_de(a, tabela)
         if dono is None:
             if a not in {".gitignore", "esteira-comandos.txt"} and git("cat-file", "-e", "HEAD:" + a)[0] != 0:
-                recusar("%s sem endereço declarado: peça ao CRONOS a definição do território antes de entregar" % a)
+                anotar("%s sem endereço declarado: peça ao CRONOS a definição do território antes de entregar" % a)
+                continue
             dono = "back"  # compatibilidade com arquivos já gravados antes da declaração de territórios
         if dono not in nomes:
-            recusar("%s é do território de %s, não de %s (.delta-11/regras/enderecos.txt): só entra o arquivo de quem entrega, "
-                    "ou de um nome da entrega conjunta que o listou em `Entrego junto:`" % (a, dono, ",".join(nomes)))
+            anotar("%s é do território de %s, não de %s (.delta-11/regras/enderecos.txt): só entra o arquivo de quem entrega, "
+                   "ou de um nome da entrega conjunta que o listou em `Entrego junto:`" % (a, dono, ",".join(nomes)))
+            continue
         por_dono.setdefault(dono, []).append(a)
     if len(nomes) > 1:
         entregues = set(arquivos)
@@ -604,8 +651,8 @@ def conferir_donos(nomes, arquivos, fonte, parar, dependencias=()):
             lista = listados(n, "entrego junto")
             faltam = [a for a in por_dono.get(n, []) if a not in lista]
             if faltam or not lista & entregues:
-                recusar("entrega conjunta: falta, na linha de %s numa camada aberta, `Entrego junto:` com %s"
-                        % (n, ", ".join(faltam) if faltam else "os arquivos dele nesta entrega"))
+                anotar("entrega conjunta: falta, na linha de %s numa camada aberta, `Entrego junto:` com %s"
+                       % (n, ", ".join(faltam) if faltam else "os arquivos dele nesta entrega"))
 
 
 def embrulha_em_documentacao(postas, linhas_novas):
@@ -671,6 +718,31 @@ def avais(nomes=()):
             if len(partes) >= 2:
                 pares.add((posixpath.normpath(partes[0]), partes[1].rstrip(".,;:")))
     return pares
+
+
+def comando_impressao(arquivos):
+    """`sh esteira <seu-nome> --impressao <teste>`: a linha do aval de um teste mudado, antes de entregar, e a diferença em `.rascunho/` para
+    quem dá o aval (12/12: a impressão só aparecia na recusa, e toda mudança num teste levava uma recusa de propósito)."""
+    if not arquivos:
+        recusar("uso: sh esteira <seu-nome> --impressao <os testes que você mudou>")
+    head, mostradas = head_atual(), 0
+    arquivos = [caminho_limpo(a) for a in arquivos]
+    padronizar(RAIZ, arquivos)  # como na entrega: o padronizador mexe no arquivo, e o aval vale só para o conteúdo exato que entra
+    for arquivo in arquivos:
+        caminho = os.path.join(RAIZ, arquivo)
+        if os.path.isdir(caminho) and not os.path.islink(caminho):
+            dizer("%s é uma pasta: diga os arquivos de teste, um por um" % arquivo)
+            continue
+        novo = open(caminho, "rb").read() if os.path.isfile(caminho) and not os.path.islink(caminho) else None
+        velho = conteudo_no(head, arquivo) if git("cat-file", "-t", "%s:%s" % (head, arquivo))[1].strip() == "blob" else None
+        if novo is None and velho is None:
+            dizer("%s não existe na pasta nem no último commit: confira o nome" % arquivo)
+        elif novo == velho:
+            dizer("%s: igual ao último commit, não pede aval" % arquivo)
+        else:
+            mostradas += 1
+            dizer("Aval: %s %s   (a diferença: %s)" % (arquivo, impressao(novo), diferenca_para_o_aval(arquivo, velho, novo)))
+    raise SoMostrou("a linha do aval está acima" if mostradas else "nenhum destes arquivos pede aval")
 
 
 def com_o_aval(avalizados, arquivo, dados):
@@ -841,13 +913,15 @@ def na_caixa(copia, comando, env, no_ambiente_do_dono=False):
     # (08/12: com `--raiz <pasta principal>`, a caixa recusava, e o padronizar nunca rodou num produto inteiro).
     na_principal = os.path.realpath(copia) == os.path.realpath(RAIZ)
     opcoes = ([] if na_principal else ["--raiz", copia]) + (["--com-ambiente"] if no_ambiente_do_dono else [])
+    env = dict(env, DELTA11_PELA_ESTEIRA="1")  # a esteira já deixa o sinal de vida dela: a caixa não deixa outro
     return rodar(["python3", "-I", "-B", CAIXA, *opcoes, "sh", "-c", comando], cwd=RAIZ, env=env,
                  ver="python3 -I -B %s %s sh -c '%s'" % (CAIXA, " ".join(opcoes), comando))
 
 
-def montar_e_testar(copia, comandos):
+def montar_e_testar(copia, comandos, so_montar=False):
     """4 do contrato: instala as dependências que a cópia declara, monta e roda todos os testes, pela caixa do produto. Sem
-    `publicar:`, o teste do fluxo principal roda aqui também, como mais um teste (com `publicar:`, roda no publicado)."""
+    `publicar:`, o teste do fluxo principal roda aqui também, como mais um teste (com `publicar:`, roda no publicado). `so_montar`: os testes
+    desta mesma versão do código já passaram; só instala e monta (a publicação precisa do que a montagem gera)."""
     livre, minimo = shutil.disk_usage(copia).free, espaco_livre_min()
     if livre < minimo:
         recusar("o Mac está sem espaço para montar (%.1f GB livres; o mínimo, `espaco_livre_min`, é %g GB): nada entrou. Escreva na sua linha "
@@ -858,8 +932,13 @@ def montar_e_testar(copia, comandos):
               ("capturas", "o teste das telas falhou (o clique, a marca data-tela, um erro da página, um texto que tem de aparecer, o toque ou o Tab)")]
     if not comandos.get("publicar"):
         etapas.append(("fluxo-principal", "o teste do fluxo principal falhou"))
-    for chave, falha in etapas:
-        comando = comandos.get(chave)
+    if so_montar:
+        if not comandos.get("publicar"):
+            return
+        etapas = [e for e in etapas if e[0] in ("instalar", "montar")]
+    etapas = [(chave, falha, um) for chave, falha in etapas
+              for um in (comandos.get(chave) if isinstance(comandos.get(chave), list) else [comandos.get(chave)])]
+    for chave, falha, comando in etapas:
         if not comando:
             continue
         dizer("%s, na cópia limpa e pela caixa do produto: %s" % (chave, comando))
@@ -867,6 +946,18 @@ def montar_e_testar(copia, comandos):
         if chave == "capturas":
             shutil.rmtree(os.path.join(copia, "test-results", "capturas"), ignore_errors=True)
         codigo, saida = na_caixa(copia, comando, env)
+        if codigo != 0 and chave in REPETE_SE_ESTOUROU_O_TEMPO and ESTOUROU_O_TEMPO.search(saida):
+            # Decisão do dono (12/12): a falha só por tempo estourado ganha uma segunda tentativa. Com vários agentes na mesma máquina, o teste
+            # demora e estoura o prazo sem defeito nenhum (9 das 12 falhas de um dia); o defeito de verdade falha de novo e recusa como sempre.
+            primeira = ESTOUROU_O_TEMPO.search(saida).group(0)
+            dizer("%s estourou o tempo (%s): rodo mais uma vez antes de recusar" % (chave, " ".join(primeira.split())[:80]))
+            if chave == "capturas":
+                shutil.rmtree(os.path.join(copia, "test-results", "capturas"), ignore_errors=True)
+                env = dict(env, PORTA_DAS_CAPTURAS=str(porta_livre()))
+            codigo, saida = na_caixa(copia, comando, env)
+            if codigo == 0:
+                dizer("ALERTA: teste instável: `%s` estourou o tempo na primeira vez e passou na segunda, sem o código mudar. A entrega segue; avise o "
+                      "CRONOS na sua linha (`PARA CRONOS:`) para o SHIELD firmar esse teste: esperar pelo estado, não pelo relógio" % chave)
         if codigo != 0:  # a causa antes do comando: o resumo curto corta o fim
             achado = re.search(r"^\s*Error:\s*(\S.*)$", saida, re.M) if chave == "capturas" else None  # o teste das telas diz a causa no primeiro `Error:`
             if chave == "capturas" and os.name == "nt":  # o navegador das fotos ainda sem prova num Windows: lá, só avisa (a conferência dá INFORMA)
@@ -877,6 +968,61 @@ def montar_e_testar(copia, comandos):
             recusar("%s: %s (%s: %s)" % (falha, achado.group(1)[:300] if achado else ultima_linha(saida), chave, comando[:80]))
         if chave == "testar" and comandos.get("vermelho"):
             conferir_o_vermelho(copia, comandos["vermelho"])
+
+
+# O que os programas de teste dizem quando o prazo estoura (Playwright, Vitest, Jest, pytest e parecidos, em inglês e em português)
+ESTOUROU_O_TEMPO = re.compile(r"timed?[ -]?out\b|timeout\b.{0,40}\b(?:exceeded|of \d+ ?ms)|exceeded.{0,40}\btimeout|tempo[ -]limite|tempo esgotado|estourou o tempo", re.I)
+REPETE_SE_ESTOUROU_O_TEMPO = ("testar", "capturas", "fluxo-principal")  # só os que rodam testes; instalar, montar e tipos não dependem do relógio
+
+
+TESTES_QUE_PASSARAM = os.path.join(".delta-11", "esteira", "testes-que-passaram")
+TESTES_GUARDADOS_MAX = 6  # as últimas versões que passaram; as mais velhas saem
+
+
+def chave_dos_testes(arvore, copia):
+    """O que decide o resultado dos testes: a versão do código sem `.delta-11/` (os comandos da esteira estão nela), o `.env` da cópia e os
+    programas da esteira e da caixa. Igual, os testes já passaram para ela (12/12: a entrega que volta da revisão do Inspetor rodava tudo de
+    novo, 15 a 20 minutos a mais; e uma anotação do time gravada no meio da conferência a fazia recomeçar do zero)."""
+    partes = [versao_do_codigo(arvore).encode(), hashlib.sha256(PROGRAMA_DESTA_ESTEIRA).hexdigest().encode()]
+    for nome in (".env", ".env.local"):
+        caminho = os.path.join(copia, nome)
+        partes.append(hashlib.sha256(open(caminho, "rb").read()).hexdigest().encode() if os.path.isfile(caminho) else b"-")
+    caixa = os.path.join(RAIZ, CAIXA)
+    partes.append(hashlib.sha256(open(caixa, "rb").read()).hexdigest().encode() if os.path.isfile(caixa) else b"-")
+    return hashlib.sha256(b"\n".join(partes)).hexdigest()[:24] if partes[0] else ""
+
+
+def testes_ja_passaram(chave, copia):
+    """Os testes desta chave já passaram: avisa, e põe de volta na cópia as fotos das telas daquela rodada (a conferência as quer da versão que
+    entra)."""
+    pasta = os.path.join(RAIZ, TESTES_QUE_PASSARAM, chave)
+    if not chave or not os.path.isfile(os.path.join(pasta, "passou.txt")):
+        return False
+    quando = open(os.path.join(pasta, "passou.txt"), encoding="utf-8").read().strip()
+    fotos = os.path.join(pasta, "capturas")
+    if os.path.isdir(fotos):
+        destino = os.path.join(copia, "test-results", "capturas")
+        shutil.rmtree(destino, ignore_errors=True)
+        shutil.copytree(fotos, destino)
+    dizer("os testes desta mesma versão do código já passaram (%s): não rodo de novo; segue para a revisão e o commit" % quando)
+    return True
+
+
+def guardar_os_testes_que_passaram(chave, copia):
+    if not chave:
+        return
+    pasta = os.path.join(RAIZ, TESTES_QUE_PASSARAM, chave)
+    shutil.rmtree(pasta, ignore_errors=True)
+    os.makedirs(pasta)
+    fotos = os.path.join(copia, "test-results", "capturas")
+    if os.path.isdir(fotos):
+        shutil.copytree(fotos, os.path.join(pasta, "capturas"))
+    with open(os.path.join(pasta, "passou.txt"), "w", encoding="utf-8") as arquivo:
+        arquivo.write(datetime.datetime.now().strftime("%d/%m %H:%M") + "\n")
+    guardadas = sorted((os.path.join(RAIZ, TESTES_QUE_PASSARAM, n) for n in os.listdir(os.path.join(RAIZ, TESTES_QUE_PASSARAM))),
+                       key=os.path.getmtime, reverse=True)
+    for velha in guardadas[TESTES_GUARDADOS_MAX:]:
+        shutil.rmtree(velha, ignore_errors=True)
 
 
 def porta_livre():
@@ -890,14 +1036,13 @@ def porta_livre():
 def versao_do_codigo(arvore):
     """A versão do código de uma árvore, sem contar `.delta-11/` (o registro do time não muda a versão). A conferência faz a mesma
     conta (`conferencia.py`, `versao_do_codigo`) para saber se as fotos são da versão que entrou por último: as duas ficam iguais."""
-    import hashlib
     feito = subprocess.run(["git", "ls-tree", "-r", "-z", "--full-tree", arvore], cwd=RAIZ, env=SEM_GIT, capture_output=True)
     linhas = [l for l in feito.stdout.split(b"\0") if l and not l.split(b"\t", 1)[-1].startswith(b".delta-11/")]
     return hashlib.sha1(b"\n".join(linhas)).hexdigest() if feito.returncode == 0 else ""
 
 
 def guardar_as_capturas(copia, arvore):
-    """As fotos que provam (passo 8 do plano v2 de 30/11): a cópia é apagada no fim e a caixa não deixa o teste gravar em `.delta-11/`;
+    """As fotos que provam: a cópia é apagada no fim e a caixa não deixa o teste gravar em `.delta-11/`;
     por isso a esteira, fora da caixa, guarda em `.delta-11/esteira/capturas/` as fotos e os cliques de cada tarefa que o teste
     deixou em `test-results/capturas/`, com a versão do código que entrou (`versao.txt`). Os cliques da entrega anterior vão para
     `anterior/`, para a conferência comparar."""
@@ -916,11 +1061,18 @@ def guardar_as_capturas(copia, arvore):
             if os.path.isfile(os.path.join(destino, nome)):
                 os.remove(os.path.join(destino, nome))
     os.makedirs(destino, exist_ok=True)
-    guardadas = 0
-    for nome in sorted(os.listdir(origem)):
-        if nome.endswith((".png", ".json")) and os.path.isfile(os.path.join(origem, nome)) and not os.path.islink(os.path.join(origem, nome)):
-            shutil.copy2(os.path.join(origem, nome), os.path.join(destino, nome))
+    guardadas, deixadas = 0, []
+    for pasta, _, nomes in sorted(os.walk(origem)):  # 12/12: também as subpastas; `<tela>/computador.png` vira `<tela>-computador.png`
+        for nome in sorted(nomes):
+            caminho = os.path.join(pasta, nome)
+            relativo = os.path.relpath(caminho, origem).replace(os.sep, "-")
+            if not nome.endswith((".png", ".json")) or os.path.islink(caminho):
+                deixadas.append(relativo)
+                continue
+            shutil.copy2(caminho, os.path.join(destino, relativo))
             guardadas += 1
+    if deixadas:
+        dizer("fotos das telas: deixei de fora o que não é .png nem .json: %s" % ", ".join(deixadas[:6]))
     versao = versao_do_codigo(arvore)
     with open(os.path.join(destino, "versao.txt"), "w", encoding="utf-8") as arquivo:
         arquivo.write(versao + "\n")
@@ -928,7 +1080,7 @@ def guardar_as_capturas(copia, arvore):
 
 
 def padronizar(fonte, arquivos):
-    """Q2 do PRD 2: o padronizador da base roda no modo que conserta sozinho, sobre os arquivos entregues, ANTES de a versão ir ao
+    """O padronizador da base roda no modo que conserta sozinho, sobre os arquivos entregues, ANTES de a versão ir ao
     Inspetor (a aprovação dele vale só para o par exato de versões que ele viu). O que ele não conserta, a conferência de tipos e o
     Inspetor pegam depois; um padronizador que falha não recusa a entrega: só avisa."""
     caminho = os.path.join(fonte, COMANDOS)
@@ -1428,7 +1580,7 @@ def mudados(de, para):
 
 def versao_aprovada_que_vale(versao):
     """A versão que o Inspetor aprovou e que vale para esta entrega: a exata, ou uma anterior quando, desde ela, só entraram
-    anotações do Delta-11 (`.delta-11/`, como o registro) e a entrega muda os mesmos arquivos, com o mesmo conteúdo.
+    anotações do Delta-11 (`.delta-11/`, como o registro) ou a atualização do motor, e a entrega muda os mesmos arquivos, com o mesmo conteúdo.
     O registro gravado não zera a revisão do código (pedido do dono, 30/11). None: nenhuma vale."""
     aprovadas = listados(REVISOR_DO_CODIGO, "versão aprovada", caminho_inteiro=True)
     if versao in aprovadas:
@@ -1442,7 +1594,9 @@ def versao_aprovada_que_vale(versao):
         base_antiga, arvore_antiga = partes
         if git("merge-base", "--is-ancestor", base_antiga, head)[0] != 0:
             continue
-        if any(not nome.startswith(ANOTACOES_DO_DELTA_11) for nome in mudados(base_antiga, head)):
+        # 12/12: a gravação da atualização do Delta-11 (o motor: `.claude/`, a `esteira`, as instruções) também não muda o código que ele viu;
+        # antes, atualizar derrubava todas as aprovações, e o time teve de pedir a revisão de tudo de novo
+        if any(not (nome.startswith(ANOTACOES_DO_DELTA_11) or do_motor(nome)) for nome in mudados(base_antiga, head)):
             continue
         if mudados(base_antiga, arvore_antiga) != entrega:
             continue
@@ -1633,7 +1787,6 @@ def travar_sem_esperar(arquivo):
 def travar_esperando(arquivo):
     if os.name == "nt":
         import msvcrt
-        import time
         while True:
             try:
                 msvcrt.locking(arquivo.fileno(), msvcrt.LK_NBLCK, 1)
@@ -1983,13 +2136,17 @@ def entregar(nomes, arquivos, fonte, apagar=(), candidata=None, base=None, depen
     if not arquivos:
         recusar("nenhum arquivo entregue: sh esteira <nome> <arquivos>")
     arquivos = [caminho_limpo(a) for a in arquivos]
-    conferir_arquivos(arquivos, fonte, head)
     parar = parar_do_dono()
-    conferir_donos(nomes, arquivos, fonte, parar, dependencias)
-    conferir_pecas(arquivos, fonte, head)
+    problemas = juntar(lambda: conferir_arquivos(arquivos, fonte, head), lambda: conferir_donos(nomes, arquivos, fonte, parar, dependencias),
+                       lambda: conferir_pecas(arquivos, fonte, head))
     so_apaga = parar and "back" in nomes and not any(os.path.lexists(os.path.join(fonte, a)) for a in arquivos)
-    if not so_apaga and candidata is None:
-        padronizar(fonte, arquivos)
+    if not so_apaga:  # 12/12: a candidata também (antes, ela entrava sem passar pelo padronizador); nunca o arquivo que a entrega recusou acima
+        padronizar(fonte, [a for a in arquivos if not any(re.search(r"(?<![\w./-])" + re.escape(a) + r"(?![\w/-]|\.\w)", motivo) for motivo in problemas)])
+    if problemas:
+        if candidata is None:  # a conferência dos testes e do que sobe também diz o que achou, para o autor corrigir tudo de uma vez
+            problemas += [m for m in juntar(lambda: conferir_testes(nomes, arquivos, fonte, head, parar),
+                                            lambda: conferir_o_que_sobe(nomes, arquivos, fonte, head, segredos_do_produto())) if m not in problemas]
+        recusar_todos(problemas)
     trazer_remoto()
     no_comeco = {a: conteudo_no(head_atual(), a) for a in arquivos}
     origem = fonte
@@ -2003,8 +2160,10 @@ def entregar(nomes, arquivos, fonte, apagar=(), candidata=None, base=None, depen
                     recusar("choque: %s mudou no que entrou enquanto esta entrega era conferida; junte as duas mudanças e entregue de novo" % ", ".join(mudou))
         if candidata:
             fonte = mesclar_candidata(candidata, arquivos, head, base)
-        conferir_testes(nomes, arquivos, fonte, head, parar)
-        conferir_o_que_sobe(nomes, arquivos, fonte, head, segredos_do_produto())
+        problemas = juntar(lambda: conferir_testes(nomes, arquivos, fonte, head, parar),
+                           lambda: conferir_o_que_sobe(nomes, arquivos, fonte, head, segredos_do_produto()))
+        if problemas:
+            recusar_todos(problemas)
         arvore = arvore_com(head, arquivos, fonte)
         if arvore == git("rev-parse", head + "^{tree}")[1].strip():
             recusar("nenhuma mudança nos arquivos entregues")
@@ -2016,7 +2175,12 @@ def entregar(nomes, arquivos, fonte, apagar=(), candidata=None, base=None, depen
             comandos = comandos_de(copia)
             sistemas_do_produto(comandos)
             conferir_o_fluxo_do_github(copia)
-            montar_e_testar(copia, comandos)
+            chave = chave_dos_testes(arvore, copia)
+            if testes_ja_passaram(chave, copia):
+                montar_e_testar(copia, comandos, so_montar=True)  # a publicação precisa da montagem; os testes, não
+            else:
+                montar_e_testar(copia, comandos)
+                guardar_os_testes_que_passaram(chave, copia)
         novo = commitar(head, arvore, nomes, arquivos, fonte)
         if novo is None:
             continue
@@ -2209,6 +2373,8 @@ def principal(args):
             comando_automacao(args[1])
         elif len(args) >= 2 and args[1] == "--remoto":
             comando_remoto([n for n in args[0].lower().split(",") if n], args[2] if len(args) > 2 else "")
+        elif len(args) >= 2 and args[1] == "--impressao":
+            comando_impressao(args[2:])
         elif len(args) >= 2 and args[1] == "--nova-copia":  # Cópias pela esteira (Codex)
             comando_nova_copia(args[0].lower(), args[2:])
         elif args[0].startswith("-"):
@@ -2218,6 +2384,8 @@ def principal(args):
         recusar("a esteira terminou sem dizer se entrou")
     except Pronto:
         veredito, codigo = "ENTROU", 0
+    except SoMostrou as mostrou:  # não começa por ENTROU nem RECUSOU: a conferência conta as entregas pelos relatos
+        veredito, codigo = "MOSTROU: nada entrou; %s" % mostrou, 0
     except Recusa as recusa:
         veredito, codigo = "RECUSOU: %s" % recusa, 1
     except Exception as erro:  # qualquer defeito recusa: a esteira nunca entra pela metade

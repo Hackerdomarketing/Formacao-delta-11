@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # A bateria do Delta-11 v7 numa máquina do GitHub (Linux, Mac ou Windows), para o teste dos três sistemas da Formação (pulsos.yml).
-# A fonte é a oficina (ferramentas-da-oficina/bateria-da-formacao.sh); o programa da publicação a copia para .github/workflows/bateria.sh.
+# Este arquivo é escrito pela publicação do Delta-11 a cada versão: não o edite aqui.
 # Um pulso por vez; nenhum derruba os outros. O resumo vai para a página da rodada; sai com 1 se algum falhou.
 set -u
 mkdir -p saidas
@@ -32,12 +32,16 @@ rodar testar-instalador v7/03-motor/ferramentas/testar-instalador.py
 rodar testar-motores v7/03-motor/ferramentas/testar-motores.py
 rodar testar-servidor v7/03-motor/ferramentas/testar-servidor.py
 rodar testar-passagem v7/03-motor/ferramentas/testar-passagem.py
+if [ "$nome_do_sistema" != "Windows" ]; then  # o teste das peças prontas ainda não sabe ler os caminhos do Windows (com "\"); lá ele não roda
+  rodar testar-pecas v7/03-motor/ferramentas/testar-pecas.py
+fi
+rodar testar-defeitos-do-delta-11 v7/03-motor/ferramentas/testar-defeitos-do-delta-11.py  # roda nos três sistemas: o pedido de correção tem de funcionar em todos
 rodar testar-cua-repl v7/03-motor/ferramentas/testar-cua-repl.py
 rodar testar-conferencia v7/03-motor/ferramentas/testar-conferencia.py
 rodar testar-impressao-digital v7/03-motor/ferramentas/testar-impressao-digital.py
 rodar testar-portas-do-atlas v7/03-motor/ferramentas/testar-portas-do-atlas.py
 rodar testar-tela-do-app v7/03-motor/ferramentas/testar-tela-do-app.py --sem-janela
-if [ "$nome_do_sistema" != "Windows" ]; then  # o vigia de fora é do Mac e do Linux; no Windows ele ainda não existe (passo 10 do PRD 2)
+if [ "$nome_do_sistema" != "Windows" ]; then  # o vigia de fora é do Mac e do Linux (o vigia de fora do Windows ainda não foi feito)
   rodar testar-vigia-de-fora v7/03-motor/ferramentas/testar-vigia-de-fora.py
 fi
 rodar testar-vigia v7/02-regras/ferramentas/testar-vigia.py

@@ -7,7 +7,7 @@ Como ler: `<X>` é a pasta da camada ou do pedido (`camada-3`, `pedido-12`); `<n
 | lugar | o que é | escreve | lê |
 |---|---|---|---|
 | `.delta-11/luz.md` | a Luz do produto | atlas | todos menos revisor |
-| `.delta-11/luz-compacta.md` | resumo de instalações anteriores, somente para consulta do coordenador | ninguém | só atlas, cronos |
+| `.delta-11/nome-do-produto.txt` | o nome curto do painel; mudá-lo não reabre a Camada 1 | atlas | todos |
 | `.delta-11/luz/amostras/` | direções que o dono vê, cópias da base | atlas, pixel | todos menos revisor |
 | `.delta-11/regras/enderecos.txt` | a pasta de cada território, uma por linha: `<nome> <pasta>/` | cronos, arquiteto | todos |
 | `.delta-11/regras/` | as regras do produto (Camada 2) | cronos, arquiteto | todos menos revisor |
@@ -22,7 +22,7 @@ Como ler: `<X>` é a pasta da camada ou do pedido (`camada-3`, `pedido-12`); `<n
 | `.delta-11/quadro/<X>/` | o quadro (`quadro.md`: briefs, quem faz, dependências, avisos, descobertas, devolvidos, substituídos) e os briefs (`briefs/`) | cronos | todos menos revisor, destruidor |
 | `.delta-11/teste-guardado/` | o teste das Camadas 1 e 2, um arquivo por Destruidor (`<X>-destruidor-<n>.md`) | destruidor | só destruidor, selador |
 | `.delta-11/leitor/` | o que o teste deixa o agente novo ler, numa pasta nova por teste (`<X>-<n>/`), e `atual.txt`, com o nome da pasta do teste em curso | selador | só selador |
-| `.delta-11/cofre/` | os segredos entregues pelo dono (fora do git); o ATLAS deposita e lê | atlas | só back, atlas |
+| `.delta-11/cofre/` | os segredos entregues pelo dono (fora do git) | atlas | só back, atlas |
 | `.delta-11/registro/impressao-aprovada/` | o time aprova o que a impressão digital acusou | atlas, cronos | todos |
 | `.delta-11/registro/` | a história do projeto | todos, só arquivo novo | só documentador, atlas |
 | `.delta-11/pausa.md` | o Pausar do dono: com `Situação: pausado`, só o ATLAS e o SCOUT (que mantém no ar o que já está) seguem, e cada um só põe em dia a própria linha (o CRONOS, o `quadro.md`); na volta, o ATLAS escreve `Situação: retomado` antes de chamar alguém (vale a última) | atlas | todos |
@@ -33,8 +33,7 @@ Como ler: `<X>` é a pasta da camada ou do pedido (`camada-3`, `pedido-12`); `<n
 | `.delta-11/motor/` | os outros modelos (com os números), que contam como o produto é feito, e a versão instalada | ninguém | todos menos revisor |
 | `.delta-11/tela-liberada.md` | até quando o dono liberou a tela | atlas | todos |
 | `.delta-11/publicar-sem-github.md` | a liberação do dono | atlas | todos |
-| `.delta-11/estado.html` | a página de estado, para o dono: o que pede ele, quem trabalha, o caminho das 7 camadas e as medidas; só o vigia de fora, que o sistema roda, escreve; fica fora do git | ninguém | todos |
-| `.delta-11/painel/` | o painel do dono, o "Centro de comando" (`painel.html`, que o instalador põe) e os três arquivos que ele lê (`kanban-data.js`, `pulsos-data.js`, `monitor-data.js`), traduzidos do quadro; só o motor escreve (o vigia de fora e o aviso de abertura), nenhum agente; fica fora do git | ninguém | todos |
+| `.delta-11/painel/` | o painel do dono, o "Centro de comando" (`painel.html`, que o instalador põe) e os quatro arquivos que ele lê (`kanban-data.js`, `pulsos-data.js`, `monitor-data.js` e `medidas-data.js`, com o gasto e o peso), traduzidos do quadro e das medidas; só o motor escreve (o vigia de fora e o aviso de abertura), nenhum agente; fica fora do git | ninguém | todos |
 | `.delta-11/pecas/` | as peças prontas preparadas para o produto: a lista (`preparadas.json`, que a esteira usa para recusar peça fora dela) e o manual da versão de cada uma (`manuais/`); só o programa de preparação, que o CRONOS roda, escreve; fica fora do git e vai para as cópias das candidatas | ninguém | todos |
 | `.delta-11/esteira/` | o relato inteiro de cada entrega, o sinal de cada esteira que roda (`rodando/`) e as fotos das telas com a versão do código e os cliques de cada tarefa (`capturas/`); a esteira escreve, fica fora do git | ninguém | todos menos revisor |
 | `.delta-11/experiencia/tarefas.md` | as tarefas de cada tela, com os cliques máximos, sem dizer como a tela é feita | pixel | todos |
@@ -53,6 +52,6 @@ Como ler: `<X>` é a pasta da camada ou do pedido (`camada-3`, `pedido-12`); `<n
 | `esteira` | o programa da esteira, do motor: um `sh` curto na raiz que chama o programa em Python, `.claude/hooks/delta-11/esteira.py` (o instalador põe e troca os dois; com defeito, é achado para o Delta-11); os comandos do produto ficam em `esteira-comandos.txt`, código do BACK (sem territórios, de qualquer Construtor) | ninguém | todos |
 | `.git/` | o histórico do git (só a esteira e os ganchos mexem) | ninguém | todos menos revisor, destruidor |
 | `.rascunho/` | os roteiros de ataque e de teste de quem confere, um arquivo novo por roteiro (fora do git; nada do produto os usa) | destruidor, inspetor, revisor, selador | todos |
-| `referencias/estudos/` | os estudos que o ATLAS faz com o dono pelas skills de pesquisa | atlas | todos menos revisor |
+| `referencias/estudos/` | os estudos feitos com o dono (skills de pesquisa) | atlas | todos menos revisor |
 | `referencias/` | o que o dono solta para mostrar (prints, PDFs, planilhas) | ninguém | todos menos revisor |
 | o código do produto | todo o resto da pasta | os Construtores do território, scout | todos |

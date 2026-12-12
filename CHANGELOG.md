@@ -1,5 +1,51 @@
 # CHANGELOG — Formação Δ-11
 
+## Delta-11 v7.1.10 (2026-12-12) — entregas mais rápidas, nenhum problema escondido e o time avisando os defeitos do próprio Delta-11
+
+### Por que existe
+
+- O ATLAS de um produto real anotou 18 pontos em que o próprio Delta-11 atrasava o time (57 entregas num dia, 47 recusadas). Esta versão
+  corrige todos os que eram do Delta-11.
+- Uma leitura do repositório inteiro achou sobras e textos desatualizados. Saíram ou foram acertados.
+
+### O que mudou
+
+- **Uma recusa traz todos os problemas.** A esteira não para mais no primeiro: as conferências que não dependem umas das outras (arquivos,
+  território, peças, testes, segredos) voltam juntas, numeradas.
+- **Teste que já passou não roda de novo.** O resultado fica guardado pela versão do código: a entrega que volta da revisão do Inspetor, ou
+  que recomeça porque uma anotação do time entrou no meio, só monta (quando há `publicar:`).
+- **O aval antes de entregar.** `sh esteira <seu-nome> --impressao <teste>` mostra a linha `Aval: <teste> <impressão>` e grava a diferença
+  em `.rascunho/`. Ele responde `MOSTROU`: nada entra.
+- **A atualização não desfaz aprovações.** O aval antigo de um teste que não mudou é convertido; a gravação do próprio motor não derruba a
+  aprovação do Inspetor.
+- **Quem constrói roda os testes antes de entregar**, com o comando exato na instrução, e `Entrego junto:` está na instrução de todo
+  construtor.
+- **Agente que cai não fica "trabalhando".** A caixa do produto dá sinal de vida durante comandos longos (no Mac e no Linux); só o CRONOS
+  fecha a linha de quem caiu, escrevendo `substituído` no quadro, e ela sai do painel; queda sem substituto aparece como "o CRONOS põe
+  outro no lugar; você não precisa fazer nada".
+- **O painel mostra o nome do produto** (`.delta-11/nome-do-produto.txt`) e o gasto e o peso que estavam na página `estado.html`, que saiu.
+- **Quem já traz a cara do produto** aprova uma direção só, com o caminho (uma pasta dentro de `referencias/`) e as palavras dele na Luz.
+- **Padronizador e tipos:** a candidata também passa pelo padronizador; o Biome cobre toda pasta de código; `conferir-tipos:` aceita uma
+  linha por conferidor (por exemplo, `deno check` para a parte em Deno).
+- **Testes mais firmes com a máquina cheia:** a base pronta nasce com tempos-limite folgados, e a esteira roda mais uma vez o teste que só
+  estourou o tempo (se passar, a entrega entra com o alerta de teste instável).
+- **As fotos das telas em subpastas** são guardadas, a conferência diz de onde vêm e cobra a foto de cada estado de tela declarado.
+- **A conta das devoluções do Inspetor** é por arquivo, igual na esteira e na conferência.
+- **O ATLAS não tem mais limite de palavras** na página dele.
+- **Pedido de correção ao repositório oficial.** Quando o time acha um defeito do próprio Delta-11, ele anota em silêncio; o ATLAS pergunta
+  no máximo uma vez por dia, numa pausa, só com defeito novo (Sim, Não, Sempre sim, Nunca). Só com o sim o pedido sai, sem nada do produto,
+  do usuário nem segredo. A pergunta traz o texto exato que vai sair e diz que o repositório é público. O pedido que chega ganha sozinho a
+  etiqueta `vindo-do-delta-11`.
+- **Sobras que saíram:** o registro da versão 1 das regras, as conferências a mão, código sem uso e o `novo-produto-v7.sh` (use o
+  `instalar.sh`). Textos acertados: 18 agentes, o Linux roda.
+- **O repositório dos alunos leva só as regras e o motor** (`v7/02-regras` e `v7/03-motor`).
+
+### Como testar
+
+- Atualize o projeto: `bash ~/Documents/VSCODE/Formacao-delta-11/instalar.sh --atualizar ~/projetos/meu-produto`.
+- Se a sua pasta da Formação é anterior à v7.1.6, rode antes `git pull` dentro dela (as versões antigas do instalador não baixam sozinhas).
+- Para quem mantém: cada lei do processo que roda por programa agora nomeia o teste que a provoca, e a gravação recusa a lei que ficar sem ele. O teste do vigia de fora passou a rodar em toda gravação.
+
 ## Delta-11 v7.1.9 (2026-12-08) — os defeitos que o time achou construindo um produto de verdade
 
 ### Por que existe

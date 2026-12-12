@@ -8,12 +8,11 @@ A cada vez ele:
    trabalho parado no meio de um quadro sem CRONOS vivo;
 2. confere se o time espera o dono (a primeira linha de um quadro diz "esperando o dono");
 3. a cada fato novo, avisa o dono pela notificação do sistema e abre o painel do dono (`.delta-11/painel/painel.html`, o
-   "Centro de comando"; num produto ainda sem ele, a página de estado) (cada fato, uma vez; a espera do dono só com a
-   conversa do ATLAS parada, para não atropelá-lo; o painel, uma vez a cada 8 horas, como na conversa: a aba aberta
-   mostra os fatos seguintes sozinha);
-4. grava o sinal de vida dele (`vivos/vigia/sinal.json`), refaz os arquivos do painel (painel.py: traduz o quadro, sem nenhum
-   agente escrever nada a mais) e a página de estado (`.delta-11/estado.html`, que continua sendo gravada, mas não abre mais).
-   Um detector, as medidas, o painel ou a página que falham ficam anotados no sinal e não calam o resto.
+   "Centro de comando") (cada fato, uma vez; a espera do dono só com a conversa do ATLAS parada, para não atropelá-lo; o
+   painel, uma vez a cada 8 horas, como na conversa: a aba aberta mostra os fatos seguintes sozinha);
+4. grava o sinal de vida dele (`vivos/vigia/sinal.json`) e refaz os arquivos do painel (painel.py: traduz o quadro, sem nenhum
+   agente escrever nada a mais), com as medidas (o gasto e o peso) que ele acabou de fazer.
+   Um detector, as medidas ou o painel que falham ficam anotados no sinal e não calam o resto.
 
 Não religa nada nem escreve no quadro: quem põe outro agente no lugar é o ATLAS, na conversa. Uso (o instalador o liga):
 
@@ -21,7 +20,6 @@ Não religa nada nem escreve no quadro: quem põe outro agente no lugar é o ATL
 """
 from __future__ import annotations
 
-import html
 import json
 import os
 import re
@@ -36,7 +34,6 @@ import painel  # noqa: E402
 
 SINAL = AQUI / "vivos" / "vigia" / "sinal.json"  # fora de vivos/*.json, que são os registros de CRONOS
 FECHADAS = ("selad", "encerrad", "feit")
-NOMES_DAS_CAMADAS = {1: "Luz", 2: "Regras", 3: "Semente", 4: "Ritmo", 5: "Habitantes", 6: "Consciência do todo", 7: "Centro"}
 
 
 def ler(arquivo: Path) -> str:
@@ -72,9 +69,11 @@ def quedas(reg, raiz: Path) -> dict[str, str]:
             achadas[chave] = (
                 f"O CRONOS de {quadro} está sem dar sinal há mais de {reg.mapa()['silencio_max_minutos']} minutos: caiu. O ATLAS põe outro no lugar.")
         else:
-            for linha in reg.travados(r, raiz):
+            for linha in reg.travados(r, raiz):  # o CRONOS está vivo: é ele quem põe outro agente no lugar (e fecha a linha dele, no quadro)
+                nome = linha.rpartition("/")[2].removesuffix(".md")
                 achadas[f"travado:{linha}:{int((raiz / '.delta-11' / 'quadro' / linha).stat().st_mtime)}"] = (
-                    f"Um agente está travado em {linha}: dá sinal mas não avança há mais de {reg.mapa()['travado_max_minutos']} minutos.")
+                    f"Um agente caiu em {quadro} ({nome}): a anotação dele diz que trabalha, mas não muda há mais de "
+                    f"{reg.mapa()['travado_max_minutos']} minutos. O CRONOS põe outro no lugar; você não precisa fazer nada.")
     for frase in reg.parados_no_meio(raiz):
         if "sem nenhum CRONOS vivo" in frase:
             quadro, nomes = frase.split(" dizem trabalhando", 1)[0].split(": ", 1)
@@ -113,82 +112,6 @@ def esperas_do_dono(raiz: Path) -> dict[str, str]:
     return achadas
 
 
-def quem_trabalha(reg, raiz: Path) -> list[str]:
-    nomes = []
-    quadro = raiz / ".delta-11" / "quadro"
-    for pasta in sorted(p for p in quadro.iterdir() if p.is_dir()) if quadro.is_dir() else []:
-        if not reg.quadro_aberto(raiz, pasta.name):
-            continue
-        for linha in sorted((pasta / "linhas").glob("*.md")):
-            if reg.trabalhando_na_linha(linha):
-                nomes.append(f"{pasta.name}: {linha.stem}")
-    return nomes
-
-
-def milhar(n: int) -> str:
-    return f"{int(n):,}".replace(",", ".")
-
-
-def pagina(raiz: Path, medidas: dict, atencao: list[str], trabalhando: list[str], agora: float) -> str:
-    """A página de estado: em cima o que pede o dono, depois quem trabalha, o caminho das 7 camadas e as medidas. Lida em 30 s."""
-    e = html.escape
-    camadas = {c["camada"]: c for c in medidas.get("camadas", [])}
-    caminho = []
-
-    def da_camada(n: int) -> dict:  # a camada, um bloco que a inclui (`camada-1-2`) e as reaberturas dela (`camada-2-r1`): vale a mais nova
-        nomes = []
-        for nome in camadas:
-            m = re.fullmatch(r"camada-(\d+)(?:-(\d+))?(?:-r(\d+))?", nome)
-            if m and int(m.group(1)) <= n <= int(m.group(2) or m.group(1)):
-                nomes.append((int(m.group(3) or 0), nome))
-        if not nomes:
-            return {}
-        juntas = [camadas[nome] for _, nome in sorted(nomes)]
-        ultima = dict(juntas[-1])
-        ultima["minutos_de_trabalho"] = sum(c.get("minutos_de_trabalho") or 0 for c in juntas)
-        ultima["selada"] = ultima.get("selada") or (not ultima.get("aberta") and any(c.get("selada") for c in juntas))
-        return ultima
-
-    for n in range(1, 8):
-        c = da_camada(n)
-        reabertas = [k for k in camadas if re.fullmatch(rf"camada-{n}-r\d+", k)]
-        if c.get("selada"):
-            marca, cor = "selada", "#1f7a3a"
-        elif c.get("aberta"):
-            marca, cor = "aberta agora", "#b26b00"
-        else:
-            marca, cor = "por abrir", "#777"
-        extra = f" · reaberta {len(reabertas)}x" if reabertas else ""
-        tempo = f" · {c['minutos_de_trabalho']} min de trabalho" if c.get("minutos_de_trabalho") else ""
-        caminho.append(f'<li><b style="color:{cor}">{n}. {NOMES_DAS_CAMADAS[n]}</b>: {marca}{extra}{tempo}</li>')
-    feitas = sum(1 for n in range(1, 8) if da_camada(n).get("selada"))
-    gasto = medidas.get("gasto", {})
-    if gasto.get("informado"):
-        papeis = sorted(gasto["por_papel"].items(), key=lambda x: -x[1]["gasto"])
-        linhas_gasto = "".join(f"<tr><td>{e(p)}</td><td>{v['vezes']}</td><td>US$ {v['gasto']:.2f}{' (há modelo sem preço)' if v.get('sem_preco') else ''}</td><td>{milhar(v['maior_carga_ao_nascer'])}</td></tr>"
-                               for p, v in papeis)
-        bloco_gasto = (f"<p>Estimativa pelo preço de tabela: <b>US$ {gasto['gasto_total']:.2f}</b> em {gasto['partidas']} agentes.</p>"
-                       f"<table><tr><th>papel</th><th>vezes</th><th>gasto</th><th>carga ao nascer (tokens)</th></tr>{linhas_gasto}</table>")
-    else:
-        bloco_gasto = f"<p>Gasto: não informado ({e(gasto.get('motivo', ''))}).</p>"
-    peso = medidas.get("peso", {})
-    alerta = "".join(f'<li>{e(a)}</li>' for a in atencao) or "<li>Nada pede você agora.</li>"
-    gente = "".join(f"<li>{e(t)}</li>" for t in trabalhando) or "<li>Ninguém trabalhando agora.</li>"
-    cor_alerta = "#fde8e8" if atencao else "#e8f6ec"
-    return f"""<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta http-equiv="refresh" content="60">
-<meta name="viewport" content="width=device-width, initial-scale=1"><title>Delta-11 · {e(raiz.name)}</title>
-<style>body{{font:16px/1.45 -apple-system,system-ui,sans-serif;max-width:760px;margin:24px auto;padding:0 16px;color:#222}}
-h1{{font-size:22px;margin:0 0 4px}} .quando{{color:#666;font-size:13px}} section{{margin:18px 0}}
-.atencao{{background:{cor_alerta};padding:10px 16px;border-radius:8px}} ul{{margin:6px 0;padding-left:20px}}
-table{{border-collapse:collapse;font-size:14px}} td,th{{border-bottom:1px solid #ddd;padding:3px 10px;text-align:left}}</style></head><body>
-<h1>{e(raiz.name)}</h1><div class="quando">Feita pelo vigia do Delta-11 às {time.strftime('%H:%M de %d/%m', time.localtime(agora))}; ela se atualiza sozinha. Programa: {e(medidas.get('programa') or '?')}.</div>
-<section class="atencao"><b>O que pede você</b><ul>{alerta}</ul></section>
-<section><b>Quem trabalha agora</b><ul>{gente}</ul></section>
-<section><b>O caminho: {feitas} de 7 camadas seladas</b><ul>{''.join(caminho)}</ul></section>
-<section><b>Peso</b><p>Palavras de processo: {milhar(peso.get('processo', 0))} · palavras do produto: {milhar(peso.get('produto', 0))}</p>{bloco_gasto}</section>
-</body></html>"""
-
-
 def main(args: list[str]) -> int:
     sem_aviso = "--sem-aviso" in args
     args = [a for a in args if a != "--sem-aviso"]
@@ -205,7 +128,7 @@ def main(args: list[str]) -> int:
     gaveta = motor.gaveta_do_sistema()
     falhas: list[str] = []
 
-    def tentar(nome, funcao, padrao):  # um detector ou a página que falha não cala os outros nem o aviso
+    def tentar(nome, funcao, padrao):  # um detector ou o painel que falha não cala os outros nem o aviso
         try:
             return funcao()
         except Exception as erro:
@@ -225,24 +148,19 @@ def main(args: list[str]) -> int:
         esperas = {}  # o ATLAS está na conversa com o dono: a espera fica para quando ela fechar
     atuais = {**atuais, **esperas}
     novos = {k: v for k, v in atuais.items() if k not in avisados}
-    destino = raiz / ".delta-11" / "estado.html"
     avisou = []
     if novos and not sem_aviso:
         avisar = getattr(gaveta, "avisar_o_dono", None)
         titulo = f"Delta-11 · {raiz.name}"
         notificou = [chave for chave, frase in novos.items() if avisar and avisar(titulo, frase)]
-        tentar("página", lambda: destino.write_text(pagina(raiz, {}, list(atuais.values()), [], agora), encoding="utf-8"), None)  # a página já com o fato, antes de abrir
-        do_painel = tentar("painel", lambda: painel.gravar(raiz, atuais, agora), None)  # o painel também, já com o fato: é ele que abre
-        aberta = do_painel or destino
+        aberta = tentar("painel", lambda: painel.gravar(raiz, atuais, agora), None)  # o painel já com o fato: é ele que abre
         abriu = tentar("abrir", lambda: painel.abrir_se_nao_abriu_ha_pouco(aberta, gaveta), False)
-        avisou = list(novos) if abriu else notificou  # a página aberta também é aviso: com ela, cada fato conta como dado (sem abrir aba a cada vez)
+        avisou = list(novos) if abriu else notificou  # o painel aberto também é aviso: com ele, cada fato conta como dado (sem abrir aba a cada vez)
     for chave in (novos if sem_aviso else avisou):
         avisados[chave] = agora
     avisados = {k: v for k, v in avisados.items() if agora - v < 30 * 24 * 3600}  # um mês de memória basta
     medidas = tentar("medidas", lambda: medidor.medir(raiz), {})
-    trabalham = tentar("quem trabalha", lambda: quem_trabalha(reg, raiz), [])
-    tentar("página", lambda: destino.write_text(pagina(raiz, medidas, list(atuais.values()), trabalham, agora), encoding="utf-8"), None)
-    tentar("painel", lambda: painel.gravar(raiz, atuais, agora), None)
+    tentar("painel", lambda: painel.gravar(raiz, atuais, agora, medidas), None)
     SINAL.parent.mkdir(parents=True, exist_ok=True)
     provisorio = SINAL.with_name(f".vigia-{os.getpid()}.tmp")
     provisorio.write_text(json.dumps({"quando": agora, "quedas": list(atuais.values()), "avisados": avisados, "falhas": falhas,

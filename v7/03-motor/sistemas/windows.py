@@ -1,4 +1,4 @@
-"""A gaveta do Windows (Etapa 3W do plano): o Delta-11 no Windows direto, sem Linux por dentro.
+"""A gaveta do Windows (Windows direto): o Delta-11 no Windows direto, sem Linux por dentro.
 
 O Claude Code no Windows comum não tem caixa de areia. O Delta-11 leva a sua: o cercado da Anthropic
 (`@anthropic-ai/sandbox-runtime`, o comando `srt`, versão 0.0.83), e tapa ele mesmo os buracos conhecidos dele (o `#840`: renomear
@@ -8,7 +8,7 @@ O Claude Code no Windows comum não tem caixa de areia. O Delta-11 leva a sua: o
   2. a tranca do `#840` nas permissões do próprio Windows (`icacls`), e o teste de verdade do cercado;
   3. o leitor oficial do PowerShell (`[System.Management.Automation.Language.Parser]`), que dá à trava a lista dos comandos;
   4. os processos (`OpenProcess`, `GetExitCodeProcess`): NUNCA `os.kill`, que no Windows encerra o processo;
-  5. as travas de arquivo (`msvcrt.locking`) e a chave das IAs no Gerenciador de Credenciais (`CredReadW`, `CredWriteW`);
+  5. as travas de arquivo (`msvcrt.locking`) e o Gerenciador de Credenciais (`CredReadW`, `CredWriteW`);
   6. o comando de cada vigia e o Python.
 
 Tudo o que não depende do Windows (as listas, os comandos de `icacls`, o texto do leitor) roda também no Mac, para o pulso provar
@@ -48,17 +48,12 @@ from pathlib import Path, PureWindowsPath
 NOME = "windows"
 SO_NO_WINDOWS = "só roda no Windows"
 VERSAO_DO_CERCADO = "0.0.83"  # @anthropic-ai/sandbox-runtime (conferido com `npm view` em 2026-11-18)
-NODE_MINIMO = (22, 12, 0)  # o `engines` do pacote
-NODE_MINIMO_DO_MXC = (24, 0, 0)  # README, "MXC backend": o `@microsoft/mxc-sdk` pede Node 24 ou mais novo
-CLAUDE_CODE_MINIMO = (2, 1, 310)  # os furos de falha aberta dos vigias no Windows fecharam até a 2.1.310 (CHANGELOG do Claude Code)
 CONTA_DO_CERCADO = "srt-sandbox"  # README: "a dedicated `srt-sandbox` local user account"
-GRUPO_DO_CERCADO = "sandbox-runtime-users"
 PASTA_TEMPORARIA = ".temporario-do-delta-11"  # dentro do produto, fora do git (`.git/info/exclude`): o temporário e os caches do cercado
 # Os endereços que o terminal de um papel alcança no Windows (o `srt` só deixa passar a lista): onde se baixam os pacotes e o código.
 DOMINIOS_DO_TERMINAL = ("registry.npmjs.org", "pypi.org", "files.pythonhosted.org", "github.com", "api.github.com", "codeload.github.com",
                         "objects.githubusercontent.com", "raw.githubusercontent.com")
 SEM_CERCADO = "o cercado do Windows não está pronto neste computador"
-CERCADOS = ("mxc", "srt-win")
 
 # O que o terminal de um agente não lê no Windows. No MXC tudo o que não está nesta lista é legível (README, "MXC backend": "reads
 # everywhere on the system drive except the deny-list"), então a lista é COMPLETA e o pulso a confere item por item.
@@ -78,9 +73,6 @@ LEITURA_PROIBIDA = (
     # as ferramentas de linha de comando que guardam login
     ("appdata", "GitHub CLI"), ("appdata", "gcloud"), ("appdata", "Docker"),
 )
-
-# O mapa da trava pode mandar mais itens; estes são os que o Windows soma, para o pulso conferir o que sai.
-ARQUIVOS_COM_ESTRELA = ("NTUSER.DAT*", "UsrClass.dat*")
 
 # Os nomes alternativos de um mesmo arquivo no Windows (os buracos `#837` e `#559`); a trava os recusa, só no Windows.
 NOME_ALTERNATIVO = (
@@ -164,28 +156,20 @@ def pastas_do_meio(raiz: Path, protegidos: list[Path]) -> list[Path]:
     return list(meio.values())
 
 
-def comandos_da_tranca(raiz: Path, protegidos: list[Path], existe=None, conta: str = CONTA_DO_CERCADO, com_pastas_de_cima: bool = False) -> list[list[str]]:
+def comandos_da_tranca(raiz: Path, protegidos: list[Path], existe=None, conta: str = CONTA_DO_CERCADO) -> list[list[str]]:
     """Os comandos `icacls` da tranca do `#840` (a camada 1): uma proibição explícita, para a conta do cercado, de apagar e renomear cada proteção
     que existe: `(OI)(CI)(D,DC)` numa pasta (vale para tudo dentro; D = apagar/renomear a pasta, DC = apagar o que há dentro) e `(D)` num arquivo.
     A proibição explícita do `icacls` vai para a frente das permissões herdadas, então vale mais do que o `MODIFY` que o cercado dá à raiz.
     As pastas de cima (a raiz e as do meio do caminho) NÃO levam proibição: a rodada 5 do `windows-latest` mediu o preço, que é alto (renomear
     qualquer pasta filha delas dá "Access is denied", e o `npm install` na raiz quebra com `EPERM`). Quem segura as pastas de cima é a alça
-    aberta de `segurar_pastas`. `com_pastas_de_cima=True` devolve a forma antiga (só para a prova comparar). `existe` diz se o caminho existe."""
+    aberta de `segurar_pastas`. `existe` diz se o caminho existe."""
     existe = existe if existe is not None else os.path.exists
     comandos: list[list[str]] = []
     presentes = [p for p in protegidos if existe(p)]
-    ja_cobertos = {como_windows(p).lower() for p in presentes}
     for protegido in presentes:
         e_pasta = os.path.isdir(protegido) if existe is os.path.exists else not Path(protegido).suffix
         concessao = f"{conta}:(OI)(CI)(D,DC)" if e_pasta else f"{conta}:(D)"
         comandos.append(["icacls", como_windows(protegido), "/deny", concessao])
-    if com_pastas_de_cima:
-        for pasta in [*pastas_do_meio(raiz, presentes), Path(raiz)]:
-            chave = como_windows(pasta).lower()
-            if chave in ja_cobertos or any(chave.startswith(c + "\\") for c in ja_cobertos):
-                continue  # já herda a proibição de uma proteção de cima
-            if existe(pasta):
-                comandos.append(["icacls", como_windows(pasta), "/deny", f"{conta}:(D)"])
     return comandos
 
 
@@ -314,7 +298,7 @@ def configuracao_do_cercado(mapa: dict, raiz: Path, temporario: Path, *, dominio
             "denyWrite": [como_windows(p) for p in protegidos],
         },
     }
-    if cercado == "mxc":
+    if cercado == "mxc":  # o `mxc` é reserva (ainda não provado num Windows de verdade); o README do cercado, "MXC backend": o `@microsoft/mxc-sdk` pede Node 24 ou mais novo
         config["windows"] = {"backend": "mxc"}
     if os.name == "nt":  # Descoberto na rodada 2: o `srt-win` cria um ARQUIVO vazio em cada lugar proibido que não existe; na casa do dono isso estragaria `~/.delta-11`
         config["filesystem"]["denyRead"] = sem_o_que_nao_existe_na_casa(config["filesystem"]["denyRead"], casa, ambiente, manter_dentro=raiz)
@@ -331,8 +315,8 @@ def sem_o_que_nao_existe_na_casa(lista: list[str], casa: Path | None = None, amb
 
 
 def escolher_cercado(mxc_pronto: bool, srt_win_instalado: bool) -> str:
-    """Qual cercado usar (plano, 3W): o `mxc` se houver; senão o `srt-win`; senão pedir a autorização do dono (a conta do cercado).
-    A provar no teste final (a máquina do GitHub é Windows Server e não roda o MXC, risco R13)."""
+    """Qual cercado usar o `mxc` se houver; senão o `srt-win`; senão pedir a autorização do dono (a conta do cercado).
+    A provar num Windows de verdade (a máquina do GitHub é Windows Server e não roda o MXC)."""
     if mxc_pronto:
         return "mxc"
     return "srt-win" if srt_win_instalado else "pedir-autorizacao"
@@ -411,7 +395,7 @@ def rodar_no_cercado(comando: str, configuracao: dict, pasta: Path, tempo: int, 
 
 
 def teste_de_verdade_do_cercado(mapa: dict, *, dominios: list[str] | None = None, casa: Path | None = None) -> list[tuple[str, bool, str]]:
-    """O teste que o instalador faz (plano 3W, "Quem pode usar"): de dentro do cercado, GRAVAR em `.git` e LER um lugar de `leitura_proibida`
+    """O teste que o instalador faz (quem pode usar o cercado): de dentro do cercado, GRAVAR em `.git` e LER um lugar de `leitura_proibida`
     têm de falhar, e o trabalho normal (gravar na pasta, ler a pasta) tem de passar. Devolve `(o que se testou, deu certo, o que se viu)`.
     Roda numa pasta de teste no temporário do usuário, com um segredo de mentira (nunca toca o `~/.ssh` de verdade)."""
     so_no_windows()
@@ -545,7 +529,7 @@ def caminhos_do_comando(comando: dict) -> list[str]:
 
 
 # ----------------------------------------------------------------------------------------------------------------------------
-# Os nomes alternativos (plano 3W, `#837` e `#559`): quem só existe no Windows
+# Os nomes alternativos (`#837` e `#559`): quem só existe no Windows
 # ----------------------------------------------------------------------------------------------------------------------------
 
 
@@ -574,12 +558,6 @@ def nome_alternativo(caminho: str, fluxo: bool = True) -> str:
     return ""
 
 
-def comparar_sem_diferenciar_maiusculas() -> bool:
-    """No Windows (e só nele) os nomes de caminho se comparam sem diferenciar maiúsculas de minúsculas. No Mac a trava já faz assim (o disco
-    de lá também não diferencia)."""
-    return True
-
-
 # ----------------------------------------------------------------------------------------------------------------------------
 # 4. Os processos (NUNCA `os.kill`: no Windows ele ENCERRA o processo)
 # ----------------------------------------------------------------------------------------------------------------------------
@@ -590,7 +568,6 @@ WAIT_OBJECT_0 = 0
 STILL_ACTIVE = 259
 ERROR_ACCESS_DENIED = 5
 ERROR_INVALID_PARAMETER = 87  # OpenProcess diz isso quando o número não é de nenhum processo
-WAIT_TIMEOUT = 258
 TH32CS_SNAPPROCESS = 0x2
 _cache: dict = {}
 
@@ -732,14 +709,8 @@ def inicio_do_processo(pid: int | str) -> str:
         k.CloseHandle(manipulador)
 
 
-def encerrar_arvore(pid: int) -> bool:
-    """Encerra um processo e os filhos dele (o tempo limite do terminal). Pelo `taskkill`: um comando de verdade, não `os.kill`."""
-    feito = subprocess.run(["taskkill", "/F", "/T", "/PID", str(pid)], capture_output=True)
-    return feito.returncode == 0
-
-
 # ----------------------------------------------------------------------------------------------------------------------------
-# 5. As travas de arquivo e a chave das IAs
+# 5. As travas de arquivo e o Gerenciador de Credenciais
 # ----------------------------------------------------------------------------------------------------------------------------
 
 
@@ -848,19 +819,6 @@ def guardar_credencial(alvo: str, usuario: str, segredo: str) -> None:
 def apagar_credencial(alvo: str) -> bool:
     a, _ = _credenciais()
     return bool(a.CredDeleteW(alvo, CRED_TYPE_GENERIC, 0))
-
-
-def alvo_da_chave_da_ia(entrada: str) -> str:
-    """O nome sob o qual a chave de uma IA mora no Gerenciador de Credenciais (o mesmo `delta-11-<entrada>` do Chaveiro do Mac)."""
-    return f"delta-11-{entrada}"
-
-
-def ler_chave_da_ia(entrada: str) -> str:
-    return ler_credencial(alvo_da_chave_da_ia(entrada))
-
-
-def guardar_chave_da_ia(entrada: str, chave: str) -> None:
-    guardar_credencial(alvo_da_chave_da_ia(entrada), "delta-11", chave)
 
 
 # ----------------------------------------------------------------------------------------------------------------------------

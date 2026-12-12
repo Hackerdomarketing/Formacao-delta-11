@@ -16,7 +16,7 @@ Formato conferido no código-fonte do Codex 0.170.0 (marca `rust-v0.170.0`, http
   saída     codex-rs/hooks/src/engine/output_parser.rs: código 2 e o motivo na saída de erros barram; `permissionDecision: "allow"` só vale com
             `updatedInput` (e substitui os argumentos de uma ferramenta MCP); o SubagentStop espera JSON na saída (`{}`); o relógio volta em
             `hookSpecificOutput.additionalContext`, como no Claude Code.
-O que nenhuma fonte confirma sem rodar o Codex está marcado "A PROVAR NO ENSAIO" (reports/2026-11-18-etapa-1/roteiro-do-ensaio.md).
+O que nenhuma fonte confirma sem rodar o Codex está marcado "A PROVAR NO ENSAIO" (só o Codex de verdade prova).
 
 O papel vem de `agent_type` (o nome do arquivo do agente em `.codex/agents/`); sem ele a conversa é a principal, que é o ATLAS. Um agente
 chamado sem papel nenhum (`default`) não é papel do Delta-11: a trava barra. As ferramentas do servidor do Delta-11 (`mcp__delta11__*`) vêm

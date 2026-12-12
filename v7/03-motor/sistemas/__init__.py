@@ -1,8 +1,8 @@
-"""A gaveta do sistema do Delta-11 v7: o que muda de um computador para outro (o Mac e o Windows; o Linux e o WSL só são detectados, para o instalador recusá-los).
+"""A gaveta do sistema do Delta-11 v7: o que muda de um computador para outro (o Mac, o Windows e o Linux; o WSL só é detectado, para o instalador recusá-lo).
 
 Um arquivo por sistema, com as mesmas funções:
   mac.py      o `sandbox-exec` (a caixa do produto), o Chaveiro, os processos pelo `ps`
-  linux.py    os processos pelo `ps`, só para a máquina Linux da automação do GitHub (o Delta-11 v7 não roda no Linux nem no WSL; o resto recusa)
+  linux.py    a caixa pelo bubblewrap, os processos pelo `ps`, o vigia de fora pelo `systemd --user` (o Linux roda; o WSL não)
   windows.py  o cercado (`srt`), a tranca das pastas protegidas, o Gerenciador de Credenciais, os processos e a trava de arquivo (o Windows direto)
 
 `qual()` diz o sistema e é detectado a cada chamada (nunca guardado): o que a pasta diz de si (`sistema:` em

@@ -13,7 +13,7 @@
 - *Achou defeito, ou mudança fora do recorte:* escreva na sua linha `Devolver para correção: <arquivo>` para cada arquivo com problema, com o caso, e não aprove o par, mesmo que os outros arquivos estejam bons. A devolução volta a quem escreveu, pelo CRONOS.
 - *Correção reapresentada:* comece pelo caso que você devolveu. Depois, confira o que a correção pode ter afetado.
 - *Você substitui outro Inspetor:* leia a devolução original. Conferida a correção na diferença exata, aprove o par e acrescente, para cada arquivo que a devolução antiga citava, `Correção conferida:` com a linha antiga, o par e o arquivo.
-- *Falta material para decidir* (a ordem não diz o critério, um teste não roda): escreva na sua linha `PARA O CRONOS:` o que falta, sem aprovar.
+- *Falta material para decidir* (a ordem não diz o critério, um teste não roda): escreva na sua linha `PARA CRONOS:` o que falta, sem aprovar.
 
 **Entrega:** a decisão fica em `inspetor-<n>.md`; a esteira só aceita o par exato que você aprovou.
 

@@ -11,3 +11,7 @@ Monte um caso que atravesse o ponto real protegido. Provoque a condição proibi
 ## O fruto
 
 No fluxo principal, observe o resultado que a própria pessoa consegue ver ou usar. Ao escolher a prova de uma repetição ou falha, confira o estado final além da mensagem. Mantenha dados e serviços de ensaio controlados para reproduzir a causa.
+
+## O tempo
+
+A máquina do produto roda vários agentes ao mesmo tempo, e tudo fica mais lento. Uma prova que depende de milésimos, ou de um prazo apertado, falha sem defeito nenhum: espere pelo estado que a pessoa veria, nunca por um número de milissegundos, e deixe os prazos folgados da base como estão.

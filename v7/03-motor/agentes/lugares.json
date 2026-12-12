@@ -99,18 +99,15 @@
    }
   },
   {
-   "lugar": "`.delta-11/luz-compacta.md`",
-   "regex": "^\\.delta\\-11/luz\\-compacta\\.md$",
-   "fixo": ".delta-11/luz-compacta.md",
+   "lugar": "`.delta-11/nome-do-produto.txt`",
+   "regex": "^\\.delta\\-11/nome\\-do\\-produto\\.txt$",
+   "fixo": ".delta-11/nome-do-produto.txt",
    "escreve": [
-    "ninguém"
+    "atlas"
    ],
    "le": {
-    "todos": false,
-    "so": [
-     "atlas",
-     "cronos"
-    ]
+    "todos": true,
+    "menos": []
    }
   },
   {
@@ -452,18 +449,6 @@
    "fixo": ".delta-11/publicar-sem-github.md",
    "escreve": [
     "atlas"
-   ],
-   "le": {
-    "todos": true,
-    "menos": []
-   }
-  },
-  {
-   "lugar": "`.delta-11/estado.html`",
-   "regex": "^\\.delta\\-11/estado\\.html$",
-   "fixo": ".delta-11/estado.html",
-   "escreve": [
-    "ninguém"
    ],
    "le": {
     "todos": true,

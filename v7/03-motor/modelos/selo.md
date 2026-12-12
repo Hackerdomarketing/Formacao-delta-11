@@ -18,6 +18,3 @@ Trabalho de camada de cima? (só no médio e no grande; sim = BLOQUEADO)
 Candidatas do coração (Camada 3): a escolhida e por quê:
 Camadas de cima testadas de novo (numa reabertura): cada uma e o resultado:
 Medição contínua, sem interrupção (Camada 7):
-
-## Agente novo lendo o arquivo de estado
-Resultado do agente novo: aprovado | reprovado (reprovado: o Documentador reescreve, e o arquivo ainda não vale)

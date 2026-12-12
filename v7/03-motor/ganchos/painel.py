@@ -1,16 +1,18 @@
 #!/usr/bin/env python3
-"""O painel do dono ("Δ-11 · Centro de comando", o do v6 de volta): traduz o que o v7 já grava para os três arquivos que o painel lê.
+"""O painel do dono ("Δ-11 · Centro de comando", o do v6 de volta): traduz o que o v7 já grava para os quatro arquivos que o painel lê.
 
 Nenhum agente escreve nada a mais para isto: o painel só lê o que o time já deixa no quadro. Quem chama é o motor: o vigia de fora
-(a cada rodada) e o aviso de abertura (antes de abrir o painel). Os três arquivos ficam ao lado do painel, em `.delta-11/painel/`:
+(a cada rodada) e o aviso de abertura (antes de abrir o painel). Os quatro arquivos ficam ao lado do painel, em `.delta-11/painel/`:
 
   kanban-data.js   (window.KANBAN_DATA)  a camada aberta, a situação do quadro (a "transmissão do gerente") e as tarefas de cada papel:
                    uma por linha da tabela de briefs do `quadro.md`, mais as linhas dos agentes que a tabela não cita;
   pulsos-data.js   (window.D11_PULSOS)   o último sinal de cada agente que trabalha agora (a linha dele e a conversa dele, quando o motor a acha);
-  monitor-data.js  (window.D11_MONITOR)  os alertas que o vigia de fora achou (quedas, agente travado, trabalho parado, espera do dono).
+  monitor-data.js  (window.D11_MONITOR)  os alertas que o vigia de fora achou (quedas, agente travado, trabalho parado, espera do dono);
+  medidas-data.js  (window.D11_MEDIDAS)  o gasto (estimativa em dólar por papel), a carga de cada agente ao nascer e o peso do processo contra o do produto,
+                   como o vigia de fora os mede (medidas.py); só ele os manda, porque medir lê as conversas e a abertura da conversa não pode esperar por isso.
 
 Cada arquivo é gravado num temporário e trocado de uma vez: o painel nunca lê meio arquivo. Um estado que não dá para saber com
-segurança fica de fora (melhor mostrar menos que inventar). Só biblioteca padrão; vale no Mac e no Windows.
+segurança fica de fora (melhor mostrar menos que inventar). Só biblioteca padrão, sem nada de um sistema só: vale no Mac, no Windows e no Linux.
 """
 from __future__ import annotations
 
@@ -26,8 +28,8 @@ PASTA = Path(".delta-11") / "painel"
 PAGINA = "painel.html"
 MARCA_DE_ABERTURA = AQUI / "vivos" / "vigia" / "painel-aberto"  # a última vez que a conversa ou o vigia abriu o painel (como o `.painel-aberto` do v6)
 ABRIR_DE_NOVO_EM = 8 * 3600
-# O fruto de cada camada (02-regras/fontes/camadas.md), em poucas palavras.
-NOMES_DAS_CAMADAS = {1: "Orientação", 2: "Coesão", 3: "Coração", 4: "Ritmo", 5: "Funcionalidades", 6: "Governo e uso real", 7: "Automático ligado"}
+# O nome de cada camada, como está em 02-regras/fontes/nucleo.md. Este é o único lugar onde os nomes ficam escritos no motor.
+NOMES_DAS_CAMADAS = {1: "Luz", 2: "Regras", 3: "Coração", 4: "Ritmo", 5: "Expansão", 6: "Consciência", 7: "Centro"}
 PAPEIS = ("atlas", "cronos", "arquiteto", "front", "pixel", "form", "back", "engine", "vault", "shield", "pesquisador",
           "destruidor", "revisor", "inspetor", "selador", "documentador", "scout")
 # No começo da situação. "Pronto para entregar" não é fim (08/12: aparecia como concluído sem ter entrado); "pronto às 20:29" é.
@@ -203,9 +205,19 @@ def travado_max_segundos() -> float:
         return 90 * 60
 
 
-def sem_sinal(arquivo: Path | None, viva: bool, agora: float | None = None) -> bool:
-    """Uma linha que diz trabalhando e não muda há mais de `travado_max`: o agente travou ou caiu, e ninguém escreve na linha de outro."""
-    return bool(viva and arquivo and (agora or time.time()) - mudou_em(arquivo) > travado_max_segundos())
+def sem_sinal(arquivo: Path | None, viva: bool, agora: float | None = None, reg=None, raiz: Path | None = None) -> bool:
+    """Uma linha que diz trabalhando e não muda há mais de `travado_max`: o agente travou ou caiu, e ninguém escreve na linha de outro.
+    A conta é a do vigia (`travados`, em registro_de_cronos.py): o tempo com o Mac acordado (o sono não conta) e a esteira rodando pelo
+    papel da linha é sinal dele. 12/12: o painel contava pela hora de relógio e, depois de uma noite de sono, dizia "caiu" do que o vigia
+    dava por vivo."""
+    if not (viva and arquivo):
+        return False
+    if reg is None:
+        import registro_de_cronos as reg
+    raiz = raiz or arquivo.parents[4]  # .delta-11/quadro/<quadro>/linhas/<linha>.md
+    if reg.acordado_desde(mudou_em(arquivo), agora) <= travado_max_segundos():
+        return False
+    return not reg.roda_por_ela(arquivo, reg.esteiras_rodando(raiz))
 
 
 def linhas_vivas(pasta: Path, reg) -> set[str]:
@@ -287,7 +299,9 @@ def tarefas(raiz: Path, pasta: Path, reg) -> dict:
             continue  # sem saber de quem é a tarefa, ela fica de fora
         da_linha = situacao(ler(arquivo_da_linha)) if tem_linha else ""
         viva = tem_linha and arquivo_da_linha.parent.parent == pasta and arquivo_da_linha.name in vivas
-        calado = sem_sinal(arquivo_da_linha, viva) and papel_de(quem) != "cronos"
+        calado = sem_sinal(arquivo_da_linha, viva, reg=reg, raiz=raiz) and papel_de(quem) != "cronos"
+        if calado and reg.substituida(arquivo_da_linha):
+            continue  # o CRONOS já pôs outro no lugar: a tarefa aparece pela linha nova
         estado = estado_da_tarefa(da_tabela, da_linha, acabou, viva, tem_linha, calado)
         if calado:
             da_linha = f"sem mudar a linha desde {datetime.datetime.fromtimestamp(mudou_em(arquivo_da_linha)):%d/%m %H:%M}: travou ou caiu; o CRONOS põe outro no lugar"
@@ -302,9 +316,9 @@ def tarefas(raiz: Path, pasta: Path, reg) -> dict:
             colunas["fazendo"].append({**tarefa, "agente": papel.upper(), "inicio": inicio, "linha": arquivo_da_linha.relative_to(raiz).as_posix() if tem_linha else ""})
         elif estado == "concluido":
             quando = hora(acabou, referencia) or iso(mudou_em(arquivo_da_linha) if tem_linha else referencia)
-            colunas["concluido"].append({**tarefa, "por": papel.upper(), "aprovado": "", "data": quando})
+            colunas["concluido"].append({**tarefa, "por": papel.upper(), "data": quando})
         elif estado == "bloqueado":
-            colunas["bloqueado"].append({**tarefa, "agente": papel.upper(), "motivo": limpo(da_linha or da_tabela), "precisa": "ATLAS"})
+            colunas["bloqueado"].append({**tarefa, "agente": papel.upper(), "motivo": limpo(da_linha or da_tabela), "precisa": "CRONOS" if calado else "ATLAS", "caiu": calado})
         else:
             for um in (varios if len(varios) > 1 else [papel]):  # uma linha do quadro para vários papéis: um "a fazer" para cada um
                 a_fazer[um.upper()].append(tarefa)
@@ -313,7 +327,9 @@ def tarefas(raiz: Path, pasta: Path, reg) -> dict:
         if arquivo.name in citadas or papel not in PAPEIS:
             continue
         da_linha = situacao(ler(arquivo))
-        calado = papel != "cronos" and sem_sinal(arquivo, arquivo.name in vivas)
+        calado = papel != "cronos" and sem_sinal(arquivo, arquivo.name in vivas, reg=reg, raiz=raiz)
+        if calado and reg.substituida(arquivo):
+            continue
         estado = estado_da_tarefa("", da_linha, "", arquivo.name in vivas, True, calado)
         if calado:
             da_linha = f"sem mudar a linha desde {datetime.datetime.fromtimestamp(mudou_em(arquivo)):%d/%m %H:%M}: travou ou caiu; o CRONOS põe outro no lugar"
@@ -328,9 +344,9 @@ def tarefas(raiz: Path, pasta: Path, reg) -> dict:
             inicio = mexido_em(pasta) if papel == "cronos" else mudou_em(arquivo)
             colunas["fazendo"].append({**tarefa, "agente": papel.upper(), "inicio": iso(inicio), "linha": arquivo.relative_to(raiz).as_posix()})
         elif estado == "bloqueado":
-            colunas["bloqueado"].append({**tarefa, "agente": papel.upper(), "motivo": limpo(da_linha), "precisa": "ATLAS"})
+            colunas["bloqueado"].append({**tarefa, "agente": papel.upper(), "motivo": limpo(da_linha), "precisa": "CRONOS" if calado else "ATLAS", "caiu": calado})
         else:
-            colunas["concluido"].append({**tarefa, "por": papel.upper(), "aprovado": "", "data": iso(mudou_em(arquivo))})
+            colunas["concluido"].append({**tarefa, "por": papel.upper(), "data": iso(mudou_em(arquivo))})
     for brief in sorted((pasta / "briefs").glob("*.md")):  # brief escrito que nenhuma linha da tabela cita: ainda sem agente
         papel = papel_de(f"briefs/{brief.name}")
         if papel and f"briefs/{brief.name}" not in texto:
@@ -346,7 +362,7 @@ def sinais(raiz: Path, reg, fazendo: list[dict]) -> dict:
 
     def anotar(papel: str, quando: float, ferramenta: str) -> None:
         if quando and quando > agentes.get(papel, {}).get("_quando", 0):
-            agentes[papel] = {"_quando": quando, "ultimo_sinal": iso(quando), "ferramenta": ferramenta, "worktree": None}
+            agentes[papel] = {"_quando": quando, "ultimo_sinal": iso(quando), "ferramenta": ferramenta}
 
     ativos = {t["agente"] for t in fazendo}
     for t in fazendo:
@@ -375,8 +391,11 @@ def sinais(raiz: Path, reg, fazendo: list[dict]) -> dict:
     return {"atualizado_em": iso(time.time()), "agentes": {p: {k: v for k, v in d.items() if not k.startswith("_")} for p, d in agentes.items()}}
 
 
-def alertas(achados: dict[str, str], agora: float) -> list[dict]:
-    """Os fatos do vigia de fora (pela chave dele: queda, travado, parado, dono) no formato que o painel entende."""
+def alertas(achados: dict[str, str], agora: float, reg=None) -> list[dict]:
+    """Os fatos do vigia de fora (pela chave dele: queda, travado, parado, dono) no formato que o painel entende. O silêncio de um travado
+    se conta com o Mac acordado, como o vigia o contou (uma noite de sono não é silêncio do agente)."""
+    if reg is None:
+        import registro_de_cronos as reg
     lista = []
     for chave, frase in achados.items():
         tipo, _, resto = chave.partition(":")
@@ -390,7 +409,7 @@ def alertas(achados: dict[str, str], agora: float) -> list[dict]:
                 carimbo = float(resto.rsplit(":", 1)[1])
             except (IndexError, ValueError):
                 carimbo = agora
-            lista.append({"tipo": "travado", "agente": papel, "silencio_min": int(max(0, agora - carimbo) / 60), "mensagem": frase})
+            lista.append({"tipo": "travado", "agente": papel, "silencio_min": int(max(0, reg.acordado_desde(carimbo, agora)) / 60), "mensagem": frase})
         elif tipo == "parado":
             m = re.search(r":\s*([a-z]+)-\d+\.md", frase)
             lista.append({"tipo": "orfa", "agente": m.group(1).upper() if m else "", "mensagem": frase})
@@ -407,19 +426,49 @@ def gravar_js(arquivo: Path, variavel: str, dado) -> None:
     os.replace(provisorio, arquivo)
 
 
+NOME_CURTO_MAXIMO = 48
+
+
 def projeto(raiz: Path) -> str:
+    """O nome no topo do painel. Primeiro, o nome curto que o ATLAS escreve em `.delta-11/nome-do-produto.txt` (primeira linha); sem ele, o
+    título da Luz cortado antes do primeiro " — ", ":", " (" ou " - " e com no máximo 48 letras; sem Luz, o nome da pasta. Assim, mudar a Luz
+    (que reabre a Camada 1) nunca é o preço de trocar o nome do topo."""
+    escrito = next((l.strip(" `*_#\t") for l in ler(raiz / ".delta-11" / "nome-do-produto.txt").splitlines() if l.strip(" `*_#\t")), "")
+    if escrito:
+        return limpo(escrito, 80)
     titulo = next((l.lstrip("# ").strip() for l in ler(raiz / ".delta-11" / "luz.md").splitlines() if l.startswith("# ")), "")
     titulo = re.sub(r"^luz( do produto)?\s*[:—–-]\s*", "", titulo, flags=re.IGNORECASE)
+    titulo = re.split(r" [—–-] |:| \(", titulo, maxsplit=1)[0].strip(" -—–·,;")
+    if len(titulo) > NOME_CURTO_MAXIMO:
+        corte = titulo[: NOME_CURTO_MAXIMO - 1]
+        if titulo[NOME_CURTO_MAXIMO - 1] != " " and " " in corte:
+            corte = corte.rsplit(" ", 1)[0]
+        titulo = corte.rstrip(" ,;:-—–") + "…"
     return titulo or raiz.name
+
+
+def resumo_das_medidas(medidas: dict) -> dict:
+    """O que o painel mostra das medidas que o vigia de fora já fez (medidas.medir): o gasto total e por papel, a carga ao nascer e o peso.
+    A conta é a do medidas.py; aqui só se escolhe o que mostrar, nada se recalcula."""
+    gasto = medidas.get("gasto") or {}
+    resumo: dict = {"medido_em": iso(time.time()), "programa": medidas.get("programa") or "", "peso": medidas.get("peso") or {}}
+    if gasto.get("informado"):
+        papeis = sorted(gasto["por_papel"].items(), key=lambda par: -par[1]["gasto"])
+        resumo["gasto"] = {"informado": True, "total": gasto["gasto_total"], "partidas": gasto["partidas"],
+                           "por_papel": [{"papel": papel, "vezes": v["vezes"], "gasto": v["gasto"], "sem_preco": bool(v.get("sem_preco")),
+                                          "maior_carga_ao_nascer": v["maior_carga_ao_nascer"]} for papel, v in papeis]}
+    else:
+        resumo["gasto"] = {"informado": False, "motivo": gasto.get("motivo") or "ainda não medido"}
+    return resumo
 
 
 def pagina(raiz: Path) -> Path:
     return raiz / PASTA / PAGINA
 
 
-def gravar(raiz: Path, achados: dict[str, str] | None = None, agora: float | None = None) -> Path | None:
-    """Refaz os três arquivos do painel (só onde o painel está instalado). `achados` são os fatos do vigia de fora; sem eles
-    (o aviso de abertura), o `monitor-data.js` de antes fica. Devolve a página do painel, ou nada sem ela."""
+def gravar(raiz: Path, achados: dict[str, str] | None = None, agora: float | None = None, medidas: dict | None = None) -> Path | None:
+    """Refaz os quatro arquivos do painel (só onde o painel está instalado). `achados` são os fatos do vigia de fora e `medidas`, as medidas
+    que ele fez; sem eles (o aviso de abertura), o `monitor-data.js` e o `medidas-data.js` de antes ficam. Devolve a página do painel, ou nada sem ela."""
     if not pagina(raiz).is_file():
         return None
     import registro_de_cronos as reg
@@ -430,21 +479,20 @@ def gravar(raiz: Path, achados: dict[str, str] | None = None, agora: float | Non
     colunas = tarefas(raiz, pasta, reg) if pasta else {"a_fazer": {p.upper(): [] for p in PAPEIS}, "fazendo": [], "revisao": [], "concluido": [], "bloqueado": []}
     kanban = {
         "projeto": projeto(raiz),
-        "complexidade": "",
         "fase_atual": nome_da_camada(pasta.name) if pasta else "Nenhuma camada aberta",
-        "total_ondas": None,
         "ultima_atualizacao": iso(agora),
         "agente_atualizador": "motor do Delta-11 (o vigia de fora)",
         "mensagem_cronos": {"texto": f"Situação: {fala}" if fala else "", "timestamp": iso(mudou_em(pasta / "quadro.md")) if pasta else None,
                             "precisa_comandante": fala if fala.lower().startswith("esperando o dono") else None},
         **colunas,
-        "heartbeats": [],
     }
     destino = raiz / PASTA
     gravar_js(destino / "kanban-data.js", "KANBAN_DATA", kanban)
     gravar_js(destino / "pulsos-data.js", "D11_PULSOS", sinais(raiz, reg, colunas["fazendo"]))
     if achados is not None or not (destino / "monitor-data.js").is_file():
-        gravar_js(destino / "monitor-data.js", "D11_MONITOR", {"verificado_em": iso(agora), "alertas": alertas(achados or {}, agora)})
+        gravar_js(destino / "monitor-data.js", "D11_MONITOR", {"verificado_em": iso(agora), "alertas": alertas(achados or {}, agora, reg)})
+    if medidas or not (destino / "medidas-data.js").is_file():  # medida que falhou não apaga a de antes; sem nenhuma, o painel diz que ainda não mediu
+        gravar_js(destino / "medidas-data.js", "D11_MEDIDAS", resumo_das_medidas(medidas or {}))
     return pagina(raiz)
 
 

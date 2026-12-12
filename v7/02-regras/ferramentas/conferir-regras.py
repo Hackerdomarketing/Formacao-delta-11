@@ -64,7 +64,7 @@ def conferir_lugares(falhas: list[str]) -> None:
         rel = p.relative_to(RAIZ / "ferramentas").as_posix()
         if p.is_file() and "__pycache__" not in p.parts and not solto(p) and rel not in FERRAMENTAS:
             falhas.append(f"fora do lugar: ferramentas/{rel} (ferramenta desconhecida)")
-    for p in sorted((RAIZ / "registro").rglob("*")):
+    for p in sorted((RAIZ / "registro").rglob("*") if (RAIZ / "registro").is_dir() else []):  # sem a pasta, nada a conferir
         if p.is_file() and not solto(p):
             primeira = p.read_text(encoding="utf-8", errors="ignore").split("\n", 1)[0]
             if not (primeira.startswith(MARCA_DO_REGISTRO) and NAO_VALE in primeira):
@@ -260,7 +260,7 @@ def conferir_paginas(valores: dict[str, tuple[int, str]], falhas: list[str]) -> 
     brief, leitura = valores.get("brief_max", (0, ""))[0], valores.get("leitura_max", (0, ""))[0]
     for nome, texto in esperadas.items():
         palavras = len(texto.split())
-        if palavras > limite:
+        if palavras > limite and nome != "ATLAS.md":  # o ATLAS não tem teto de palavras (decisão do dono, 12/12)
             falhas.append(f"página {nome} com {palavras} palavras (limite {limite})")
         papel = (FONTES / "papeis" / nome).read_text(encoding="utf-8")
         incluidas = {"nucleo.md", "valores.md", *gerar.inclusoes(papel)}
@@ -394,6 +394,38 @@ def conferir_programas_compilam(falhas: list[str]) -> None:
         falhas.append("programa(s) com erro de escrita (não abrem em nenhum sistema): " + "; ".join(quebrados))
 
 
+CASO_DA_LEI = re.compile(r"^`([^`]+\.py)` — `([^`]+)`$")
+
+
+def conferir_pulso_das_leis(falhas: list[str]) -> None:
+    """A lei "Pulso": toda lei que roda nomeia, na tabela das leis, o teste e o caso que a provocam; o caso tem de estar no teste,
+    e o teste tem de ser um dos que a gravação roda (o gancho de commit)."""
+    tabela = FONTES / "leis-do-processo.md"
+    gancho = RAIZ / "ferramentas" / "ganchos" / "pre-commit"
+    if not tabela.is_file() or not gancho.is_file():
+        return  # a falta de um dos dois já é dita pela conferência dos lugares
+    roda_na_gravacao = gancho.read_text(encoding="utf-8")
+    for linha in tabela.read_text(encoding="utf-8").splitlines():
+        colunas = [c.strip() for c in linha.strip().strip("|").split("|")]
+        if not linha.startswith("| ") or colunas[0] == "Lei" or len(colunas) < 3 or not colunas[2].startswith("roda"):
+            continue
+        lei = colunas[0]
+        achado = CASO_DA_LEI.match(colunas[3]) if len(colunas) > 3 else None
+        if not achado:
+            falhas.append(f"lei '{lei}' roda sem teste que a provoca: a última coluna de leis-do-processo.md pede `teste.py` — `nome do caso`")
+            continue
+        teste, caso = achado.groups()
+        arquivo = next((pasta / teste for pasta in (RAIZ / "ferramentas", MOTOR / "ferramentas") if (pasta / teste).is_file()), None)
+        if arquivo is None and not (RAIZ / "ferramentas" / teste).is_file() and not (MOTOR / "ferramentas").is_dir():
+            continue  # um repositório só com as regras, sem o motor: o teste do motor é conferido onde o motor está
+        if arquivo is None:
+            falhas.append(f"lei '{lei}': o teste {teste} não existe nas ferramentas das regras nem nas do motor")
+        elif caso not in arquivo.read_text(encoding="utf-8"):
+            falhas.append(f"lei '{lei}': o caso que não está em {teste}: '{caso}'")
+        elif teste not in roda_na_gravacao:
+            falhas.append(f"lei '{lei}': o teste {teste} não é rodado pela gravação (ganchos/pre-commit)")
+
+
 def main() -> int:
     falhas: list[str] = []
     conferir_lugares(falhas)
@@ -412,6 +444,7 @@ def main() -> int:
     conferir_caracteres(textos, falhas)
     conferir_proibidas({**textos, **ler_historia()}, falhas)
     conferir_paginas(valores, falhas)
+    conferir_pulso_das_leis(falhas)
     if falhas:
         print(f"BLOQUEADO — {len(falhas)} problema(s):")
         for f in falhas:
@@ -421,7 +454,7 @@ def main() -> int:
     regras = sorted([*FONTES.rglob("*.md"), *(RAIZ / "modelos").glob("*.md")])
     print(f"OK — {len(textos)} fontes, {len(list(PAGINAS.glob('*.md')))} páginas, nenhum problema.{aviso} "
           f"Saldo das regras (fontes e modelos): {sum(len(r.read_text(encoding='utf-8').split()) for r in regras)} palavras "
-          "(regra 11 do PRD 2: toda correção diz o que apagou).")
+          "(toda correção das regras diz o que apagou, para o texto não só crescer).")
     return 0
 
 

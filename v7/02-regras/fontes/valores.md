@@ -7,7 +7,6 @@
 - `brief_max`: 3 páginas — um brief.
 - `regras_pequeno_max`: 500 palavras — as regras de um produto pequeno (Camada 2), referência de tamanho.
 - `leitura_max`: 8 páginas — o que um Construtor recebe ao começar: a página, o que o motor acrescenta e o brief.
-- `leitura_alerta`: 6 páginas — referência para o motor medir a leitura adicional durante o trabalho.
 - `luz_max`: 4 páginas — a Luz do produto.
 - `regras_produto_max`: 4 páginas — as regras do produto.
 - `bloqueios_max`: 3 vezes — a mesma camada bloqueada seguidamente, por um critério ou por vários.
@@ -33,7 +32,7 @@
 - `sinais_medio_max`: 2 sinais — do modelo do tamanho, num produto médio.
 - `luz_teste_situacoes`: 3 situações — o teste da Luz.
 - `palavras_por_pagina`: 500 palavras — uma página.
-- `pagina_papel_max`: 4 páginas — a página montada de um papel.
+- `pagina_papel_max`: 4 páginas — a página montada de um papel (o ATLAS não tem teto).
 - `motor_max`: 2 páginas — o que o motor acrescenta à página de um papel no agente dele (endereços e rotas; não é regra).
 - `frase_repetida_palavras`: 7 palavras — trecho igual que o vigia trava.
 - `paralelo_max`: 3 vagas — agentes chamados trabalhando ao mesmo tempo numa camada (o CRONOS não conta).

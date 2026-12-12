@@ -1,7 +1,20 @@
 {
   "$schema": "https://biomejs.dev/schemas/2.6.9/schema.json",
   "files": {
-    "includes": ["src/**", "tests/**", "scripts/**", "*.ts", "*.json"]
+    "ignoreUnknown": true,
+    "includes": [
+      "**",
+      "!**/node_modules",
+      "!**/dist",
+      "!**/test-results",
+      "!**/playwright-report",
+      "!**/coverage",
+      "!**/.delta-11",
+      "!**/.claude",
+      "!**/.codex",
+      "!**/referencias",
+      "!**/package-lock.json"
+    ]
   },
   "formatter": {
     "indentStyle": "space",

@@ -9,6 +9,7 @@ Situação: aberto | parado pela reabertura de <camada> | esperando o dono (só 
 |---|---|---|---|---|---|---|
 
 A Situação de cada brief, com estas palavras (o painel do dono lê só elas): a fazer | trabalhando | bloqueado: <motivo> | entrou | substituído.
+Agente que caiu ou travou: só você fecha a linha dele, daqui. Escreva `substituído` na Situação do brief, com o nome da linha dele (`front-3`) em "Quem faz", ou anote esse nome na tabela dos substituídos, abaixo; o brief de quem entra no lugar ganha uma linha nova. Sem isso, o painel e os alarmes seguem dizendo que ele caiu.
 Num lote de Construtores chamados juntos, ponha tarefas de tamanho parecido: você espera o lote inteiro, e a entrega que fica pronta antes espera a mais lenta.
 
 ## Descobertas

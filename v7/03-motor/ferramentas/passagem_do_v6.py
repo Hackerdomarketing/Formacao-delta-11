@@ -40,7 +40,6 @@ import shlex
 import shutil
 import stat
 import subprocess
-import sys
 import unicodedata
 import time
 from pathlib import Path
@@ -52,7 +51,6 @@ GANCHO_DO_V6 = ".delta-11/hooks/"
 MARCA_DO_LSOF_DE_MENTIRA = "# pulso da passagem do v6: saída de mentira do lsof"
 NOME_DO_LSOF_DE_MENTIRA = "saida-de-lsof-de-mentira.txt"
 PROGRAMAS_DE_CONVERSA = ("claude", "codex", "kilo", "kimi")
-SO_PROTEGIDOS_DO_V6 = ("CLAUDE.md", "AGENTS.md")
 SUFIXOS_DE_MODELO = (".example", ".sample", ".template", ".dist")
 LINHAS_DE_SEGREDO = [".env", ".env.*", "!.env.example", "*.pem", "*.key", "credentials.json"]
 LIMITE_ARQUIVO_SOLTO = 100 * 1024 * 1024
@@ -335,7 +333,7 @@ def copias_de_agentes(destino: Path) -> tuple[list[dict], list[str]]:
             ramo = bloco["branch"].removeprefix("refs/heads/") if isinstance(bloco.get("branch"), str) else None
             juntada = bool(sha) and git(destino, "merge-base", "--is-ancestor", sha, "HEAD").returncode == 0
             copias.append({"nome": caminho.name, "caminho": caminho, "familia": familia, "ramo": ramo, "sha": sha, "sumida": sumida, "suja": sujo,
-                           "juntada": juntada, "travada": "locked" in bloco})
+                           "juntada": juntada})
     soltas = []
     for familia in (".claude", ".kilo"):
         base = destino / familia / "worktrees"
@@ -591,9 +589,6 @@ def recusas(fatos: dict, opcoes: dict, instalador) -> list[str]:
     for relativo in CONFIGURACOES_COM_GANCHOS:
         if (destino / relativo).is_file() and pegar_json(destino / relativo) is None:
             motivos.append(f"{relativo} existe mas não é JSON válido; conserte ou mova esse arquivo antes da passagem.")
-    for copia in fatos["copias"]:
-        if copia["sumida"]:
-            continue
     return motivos
 
 
@@ -634,7 +629,7 @@ def descrever_ensaio(fatos: dict, opcoes: dict, programa: str) -> str:
             v6, dono = ganchos[relativo]
             if v6 or relativo == ".claude/settings.json":
                 sobre_ganchos.append(f"{plural(v6, 'gancho do v6 sairia', 'ganchos do v6 sairiam')} de {relativo}"
-                                     + (f"; {plural(dono, 'gancho do dono ficaria', 'ganchos do dono ficariam').replace(' ficaria', ' ficaria').replace('gancho do dono ficaria', 'gancho do dono ficaria')}" if dono else "; nenhum gancho do dono"))
+                                     + (f"; {plural(dono, 'gancho do dono ficaria', 'ganchos do dono ficariam')}" if dono else "; nenhum gancho do dono"))
     raiz = [descricao for _, descricao in fatos["raiz"]]
     gaveta = [f".delta-11/ antiga ({tamanho(bytes_)}, {numero(arquivos)} arquivos) sairia do lugar durante a passagem e seria apagada no fim"]
     if raiz:
@@ -687,22 +682,6 @@ def mover(origem: Path, destino: Path, volta: Desfazedor) -> None:
     destino.parent.mkdir(parents=True, exist_ok=True)
     os.rename(origem, destino)
     volta.registrar(f"devolver {destino.name} a {origem}", lambda: os.rename(destino, origem) if destino.exists() and not os.path.lexists(origem) else None)
-
-
-def copiar_original(origem: Path, destino: Path, volta: Desfazedor) -> None:
-    destino.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(origem, destino)
-
-    def apagar_a_copia() -> None:
-        destino.unlink(missing_ok=True)
-        pasta = destino.parent
-        while pasta.name and pasta != pasta.parent:
-            try:
-                pasta.rmdir()  # só some se ficou vazia: o que é de outro nunca é tocado
-            except OSError:
-                break
-            pasta = pasta.parent
-    volta.registrar(f"tirar a cópia do original {destino.name}", apagar_a_copia)
 
 
 def devolver_a_gaveta(destino: Path) -> None:

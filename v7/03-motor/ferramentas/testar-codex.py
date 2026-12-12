@@ -2,7 +2,7 @@
 """Pulso do Codex (ganchos/motores/codex.py e o vigia que o usa): eventos simulados no formato do Codex 0.170.0, nunca o Codex de verdade.
 
 O formato (campos de entrada, nomes das ferramentas, saída aceita) vem do código-fonte do Codex na marca rust-v0.170.0 (o tradutor cita cada arquivo);
-o que só o programa rodando prova está no roteiro do ensaio (reports/2026-11-18-etapa-1/roteiro-do-ensaio.md). Prova:
+o que só o programa rodando prova está no roteiro do ensaio (só o Codex de verdade prova). Prova:
   (a) o tradutor: cada ferramenta do Codex vira a ferramenta que a trava sabe conferir (o patch com todos os arquivos, o terminal, chamar, mensagem,
       parar, ler imagem, cada ferramenta do servidor do Delta-11), o papel vem de `agent_type` (sem ele, o ATLAS; `default` e agente sem papel, nada),
       e qualquer coisa inesperada nas ferramentas do servidor recusa;

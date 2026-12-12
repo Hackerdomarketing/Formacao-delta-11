@@ -1,0 +1,22 @@
+# Põe a etiqueta `vindo-do-delta-11` em todo pedido de correção que o próprio Delta-11 envia (o título começa por "[Delta-11").
+# Este arquivo é escrito pela publicação do Delta-11 a cada versão: não o edite aqui.
+# Por que existe: o GitHub só deixa pôr etiqueta quem tem permissão de escrita no repositório, e tira em silêncio a etiqueta
+# que um aluno manda junto com o pedido. Aqui quem etiqueta é o próprio repositório, depois que o pedido chega.
+name: Etiqueta os pedidos vindos do Delta-11
+on:
+  issues:
+    types: [opened]
+permissions:
+  issues: write
+jobs:
+  etiquetar:
+    if: startsWith(github.event.issue.title, '[Delta-11')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Põe a etiqueta
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMERO: ${{ github.event.issue.number }}
+        run: |
+          gh label create vindo-do-delta-11 -R "$GITHUB_REPOSITORY" --description "Pedido enviado pelo próprio Delta-11, com a permissão do dono" --color 5319e7 2>/dev/null || true
+          gh issue edit "$NUMERO" -R "$GITHUB_REPOSITORY" --add-label vindo-do-delta-11

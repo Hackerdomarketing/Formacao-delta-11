@@ -158,7 +158,7 @@ O `sincronizar.sh` do v6 **não** atualiza produtos do v7.
 ## O que é diferente do Mac
 
 - **A proteção:** no Mac, o Claude Code traz a caixa de areia dele; no Windows, os agentes trabalham pelas ferramentas do
-  Delta-11, dentro do cercado. A trava, os 16 agentes, as regras, a esteira e a Luz são os mesmos.
+  Delta-11, dentro do cercado. A trava, os 18 agentes, as regras, a esteira e a Luz são os mesmos.
 - **O ATLAS mexendo nos outros programas do computador** (computer use) é só do Mac. No Windows ele vê o que você cola na
   conversa, os arquivos de `referencias/`, pesquisa na internet e, com o navegador ligado (`/chrome` no Claude Code, ou
   `@browser` no VS Code), olha sites com você.

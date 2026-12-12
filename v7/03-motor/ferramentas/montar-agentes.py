@@ -16,7 +16,6 @@ import importlib.util
 import json
 import re
 import sys
-import types
 from pathlib import Path
 
 MOTOR = Path(__file__).resolve().parent.parent
@@ -27,6 +26,8 @@ SAIDA = MOTOR / "agentes"
 MAPA = SAIDA / "lugares.json"
 AGENTS_MD = MOTOR / "porta-de-entrada" / "AGENTS.md"
 CONSTRUTORES = ["vault", "engine", "front", "pixel", "form", "back", "shield"]
+ENTREGAM_A_ESTEIRA = CONSTRUTORES + ["scout"]  # o SCOUT entrega à esteira também, mas sozinho e sem cópia isolada
+SEM_TETO_DE_PALAVRAS = ("atlas",)  # decisão do dono (12/12): "O atlas não deve ter teto de palavras" (uma regra dele deixava de caber na página)
 CODIGO_E_COPIAS = "o código do produto e as cópias das candidatas (`.claude/worktrees/`)"
 SO_OLHAM = ("cronos",)  # terminal vigiado só para conferir (decisão de 2026-11-21; o ATLAS saiu daqui em 2026-11-28: terminal livre)
 # Quem mexe no código lê só o brief, o código e estes lugares (a carga dele); listar o resto só gastaria leitura.
@@ -45,14 +46,13 @@ USAM_A_TELA = ["revisor"]  # a tela do Mac do dono: só quem confere usando, na 
 NAO_LE_PELO_TERMINAL = [".delta-11/teste-guardado", ".delta-11/cofre", ".delta-11/leitor", "~/.claude", "~/.ssh", "~/.aws", "~/.gnupg", "~/.netrc", "~/.docker/config.json", "~/.secretctl", "~/.codex", "~/.delta-11"]
 LE_QUEM_MEXE_NO_CODIGO = {"`.delta-11/esteira/`", "`.delta-11/regras/enderecos.txt`", "`.delta-11/regras/`", "`.delta-11/estado/`", "`.delta-11/motor/`", "`.delta-11/cofre/`", "`.delta-11/quadro/<X>/`"}
 # Quem constrói a tela (o FRONT, que a constrói fiel, e o PIXEL, que a desenha) lê também a Experiência, a Luz com a cara do produto, as
-# amostras da direção escolhida e o que o dono mostrou (passo 8 do plano v2 de 30/11).
+# amostras da direção escolhida e o que o dono mostrou.
 LE_QUEM_MEXE_NA_TELA = {"`.delta-11/experiencia/`", "`.delta-11/experiencia/tarefas.md`", "`.delta-11/luz.md`", "`.delta-11/luz/amostras/`", "`referencias/`"}
 MEXEM_NA_TELA = ("front", "pixel")
 # As portas por onde um programa de agentes entra no produto, e onde cada uma instala a página do ATLAS (a conversa principal, sem página de papel).
 # O Claude Code e o Codex (o Codex parado desde 2026-11-28, no backlog). Kimi, Kilo e MiniMax saíram do Delta-11 em 2026-11-28.
 PORTAS = {"claude-code": ("Claude Code", ".claude/agents/atlas.md"),
           "codex": ("Codex", ".codex/config.toml")}  # Etapa 1 — Codex
-PROGRAMAS_QUE_VEM_DEPOIS = ("Codex",)
 INICIO_DO_AVISO_DE_ABERTURA = "Situação do produto, contada pelo motor do Delta-11"  # como situacao.py abre o aviso que o ATLAS recebe ao abrir a conversa
 CABECALHO_CORPO = "Você é o {papel} do Delta-11 v7. A sua página está abaixo: siga só ela. Os números estão ao lado de cada nome, entre parênteses; a referência é de {palavras} palavras por página. O motor conta o que você escreve.\n\n"
 
@@ -65,9 +65,6 @@ def texto_do_agents_md() -> str:
     """O AGENTS.md neutro do produto (o que o Codex lê): o instalador o escreve em todo produto, em `porta-de-entrada/`.
     Nunca diz "você é o ATLAS" a todos: só a conversa principal, sem página de papel, é o ATLAS; quem tem página de papel segue só ela."""
     paginas = "\n".join(f"  - {nome}: `{pagina}`" + (" (o campo `developer_instructions`)" if nome == "Codex" else "") for nome, pagina in PORTAS.values())
-    faltam = [n for n in PROGRAMAS_QUE_VEM_DEPOIS if n not in {nome for nome, _ in PORTAS.values()}]
-    pendentes = (f"  - {', '.join(faltam[:-1])} e {faltam[-1]}: a página entra quando a porta deles for instalada" if len(faltam) > 1 else f"  - {faltam[0]}: a página entra quando a porta dele for instalada"
-                 ) + " (as portas desta pasta estão em `.delta-11/motor/VERSAO`, campo `portas`).\n\n" if faltam else "\n"
     return (
         "<!-- delta-11 v7: escrito pelo instalador do motor; o --atualizar o troca -->\n"
         "# O Delta-11 v7 está instalado nesta pasta\n\n"
@@ -77,7 +74,7 @@ def texto_do_agents_md() -> str:
         "- Se você tem uma página de papel (foi chamado como FRONT, BACK, CRONOS, Revisor ou outro agente), siga só essa página. Nada neste arquivo a muda.\n"
         "- Só a conversa principal, a que não tem página de papel, é o ATLAS: ela conversa com o dono. A página do ATLAS, em cada programa:\n"
         f"{paginas}\n"
-        f"{pendentes}"
+        "\n"
         f"Se a conversa sem página de papel não recebeu, ao abrir, o aviso de abertura (um texto que começa com \"{INICIO_DO_AVISO_DE_ABERTURA}\"), "
         "a inicialização ainda não está comprovada: não trabalhe no produto; confira a causa e diga isso ao dono." + (
             " No Codex, pode chamar somente `relogio` do servidor delta11 para diagnosticar: sucesso prova o carimbo e o conector, mas não todos os vigias. "
@@ -175,6 +172,14 @@ def pode_ler(nome: str, lugar: dict) -> bool:
     return (nome not in le["menos"]) if le["todos"] else (nome in le["so"])
 
 
+def quando_deste_chamado(quando: str, nome: str) -> str:
+    """Um `quando` dividido por papel ("Documentador: ... Demais: ...") mostra a cada chamado só a parte dele: a outra é ordem do chamador a outro papel."""
+    m = re.fullmatch(r"(\w+): (.+?)\. Demais: (.+)", quando)
+    if not m:
+        return quando
+    return m.group(2) if m.group(1).lower() == nome else m.group(3)
+
+
 def trecho_do_motor(agente: dict, lugares: list[dict], rotas: list[dict]) -> str:
     nome = agente["nome"]
     linhas = ["## Onde você escreve e lê (o motor do Delta-11)"]
@@ -199,7 +204,7 @@ def trecho_do_motor(agente: dict, lugares: list[dict], rotas: list[dict]) -> str
                 else:
                     escreve.append(f"- {l['lugar']}: {l['o_que_e']}.")
             elif pode_ler(nome, l) and l["lugar"] not in ("o código do produto", "`.delta-11/`", "`.claude/`", "`.git/`") and (
-                    nome not in CONSTRUTORES + ["scout"] or l["lugar"] in LE_QUEM_MEXE_NO_CODIGO
+                    nome not in ENTREGAM_A_ESTEIRA or l["lugar"] in LE_QUEM_MEXE_NO_CODIGO
                     or (nome in MEXEM_NA_TELA and l["lugar"] in LE_QUEM_MEXE_NA_TELA)):
                 le.append(l["lugar"])
         linhas += ["Você escreve só em (a trava barra o resto):", *escreve]
@@ -207,15 +212,15 @@ def trecho_do_motor(agente: dict, lugares: list[dict], rotas: list[dict]) -> str
         # que as listas pulam (`.delta-11/`, `.claude/`, `.git/`) e o código, senão "todo o resto" seria mentira.
         nao_le = [l["lugar"] for l in lugares if not pode_ler(nome, l)]
         especiais = [l for l in lugares if l["lugar"] in ("o código do produto", "`.delta-11/`", "`.claude/`", "`.git/`")]
-        if nome not in CONSTRUTORES + ["scout"] and all(pode_ler(nome, l) for l in especiais) and len(nao_le) * 3 < len(le):
+        if nome not in ENTREGAM_A_ESTEIRA and all(pode_ler(nome, l) for l in especiais) and len(nao_le) * 3 < len(le):
             linhas.append("Fora daí, você lê tudo (o código e `.claude/worktrees/` inclusive) menos " + ", ".join(nao_le) + "; a trava os barra.")
         else:
-            if nome not in CONSTRUTORES + ["scout"]:
+            if nome not in ENTREGAM_A_ESTEIRA:
                 le.append(CODIGO_E_COPIAS)
             if le:
                 linhas.append("Você lê também: " + ", ".join(le) + ".")
             if any(not pode_ler(nome, l) for l in lugares):
-                linhas.append("A trava barra a leitura do que não está nestas listas" + (", fora o código." if nome in CONSTRUTORES + ["scout"] else "."))
+                linhas.append("A trava barra a leitura do que não está nestas listas" + (", fora o código." if nome in ENTREGAM_A_ESTEIRA else "."))
     if nome == "atlas" and agente["terminal"] == "livre":  # decisão de 2026-11-28: o ATLAS livre
         linhas.append("Você herda cada ferramenta da conversa (skills, rede, conectores, o cofre). Terminal livre: instale, rode, pesquise; "
                       "se a caixa de areia barrar (pasta, site, painel, navegador), rode de novo fora dela (`dangerouslyDisableSandbox`). "
@@ -239,8 +244,12 @@ def trecho_do_motor(agente: dict, lugares: list[dict], rotas: list[dict]) -> str
             linhas.append("Com `olhar`, a pasta fica só para ler: a montagem grava só no que o git ignora. Os seus roteiros de ataque ou de teste: escreva-os em `.rascunho/<seu-nome>-<n>.<extensão>` pela ferramenta de escrever e rode-os pela caixa (de lá eles acham as dependências do produto); um programa na linha, `node -e '...'`, também serve.")
     if nome in USAM_A_TELA:
         linhas.append("A janela do app de Mac (o `app:` dos comandos da esteira), sozinha na linha, na raiz: `" + TELA_DO_APP + " <ação>` (`abrir`, `ver`, `foto` em `.rascunho/`, `clicar \"<rótulo>\"`, `digitar \"<texto>\"`, `tecla`, `atalho`, `fechar`).")
-    if nome in CONSTRUTORES:
-        linhas.append("Entregar à esteira: na raiz do produto, exatamente `sh esteira <seu-nome> <os arquivos que você mudou>` (o nome do papel, como `front`, não o da sua linha; quando o brief manda entregar junto com outro território: `sh esteira <seu-nome>,<o-outro> <os arquivos dos dois>`) (sem `cd`, redirecionamento nem `$(...)` na mesma linha); ela responde por último ENTROU ou RECUSOU, com o motivo, e guarda o relato inteiro em `.delta-11/esteira/`. Ela pode demorar: chame-a com o maior tempo do terminal (`timeout` 600000); se ela for para segundo plano, não encerre antes da resposta (leia o relato dela até a última linha). A história do git é só da esteira: o terminal de ninguém grava em `.git/`. Numa cópia isolada, deixe o trabalho sem commit; a esteira o pega da cópia.")
+    if nome in ENTREGAM_A_ESTEIRA:
+        construtor = nome in CONSTRUTORES
+        linhas.append("Entregar à esteira: na raiz do produto, exatamente `sh esteira <seu-nome> <os arquivos que você mudou>` (o nome do papel, como `" + ("front" if construtor else "scout") + "`, não o da sua linha"
+                      + ("; quando o brief manda entregar junto com outro território: `sh esteira <seu-nome>,<o-outro> <os arquivos dos dois>`" if construtor else "; você entrega sozinho, nunca junto com outro papel")
+                      + ") (sem `cd`, redirecionamento nem `$(...)` na mesma linha); ela responde por último ENTROU ou RECUSOU, com o motivo, e guarda o relato inteiro em `.delta-11/esteira/`. Antes de entregar, rode os testes inteiros, pela caixa: `" + CAIXA_DO_PRODUTO + " <o comando da linha testar: de esteira-comandos.txt>` (e o da linha `conferir-tipos:`, se houver); só entregue com tudo verde. Ela pode demorar: chame-a com o maior tempo do terminal (`timeout` 600000); se ela for para segundo plano, não encerre antes da resposta (leia o relato dela até a última linha). A história do git é só da esteira: o terminal de ninguém grava em `.git/`. Mudou um teste que já existe: `sh esteira <seu-nome> --impressao <o teste>` dá, antes de entregar, a linha `Aval:` que o SHIELD copia e a diferença em `.rascunho/` (responde MOSTROU: nada entra)."
+                      + (" Numa cópia isolada, deixe o trabalho sem commit; a esteira o pega da cópia." if construtor else ""))
     minhas = [r for r in rotas if r["quem"] == nome]
     if minhas:
         linhas.append("`<X>` é a pasta da camada ou do pedido (`camada-3`, `pedido-12`).")
@@ -254,7 +263,7 @@ def trecho_do_motor(agente: dict, lugares: list[dict], rotas: list[dict]) -> str
     chamam: dict[str, list[str]] = {}
     for r in rotas:
         if nome in r["chama"]:
-            chamam.setdefault(r["quem"], []).append(r["quando"])
+            chamam.setdefault(r["quem"], []).append(quando_deste_chamado(r["quando"], nome))
     if chamam:
         linhas.append("- **Quem te chama ou te manda recado:** " + "; ".join(f"{q.upper()} ({'; '.join(qs)})" for q, qs in chamam.items()) + ".")
     if not minhas:
@@ -473,9 +482,10 @@ def main() -> int:
         nome = f"{a['nome']}.md"
         esperados.add(nome)
         texto, palavras_pagina, palavras_motor = montar(a, lugares, rotas)
-        if palavras_pagina > limite_pagina:
+        sem_teto = a["nome"] in SEM_TETO_DE_PALAVRAS
+        if palavras_pagina > limite_pagina and not sem_teto:
             problemas.append(f"{nome}: a página tem {palavras_pagina} palavras (limite {limite_pagina})")
-        if palavras_motor > limite_motor:
+        if palavras_motor > limite_motor and not sem_teto:
             problemas.append(f"{nome}: o motor acrescenta {palavras_motor} palavras (limite motor_max, {limite_motor})")
         if a["nome"] in CONSTRUTORES and palavras_pagina + palavras_motor + brief > leitura:
             problemas.append(f"{nome}: página + motor + brief_max passam de leitura_max ({leitura} palavras)")

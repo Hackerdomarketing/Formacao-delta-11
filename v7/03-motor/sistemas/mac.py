@@ -6,7 +6,6 @@
 from __future__ import annotations
 
 import importlib.util
-import json
 import os
 import re
 import shutil
@@ -37,7 +36,7 @@ processo_existe = _posix.processo_existe
 nome_do_processo = _posix.nome_do_processo
 ancestral_chamado = _posix.ancestral_chamado
 inicio_do_processo = _posix.inicio_do_processo
-travar_arquivo = _posix.travar_arquivo  # Etapa 3W
+travar_arquivo = _posix.travar_arquivo  # o mesmo código roda no Windows
 destravar_arquivo = _posix.destravar_arquivo
 sinais_de_encerramento = _posix.sinais_de_encerramento
 substituir_processo = _posix.substituir_processo
@@ -178,7 +177,7 @@ def perfil_do_sandbox_exec(raiz: Path, principal: Path, git: Path | None, olhar:
 
 
 # O vigia de fora (Camada 4, o ritmo): o sistema o roda de tempos em tempos, com a conversa aberta ou fechada; ele avisa o dono pela
-# notificação do Mac e abre a página de estado. Nada disto roda pela caixa do produto (ela nega o `launchctl`, o `open` e o `osascript`):
+# notificação do Mac e abre o painel. Nada disto roda pela caixa do produto (ela nega o `launchctl`, o `open` e o `osascript`):
 # só o instalador liga e desliga, e só o vigia avisa e abre. Fora da lista FUNCOES de propósito: o Windows está congelado nesta fase.
 PASTA_DOS_LIGADOS = Path.home() / "Library" / "LaunchAgents"
 

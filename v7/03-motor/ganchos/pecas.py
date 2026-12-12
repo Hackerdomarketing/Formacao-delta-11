@@ -25,6 +25,7 @@ import json
 import os
 import re
 import shlex
+import shutil
 import subprocess
 import sys
 import urllib.error
@@ -38,10 +39,23 @@ PRE_LANCAMENTO = re.compile(r"-|[\d.](a|b|rc|dev|pre)\d*$", re.IGNORECASE)  # 1.
 
 def comando(variavel: str, padrao: list[str]) -> list[str]:
     valor = os.environ.get(variavel)
-    return shlex.split(valor) if valor else padrao
+    return shlex.split(valor, posix=os.name != "nt") if valor else padrao  # no Windows, as barras do caminho ficam (12/12)
+
+
+def programa_achado(nome: str) -> str:
+    """O programa pelo caminho inteiro que o sistema acha: no Windows `npm` e `npx` são `npm.cmd` e `npx.cmd`, e o subprocess sem shell não os
+    acha só pelo nome. O que o sistema não acha fica como veio (o erro de não achar aparece na própria chamada)."""
+    return shutil.which(nome) or nome
+
+
+def caminho_no_produto(arquivo: Path, raiz: Path) -> str:
+    """O caminho do arquivo a partir da raiz do produto, sempre com `/`: é o que vai para o arquivo de dados (`preparadas.json`), que o
+    Mac, o Linux e o Windows leem do mesmo jeito."""
+    return arquivo.relative_to(raiz).as_posix()
 
 
 def rodar(partes: list[str], espera: int = 120) -> tuple[int, str]:
+    partes = [programa_achado(partes[0]), *partes[1:]] if partes else partes
     try:
         feito = subprocess.run(partes, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=espera, stdin=subprocess.DEVNULL,
                                env={**os.environ, "CTX7_TELEMETRY_DISABLED": "1"})
@@ -360,7 +374,7 @@ def preparar(raiz: Path, base: str, extras: list[str], com_manual: bool = True) 
         manual, sobre_o_manual = buscar_manual(peca, pasta / "manuais", guardados) if com_manual else ("", [])
         linhas += sobre_o_manual
         lista.append({"nome": peca["nome"], "versao": peca["versao"], "territorio": peca["territorio"], "para": peca.get("para", ""),
-                      "manual": str(Path(manual).relative_to(raiz)) if manual else "", **({"de_fora": True} if peca.get("de_fora") else {})})
+                      "manual": caminho_no_produto(Path(manual), raiz) if manual else "", **({"de_fora": True} if peca.get("de_fora") else {})})
     if falhou:
         return 1, linhas + ["FALTA a lista não foi gravada: corrija o cardápio (a peça que a loja não confirmou) e rode de novo."]
     pasta.mkdir(parents=True, exist_ok=True)

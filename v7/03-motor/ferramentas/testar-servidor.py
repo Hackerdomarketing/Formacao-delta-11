@@ -293,23 +293,12 @@ def main() -> int:
         finally:
             servidor.encerrar()
 
-        # ---------- o papel fixo na linha de comando ----------
-        fixo = Cliente(p, "--papel", "front", casa=casa)
-        try:
-            fixo.pedir("initialize", {"protocolVersion": "2025-06-18"})
-            erro, texto = fixo.chamar("ler", {"caminho": "src/telas/inicio.js"})
-            conferir("--papel front: o FRONT lê o código dele sem carimbo", not erro and "console.log" in texto, texto)
-            erro, texto = fixo.chamar("ler", {"caminho": ".delta-11/cofre/chave.txt"})
-            conferir("--papel front: o cofre continua fechado", erro and "SEGREDO-DO-COFRE" not in texto, texto)
-        finally:
-            fixo.encerrar()
-
         # ---------- sem papel nenhum ----------
         sem = Cliente(p, casa=casa)
         try:
             sem.pedir("initialize", {"protocolVersion": "2025-06-18"})
             erro, texto = sem.chamar("ler", {"caminho": "src/telas/inicio.js"}, papel="front")
-            conferir("sem --papel nem --carimbo: o servidor recusa tudo", erro and "sem papel" in texto, texto)
+            conferir("sem --carimbo: o servidor recusa tudo (nenhum papel confirmado)", erro and "sem papel" in texto, texto)
         finally:
             sem.encerrar()
 
@@ -348,20 +337,21 @@ def main() -> int:
 
         # ---------- Etapa 1 — Codex: a tela do app (nunca abre janela: toda chamada abaixo é recusada antes de rodar) ----------
         sistema_real = SISTEMAS.qual()
-        servidor_do_front = Cliente(p, "--papel", "front", casa=casa)
-        servidor_do_revisor = Cliente(p, "--papel", "revisor", casa=casa)
+        chave_da_tela = CARIMBO.ler_chave(ID_DO_PRODUTO)  # a chave do arquivo agora (o caso acima a trocou de propósito): é com ela que o servidor novo confere
+        servidor_do_front = Cliente(p, "--carimbo", chave=chave_da_tela, casa=casa)
+        servidor_do_revisor = Cliente(p, "--carimbo", chave=chave_da_tela, casa=casa)
         try:
             for cliente in (servidor_do_front, servidor_do_revisor):
                 cliente.pedir("initialize", {"protocolVersion": "2025-06-18"})
                 cliente.enviar({"jsonrpc": "2.0", "method": "notifications/initialized"})
             if sistema_real == "mac":
-                erro, texto = servidor_do_front.chamar("tela_do_app", {"argumentos": ["ver"]})
+                erro, texto = servidor_do_front.chamar("tela_do_app", {"argumentos": ["ver"]}, papel="front")
                 conferir("a tela do app: o FRONT (papel sem a ferramenta) é recusado, com a frase da trava", erro and "não usa a tela do app" in texto and "TRAVA DO DELTA-11" in texto, texto)
-                erro, texto = servidor_do_revisor.chamar("terminal", {"comando": TRAVA_DO_PULSO_TELA + " ver && ls"})
+                erro, texto = servidor_do_revisor.chamar("terminal", {"comando": TRAVA_DO_PULSO_TELA + " ver && ls"}, papel="revisor")
                 conferir("a tela do app emendada a outro comando na mesma linha é recusada (tem de estar sozinha)", erro and "sozinha na linha" in texto, texto)
-                erro, texto = servidor_do_revisor.chamar("terminal", {"comando": "cd src && " + TRAVA_DO_PULSO_TELA + " ver"})
+                erro, texto = servidor_do_revisor.chamar("terminal", {"comando": "cd src && " + TRAVA_DO_PULSO_TELA + " ver"}, papel="revisor")
                 conferir("a tela do app depois de um `cd` na mesma linha é recusada (tem de estar sozinha)", erro and "sozinha na linha" in texto, texto)
-                erro, texto = servidor_do_revisor.chamar("tela_do_app", {"argumentos": ["abrir"]})
+                erro, texto = servidor_do_revisor.chamar("tela_do_app", {"argumentos": ["abrir"]}, papel="revisor")
                 conferir("a tela do app do Revisor num produto sem `app:` em esteira-comandos.txt (e sem a liberação do dono) é recusada pelo próprio programa da tela, antes de abrir qualquer janela",
                          erro and ("tela-liberada" in texto or "não declara o app" in texto), texto)
             else:

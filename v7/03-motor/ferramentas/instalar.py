@@ -60,7 +60,7 @@ VAI_PARA_AS_COPIAS = [".env", ".env.local", ".delta-11/pecas/"]  # as peças pre
 # (os lugares que o terminal não lê, do mapa da trava) e o .env.
 IGNORAR_NO_GIT = [".claude/worktrees/", ".codex/", ".claude/settings.local.json", ".claude/settings.json.antes-do-delta-11", ".claude/hooks/delta-11/vivos/",
                   *(l + "/" for l in json.loads((MOTOR / "agentes" / "lugares.json").read_text(encoding="utf-8"))["lugares_que_o_terminal_nao_le"]
-                    if not l.startswith("~")), ".delta-11/esteira/", ".delta-11/estado.html", ".delta-11/painel/", ".rascunho/", "test-results/", "playwright-report/", "coverage/", *VAI_PARA_AS_COPIAS]
+                    if not l.startswith("~")), ".delta-11/esteira/", ".delta-11/painel/", ".rascunho/", "test-results/", "playwright-report/", "coverage/", *VAI_PARA_AS_COPIAS]
 # Chaves que, na configuração local (que vale mais que a do projeto), desligariam a trava, a caixa de areia ou o ATLAS.
 LOCAL_QUE_DESLIGA = ["disableAllHooks", "agent", "outputStyle", "worktree"]
 PASTAS_PESSOAIS = {"documents", "desktop", "downloads", "pictures", "movies", "music", "library", "public", "applications",
@@ -103,7 +103,7 @@ PORTAS_RETIRADAS = ("kimi", "kilo", "minimax")  # saíram do Delta-11 em 2026-11
 O_QUE_AS_PORTAS_RETIRADAS_DEIXAVAM = (".kimi-code", "delta11-kimi", "delta11-kimi.cmd", ".kilo", "delta11-kilo", "delta11-kilo.cmd",
                                       "delta11-minimax", "delta11-minimax.cmd")
 IA_DO_PRODUTO = "claude"  # a troca de IA saiu do Delta-11 em 2026-11-28
-PORTAS_PADRAO = ("claude-code", "codex")  # a instalação sem --portas põe todas as prontas (decisão 18 do plano): quem não usa o Codex não é atrapalhado por ela
+PORTAS_PADRAO = ("claude-code", "codex")  # a instalação sem --portas põe todas as prontas (todas as portas prontas de uma vez): quem não usa o Codex não é atrapalhado por ela
 OPCOES_COM_VALOR = ["--motor", "--portas"]
 avisos: list[str] = []
 
@@ -365,7 +365,7 @@ def juntar_configuracao(destino: Path) -> None:
     caixa["network"] = rede
     novo["sandbox"] = caixa
     if e_windows():
-        novo.pop("sandbox", None)  # Etapa 3W: o cercado do Claude Code não existe no Windows; não se instala o que não funciona
+        novo.pop("sandbox", None)  # Windows: o cercado do Claude Code não existe no Windows; não se instala o que não funciona
         # Junção do Windows: o servidor do Delta-11 (o terminal e as ferramentas dos papéis, sem `Bash`) vem aprovado, sem a pergunta de cada
         # projeto: https://code.claude.com/docs/en/mcp (aprovação de servidores do projeto) e https://code.claude.com/docs/en/permissions
         # (a regra `mcp__<servidor>__*` libera as ferramentas do servidor). No Mac nada disto entra: lá o Claude Code segue com o `Bash` e a caixa de areia.
@@ -379,7 +379,7 @@ def juntar_configuracao(destino: Path) -> None:
             ganchos[evento] = mantidos
     for evento, grupos in base["hooks"].items():
         ganchos[evento] = ganchos.get(evento, []) + grupos
-    novo["hooks"] = ganchos_para_o_windows(ganchos, destino, sys.executable) if e_windows() else ganchos  # Etapa 3W
+    novo["hooks"] = ganchos_para_o_windows(ganchos, destino, sys.executable) if e_windows() else ganchos  # só no Windows
     if alheios:
         avisos.append(f"A configuração tem {alheios} gancho(s) de outro sistema; continuam ligados ao lado da trava. Confira se combinam.")
     arquivo.parent.mkdir(parents=True, exist_ok=True)
@@ -566,7 +566,7 @@ def instalar_agentes(destino: Path, atualizar: bool) -> int:
     for nome in novos:
         texto = (MOTOR / "agentes" / nome).read_text(encoding="utf-8")
         if e_windows():
-            texto = agente_para_o_windows(texto)  # Etapa 3W: sem Bash nem PowerShell; o terminal é o do servidor
+            texto = agente_para_o_windows(texto)  # Windows: sem Bash nem PowerShell; o terminal é o do servidor
         alvo = pasta / nome
         if atualizar and alvo.exists():
             escolhido = next((l for l in alvo.read_text(encoding="utf-8").splitlines() if l.startswith("model: ")), None)
@@ -617,6 +617,7 @@ def instalar_ganchos_e_modelos(destino: Path) -> None:
     painel.mkdir(parents=True, exist_ok=True)
     shutil.copy2(MOTOR / "painel" / "painel.html", painel / "painel.html")
     (painel / "painel.html").chmod(0o644)
+    (destino / ".delta-11" / "estado.html").unlink(missing_ok=True)  # a página de estado antiga: o painel a substituiu, e ela não abria mais
     escrever_os_valores(destino)  # os limites e as palavras proibidas que a conferência por programa usa (leis Tamanhos e Sem depois)
     bases = destino / ".delta-11" / "motor" / "bases"  # as bases prontas por tipo de produto: o BACK as entrega pela esteira na Camada 2
     shutil.rmtree(bases, ignore_errors=True)
@@ -766,7 +767,7 @@ def ligar_o_vigia_de_fora(destino: Path, programa: str) -> None:
 
 def escrever_os_valores(destino: Path) -> None:
     """`.delta-11/motor/valores.json`: cada limite de valores.md (número e unidade) e as palavras proibidas do vigia das regras, para a
-    conferência por programa do produto conferir as leis Tamanhos e Sem depois (passo 8 do PRD 2)."""
+    conferência por programa do produto conferir as leis Tamanhos e Sem depois."""
     valores = {}
     for linha in (REGRAS / "fontes" / "valores.md").read_text(encoding="utf-8").splitlines():
         achado = re.match(r"^- `([a-z_]+)`: (\d+) (\S+) — ", linha)
@@ -809,6 +810,67 @@ def instalar_esteira(destino: Path) -> list[str]:
     return ["esteira", COMANDOS_DA_ESTEIRA]
 
 
+# O que não é produto, como na conferência (`conferencia.py`, DE_FORA_DO_PRODUTO): 12/12, os estudos do ATLAS em `referencias/` saíam, na
+# atualização, como "mudanças do produto que nenhuma entrega juntou", e o CRONOS os tratava como trabalho do produto.
+DE_FORA_DO_PRODUTO = (".delta-11/", ".claude/", ".codex/", "referencias/")
+
+
+def converter_os_avais_antigos(destino: Path) -> list[str]:
+    """O aval do SHIELD (e do Revisor) passou a levar a impressão do conteúdo do teste (`Aval: <teste> <impressão>`, 08/12). Na atualização,
+    cada aval antigo (`Aval: <teste>`, sem a impressão) em qualquer quadro (aberto ou já selado) vira o formato novo com a impressão do
+    teste como está na pasta, se o teste não mudou desde que a linha do aval foi escrita; se mudou depois, fica como está e cai (12/12: atualizar
+    derrubava todos os avais, e o time teve de pedi-los de novo). Só vale um teste que é um caminho relativo dentro do produto: um caminho
+    com `..`, absoluto ou de outro disco nunca é convertido (o aval daria a um arquivo de fora a palavra do SHIELD). Uma linha antiga com
+    vários testes (`Aval: a.sh, b.sh`) vira uma linha nova por teste que passa; os que não passam ficam numa linha no formato antigo, como
+    estavam. Devolve os convertidos, para o aviso."""
+    convertidos = []
+    raiz_do_produto = destino.resolve()
+    for linha_do_papel in sorted((destino / ".delta-11" / "quadro").glob("*/linhas/*.md")):
+        if not re.fullmatch(r"(shield|revisor)-\d+\.md", linha_do_papel.name):
+            continue
+        texto = linha_do_papel.read_text(encoding="utf-8", errors="replace")
+        quando = linha_do_papel.stat().st_mtime
+        novas, mudou = [], False
+        for linha in texto.splitlines(keepends=True):
+            fim = linha[len(linha.rstrip("\r\n")):] or "\n"
+            achado = re.match(r"^(\W*aval\s*:\s*)([^()]+?)\s*$", linha.rstrip("\r\n"), re.IGNORECASE)
+            testes = [parte.rstrip(".:;,!?") for parte in re.split(r"[\s,;]+", achado.group(2).replace("`", ""))] if achado else []
+            testes = list(dict.fromkeys(parte for parte in testes if parte))
+            if not testes or (len(testes) > 1 and re.fullmatch(r"[0-9a-f]{12}", testes[1])):  # sem teste, ou já no formato novo: ninguém toca
+                novas.append(linha)
+                continue
+            passam, ficam = [], []
+            for nome in testes:
+                (passam if o_aval_antigo_vale(destino, raiz_do_produto, nome, quando) else ficam).append(nome)
+            if not passam:
+                novas.append(linha)
+                continue
+            for nome in passam:
+                impressao = hashlib.sha256((destino / nome).read_bytes()).hexdigest()[:12]
+                novas.append(f"{achado.group(1)}{nome} {impressao} (convertido na atualização)\n")
+                convertidos.append(nome)
+            if ficam:  # os que não passam seguem no formato antigo, numa linha só
+                novas.append(f"{achado.group(1)}{', '.join(ficam)}{fim}")
+            mudou = True
+        if mudou:
+            linha_do_papel.write_text("".join(novas), encoding="utf-8")
+            os.utime(linha_do_papel, (quando, quando))  # a linha continua com a hora de quem a escreveu
+    return convertidos
+
+
+def o_aval_antigo_vale(destino: Path, raiz_do_produto: Path, nome: str, quando: float) -> bool:
+    """O teste de um aval antigo é um arquivo do produto (caminho relativo, sem `..`, sem começar por `/` nem por letra de disco, e que
+    não sai da pasta por um atalho) que não mudou desde a hora da linha do aval."""
+    if nome.startswith(("/", "\\")) or re.match(r"^[A-Za-z]:", nome) or ".." in re.split(r"[\\/]", nome):
+        return False
+    teste = destino / nome
+    try:
+        teste.resolve().relative_to(raiz_do_produto)
+    except (OSError, ValueError):
+        return False
+    return teste.is_file() and not teste.is_symlink() and teste.stat().st_mtime <= quando
+
+
 def o_que_esta_pela_metade(destino: Path) -> list[str]:
     """Antes de trocar o motor: as camadas abertas, as mudanças do produto sem commit (o que nenhuma entrega juntou) e as
     entregas sem fim (o relato da esteira sem ENTROU nem RECUSOU). Vazio: nada aberto."""
@@ -823,11 +885,11 @@ def o_que_esta_pela_metade(destino: Path) -> list[str]:
         if not (valor.startswith(("selad", "encerrad", "feit")) or re.match(r"parada\b", valor)):
             abertas.append(f"{pasta.name} ({valor or 'aberta'})")
     soltos = [l[3:] for l in rodar("git", "status", "--porcelain", "--untracked-files=all", pasta=destino).stdout.splitlines()
-              if not l[3:].startswith((".delta-11/", ".claude/"))]
+              if not l[3:].startswith(DE_FORA_DO_PRODUTO)]
     sem_fim = []
     for relato in sorted((destino / ".delta-11" / "esteira").glob("*.log"), key=lambda r: r.stat().st_mtime):  # a mais nova por último
         linhas = [l for l in relato.read_text(encoding="utf-8", errors="replace").splitlines() if l.strip()]
-        if linhas and not linhas[-1].startswith(("ENTROU", "RECUSOU")):
+        if linhas and not linhas[-1].startswith(("ENTROU", "RECUSOU", "MOSTROU")):  # MOSTROU: o `--impressao`, que só mostra a linha do aval
             sem_fim.append(relato.name)
     if not (abertas or soltos or sem_fim):
         return []
@@ -1258,7 +1320,7 @@ def guardar_no_git(destino: Path, atualizar: bool, da_esteira: list[str]) -> Non
 
 
 # ----------------------------------------------------------------------------------------------------------------------------
-# Etapa 3W — Windows direto: o que o instalador faz só no Windows (o Mac e o Linux não passam por nada daqui)
+# Windows direto: o que o instalador faz só no Windows (o Mac e o Linux não passam por nada daqui)
 # ----------------------------------------------------------------------------------------------------------------------------
 NODE_MINIMO_DO_CERCADO = (22, 12, 0)
 CLAUDE_CODE_MINIMO_NO_WINDOWS = (2, 1, 310)
@@ -1391,7 +1453,7 @@ def conferir_o_windows(perguntar=input, rodar_programa=None) -> None:
 
 def preparar_o_windows(destino: Path) -> None:
     """Depois da instalação, só no Windows: o temporário e os caches fora do git, e o servidor do Delta-11 ligado ao Claude Code (o terminal
-    dos papéis). A ligação do carimbo pelo vigia vem na junção com a Etapa 1."""
+    dos papéis). O carimbo do vigia entra pelo `--carimbo` do servidor (a junção do Windows)."""
     win = gaveta_do_windows()
     exclusao = destino / ".git" / "info" / "exclude"
     if exclusao.parent.is_dir():
@@ -1407,7 +1469,7 @@ def preparar_o_windows(destino: Path) -> None:
 
 
 def recusar_sistema_sem_caixa() -> None:
-    """Só o Mac, o Linux e o Windows têm cercado. No Windows (Etapa 3W) o cercado é o do Delta-11, conferido por
+    """Só o Mac, o Linux e o Windows têm cercado. No Windows o cercado é o do Delta-11, conferido por
     `conferir_o_windows`; outro sistema recusa antes de mexer em qualquer coisa."""
     if platform.system() not in ("Darwin", "Linux", "Windows"):
         erro("o v7 não roda neste sistema: ele roda no Mac, no Windows e no Linux. Neste computador, continue no Delta-11 v6.4.1, que está no "
@@ -1485,7 +1547,7 @@ def main() -> int:
         return passagem.executar(args, sys.modules[__name__])
     atualizar = "--atualizar" in args
     automacao = "--automacao" in args
-    sem_automacao = "--sem-automacao" in args  # Etapa 3-nova — o Linux sai (a opção veio do trabalho cancelado do Linux; vale para todos os sistemas)
+    sem_automacao = "--sem-automacao" in args  # desliga a automação do repositório (vale para todos os sistemas)
     args = [a for a in args if a not in ("--atualizar", "--automacao", "--sem-automacao")]
     if sem_automacao and (automacao or not atualizar):
         erro("--sem-automacao só vale junto de --atualizar, e não junto de --automacao (ele desliga o modo de automação de uma pasta que já o tinha).")
@@ -1535,7 +1597,7 @@ def main() -> int:
     conferir_dependencias(caminho)
     conferir_motor()
     if e_windows():
-        conferir_o_windows()  # Etapa 3W: o teste de verdade do cercado, antes de mexer em qualquer coisa
+        conferir_o_windows()  # Windows: o teste de verdade do cercado, antes de mexer em qualquer coisa
     if destino.exists():
         conferir_antes_de_mexer(destino, atualizar)
     if atualizar:
@@ -1564,12 +1626,15 @@ def main() -> int:
     da_esteira = instalar_esteira(destino)
     if atualizar:
         registrar_o_que_esta_pela_metade(destino, pela_metade)
+        convertidos = converter_os_avais_antigos(destino)
+        if convertidos:
+            avisos.append(f"Converti para o formato novo {len(convertidos)} aval(is) do SHIELD de testes que não mudaram desde o aval: {', '.join(convertidos[:6])}.")
     juntar_configuracao(destino)
     juntar_configuracao_local(destino, caminho)
     if e_windows():
-        preparar_o_windows(destino)  # Etapa 3W
+        preparar_o_windows(destino)  # só no Windows
         da_esteira = [*da_esteira, ".mcp.json"]  # Junção do Windows: o servidor do Delta-11 para o Claude Code entra no commit
-    desligou_a_automacao = sem_automacao and automacao_da_pasta(destino)  # Etapa 3-nova — o Linux sai
+    desligou_a_automacao = sem_automacao and automacao_da_pasta(destino)
     marcar_versao(destino, atualizar, programa, ia, portas, automacao, sem_automacao)
     if desligou_a_automacao:
         avisos.append("Desliguei o modo de automação (a VERSAO não diz mais `automacao: sim`). O fluxo .github/workflows/esteira.yml continua no git do produto; apague-o se não o quer mais.")

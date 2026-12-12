@@ -75,6 +75,25 @@ def relatos_da_camada(raiz: Path, desde: str, ate: str) -> list[Path]:
     return [r for r in relatos if (not desde or carimbo(r) >= desde) and (not ate or carimbo(r) < ate)]
 
 
+def arquivos_de_uma_devolucao(resto: str) -> int:
+    """Quantas devoluções uma linha `Devolver para correção:` traz: uma por arquivo citado, como a esteira barra (12/12: `src/a.js, src/b.js` são duas).
+    `resto` é o que vem depois dos dois-pontos. A conferência não tem a lista dos arquivos da entrega, então conta os trechos que têm cara de
+    caminho (barra, ou ponto com extensão), separados por vírgula, ponto e vírgula ou espaço, com ou sem crases, sem o motivo entre parênteses nem
+    o que vem depois de um travessão. Um nome que é só o fim de outro (`a.js` junto de `src/a.js`) não conta de novo. Sem nenhum caminho: 1."""
+    texto = re.sub(r"\([^)]*\)", " ", resto).replace("`", "").replace("'", "").replace('"', "")
+    texto = re.split(r"\s[—–-]\s", texto, maxsplit=1)[0]
+    caminhos = []
+    for parte in re.split(r"[\s,;]+", texto):
+        parte = parte.strip("*_").rstrip(".:;,!?")
+        if parte and (("/" in parte or "\\" in parte) or re.search(r"\w\.[A-Za-z][A-Za-z0-9]{0,7}$", parte)):
+            caminhos.append(parte)
+    distintos = []
+    for caminho in sorted(set(caminhos), key=len, reverse=True):
+        if not any(caminho in maior for maior in distintos):
+            distintos.append(caminho)
+    return len(distintos) or 1
+
+
 def gargalo_e_retrabalho(pasta: Path, relatos: list[Path]) -> list[str]:
     """A métrica do ciclo: os passos mais longos do quadro (o gargalo, pelo Começou e o Acabou de cada linha) e o retrabalho da
     camada (recusas da esteira, devoluções do Inspetor, bloqueios do Selador)."""
@@ -104,8 +123,9 @@ def gargalo_e_retrabalho(pasta: Path, relatos: list[Path]) -> list[str]:
         total = int((max(p[3] for p in passos) - min(p[2] for p in passos)).total_seconds() // 60)
         saida.append(f"INFORMA: do primeiro passo ao último, {total} min; com algum passo do quadro em andamento, {ocupado} min; "
                      f"entre passos (passagem, espera, leitura de quem chega), {total - ocupado} min.")
-    devolucoes = sum(len(re.findall(r"(?im)^\W*Devolver para corre[cç][aã]o[\s*_]*:", l.read_text(encoding="utf-8", errors="replace")))
-                     for l in (pasta / "linhas").glob("inspetor-*.md")) if (pasta / "linhas").is_dir() else 0
+    devolucoes = sum(arquivos_de_uma_devolucao(resto) for l in (pasta / "linhas").glob("inspetor-*.md")
+                     for resto in re.findall(r"(?im)^\W*Devolver para corre[cç][aã]o[\s*_]*:(.*)$", l.read_text(encoding="utf-8", errors="replace"))
+                     ) if (pasta / "linhas").is_dir() else 0
     bloqueios = sum(1 for l in (pasta / "linhas").glob("selador-*.md")
                     if re.search(r"BLOQUEADO", l.read_text(encoding="utf-8", errors="replace"))) if (pasta / "linhas").is_dir() else 0
     recusas = [r for r in relatos if re.search(r"^RECUSOU", r.read_text(encoding="utf-8", errors="replace"), re.M)
@@ -200,7 +220,7 @@ def ler_os_valores(raiz: Path) -> dict:
 
 
 def conferir_tamanhos_e_sem_depois(raiz: Path, pasta: Path, estado: Path) -> list[str]:
-    """As leis Tamanhos e Sem depois, por programa (passo 8 do PRD 2): a Luz, as regras do produto e cada brief dentro do limite de
+    """As leis Tamanhos e Sem depois, por programa: a Luz, as regras do produto e cada brief dentro do limite de
     valores.md; nenhuma palavra proibida no arquivo de estado, no quadro, nas linhas nem no selo. O único jeito de deixar algo de fora
     é o "decidido não fazer"."""
     dados = ler_os_valores(raiz)
@@ -257,11 +277,6 @@ def produto_com_tela(luz: str) -> bool | None:
                 bloco.append(seguinte)
             return bool(TIPOS_COM_TELA.search("\n".join(bloco)))
     return None
-
-
-def peso_da_regra_nova(raiz: Path, quadro: str) -> str:
-    """Toda regra vale inteira, também para o produto que estava no meio quando ela chegou (decisão de 05/12: o que faltou volta)."""
-    return "FALTA"
 
 
 def dizer_regra_nova(nivel: str, texto: str) -> str:
@@ -397,7 +412,27 @@ def ler_o_telas_json(raiz: Path) -> dict | None:
         return None
 
 
-def conferir_as_direcoes(raiz: Path, nivel: str) -> list[str]:
+def cara_trazida_pelo_dono(raiz: Path, texto_da_luz: str) -> str:
+    """O dono chegou com o visual decidido (12/12): a Luz diz onde está o material dele (`Cara trazida pelo dono: <caminho>`: um arquivo ou
+    uma pasta com arquivo dentro de `referencias/`, onde o dono solta o que traz) e o que ele disse ao ver a amostra montada (`Confirmada pelo
+    dono: "<palavras dele>"`). Os dois juntos: uma direção basta. Devolve o caminho, ou vazio. Não vale a pasta das amostras, que é o time
+    quem monta (a exceção viraria um jeito de pular os protótipos), nem `referencias/` inteira (o instalador põe um arquivo nela), nem um
+    caminho que sai dela com `..`."""
+    trazida = re.search(r"^[\W_]*cara trazida pelo dono[\s*_]*:[\s*_]*`?([^`\n]+?)`?\s*$", texto_da_luz, re.I | re.M)
+    confirmada = re.search(r"^[\W_]*confirmada pelo dono[\s*_]*:[\s*_]*[\"“]([^\"”\n<]*)[\"”]", texto_da_luz, re.I | re.M)
+    if not (trazida and confirmada) or len(re.sub(r"\W", "", confirmada.group(1))) < 3:
+        return ""
+    caminho = trazida.group(1).strip()
+    partes = [p for p in caminho.replace("\\", "/").removeprefix("./").split("/") if p]
+    if len(partes) < 2 or partes[0] != "referencias" or ".." in partes or partes[1:] == ["COMO-USAR.md"]:
+        return ""
+    alvo = raiz.joinpath(*partes)
+    if not alvo.exists() or (alvo.is_dir() and not any(a.is_file() for a in alvo.rglob("*"))):
+        return ""
+    return caminho
+
+
+def conferir_as_direcoes(raiz: Path, nivel: str, texto_da_luz: str = "") -> list[str]:
     """A Camada 1 com tela, só pelo resultado (decisões de 30/11: a Luz é livre, como o Claude Design, e a direção aprovada
     é o começo do produto, sem ser refeita): cada direção em `.delta-11/luz/amostras/<direção>/` é uma cópia da base pronta, com
     as telas marcadas com `data-tela` no código, ou, sem base pronta do tipo, páginas soltas que abrem por `inicio.html`, com todo
@@ -433,15 +468,19 @@ def conferir_as_direcoes(raiz: Path, nivel: str) -> list[str]:
         fora = sorted(set(paginas) - vistas)
         if fora:
             saida.append(dizer_regra_nova(nivel, f"na direção {nome}, telas que nenhum link alcança a partir de `inicio.html`: {', '.join(fora)}."))
+    trazida = cara_trazida_pelo_dono(raiz, texto_da_luz)
+    if trazida and direcoes:
+        minimo = 1  # a cara que o dono trouxe, montada e confirmada por ele; sem ela, vale o mínimo de sempre
+        saida.append(f"INFORMA: uma direção basta: a cara trazida pelo dono ({trazida}), montada e confirmada por ele na Luz.")
     if len(direcoes) < minimo:  # nenhuma também falta (05/12: um projeto atualizado chegou à Camada 4 sem nenhum protótipo)
         saida.append(dizer_regra_nova(nivel, f"{len(direcoes)} direção(ões) na amostra; o dono escolhe entre pelo menos {minimo} protótipos (`direcoes_min`)."))
-    if direcoes and not saida:
+    if direcoes and not [s for s in saida if not s.startswith("INFORMA")]:
         saida.append(f"OK: {len(direcoes)} direção(ões) prontas para o dono abrir, cada uma com as telas marcadas ou abrindo por `inicio.html`.")
     return saida
 
 
 def conferir_a_experiencia(raiz: Path, quadro: str) -> list[str]:
-    """O design do produto, por programa (M21 do plano de 30/11, o plano v2 e o protótipo que já é o produto): produto com tela traz
+    """O design do produto, por programa (o protótipo escolhido já é o produto): produto com tela traz
     a cara na Luz e direções que se conferem (Camada 1); da Camada 2 em diante, tarefas e fluxo no formato fixo, e cada tela do
     fluxo marcada no código (desde a Camada 2 quando a direção escolhida é cópia da base, que entra nela; senão, desde a 3); da
     Camada 3 em diante, o `tests/telas.json` igual ao fluxo e às tarefas e as fotos da versão que entrou por último, com os cliques
@@ -457,7 +496,7 @@ def conferir_a_experiencia(raiz: Path, quadro: str) -> list[str]:
         return ["INFORMA: a Luz não diz o tipo no item 6: a Experiência não foi conferida."]
     if not com_tela:
         return []
-    nivel = peso_da_regra_nova(raiz, quadro)
+    nivel = "FALTA"  # toda regra vale inteira, também para o produto que estava no meio quando ela chegou (decisão de 05/12)
     saida = []
     if numero == 1:
         tem_a_cara = re.search(r"a cara do produto", texto_da_luz, re.IGNORECASE)
@@ -469,7 +508,7 @@ def conferir_a_experiencia(raiz: Path, quadro: str) -> list[str]:
             saida.append("FALTA: a Luz não cita um caminho que existe em .delta-11/luz/amostras/ (a direção escolhida).")
         else:
             saida.append(f"OK: a Luz traz a cara do produto e cita a amostra {existentes[0]}.")
-        return saida + conferir_as_direcoes(raiz, nivel)
+        return saida + conferir_as_direcoes(raiz, nivel, texto_da_luz)
     experiencia = raiz / ".delta-11" / "experiencia"
     tarefas, fluxo = experiencia / "tarefas.md", experiencia / "fluxo.md"
     lista_de_tarefas = []
@@ -535,8 +574,21 @@ def conferir_o_teste_das_telas(raiz: Path, nivel: str, nomes: set[str], ligacoes
     return saida
 
 
+def fotos_de_estado_declaradas(dados: dict | None) -> list[str]:
+    """Os nomes das fotos de estado que o teste das telas tira (`capturas.spec.ts`): para cada estado de cada tela de `tests/telas.json`
+    (`telas[].estados[].nome`), `<tela>-<estado>-computador.png` e `<tela>-<estado>-celular.png`. Vazio sem estados declarados."""
+    nomes = []
+    telas = dados.get("telas") if isinstance(dados, dict) else None
+    for tela in telas if isinstance(telas, list) else []:
+        estados = tela.get("estados") if isinstance(tela, dict) else None
+        for estado in estados if isinstance(estados, list) else []:
+            if isinstance(tela.get("nome"), str) and isinstance(estado, dict) and isinstance(estado.get("nome"), str) and estado["nome"]:
+                nomes += [f"{tela['nome']}-{estado['nome']}-{onde}.png" for onde in ("computador", "celular")]
+    return nomes
+
+
 def conferir_as_fotos(raiz: Path, nivel: str, nomes: list[str], tarefas: list) -> list[str]:
-    """As fotos que provam (passo 8) e os cliques de cada tarefa (passo 10): a esteira as tira na cópia e as guarda em
+    """As fotos que provam cada tela e os cliques de cada tarefa: a esteira as tira na cópia e as guarda em
     `.delta-11/esteira/capturas/` com a versão do código; vale só a da versão do último "Esteira: entrou" (sem contar `.delta-11/`).
     No Windows, enquanto o navegador das fotos não tem prova lá, a foto ausente só informa."""
     import json
@@ -548,12 +600,22 @@ def conferir_as_fotos(raiz: Path, nivel: str, nomes: list[str], tarefas: list) -
     ultimo = ultimo_que_entrou(raiz)
     atual = versao_do_codigo(raiz, ultimo) if ultimo else ""
     if not marcada:
-        return [dizer("sem as fotos da esteira em .delta-11/esteira/capturas/ (a linha `capturas:` de esteira-comandos.txt).")]
+        return [dizer("sem as fotos da esteira em .delta-11/esteira/capturas/: elas vêm só do teste das telas (a linha `capturas:` de "
+                      "esteira-comandos.txt), que as grava em `test-results/capturas/` da cópia; foto tirada à mão ou guardada em outro lugar não conta.")]
     if marcada != atual:
         return [dizer("as fotos de .delta-11/esteira/capturas/ são de outra versão do código, não da que entrou por último: entregue de novo pela esteira.")]
     sem_foto = [f"{n}-{onde}.png" for n in nomes for onde in ("computador", "celular") if not (pasta / f"{n}-{onde}.png").is_file()]
-    saida = [dizer(f"foto ausente em .delta-11/esteira/capturas/: {', '.join(sem_foto[:8])}.") if sem_foto
+    saida = [dizer(f"foto ausente em .delta-11/esteira/capturas/: {', '.join(sem_foto[:8])} (o teste das telas grava `<tela>-computador.png` e "
+                   "`<tela>-celular.png` em `test-results/capturas/`, numa subpasta ou não).") if sem_foto
              else "OK: cada tela tem a foto no computador e no celular, da versão que entrou por último."]
+    # 12/12: o teste das telas tira também a foto de cada ESTADO que `tests/telas.json` declara para uma tela (`<tela>-<estado>-computador.png` e
+    # `<tela>-<estado>-celular.png`, o nome do estado como está em `estados[].nome`). Sem estados declarados, nada muda.
+    declarados = fotos_de_estado_declaradas(ler_o_telas_json(raiz))
+    if declarados:
+        sem_foto_de_estado = [arquivo for arquivo in declarados if not (pasta / arquivo).is_file()]
+        saida.append(dizer(f"foto de estado ausente em .delta-11/esteira/capturas/: {', '.join(sem_foto_de_estado[:8])} (cada estado que tests/telas.json "
+                           "declara numa tela tem a foto `<tela>-<estado>-computador.png` e `<tela>-<estado>-celular.png`, tiradas pelo teste das telas).")
+                     if sem_foto_de_estado else "OK: cada estado de tela declarado em tests/telas.json tem a foto no computador e no celular.")
     def cliques(onde: Path) -> dict:
         contados = {}
         for arquivo in sorted(onde.glob("cliques-*.json")) if onde.is_dir() else []:
@@ -582,7 +644,7 @@ def peso_do_processo(pasta: Path) -> int:
 
 
 def comparar_o_peso(raiz: Path, quadro: str) -> list[str]:
-    """C8 do PRD 2: PESOU MAIS quando o texto de processo desta camada passou o da camada anterior (informa; não bloqueia)."""
+    """PESOU MAIS quando o texto de processo desta camada passou o da camada anterior (informa; não bloqueia)."""
     m = re.fullmatch(r"camada-([2-7])", quadro)
     if not m:
         return []
@@ -594,7 +656,7 @@ def comparar_o_peso(raiz: Path, quadro: str) -> list[str]:
 
 
 def conferir_o_estado(texto: str, relatos: list[Path]) -> list[str]:
-    """C4 do PRD 2: a comparação por programa do arquivo de estado com o quadro (a leitura com palpites é do próximo CRONOS)."""
+    """A comparação por programa do arquivo de estado com o quadro (a leitura com palpites é do próximo CRONOS)."""
     saida = []
     minusculo = texto.lower()
     for parte, nome in (("decidido não fazer", "o decidido não fazer"), ("critério", "o critério da próxima camada"), ("documentador", "a assinatura do Documentador")):
@@ -611,7 +673,7 @@ def conferir_o_estado(texto: str, relatos: list[Path]) -> list[str]:
 
 
 def rascunho_do_estado(raiz: Path, quadro: str) -> str:
-    """C4 do PRD 2: o rascunho do arquivo de estado, só com os fatos (o que existe, o que entrou, o retrabalho, o selo).
+    """O rascunho do arquivo de estado, só com os fatos (o que existe, o que entrou, o retrabalho, o selo).
     O Documentador escreve o decidido, o decidido não fazer e o critério da próxima, e assina."""
     pasta = raiz / ".delta-11" / "quadro" / quadro
     relatos = relatos_da_camada(raiz, aberta_em(raiz, quadro), aberta_em(raiz, proxima(quadro)) if proxima(quadro) else "")

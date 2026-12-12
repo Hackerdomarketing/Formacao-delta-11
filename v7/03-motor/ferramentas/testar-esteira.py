@@ -1743,7 +1743,6 @@ TELAS = {"telas": [{"nome": "inicio", "endereco": "/", "tem_de_aparecer": ["Enco
 def com_o_teste_das_telas(p: Path, inicio: str | None = None) -> None:
     """O produto de mentira com o teste das telas da base (o capturas.spec.ts e o playwright.config.ts de verdade), o @playwright/test
     do cardápio e um servidor de duas páginas no lugar do Vite; a caixa com os caches do npm e do navegador, como a instalação deixa."""
-    import json
     versao = next(x["versao"] for x in json.loads((MOTOR / "pecas" / "cardapio.json").read_text(encoding="utf-8"))["bases"]["site-ou-app-na-internet"]["base"]
                   if x["nome"] == "@playwright/test")
     pacote = {"name": "pulso", "private": True, "type": "module",
@@ -1781,7 +1780,6 @@ def carregar_a_conferencia():
 def fotos_de_verdade(p: Path) -> tuple[bool, str]:
     """A esteira roda `capturas:` na cópia, pela caixa, e guarda fora dela as fotos (PNG de verdade), os cliques e a versão; a
     conferência aceita essas fotos como as da versão que entrou por último."""
-    import json
     com_o_teste_das_telas(p)
     escrever(p, "src/telas/inicio.js", "BOM 2\n")
     aprovar_amostra(p, {"src/telas/inicio.js": "BOM 2\n"})
@@ -1833,9 +1831,426 @@ else:
     SEM_O_TESTE_DAS_TELAS = ("PULADO: o teste das telas com foto de verdade (precisa da caixa do Mac, do npm e de internet para baixar o "
                              "@playwright/test e o navegador; aqui falta um deles): não está provado nesta rodada.")
 
+# ---------------------------------------------------------------- 12/12: os consertos da esteira que estavam sem teste (cada um com o caso que o prova)
+PADRONIZADOR_QUE_TIRA_ESPACOS = 'for a in "$@"; do sed -e "s/[[:space:]]*$//" "$a" > "$a.tmp" && mv "$a.tmp" "$a"; done\n'  # o mesmo no Mac e no Linux, e repetir não muda mais nada
+CAPTURAS_DE_MENTIRA = ('[ -n "$PULSO_REGISTRO" ] && echo fotografou >> "$PULSO_REGISTRO"\n'
+                       'mkdir -p test-results/capturas/inicio test-results/capturas/encomenda\n'
+                       "printf 'foto-inicio-computador' > test-results/capturas/inicio/computador.png\n"
+                       "printf 'foto-encomenda-celular' > test-results/capturas/encomenda/celular.png\n"
+                       "printf '{\"cliques\": 1}\\n' > test-results/capturas/cliques-1.json\n"
+                       "printf 'nota' > test-results/capturas/inicio/anotacao.txt\n")
+PASTA_DAS_FOTOS = ".delta-11/esteira/capturas"
+PASTA_DOS_TESTES_GUARDADOS = ".delta-11/esteira/testes-que-passaram"
+
+
+def registro_de(p: Path) -> Path:
+    return p.parent / f"{p.name}-registro"
+
+
+def o_que_rodou(p: Path) -> list[str]:
+    registro = registro_de(p)
+    return registro.read_text(encoding="utf-8").split() if registro.exists() else []
+
+
+def todas_as_linhas_dos_relatos(p: Path) -> list[str]:
+    linhas: list[str] = []
+    for relato in (p / ".delta-11/esteira").glob("*.log"):
+        linhas += relato.read_text(encoding="utf-8", errors="replace").splitlines()
+    return linhas
+
+
+def uma_recusa_traz_todos_os_problemas(p: Path) -> tuple[bool, str]:
+    """12/12: problemas que não dependem um do outro vêm todos numa recusa só, numerados, e nada entra: o arquivo que não existe e o do
+    território de outro; e o do território de outro, o teste afrouxado sem aval e o segredo (a conferência dos testes e a do que sobe também dizem o que acharam)."""
+    antes = git(p, "rev-parse", "HEAD")
+    escrever(p, "banco/x.sql", "select 2;\n")
+    r1 = esteira(p, "front", "src/telas/fantasma.js", "banco/x.sql")
+    falsa = "ghp_" + "A1b2C3d4" * 5
+    escrever(p, "testes/a.test.sh", "true\n")
+    escrever(p, "testes/chave.test.sh", f'TOKEN={falsa}\ntest -n "$TOKEN"\n')
+    r2 = esteira(p, "shield", "banco/x.sql", "testes/a.test.sh", "testes/chave.test.sh")
+    t1, t2 = ultima(r1[1]), ultima(r2[1])
+    dois = (recusou(r1, "2 problemas nesta entrega, todos de uma vez") and "(1) " in t1 and " | (2) " in t1
+            and t1.index("não existe na pasta nem no último commit") < t1.index("é do território de vault"))
+    tres = (recusou(r2, "3 problemas nesta entrega, todos de uma vez") and "(1) banco/x.sql é do território de vault" in t2
+            and " | (2) teste que some ou afrouxa sem o aval do SHIELD" in t2 and " | (3) o que subiria ao GitHub não pode subir" in t2 and falsa not in r2[1])
+    nada_entrou = (git(p, "rev-parse", "HEAD") == antes and (p / "banco/x.sql").read_text(encoding="utf-8") == "select 2;\n"
+                   and not any(l.startswith("ENTROU") for l in todas_as_linhas_dos_relatos(p)))
+    return dois and tres and nada_entrou, t1 + "\n" + t2
+
+
+def um_problema_so_fica_no_formato_de_antes(p: Path) -> tuple[bool, str]:
+    """Com um problema só, a recusa não vira lista: o motivo vem como antes, sem `problemas nesta entrega`, tanto na primeira conferência (o arquivo que
+    não existe) quanto na dos testes (o teste afrouxado sem aval)."""
+    r1 = esteira(p, "front", "src/telas/fantasma.js")
+    escrever(p, "testes/a.test.sh", "true\n")
+    r2 = esteira(p, "shield", "testes/a.test.sh")
+    return (recusou(r1, "src/telas/fantasma.js não existe na pasta nem no último commit") and "problemas nesta entrega" not in ultima(r1[1])
+            and recusou(r2, "teste que some ou afrouxa sem o aval do SHIELD: testes/a.test.sh") and "problemas nesta entrega" not in ultima(r2[1])
+            and "(1)" not in ultima(r1[1]) and "(1)" not in ultima(r2[1])), ultima(r1[1]) + "\n" + ultima(r2[1])
+
+
+def arquivo_do_motor_tem_um_motivo_so(p: Path) -> tuple[bool, str]:
+    """Um arquivo do motor (a `esteira` da raiz, o programa dela em .claude/hooks/delta-11/) entregue junto com outro problema aparece com UM motivo (`é do
+    motor`), sem um segundo, o do território (a `esteira` cairia no do BACK, e o FRONT que a entrega ouviria que ela é do território de outro)."""
+    escrever(p, "esteira", ESTEIRA.read_text(encoding="utf-8") + "\n# mudada\n")
+    escrever(p, PROGRAMA_NO_PRODUTO, esteira_mudada())
+    r = esteira(p, "front", "esteira", PROGRAMA_NO_PRODUTO, "src/telas/fantasma.js")
+    texto = ultima(r[1])
+    return (recusou(r, "3 problemas nesta entrega, todos de uma vez") and texto.count("é do motor do Delta-11") == 2 and "esteira é do motor" in texto
+            and f"{PROGRAMA_NO_PRODUTO} é do motor" in texto and "é do território de" not in texto and "não existe na pasta nem no último commit" in texto), texto
+
+
+def padronizador_nao_mexe_no_arquivo_que_a_entrega_recusou(p: Path) -> tuple[bool, str]:
+    """Com `padronizar:` configurado, o padronizador não mexe no arquivo que a própria entrega recusou (o do território de outro fica byte a byte
+    igual na pasta); nos outros ele mexe."""
+    com_comandos_novos(p, "padronizar: sh padronizar.sh\n", {"padronizar.sh": PADRONIZADOR_QUE_TIRA_ESPACOS})
+    escrever(p, "banco/x.sql", "select 2;   \n")
+    escrever(p, "src/telas/inicio.js", "BOM 2   \n")
+    antes = git(p, "rev-parse", "HEAD")
+    r = esteira(p, "front", "src/telas/inicio.js", "banco/x.sql")
+    return (recusou(r, "banco/x.sql é do território de vault") and (p / "banco/x.sql").read_bytes() == b"select 2;   \n"
+            and (p / "src/telas/inicio.js").read_bytes() == b"BOM 2\n" and git(p, "rev-parse", "HEAD") == antes), r[1]
+
+
+def teste_que_ja_passou_nao_roda_de_novo(p: Path) -> tuple[bool, str]:
+    """A entrega recusada só por `falta a revisão do Inspetor` e entregue de novo depois da aprovação não roda o `testar:` outra vez; com `publicar:`, ainda
+    instala e monta (a publicação precisa do que a montagem gera); sem `publicar:`, não monta de novo."""
+    escrever(p, "src/telas/inicio.js", "BOM 2\n")
+    r1 = esteira(p, "front", "src/telas/inicio.js", PULSO_REGISTRO=str(registro_de(p)))
+    aprovar_amostra(p, {"src/telas/inicio.js": "BOM 2\n"})
+    r2 = esteira(p, "front", "src/telas/inicio.js", PULSO_REGISTRO=str(registro_de(p)))
+    feito = o_que_rodou(p)
+    com_publicar = (recusou(r1, "falta a revisão do Inspetor") and entrou(r2) and feito.count("testou") == 1 and feito.count("montou") == 2
+                    and feito.count("instalou") == 2 and "já passaram" in r2[1])
+    q = p.parent / "sem-publicar"
+    shutil.copytree(p, q, symlinks=True)
+    commit_por_baixo(q, {"esteira-comandos.txt": COMANDOS.replace("publicar: sh publicar.sh\n", "")}, "back: esteira-comandos.txt\n\nEsteira: entrou")
+    escrever(q, "esteira-comandos.txt", COMANDOS.replace("publicar: sh publicar.sh\n", ""))
+    escrever(q, "src/telas/inicio.js", "BOM 3\n")
+    r3 = esteira(q, "front", "src/telas/inicio.js", PULSO_REGISTRO=str(registro_de(q)))
+    aprovar_amostra(q, {"src/telas/inicio.js": "BOM 3\n"})
+    r4 = esteira(q, "front", "src/telas/inicio.js", PULSO_REGISTRO=str(registro_de(q)))
+    feito_q = o_que_rodou(q)
+    sem_publicar = (recusou(r3, "falta a revisão do Inspetor") and entrou(r4) and feito_q.count("testou") == 1 and feito_q.count("montou") == 1
+                    and "já passaram" in r4[1])
+    return com_publicar and sem_publicar, f"{feito} {feito_q}\n" + r2[1] + r4[1]
+
+
+def codigo_mudado_roda_os_testes_de_novo(p: Path) -> tuple[bool, str]:
+    """Mudou o código entre uma entrega e a outra: os testes rodam de novo (a lembrança é da versão exata do código)."""
+    registro = str(registro_de(p))
+    escrever(p, "src/telas/inicio.js", "BOM 2\n")
+    r1 = esteira(p, "front", "src/telas/inicio.js", PULSO_REGISTRO=registro)
+    escrever(p, "src/telas/inicio.js", "BOM 3\n")
+    aprovar_amostra(p, {"src/telas/inicio.js": "BOM 3\n"})
+    r2 = esteira(p, "front", "src/telas/inicio.js", PULSO_REGISTRO=registro)
+    return (recusou(r1, "falta a revisão do Inspetor") and entrou(r2) and o_que_rodou(p).count("testou") == 2 and "já passaram" not in r2[1]), r2[1]
+
+
+def anotacao_do_time_nao_refaz_os_testes(p: Path) -> tuple[bool, str]:
+    """Entre as duas entregas só entrou uma anotação em `.delta-11/` (um commit que muda só `.delta-11/…`): a versão do código é a mesma, os testes não rodam de novo."""
+    registro = str(registro_de(p))
+    escrever(p, "src/telas/inicio.js", "BOM 2\n")
+    r1 = esteira(p, "front", "src/telas/inicio.js", PULSO_REGISTRO=registro)
+    commit_por_baixo(p, {".delta-11/registro/r9.md": "registro\n"}, "registro do Delta-11")
+    aprovar_amostra(p, {"src/telas/inicio.js": "BOM 2\n"})
+    r2 = esteira(p, "front", "src/telas/inicio.js", PULSO_REGISTRO=registro)
+    return (recusou(r1, "falta a revisão do Inspetor") and entrou(r2) and o_que_rodou(p).count("testou") == 1 and "já passaram" in r2[1]), r2[1]
+
+
+def env_mudado_roda_os_testes_de_novo(p: Path) -> tuple[bool, str]:
+    """Mudou o `.env` da pasta entre as duas entregas: o resultado dos testes pode ser outro, e eles rodam de novo."""
+    registro = str(registro_de(p))
+    escrever(p, "src/telas/inicio.js", "BOM 2\n")
+    r1 = esteira(p, "front", "src/telas/inicio.js", PULSO_REGISTRO=registro)
+    escrever(p, ".env", "SEGREDO_DE_TESTE=2\n")
+    aprovar_amostra(p, {"src/telas/inicio.js": "BOM 2\n"})
+    r2 = esteira(p, "front", "src/telas/inicio.js", PULSO_REGISTRO=registro)
+    return (recusou(r1, "falta a revisão do Inspetor") and entrou(r2) and o_que_rodou(p).count("testou") == 2 and "já passaram" not in r2[1]), r2[1]
+
+
+def so_as_seis_ultimas_versoes_ficam_guardadas(p: Path) -> tuple[bool, str]:
+    """Pelo caminho real, sete versões diferentes de código passam nos testes: ficam guardadas só as seis últimas, e a mais velha sai."""
+    pasta = p / PASTA_DOS_TESTES_GUARDADOS
+    chaves: list[str] = []
+    saidas = []
+    for n in range(2, 9):
+        antes = set(os.listdir(pasta)) if pasta.is_dir() else set()
+        escrever(p, "src/telas/inicio.js", f"BOM {n}\n")
+        r = esteira(p, "front", "src/telas/inicio.js")  # recusada só pela falta da revisão, mas os testes já passaram e ficam guardados
+        saidas.append(ultima(r[1]))
+        novas = set(os.listdir(pasta)) - antes if pasta.is_dir() else set()
+        if not recusou(r, "falta a revisão do Inspetor") or len(novas) != 1:
+            return False, f"entrega {n}: {ultima(r[1])} (novas guardadas: {novas})"
+        chaves.append(novas.pop())
+    ficaram = set(os.listdir(pasta))
+    return len(set(chaves)) == 7 and ficaram == set(chaves[1:]) and len(ficaram) == 6, f"{len(ficaram)} guardadas; a primeira ficou: {chaves[0] in ficaram}"
+
+
+def fotos_voltam_na_entrega_que_nao_rodou_os_testes(p: Path) -> tuple[bool, str]:
+    """Com `capturas:`, a entrega que não roda os testes de novo recebe de volta as fotos da rodada guardada e as guarda em `.delta-11/esteira/capturas/`."""
+    com_comandos_novos(p, "capturas: sh capturas.sh\n", {"capturas.sh": CAPTURAS_DE_MENTIRA})
+    registro = str(registro_de(p))
+    escrever(p, "src/telas/inicio.js", "BOM 2\n")
+    r1 = esteira(p, "front", "src/telas/inicio.js", PULSO_REGISTRO=registro)
+    sem_fotos_ainda = not (p / PASTA_DAS_FOTOS).exists()  # a recusa não guarda fotos: só a entrega que entra
+    aprovar_amostra(p, {"src/telas/inicio.js": "BOM 2\n"})
+    r2 = esteira(p, "front", "src/telas/inicio.js", PULSO_REGISTRO=registro)
+    fotos = p / PASTA_DAS_FOTOS
+    feito = o_que_rodou(p)
+    certo = (recusou(r1, "falta a revisão do Inspetor") and sem_fotos_ainda and entrou(r2) and "já passaram" in r2[1]
+             and feito.count("testou") == 1 and feito.count("fotografou") == 1
+             and (fotos / "inicio-computador.png").is_file() and (fotos / "encomenda-celular.png").is_file() and (fotos / "cliques-1.json").is_file()
+             and (fotos / "versao.txt").read_text(encoding="utf-8").strip() == carregar_a_conferencia().versao_do_codigo(p, "HEAD"))
+    return certo, r1[1] + r2[1] + str(sorted(a.name for a in fotos.glob("*")) if fotos.is_dir() else "sem pasta de fotos")
+
+
+def linha_do_aval_pronta_antes_de_entregar(p: Path) -> tuple[bool, str]:
+    """`sh esteira <nome> --impressao <arquivo>` mostra a `Aval: <arquivo> <impressão>`; a linha copiada como está (o teste do SHIELD, na linha do Revisor; os
+    comandos da esteira, que são do BACK, na linha do SHIELD) deixa a entrega entrar de primeira, sem recusa antes."""
+    escrever(p, "testes/a.test.sh", "grep -q BO src/telas/inicio.js\n")
+    m1 = esteira(p, "shield", "--impressao", "testes/a.test.sh")
+    linha1 = next((l for l in m1[1].splitlines() if l.startswith("Aval: ")), "")
+    escrever(p, ".delta-11/quadro/camada-3/linhas/revisor-1.md", "Situação: encerrado\n- " + linha1 + "\n")
+    aprovar_amostra(p, {"testes/a.test.sh": "grep -q BO src/telas/inicio.js\n"})
+    e1 = esteira(p, "shield", "testes/a.test.sh")
+    novos = COMANDOS.replace("montar: sh montar.sh", "montar: sh montar.sh && true")
+    escrever(p, "esteira-comandos.txt", novos)
+    m2 = esteira(p, "back", "--impressao", "esteira-comandos.txt")
+    linha2 = next((l for l in m2[1].splitlines() if l.startswith("Aval: ")), "")
+    escrever(p, ".delta-11/quadro/camada-3/linhas/shield-1.md", "Situação: encerrado\n- " + linha2 + "\n")
+    aprovar_amostra(p, {"esteira-comandos.txt": novos})
+    e2 = esteira(p, "back", "esteira-comandos.txt")
+    return (linha1.startswith(aval(p, "testes/a.test.sh") + " ") and linha2.startswith(aval(p, "esteira-comandos.txt") + " ")
+            and entrou(e1) and entrou(e2) and no_head(p, "testes/a.test.sh") == "grep -q BO src/telas/inicio.js\n" and no_head(p, "esteira-comandos.txt") == novos
+            and not any(l.startswith("RECUSOU") for l in todas_as_linhas_dos_relatos(p))), "\n".join((linha1, linha2, ultima(e1[1]), ultima(e2[1])))
+
+
+def impressao_so_mostra_e_nada_entra(p: Path) -> tuple[bool, str]:
+    """O `--impressao` termina em `MOSTROU` (nunca `ENTROU` nem `RECUSOU`), sai com 0, não põe nada no git, e o relato dele não tem linha de entrega
+    (a conferência conta as entregas pelos relatos)."""
+    escrever(p, "testes/a.test.sh", "grep -q BO src/telas/inicio.js\n")
+    antes = git(p, "rev-parse", "HEAD")
+    r = esteira(p, "shield", "--impressao", "testes/a.test.sh")
+    linhas = todas_as_linhas_dos_relatos(p)
+    return (r[0] == 0 and ultima(r[1]).startswith("MOSTROU") and git(p, "rev-parse", "HEAD") == antes and not git(p, "diff", "--cached", "--name-only")
+            and bool(linhas) and not any(l.startswith(("ENTROU", "RECUSOU")) for l in linhas) and any(l.startswith("MOSTROU") for l in linhas)
+            and (p / "testes/a.test.sh").read_text(encoding="utf-8") == "grep -q BO src/telas/inicio.js\n"
+            and not list((p / ".delta-11/esteira/rodando").glob("*"))), r[1]
+
+
+def impressao_de_teste_igual_nao_pede_aval_e_a_diferenca_fica_em_rascunho(p: Path) -> tuple[bool, str]:
+    """Um teste igual ao último commit diz `não pede aval` (sem linha de aval); o mudado grava a diferença em `.rascunho/aval-….diff`, e a linha diz onde."""
+    escrever(p, "testes/a.test.sh", "grep -q BO src/telas/inicio.js\n")
+    r = esteira(p, "shield", "--impressao", "testes/a.test.sh", "testes/b.test.sh")
+    linhas = r[1].splitlines()
+    mudado = next((l for l in linhas if l.startswith("Aval: testes/a.test.sh ")), "")
+    diferenca = re.search(r"\(a diferença: (\.rascunho/aval-\S+\.diff)\)", mudado)
+    texto = (p / diferenca[1]).read_text(encoding="utf-8") if diferenca and (p / diferenca[1]).is_file() else ""
+    return (diferenca is not None and "-grep -q BOM src/telas/inicio.js" in texto and "+grep -q BO src/telas/inicio.js" in texto
+            and "testes/b.test.sh: igual ao último commit, não pede aval" in linhas and not any(l.startswith("Aval: testes/b.test.sh") for l in linhas)
+            and ultima(r[1]).startswith("MOSTROU")), r[1]
+
+
+def impressao_de_nome_errado_ou_de_pasta_diz_o_que_houve(p: Path) -> tuple[bool, str]:
+    """Um nome que não existe (na pasta nem no último commit) não é dado por "igual ao último commit" (um erro de digitação parecia estar tudo certo), e uma
+    pasta não vira `Aval: <pasta> apagado`; sem nenhuma linha de aval, a última linha não diz que ela "está acima"."""
+    r = esteira(p, "shield", "--impressao", "testes/nao-existe.test.sh", "testes")
+    linhas = r[1].splitlines()
+    return ("testes/nao-existe.test.sh não existe na pasta nem no último commit: confira o nome" in linhas
+            and "testes é uma pasta: diga os arquivos de teste, um por um" in linhas and not any(l.startswith("Aval:") for l in linhas)
+            and not any("igual ao último commit" in l for l in linhas) and not list((p / ".rascunho").glob("aval-*"))
+            and ultima(r[1]) == "MOSTROU: nada entrou; nenhum destes arquivos pede aval"), r[1]
+
+
+def padronizador_mexe_no_arquivo_bom_de_nome_parecido_com_o_recusado(p: Path) -> tuple[bool, str]:
+    """O arquivo bom cujo nome é o começo do nome de um recusado (`inicio.js` e `inicio.js.bak`, que não existe) é padronizado: o pulo é pelo nome inteiro
+    do recusado, não por um pedaço do texto da recusa."""
+    com_comandos_novos(p, "padronizar: sh padronizar.sh\n", {"padronizar.sh": PADRONIZADOR_QUE_TIRA_ESPACOS})
+    escrever(p, "src/telas/inicio.js", "BOM 2   \n")
+    r = esteira(p, "front", "src/telas/inicio.js", "src/telas/inicio.js.bak")
+    return recusou(r, "src/telas/inicio.js.bak não existe") and (p / "src/telas/inicio.js").read_bytes() == b"BOM 2\n", r[1]
+
+
+def teste_que_estourou_o_tempo_ganha_uma_segunda_tentativa(p: Path) -> tuple[bool, str]:
+    """O teste que falha só por tempo estourado roda mais uma vez: passou na segunda, a entrega segue com o alerta de teste instável; falhou de novo, recusa
+    como sempre; e a falha que não é de tempo recusa na primeira, sem segunda tentativa."""
+    conta = p.parent / (p.name + "-vezes")
+    instavel = '[ -n "$PULSO_VEZES" ] && echo vez >> "$PULSO_VEZES"\n[ "$(wc -l < "$PULSO_VEZES" | tr -d " ")" -ge 2 ] && exit 0\necho "Test timeout of 30000ms exceeded."\nexit 1\n'
+    com_comandos_novos(p, "", {"testes/rodar.sh": instavel})
+    escrever(p, "src/telas/inicio.js", "BOM 2\n")
+    aprovar_amostra(p, {"src/telas/inicio.js": "BOM 2\n"})
+    r = esteira(p, "front", "src/telas/inicio.js", PULSO_VEZES=str(conta))
+    passou_na_segunda = entrou(r) and "ALERTA: teste instável" in r[1] and "rodo mais uma vez antes de recusar" in r[1] and conta.read_text().count("vez") == 2
+    q = p.parent / (p.name + "-sempre")
+    shutil.copytree(p, q, symlinks=True)
+    com_comandos_novos(q, "", {"testes/rodar.sh": 'echo vez >> "$PULSO_VEZES"\necho "Error: Timed out 5000ms waiting for expect"\nexit 1\n'})
+    escrever(q, "src/telas/inicio.js", "BOM 3\n")
+    conta_q = q.parent / (q.name + "-vezes")
+    r2 = esteira(q, "front", "src/telas/inicio.js", PULSO_VEZES=str(conta_q))
+    falhou_as_duas = recusou(r2, "teste vermelho") and conta_q.read_text().count("vez") == 2 and "ALERTA: teste instável" not in r2[1]
+    w = p.parent / (p.name + "-defeito")
+    shutil.copytree(p, w, symlinks=True)
+    com_comandos_novos(w, "", {"testes/rodar.sh": 'echo vez >> "$PULSO_VEZES"\necho "AssertionError: esperava 2, veio 3"\nexit 1\n'})
+    escrever(w, "src/telas/inicio.js", "BOM 4\n")
+    conta_w = w.parent / (w.name + "-vezes")
+    r3 = esteira(w, "front", "src/telas/inicio.js", PULSO_VEZES=str(conta_w))
+    defeito_recusa_na_primeira = recusou(r3, "teste vermelho") and conta_w.read_text().count("vez") == 1 and "rodo mais uma vez" not in r3[1]
+    return passou_na_segunda and falhou_as_duas and defeito_recusa_na_primeira, "\n".join((r[1], r2[1], r3[1]))
+
+
+def impressao_vale_com_o_padronizador(p: Path) -> tuple[bool, str]:
+    """Com `padronizar:` configurado e o teste fora do padrão, a impressão mostrada é a do arquivo DEPOIS do padronizador, a mesma que a entrega confere: a
+    linha copiada vale na entrega."""
+    com_comandos_novos(p, "padronizar: sh padronizar.sh\n", {"padronizar.sh": PADRONIZADOR_QUE_TIRA_ESPACOS})
+    escrever(p, "testes/a.test.sh", "grep -q BO src/telas/inicio.js   \n")
+    m = esteira(p, "shield", "--impressao", "testes/a.test.sh")
+    linha = next((l for l in m[1].splitlines() if l.startswith("Aval: ")), "")
+    padronizado = "grep -q BO src/telas/inicio.js\n"
+    impressao_certa = hashlib.sha256(padronizado.encode()).hexdigest()[:12]
+    impressao_do_bruto = hashlib.sha256(b"grep -q BO src/telas/inicio.js   \n").hexdigest()[:12]
+    escrever(p, ".delta-11/quadro/camada-3/linhas/revisor-1.md", "Situação: encerrado\n- " + linha + "\n")
+    aprovar_amostra(p, {"testes/a.test.sh": padronizado})
+    e = esteira(p, "shield", "testes/a.test.sh")
+    return (linha.startswith(f"Aval: testes/a.test.sh {impressao_certa} ") and impressao_do_bruto not in linha and entrou(e)
+            and no_head(p, "testes/a.test.sh") == padronizado), linha + "\n" + e[1]
+
+
+def devolucao_com_dois_arquivos_barra_os_dois_e_a_baixa_fecha(p: Path) -> tuple[bool, str]:
+    """`Devolver para correção: a, b` barra os dois arquivos (cada um entregue sozinho também); a baixa `Correção conferida: <linha> <versão> <arquivo> (texto
+    depois do nome)` fecha só o arquivo que cita: só com as duas baixas a entrega entra."""
+    a, b = "src/telas/inicio.js", "src/telas/velho.js"
+    pasta = ".delta-11/quadro/camada-3/linhas/"
+    escrever(p, a, "BOM corrigido\n")
+    escrever(p, b, "velho corrigido\n")
+    escrever(p, pasta + "inspetor-1.md", f"Devolver para correção: {a}, {b}\nAchado: os dois ignoram a escolha.\n")
+    junto = esteira(p, "front", a, b)
+    so_a = esteira(p, "front", a)
+    so_b = esteira(p, "front", b)
+    marca = re.search(r"Versão para conferir: ([0-9a-f]+/[0-9a-f]+)", ultima(junto[1]))
+    if not marca or not (recusou(junto, "o Inspetor devolveu") and recusou(so_a, "o Inspetor devolveu") and recusou(so_b, "o Inspetor devolveu")):
+        return False, ultima(junto[1]) + "\n" + ultima(so_a[1]) + "\n" + ultima(so_b[1])
+    versao = marca[1]
+    if not ("inicio.js (linha inspetor-1.md)" in ultima(junto[1]) and "velho.js (linha inspetor-1.md)" in ultima(junto[1])):
+        return False, "a recusa não cita os dois arquivos: " + ultima(junto[1])
+    escrever(p, pasta + "inspetor-2.md", f"Versão aprovada: {versao}\nCorreção conferida: inspetor-1.md {versao} {a} (era o achado 1)\n")
+    metade = esteira(p, "front", a, b)
+    escrever(p, pasta + "inspetor-2.md", f"Versão aprovada: {versao}\nCorreção conferida: inspetor-1.md {versao} {a} (era o achado 1)\n"
+                                       f"Correção conferida: inspetor-1.md {versao} `{b}` (era o achado 2)\n")
+    inteira = esteira(p, "front", a, b)
+    return (recusou(metade, "o Inspetor devolveu") and "velho.js (linha inspetor-1.md)" in ultima(metade[1]) and "inicio.js (linha" not in ultima(metade[1])
+            and entrou(inteira)), "\n".join(ultima(r[1]) for r in (junto, so_a, so_b, metade, inteira))
+
+
+def devolucao_sem_acento_barra_igual(p: Path) -> tuple[bool, str]:
+    """A grafia sem acento (`Devolver para correcao:`) barra igual, e a baixa sem acento (`Correcao conferida:`) a fecha."""
+    arquivo = "src/telas/inicio.js"
+    pasta = ".delta-11/quadro/camada-3/linhas/"
+    escrever(p, arquivo, "BOM corrigido\n")
+    escrever(p, pasta + "inspetor-1.md", f"Devolver para correcao: {arquivo}\n")
+    r1 = esteira(p, "front", arquivo)
+    marca = re.search(r"Versão para conferir: ([0-9a-f]+/[0-9a-f]+)", ultima(r1[1]))
+    if not marca or not recusou(r1, "o Inspetor devolveu"):
+        return False, ultima(r1[1])
+    versao = marca[1]
+    escrever(p, pasta + "inspetor-2.md", f"Versão aprovada: {versao}\nCorrecao conferida: inspetor-1.md {versao} {arquivo}\n")
+    r2 = esteira(p, "front", arquivo)
+    return entrou(r2) and no_head(p, arquivo) == "BOM corrigido\n", ultima(r1[1]) + "\n" + ultima(r2[1])
+
+
+def fotos_em_subpastas_vao_para_a_pasta_das_fotos(p: Path) -> tuple[bool, str]:
+    """O teste das telas grava `test-results/capturas/<tela>/computador.png`: a esteira guarda `<tela>-computador.png`; o que não é .png nem .json fica de fora, e ela diz."""
+    com_comandos_novos(p, "capturas: sh capturas.sh\n", {"capturas.sh": CAPTURAS_DE_MENTIRA})
+    escrever(p, "src/telas/inicio.js", "BOM 2\n")
+    aprovar_amostra(p, {"src/telas/inicio.js": "BOM 2\n"})
+    r = esteira(p, "front", "src/telas/inicio.js")
+    fotos = p / PASTA_DAS_FOTOS
+    guardadas = sorted(a.name for a in fotos.glob("*")) if fotos.is_dir() else []
+    return (entrou(r) and (fotos / "inicio-computador.png").read_bytes() == b"foto-inicio-computador"
+            and (fotos / "encomenda-celular.png").read_bytes() == b"foto-encomenda-celular" and (fotos / "cliques-1.json").is_file()
+            and guardadas == ["cliques-1.json", "encomenda-celular.png", "inicio-computador.png", "versao.txt"]
+            and "deixei de fora o que não é .png nem .json: inicio-anotacao.txt" in r[1] and "3 arquivo(s) guardado(s)" in r[1]), r[1] + str(guardadas)
+
+
+def dois_conferidores_de_tipos_rodam_os_dois(p: Path) -> tuple[bool, str]:
+    """Duas linhas `conferir-tipos:` rodam as duas, uma depois da outra; a segunda falhando recusa com `o conferidor de tipos achou erro`."""
+    com_comandos_novos(p, "conferir-tipos: sh tipos-a.sh\nconferir-tipos: sh tipos-b.sh\n",
+                       {"tipos-a.sh": '[ -n "$PULSO_REGISTRO" ] && echo tipos-a >> "$PULSO_REGISTRO"\n',
+                        "tipos-b.sh": '[ -n "$PULSO_REGISTRO" ] && echo tipos-b >> "$PULSO_REGISTRO"\n! grep -q TIPO_ERRADO src/telas/inicio.js\n'})
+    escrever(p, "src/telas/inicio.js", "BOM 2\n")
+    aprovar_amostra(p, {"src/telas/inicio.js": "BOM 2\n"})
+    r1 = esteira(p, "front", "src/telas/inicio.js", PULSO_REGISTRO=str(registro_de(p)))
+    tipos = lambda: [x for x in o_que_rodou(p) if x.startswith("tipos-")]  # o registro também leva o instalou, o montou e o testou
+    certo_1 = entrou(r1) and tipos() == ["tipos-a", "tipos-b"]
+    escrever(p, "src/telas/inicio.js", "BOM TIPO_ERRADO\n")
+    aprovar_amostra(p, {"src/telas/inicio.js": "BOM TIPO_ERRADO\n"})
+    r2 = esteira(p, "front", "src/telas/inicio.js", PULSO_REGISTRO=str(registro_de(p)))
+    return (certo_1 and recusou(r2, "o conferidor de tipos achou erro") and "conferir-tipos: sh tipos-b.sh" in ultima(r2[1])
+            and tipos() == ["tipos-a", "tipos-b", "tipos-a", "tipos-b"] and no_head(p, "src/telas/inicio.js") == "BOM 2\n"), r1[1] + r2[1]
+
+
+def atualizacao_do_motor_nao_derruba_a_aprovacao(p: Path) -> tuple[bool, str]:
+    """Um commit que muda SÓ arquivos do motor (como o instalador grava numa atualização: o CLAUDE.md, o AGENTS.md, o que fica em `.claude/`) não derruba a aprovação
+    do Inspetor: a mesma entrega entra sem novo pedido de revisão. A contraprova: um commit que também muda um arquivo do PRODUTO derruba."""
+    com_produto = p.parent / "com-produto"
+    shutil.copytree(p, com_produto, symlinks=True)
+    motor = {"CLAUDE.md": "regras novas do motor\n", "AGENTS.md": "regras novas do motor\n", ".claude/agents/atlas.md": "agente novo\n"}
+    escrever(p, "src/telas/inicio.js", "BOM 7\n")
+    aprovar_amostra(p, {"src/telas/inicio.js": "BOM 7\n"})
+    commit_por_baixo(p, motor, "Delta-11: atualizado\n\nDelta-11: instalado")
+    r1 = esteira(p, "front", "src/telas/inicio.js")
+    escrever(com_produto, "src/telas/inicio.js", "BOM 7\n")
+    aprovar_amostra(com_produto, {"src/telas/inicio.js": "BOM 7\n"})
+    commit_por_baixo(com_produto, {**motor, "src/telas/outra.js": "de outro\n"}, "back: src/telas/outra.js")
+    r2 = esteira(com_produto, "front", "src/telas/inicio.js")
+    return (entrou(r1) and no_head(p, "src/telas/inicio.js") == "BOM 7\n" and recusou(r2, "falta a revisão do Inspetor")
+            and no_head(com_produto, "src/telas/inicio.js") == "BOM\n"), ultima(r1[1]) + "\n" + ultima(r2[1])
+
+
+def candidata_passa_pelo_padronizador(p: Path) -> tuple[bool, str]:
+    """Na entrega com `--copia`, o padronizador roda sobre os arquivos da candidata (na cópia dela, nunca na pasta principal): o Inspetor vê a versão
+    já padronizada, e é ela que entra."""
+    com_comandos_novos(p, "padronizar: sh padronizar.sh\n", {"padronizar.sh": PADRONIZADOR_QUE_TIRA_ESPACOS})
+    candidata(p, "c1", {"src/telas/inicio.js": "BOM da candidata   \n", ".delta-11/quadro/camada-3/linhas/front-1.md": "Situação: encerrado\n"})
+    copia = p / ".claude/worktrees/c1"
+    r1 = esteira(p, "front", "--copia", ".claude/worktrees/c1")
+    padronizada = (copia / "src/telas/inicio.js").read_bytes() == b"BOM da candidata\n"
+    principal_intacta = (p / "src/telas/inicio.js").read_text(encoding="utf-8") == "BOM\n"
+    aprovar_amostra(p, {"src/telas/inicio.js": "BOM da candidata\n"}, fonte=copia)
+    r2 = esteira(p, "front", "--copia", ".claude/worktrees/c1")
+    return (recusou(r1, "falta a revisão do Inspetor") and padronizada and principal_intacta and entrou(r2)
+            and no_head(p, "src/telas/inicio.js") == "BOM da candidata\n"), r1[1] + r2[1]
+
+
+CASOS.append(("12/12: uma recusa só com todos os problemas que não dependem um do outro, numerados (o que não existe e o de outro território; mais o teste afrouxado e o segredo); nada entra", uma_recusa_traz_todos_os_problemas))
+CASOS.append(("12/12: com um problema só, a recusa continua no formato de antes (sem `problemas nesta entrega`)", um_problema_so_fica_no_formato_de_antes))
+CASOS.append(("12/12: o arquivo do motor entregue com outro problema tem um motivo só (`é do motor`), sem o do território", arquivo_do_motor_tem_um_motivo_so))
+CASOS.append(("12/12: com `padronizar:`, o padronizador não mexe no arquivo que a entrega recusou (byte a byte igual), e mexe nos outros", padronizador_nao_mexe_no_arquivo_que_a_entrega_recusou))
+CASOS.append(("12/12: o teste que já passou nesta versão do código não roda de novo (recusada só pela revisão, entregue de novo): com `publicar:` ainda monta; sem `publicar:`, não", teste_que_ja_passou_nao_roda_de_novo))
+CASOS.append(("12/12: mudou o código entre uma entrega e a outra: os testes rodam de novo", codigo_mudado_roda_os_testes_de_novo))
+CASOS.append(("12/12: entrou só uma anotação em `.delta-11/` entre as duas entregas: os testes não rodam de novo", anotacao_do_time_nao_refaz_os_testes))
+CASOS.append(("12/12: mudou o `.env` da pasta entre as duas entregas: os testes rodam de novo", env_mudado_roda_os_testes_de_novo))
+CASOS.append(("12/12: sete versões do código passam pelo caminho real: ficam guardadas só as seis últimas, e a mais velha sai", so_as_seis_ultimas_versoes_ficam_guardadas))
+CASOS.append(("12/12: com `capturas:`, a entrega que não rodou os testes de novo recebe de volta as fotos da rodada guardada e as guarda em .delta-11/esteira/capturas/", fotos_voltam_na_entrega_que_nao_rodou_os_testes))
+CASOS.append(("12/12: `sh esteira <nome> --impressao <arquivo>` dá a linha `Aval:` pronta: copiada como está, a entrega do teste (linha do Revisor) e a dos comandos (linha do SHIELD) entram de primeira", linha_do_aval_pronta_antes_de_entregar))
+CASOS.append(("12/12: o `--impressao` termina em MOSTROU, sai com 0, nada entra no git e o relato dele não tem linha ENTROU nem RECUSOU", impressao_so_mostra_e_nada_entra))
+CASOS.append(("12/12: o `--impressao` de teste igual ao último commit diz `não pede aval`; o do mudado grava a diferença em .rascunho/aval-….diff", impressao_de_teste_igual_nao_pede_aval_e_a_diferenca_fica_em_rascunho))
+CASOS.append(("12/12: com `padronizar:`, a impressão do `--impressao` é a do arquivo depois do padronizador, a mesma que a entrega confere: a linha copiada vale", impressao_vale_com_o_padronizador))
+CASOS.append(("12/12: `Devolver para correção: a, b` barra os dois arquivos (juntos ou sozinhos); a baixa com texto depois do nome fecha só o arquivo que cita", devolucao_com_dois_arquivos_barra_os_dois_e_a_baixa_fecha))
+CASOS.append(("12/12: a devolução e a baixa escritas sem acento (`correcao`) valem igual", devolucao_sem_acento_barra_igual))
+CASOS.append(("12/12: as fotos em subpastas (`<tela>/computador.png`) vão para `<tela>-computador.png`; o que não é .png nem .json fica de fora, e a esteira diz", fotos_em_subpastas_vao_para_a_pasta_das_fotos))
+CASOS.append(("12/12: duas linhas `conferir-tipos:` rodam as duas; a segunda falhando recusa com `o conferidor de tipos achou erro`", dois_conferidores_de_tipos_rodam_os_dois))
+CASOS.append(("12/12: a atualização do motor (commit só com arquivos do motor) não derruba a aprovação do Inspetor; um commit que muda arquivo do produto derruba", atualizacao_do_motor_nao_derruba_a_aprovacao))
+CASOS.append(("12/12: a candidata (`--copia`) passa pelo padronizador, na cópia dela: o Inspetor vê a versão padronizada, e é ela que entra", candidata_passa_pelo_padronizador))
+CASOS.append(("12/12: o teste que falha só por tempo estourado roda mais uma vez: passou, entra com o alerta de teste instável; falhou de novo, recusa; defeito de verdade recusa na primeira", teste_que_estourou_o_tempo_ganha_uma_segunda_tentativa))
+CASOS.append(("12/12: `--impressao` de um nome que não existe diz que não existe, e de uma pasta pede os arquivos; nenhuma linha de aval sai", impressao_de_nome_errado_ou_de_pasta_diz_o_que_houve))
+CASOS.append(("12/12: o padronizador mexe no arquivo bom de nome parecido com o do recusado (o pulo é pelo nome inteiro)", padronizador_mexe_no_arquivo_bom_de_nome_parecido_com_o_recusado))
+
+
 def main() -> int:
     if os.name == "nt":  # Junção do Windows: o que é só do Mac aparece como pulado, nunca como passou em silêncio
-        print("PULADO no Windows: os 67 casos montam o produto com roteiros `sh`, `sh esteira` e a caixa do produto, que são do Mac; a esteira no Windows (o servidor a roda pelo Python e os comandos vão ao PowerShell) é provada por provar-juncao-windows.py.")
+        print("PULADO no Windows: os casos montam o produto com roteiros `sh`, `sh esteira` e a caixa do produto, que são do Mac; a esteira no Windows (o servidor a roda pelo Python e os comandos vão ao PowerShell) é provada por provar-juncao-windows.py.")
         return 0
     falhas: list[str] = []
     with tempfile.TemporaryDirectory() as tmp:

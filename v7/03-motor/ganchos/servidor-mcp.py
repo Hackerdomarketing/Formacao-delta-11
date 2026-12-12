@@ -13,10 +13,8 @@ Ferramentas: ler, buscar, listar (conferidas como Read, Grep e Glob), escrever, 
 Bash; o comando roda dentro da caixa do papel), esteira (`sh esteira <argumentos>`, fora da caixa, como a trava confere),
 caixa_do_produto, relogio e, só no Mac, tela_do_app.
 
-Quem pede (o papel), de dois jeitos:
-  --papel <papel>   o papel fixo, dito na linha de comando (um servidor por papel);
-  --carimbo         cada chamada traz o campo `carimbo` (carimbo.py): um código assinado pelo vigia com a chave do produto, que
-                    o servidor lê uma vez, ao subir, de ~/.delta-11/chaves/<id-do-produto>. Cada carimbo vale uma vez só.
+Quem pede (o papel): `--carimbo`. Cada chamada traz o campo `carimbo` (carimbo.py): um código assinado pelo vigia com a chave
+do produto, que o servidor lê uma vez, ao subir, de ~/.delta-11/chaves/<id-do-produto>. Cada carimbo vale uma vez só.
 Sem papel confirmado, o servidor recusa tudo.
 A pasta do produto é a de quem tem este arquivo (.claude/hooks/delta-11/ dentro dela); `--raiz <pasta>` só para os pulsos.
 """
@@ -29,7 +27,6 @@ import json
 import os
 import re
 import shlex
-import shutil
 import signal
 import subprocess
 import sys
@@ -258,7 +255,7 @@ class Servidor:
         if self.papel_fixo:
             return self.papel_fixo, limpos
         if not self.por_carimbo:
-            raise recusar("este servidor não sabe de qual papel é o pedido (sem --papel nem --carimbo): sem papel confirmado, nada passa.")
+            raise recusar("este servidor não sabe de qual papel é o pedido (sem --carimbo): sem papel confirmado, nada passa.")
         if self.chave is None:
             raise recusar(f"sem papel confirmado: o servidor não tem a chave do produto ({self.sem_chave}).")
         if carimbo.CAMPO not in argumentos:
@@ -326,8 +323,7 @@ class Servidor:
         alvo.parent.mkdir(parents=True, exist_ok=True)
         existia = alvo.exists()
         alvo.write_bytes(conteudo.encode("utf-8"))
-        return (f"{'arquivo trocado' if existia else 'arquivo criado'}: {caminho} ({len(conteudo.encode('utf-8'))} bytes)"
-                + self.registrar_na_foto(papel, "Write", {"file_path": caminho, "content": conteudo}, alvo, pasta))
+        return f"{'arquivo trocado' if existia else 'arquivo criado'}: {caminho} ({len(conteudo.encode('utf-8'))} bytes)"
 
     def ferramenta_editar(self, papel: str, a: dict) -> str:
         caminho, antigo, novo, pasta = texto_de(a, "caminho"), texto_de(a, "antigo"), texto_de(a, "novo"), self.pasta_do_pedido(a)
@@ -348,28 +344,7 @@ class Servidor:
         if vezes > 1 and a.get("todos") is not True:
             raise ValueError(f"o texto antigo aparece {vezes} vezes em {caminho}: dê mais contexto, ou use `todos`")
         alvo.write_bytes(conteudo.replace(antigo, novo).encode("utf-8"))
-        return (f"arquivo editado: {caminho} ({vezes} troca{'s' if vezes > 1 else ''})"
-                + self.registrar_na_foto(papel, "Edit", {"file_path": caminho, "old_string": antigo, "new_string": novo}, alvo, pasta))
-
-    def registrar_na_foto(self, papel: str, ferramenta: str, dados: dict, alvo: Path, pasta: Path) -> str:
-        """Depois de uma escrita liberada: o hash novo entra na impressão digital do produto, como o relógio faz no Claude Code e no Codex
-        (`registrar_escritas`, depois da ferramenta). Um programa sem gancho depois da ferramenta (os que usavam o servidor com `--papel`) não registraria: sem isto, nenhuma escrita do time em
-        `.delta-11/` entrava na foto, a nota de aprovação nunca valia e a foto acusava cada escrita. Só com o papel fixo (`--papel`, o servidor de cada
-        papel; as portas que o usavam, Kimi Code e Kilo, saíram do Delta-11 em 2026-11-28): no Codex (`--carimbo`) quem registra é o relógio, e registrar antes dele faria o arquivo novo parecer velho.
-        Nunca derruba a escrita: o que der errado volta como aviso no resultado. Devolve o que acrescentar ao resultado (vazio, quase sempre)."""
-        if not self.papel_fixo:
-            return ""
-        try:
-            import impressao_digital as digital
-            if not digital.ativa(self.raiz):
-                return ""
-            pedido = {"motor": "servidor", "evento": "depois", "papel": papel, "agente_id": "", "sessao": self.sessao, "pasta": str(pasta),
-                      "ferramenta": ferramenta, "dados": dados, "arquivos": [str(alvo)], "origem": "", "conversa": "", "conversa_do_agente": ""}
-            avisos = digital.registrar_escritas(self.raiz, pedido, trava.conferir)
-            notas = digital.aprovar_pelo_time(self.raiz)  # a nota de aprovação que esta escrita criou já vale aqui
-        except Exception as erro:
-            return f"\n[impressão digital: não deu para registrar esta escrita ({type(erro).__name__}: {erro})]"
-        return "".join(f"\n[impressão digital: {frase}]" for frase in notas) + (f"\n[{digital.frase_do_aviso(avisos)}]" if avisos else "")
+        return f"arquivo editado: {caminho} ({vezes} troca{'s' if vezes > 1 else ''})"
 
     def pode_ler(self, papel: str, arquivo: Path, pasta: Path) -> bool:
         """O papel pode ler este arquivo? A mesma conferência da ferramenta de ler (cada arquivo achado passa por ela)."""
@@ -723,26 +698,21 @@ def servir(servidor: Servidor, entrada, saida) -> None:
 
 
 def main(argv: list[str]) -> int:
-    papel, por_carimbo, raiz = "", False, AQUI.parent.parent.parent
+    por_carimbo, raiz = False, AQUI.parent.parent.parent
     i = 0
     while i < len(argv):
-        if argv[i] == "--papel" and i + 1 < len(argv):
-            papel, i = argv[i + 1], i + 2
-        elif argv[i] == "--carimbo":
+        if argv[i] == "--carimbo":
             por_carimbo, i = True, i + 1
         elif argv[i] == "--raiz" and i + 1 < len(argv):
             raiz, i = Path(argv[i + 1]), i + 2
         else:
-            print("uso: servidor-mcp.py (--papel <papel> | --carimbo) [--raiz <pasta do produto>]", file=sys.stderr)
+            print("uso: servidor-mcp.py --carimbo [--raiz <pasta do produto>]", file=sys.stderr)
             return 2
-    if papel and por_carimbo:
-        print("servidor-mcp.py: --papel e --carimbo não se misturam (o papel é de um jeito só).", file=sys.stderr)
-        return 2
     if not (Path(raiz) / ".delta-11").is_dir():
         print(f"servidor-mcp.py: {raiz} não é a pasta de um produto do Delta-11 (falta .delta-11/).", file=sys.stderr)
         return 2
     os.environ["CLAUDE_PROJECT_DIR"] = str(Path(raiz).resolve())  # o que os ganchos recebem: o motor comum a lê
-    servidor = Servidor(Path(raiz), papel, por_carimbo)
+    servidor = Servidor(Path(raiz), "", por_carimbo)
     servir(servidor, sys.stdin.buffer, sys.stdout.buffer)
     return 0
 

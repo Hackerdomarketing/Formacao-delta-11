@@ -17,7 +17,8 @@ import os
 import sys
 import tempfile
 import threading
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
+from unittest import mock
 
 MOTOR = Path(__file__).resolve().parent.parent
 especificacao = importlib.util.spec_from_file_location("pecas", MOTOR / "ganchos" / "pecas.py")
@@ -236,6 +237,29 @@ def main() -> int:
                      peca.get("ja_vem") or all(peca.get(c) for c in ("nome", "versao", "licenca", "territorio", "para", "pergunta")), json.dumps(peca))
                 caso(f"cardápio de verdade, {peca.get('nome')}: versão exata e final",
                      peca.get("ja_vem") or (not pecas.PRE_LANCAMENTO.search(peca["versao"]) and not peca["versao"][:1] in "^~><="), peca.get("versao", ""))
+
+        # O Windows (12/12): o caminho gravado no arquivo de dados é sempre com `/`, e `npm`/`npx` (no Windows, `npm.cmd`/`npx.cmd`) são achados pelo caminho inteiro.
+        # Provado sem um Windows: o caminho de mentira é de Windows (barra invertida) e o `which` e o `subprocess` são trocados por imitações.
+        try:
+            gravado = pecas.caminho_no_produto(PureWindowsPath("C:/produto/.delta-11/pecas/manuais/boa@1.2.3.md"), PureWindowsPath("C:/produto"))
+            caso("o caminho do manual gravado no arquivo de dados usa a barra normal, mesmo num caminho de Windows", gravado == ".delta-11/pecas/manuais/boa@1.2.3.md", gravado)
+        except Exception as erro:
+            caso("o caminho do manual gravado no arquivo de dados usa a barra normal, mesmo num caminho de Windows", False, repr(erro))
+        lista_p1 = json.loads((base / "p1/.delta-11/pecas/preparadas.json").read_text(encoding="utf-8"))
+        caso("nenhum manual da lista gravada tem barra invertida", all("\\" not in item["manual"] for item in lista_p1["pecas"]), json.dumps(lista_p1))
+        try:
+            chamadas = []
+            achados = {"npm": "C:\\node\\npm.cmd", "npx": "C:\\node\\npx.cmd"}
+            falso_run = lambda partes, **resto: chamadas.append(list(partes)) or mock.Mock(returncode=0, stdout="{}", stderr="")
+            with mock.patch.object(pecas.shutil, "which", side_effect=lambda nome: achados.get(nome)), mock.patch.object(pecas.subprocess, "run", side_effect=falso_run):
+                pecas.rodar(["npm", "view", "x", "--json"])
+                pecas.rodar(["npx", "-y", "ctx7@0.13.1", "docs"])
+                pecas.rodar(["programa-que-o-sistema-nao-acha", "a"])
+            caso("o programa `npm` é chamado pelo caminho inteiro que o sistema acha (o `npm.cmd` do Windows)", chamadas[0] == ["C:\\node\\npm.cmd", "view", "x", "--json"], str(chamadas))
+            caso("o `npx` também; os argumentos seguem como estavam", chamadas[1] == ["C:\\node\\npx.cmd", "-y", "ctx7@0.13.1", "docs"], str(chamadas))
+            caso("o programa que o sistema não acha segue com o nome que veio", chamadas[2] == ["programa-que-o-sistema-nao-acha", "a"], str(chamadas))
+        except Exception as erro:
+            caso("o programa `npm` é chamado pelo caminho inteiro que o sistema acha (o `npm.cmd` do Windows)", False, repr(erro))
 
         servidor.shutdown()
 
