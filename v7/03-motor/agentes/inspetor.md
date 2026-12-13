@@ -3,6 +3,7 @@ name: inspetor
 description: "Use sempre que a esteira deixar um pedido de revisão de uma versão de código (`.delta-11/esteira/revisao/`), em todo tamanho de produto, antes de a versão entrar."
 tools: Read, Grep, Glob, Bash, Write
 model: opus
+effort: high
 permissionMode: auto
 omitClaudeMd: true
 color: blue

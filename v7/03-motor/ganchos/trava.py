@@ -616,7 +616,8 @@ def conferir_chamada(mapa: dict, papel: str, dados: dict, pedido: dict, raiz: Pa
             barrar(f"um ARQUITETO trabalha agora{' (agentId ' + vivos[0]['agente'] + ')' if vivos[0].get('agente') else ' (acabou de ser chamado)'}: "
                    "espere a resposta dele e chame depois, um por vez. Dois ARQUITETOS escrevendo as regras e a abertura ao mesmo tempo apagam a "
                    "decisão um do outro.")
-        reg.anotar_pedido_de_arquiteto(pedido["sessao"])
+        if not pedido.get("so_revisao"):  # a chamada que o Codex só revê não roda: nada a anotar
+            reg.anotar_pedido_de_arquiteto(pedido["sessao"])
 
 
 def conferir_paralelo(raiz: Path) -> None:
@@ -762,7 +763,8 @@ def conferir_um_cronos(dados: dict, pedido: dict) -> None:
             barrar(f"há uma camada aberta ({', '.join(sorted(abertas))}): o pedido vai ao CRONOS dela, como brief (mensagem); sem CRONOS vivo, ligue um CRONOS novo dela com o pedido.")
     if reg.pedidos_recentes(sessao):
         barrar("um CRONOS acabou de ser ligado nesta conversa e ainda não começou: ligue um por vez.")
-    reg.anotar_pedido(quadro, sessao, dados.get("task_name") or "")  # o Codex chama o agente pelo nome da tarefa, não só pelo agentId
+    if not pedido.get("so_revisao"):  # a chamada que o Codex só revê não roda: nada a anotar
+        reg.anotar_pedido(quadro, sessao, dados.get("task_name") or "")  # o Codex chama o agente pelo nome da tarefa, não só pelo agentId
 
 
 def a_que_se_refere(registro: dict, alvo: str) -> bool:
@@ -976,7 +978,7 @@ def decidir(pedido: dict, raiz: Path, recem_criados: frozenset = frozenset()) ->
                 quadro_escrito = re.match(r"\.delta-11/quadro/([A-Za-z0-9-]+)/", relativo(resolver(caminho), raiz))
                 if quadro_escrito:
                     quadros.add(quadro_escrito.group(1).lower())
-            if quadros:
+            if quadros and not pedido.get("so_revisao"):  # a escrita que o Codex só revê não roda: nada a anotar
                 motivo = reg.anotar_quadros(pedido, quadros)
                 if motivo:
                     barrar(motivo)
@@ -1019,7 +1021,7 @@ def decidir(pedido: dict, raiz: Path, recem_criados: frozenset = frozenset()) ->
         if alvo and alvo.get("trabalhando") and reg.roda(alvo.get("pid", 0), alvo.get("motor", ""), alvo.get("sessao", "")) and reg.equipe_tem_sinal(alvo, raiz):
             barrar("este CRONOS tem agentes trabalhando (há atividade recente da equipe): pará-lo para todos eles. Mande-lhe mensagem para trocar só o "
                    "agente parado; se tudo parar, o próximo vigia o dá como caído.")
-        if not pedido.get("confirmar_depois"):
+        if not pedido.get("confirmar_depois") and not pedido.get("so_revisao"):
             reg.parado(alvo["agente"] if alvo else str(dados.get("task_id") or ""))  # Codex confirma no PostToolUse; os demais mantêm o fluxo existente.
 
 

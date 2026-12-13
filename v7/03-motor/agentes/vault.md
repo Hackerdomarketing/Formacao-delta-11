@@ -3,6 +3,7 @@ name: vault
 description: "Use quando o CRONOS tiver um brief para o território Dados."
 tools: Read, Grep, Glob, Write, Edit, Bash
 model: sonnet
+effort: medium
 permissionMode: auto
 omitClaudeMd: true
 color: green

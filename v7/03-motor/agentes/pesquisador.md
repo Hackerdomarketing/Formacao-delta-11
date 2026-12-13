@@ -3,6 +3,7 @@ name: pesquisador
 description: "Use quando o CRONOS tiver uma parte do produto sem peça pronta na base nem na Luz, para pesquisar as candidatas."
 tools: Read, Grep, Glob, Write, WebFetch, WebSearch
 model: sonnet
+effort: medium
 permissionMode: auto
 omitClaudeMd: true
 color: yellow

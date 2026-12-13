@@ -1,43 +1,28 @@
 #!/bin/sh
 # Lei "um fato, um lugar" do Delta-11 v7: nenhum commit entra com as regras quebradas.
-# Confere o que ENTRA no commit (não a pasta de trabalho) e roda o pulso do vigia. Instalado com:
+# Confere o que ENTRA no commit (não a pasta de trabalho): numa cópia, varre as linhas novas atrás de segredos e roda os pulsos
+# (rodar-pulsos.py: todos ao mesmo tempo; o que já passou com estes mesmos arquivos não roda de novo). Instalado com:
 #   git config core.hooksPath v7/02-regras/ferramentas/ganchos
-# Pular este gancho de propósito (--no-verify) não é pego aqui: fica no histórico do git.
-# Quando tudo passa, anota a impressão digital do que entrou (a árvore do git: muda se qualquer letra de qualquer arquivo
-# mudar) em .git/delta11-arvores-conferidas.txt. O gancho de envio não confere de novo a mesma árvore.
-COPIA=$(mktemp -d) || exit 1
-trap 'rm -rf "$COPIA"' EXIT
-# Os pulsos rodam sem nenhuma variável GIT_*, como à mão: o git as passa ao gancho, e num worktree o GIT_DIR e o GIT_INDEX_FILE apontam o
-# repositório de quem grava (e o `git -c` passa a configuração dele); com elas, um `git -C <produto de mentira>` dentro de um pulso
-# olharia esse repositório, não o de mentira. As conferências deste gancho (checkout-index, write-tree) continuam com elas.
-pulso() ( for variavel in $(env | sed -n 's/^\(GIT_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$variavel"; done; exec python3 "$@" )
-anotar_arvore_conferida() {
-  ARVORE=$(git write-tree 2>/dev/null) && echo "$ARVORE" >>"$(git rev-parse --git-common-dir)/delta11-arvores-conferidas.txt" 2>/dev/null
-  return 0  # sem a anotação, o envio só confere de novo; o commit não trava por isso
-}
+# Pular este gancho de propósito (--no-verify) não é pego aqui: fica no histórico do git, e o gancho de envio confere.
+TRABALHO=$(mktemp -d) || exit 1
+trap 'rm -rf "$TRABALHO"' EXIT
+COPIA="$TRABALHO/copia"
 git checkout-index -a --prefix="$COPIA/" || exit 1
-REGRAS="$COPIA/v7/02-regras"
-[ -d "$REGRAS" ] || exit 0
-pulso -I "$REGRAS/ferramentas/conferir-regras.py" || { echo "Commit travado pelo vigia das regras."; exit 1; }
-if [ -d "$COPIA/v7/03-motor" ]; then
-  pulso -I -B "$COPIA/v7/03-motor/ferramentas/montar-agentes.py" --conferir || { echo "Commit travado: os agentes do motor estão desatualizados (rode montar-agentes.py)."; exit 1; }
-  pulso -I -B "$COPIA/v7/03-motor/ferramentas/testar-trava.py" >"$COPIA/.saida-do-pulso" 2>&1 || { grep -v '^  ok' "$COPIA/.saida-do-pulso" | tail -15; echo "Commit travado: o pulso da trava do motor falhou (rode testar-trava.py)."; exit 1; }
-  pulso -I -B "$COPIA/v7/03-motor/ferramentas/testar-esteira.py" >"$COPIA/.saida-do-pulso" 2>&1 || { grep -v '^  ok' "$COPIA/.saida-do-pulso" | tail -15; echo "Commit travado: o pulso da esteira do motor falhou (rode testar-esteira.py)."; exit 1; }
-  pulso -I -B "$COPIA/v7/03-motor/ferramentas/provar-automacao.py" >"$COPIA/.saida-do-pulso" 2>&1 || { grep -v '^  ok' "$COPIA/.saida-do-pulso" | tail -15; echo "Commit travado: a prova do teste do GitHub do produto falhou (rode provar-automacao.py)."; exit 1; }  # o teste do GitHub em cada sistema (05/12)
-  pulso -I -B "$COPIA/v7/03-motor/ferramentas/testar-instalador.py" >"$COPIA/.saida-do-pulso" 2>&1 || { grep -v '^  ok' "$COPIA/.saida-do-pulso" | tail -15; echo "Commit travado: o pulso do instalador falhou (rode testar-instalador.py)."; exit 1; }
-  pulso -I -B "$COPIA/v7/03-motor/ferramentas/testar-motores.py" >"$COPIA/.saida-do-pulso" 2>&1 || { grep -v '^  ok' "$COPIA/.saida-do-pulso" | tail -15; echo "Commit travado: o pulso dos motores falhou (rode testar-motores.py; se a trava ou o pulso dela mudaram de propósito, grave o espelho de novo com --gravar-espelho)."; exit 1; }
-  pulso -I -B "$COPIA/v7/03-motor/ferramentas/testar-servidor.py" >"$COPIA/.saida-do-pulso" 2>&1 || { grep -v '^  ok' "$COPIA/.saida-do-pulso" | tail -15; echo "Commit travado: o pulso do servidor do Delta-11 falhou (rode testar-servidor.py)."; exit 1; }
-  pulso -I -B "$COPIA/v7/03-motor/ferramentas/testar-pecas.py" >"$COPIA/.saida-do-pulso" 2>&1 || { grep -v '^  ok' "$COPIA/.saida-do-pulso" | tail -15; echo "Commit travado: o pulso das peças prontas falhou (rode testar-pecas.py)."; exit 1; }  # a loja e o Context7 são de mentira: não usa a internet
-  pulso -I -B "$COPIA/v7/03-motor/ferramentas/testar-defeitos-do-delta-11.py" >"$COPIA/.saida-do-pulso" 2>&1 || { grep -v '^  ok' "$COPIA/.saida-do-pulso" | tail -15; echo "Commit travado: o pulso do pedido de correção ao Delta-11 falhou (rode testar-defeitos-do-delta-11.py)."; exit 1; }  # o gh é de mentira; nada vai à internet
-  pulso -I -B "$COPIA/v7/03-motor/ferramentas/testar-passagem.py" >"$COPIA/.saida-do-pulso" 2>&1 || { grep -v '^  ok' "$COPIA/.saida-do-pulso" | tail -15; echo "Commit travado: o pulso da passagem do v6 falhou (rode testar-passagem.py)."; exit 1; }
-  for TESTE in testar-cua-repl.py testar-conferencia.py testar-vigia-de-fora.py; do  # os testes só do Codex saíram do dia a dia em 2026-11-28 (o Codex está no backlog)
-    pulso -I -B "$COPIA/v7/03-motor/ferramentas/$TESTE" >"$COPIA/.saida-do-pulso" 2>&1 || { tail -20 "$COPIA/.saida-do-pulso"; echo "Commit travado: $TESTE falhou."; exit 1; }
-  done
-  pulso -I -B "$COPIA/v7/03-motor/ferramentas/testar-impressao-digital.py" >"$COPIA/.saida-do-pulso" 2>&1 || { grep -v '^  ok' "$COPIA/.saida-do-pulso" | tail -15; echo "Commit travado: o pulso da impressão digital falhou (rode testar-impressao-digital.py)."; exit 1; }  # Etapa 1 — Codex
-  pulso -I -B "$COPIA/v7/03-motor/ferramentas/testar-portas-do-atlas.py" >"$COPIA/.saida-do-pulso" 2>&1 || { grep -v '^  ok' "$COPIA/.saida-do-pulso" | tail -15; echo "Commit travado: o pulso das portas do ATLAS falhou (rode testar-portas-do-atlas.py)."; exit 1; }  # as portas do ATLAS (2026-11-22)
-fi
-# Dentro do próprio pulso (que testa este gancho), o pulso não roda de novo: evita um laço sem fim. Só vale com o
-# arquivo-marca que o pulso cria na pasta temporária dele; a variável sozinha não pula nada.
-[ -n "$DELTA11_DENTRO_DO_PULSO" ] && [ -f "$DELTA11_DENTRO_DO_PULSO" ] && [ "$(basename "$DELTA11_DENTRO_DO_PULSO")" = ".pulso-do-vigia-em-andamento" ] && { anotar_arvore_conferida; exit 0; }
-pulso -I "$REGRAS/ferramentas/testar-vigia.py" >"$COPIA/.saida-do-pulso" 2>&1 || { grep -v '^  ok' "$COPIA/.saida-do-pulso" | tail -15; echo "Commit travado: o pulso do vigia falhou (rode testar-vigia.py)."; exit 1; }
-anotar_arvore_conferida
+[ -d "$COPIA/v7/02-regras" ] || exit 0
+RODADOR="$COPIA/v7/02-regras/ferramentas/rodar-pulsos.py"
+[ -f "$RODADOR" ] || { echo "Commit travado: falta v7/02-regras/ferramentas/rodar-pulsos.py (quem roda os pulsos)."; exit 1; }
+# A memória dos pulsos aprovados mora na pasta do git (a mesma de todos os worktrees); as linhas novas, fora da cópia.
+PASTA_DO_GIT="$(cd "$(git rev-parse --git-common-dir)" && pwd)" && [ -n "$PASTA_DO_GIT" ] || exit 1
+MEMORIA="$PASTA_DO_GIT/delta11-pulsos-aprovados.json"
+SAIDAS="$PASTA_DO_GIT/delta11-saidas-dos-pulsos/commit"  # a saída inteira de cada pulso fica até o próximo commit, para ler o que falhou
+rm -rf "$SAIDAS"
+git diff --cached -U0 --no-color --no-ext-diff >"$TRABALHO/linhas-novas.diff" || exit 1
+# Dentro do próprio pulso do vigia (que testa este gancho), o pulso do vigia e o do rodador não rodam de novo: evita um laço sem fim.
+# Só vale com o arquivo-marca que o pulso cria na pasta temporária dele; a variável sozinha não pula nada.
+PULAR=""
+[ -n "$DELTA11_DENTRO_DO_PULSO" ] && [ -f "$DELTA11_DENTRO_DO_PULSO" ] && [ "$(basename "$DELTA11_DENTRO_DO_PULSO")" = ".pulso-do-vigia-em-andamento" ] && PULAR="--pular testar-vigia --pular testar-rodar-pulsos"
+# Os pulsos rodam sem nenhuma variável GIT_*, como à mão: o git as passa ao gancho, e num worktree o GIT_DIR e o GIT_INDEX_FILE apontam o
+# repositório de quem grava (e o `git -c` passa a configuração dele). O rodador também as tira, para cada pulso.
+( for variavel in $(env | sed -n 's/^\(GIT_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$variavel"; done
+  exec python3 -I -B "$RODADOR" --raiz "$COPIA" --saidas "$SAIDAS" --memoria "$MEMORIA" --linhas-novas "$TRABALHO/linhas-novas.diff" $PULAR ) \
+  || { echo "Commit travado pelos pulsos (acima, o que falhou e onde)."; exit 1; }

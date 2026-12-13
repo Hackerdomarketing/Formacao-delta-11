@@ -558,6 +558,18 @@
    }
   },
   {
+   "lugar": "`.agents/`",
+   "regex": "^\\.agents/.*$",
+   "fixo": ".agents/",
+   "escreve": [
+    "ninguém"
+   ],
+   "le": {
+    "todos": true,
+    "menos": []
+   }
+  },
+  {
    "lugar": "`CLAUDE.md`",
    "regex": "^CLAUDE\\.md$",
    "fixo": "CLAUDE.md",
@@ -900,6 +912,7 @@
   ".claude/rules",
   ".claude/CLAUDE.md",
   ".codex",
+  ".agents",
   ".claude/worktrees/*/.claude",
   ".claude/worktrees/*/.delta-11"
  ],

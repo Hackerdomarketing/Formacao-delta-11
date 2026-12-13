@@ -3,6 +3,7 @@ name: back
 description: "Use quando o CRONOS tiver um brief para o território Leis do produto (esteira, publicação, alarmes, cofre)."
 tools: Read, Grep, Glob, Write, Edit, Bash
 model: sonnet
+effort: medium
 permissionMode: auto
 omitClaudeMd: true
 color: green

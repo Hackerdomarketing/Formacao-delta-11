@@ -3,6 +3,7 @@ name: documentador
 description: "Use após o selo de cada camada para escrever o estado, inclusive na Camada 1. Use também quando o próximo CRONOS devolver o estado com um palpite, ou na decisão Parar do dono."
 tools: Read, Grep, Glob, Write, Edit
 model: sonnet
+effort: medium
 permissionMode: auto
 omitClaudeMd: true
 color: pink

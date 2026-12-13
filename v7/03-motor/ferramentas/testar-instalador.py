@@ -104,8 +104,13 @@ def conferir_tudo() -> int:
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp).resolve()
         # O pulso da esteira roda uma vez aqui; a marca (com a impressão digital da esteira e do pulso) poupa as instalações deste pulso.
-        esteira = subprocess.run([sys.executable, "-I", "-B", str(MOTOR / "ferramentas" / "testar-esteira.py")], capture_output=True, text=True, env=AMBIENTE, encoding="utf-8", errors="replace")
-        conferir("a esteira do motor passa no pulso dela", esteira.returncode == 0)
+        # Pela trava (`rodar-pulsos.py`), a esteira tem pulso próprio ao lado: rodá-la aqui de novo seriam minutos em dobro; se ela falhar, a trava falha por ela.
+        if os.environ.get("DELTA11_ESTEIRA_TEM_PULSO_PROPRIO") == "1":
+            esteira = subprocess.CompletedProcess([], 0, "", "")
+            print("  pulado — a esteira do motor: ela roda no pulso dela, ao lado deste")
+        else:
+            esteira = subprocess.run([sys.executable, "-I", "-B", str(MOTOR / "ferramentas" / "testar-esteira.py")], capture_output=True, text=True, env=AMBIENTE, encoding="utf-8", errors="replace")
+            conferir("a esteira do motor passa no pulso dela", esteira.returncode == 0)
         if esteira.returncode:
             print((esteira.stdout + esteira.stderr).strip() or "pulso sem saída")
             print("PULSO DO INSTALADOR FALHOU — a esteira precisa passar antes das instalações.")
@@ -493,6 +498,27 @@ def conferir_tudo() -> int:
         conferir("a atualização mantém as portas e o AGENTS.md neutro (não o guarda como se fosse de outro sistema)",
                  json.loads((novo / ".delta-11/motor/VERSAO").read_text(encoding="utf-8")).get("portas") == ["claude-code", "codex"] and (novo / "AGENTS.md").read_text(encoding="utf-8") == agents_md
                  and not (novo / ".delta-11/motor/instrucoes-anteriores/AGENTS.md").exists())
+        # 13/12 — o modelo de cada agente na atualização: o que o dono trocou à mão fica; o que era só o modelo antigo do motor (ou uma instalação
+        # sem o registro, de antes desta correção) passa ao de agora, com aviso. Antes, um agente promovido (o PIXEL, para o Opus em 30/11)
+        # continuava para sempre no modelo velho em todo produto já instalado. E o esforço dos agentes chamados é o mesmo da porta do Codex.
+        pixel = novo / ".claude/agents/pixel.md"
+        registro = novo / ".claude/hooks/delta-11/modelos-do-motor.txt"
+        conferir("(13/12) o registro do modelo do motor por agente existe, e os agentes chamados levam o esforço da família (PIXEL: high; FRONT: medium; ATLAS sem)",
+                 registro.is_file() and "pixel.md\tmodel: opus" in registro.read_text(encoding="utf-8") and "\neffort: high\n" in pixel.read_text(encoding="utf-8")
+                 and "\neffort: medium\n" in (novo / ".claude/agents/front.md").read_text(encoding="utf-8")
+                 and "effort:" not in (novo / ".claude/agents/atlas.md").read_text(encoding="utf-8"))
+        pixel.write_text(pixel.read_text(encoding="utf-8").replace("model: opus", "model: sonnet"), encoding="utf-8")
+        escolha_do_dono = instalar("--atualizar", str(novo))
+        conferir("(13/12) o modelo que o dono trocou à mão fica na atualização", escolha_do_dono.returncode == 0 and "model: sonnet" in pixel.read_text(encoding="utf-8"))
+        registro.unlink()
+        sem_registro = instalar("--atualizar", str(novo))
+        conferir("(13/12) instalação de antes do registro: o agente passa ao modelo do motor de agora, com aviso de como voltar",
+                 sem_registro.returncode == 0 and "model: opus" in pixel.read_text(encoding="utf-8") and "pixel.md passou de sonnet para opus" in sem_registro.stdout)
+        registro.write_text(registro.read_text(encoding="utf-8").replace("pixel.md\tmodel: opus", "pixel.md\tmodel: sonnet"), encoding="utf-8")
+        pixel.write_text(pixel.read_text(encoding="utf-8").replace("model: opus", "model: sonnet"), encoding="utf-8")
+        promovido = instalar("--atualizar", str(novo))
+        conferir("(13/12) o motor promoveu o agente (o modelo antigo era o do motor, não do dono): a atualização leva ao novo",
+                 promovido.returncode == 0 and "model: opus" in pixel.read_text(encoding="utf-8"))
         # Um produto com acento no nome (o "é" escrito como "e" mais o acento, como o Finder às vezes grava): instala e atualiza. As duas formas são a
         # mesma pasta só no Mac (o disco do Mac as iguala); no Windows e no Linux são nomes diferentes, e o caso vale com a mesma forma dos dois lados.
         import unicodedata
@@ -587,13 +613,14 @@ def conferir_tudo() -> int:
         git_dos_avais("add", ".gitignore")
         git_dos_avais("-c", "user.name=p", "-c", "user.email=p@p", "-c", f"core.hooksPath={os.devnull}", "commit", "-qm", "gitignore de antes do .codex/")
         escrever_no_produto(com_avais, "referencias/estudo-do-atlas.md", "# o que o ATLAS estudou\n")
+        escrever_no_produto(com_avais, ".agents/skills/do-atlas/SKILL.md", "# uma skill que o Codex lê\n")
         escrever_no_produto(com_avais, "src/x.js", "// ficou sem entrega\n")
         escrever_no_produto(com_avais, ".delta-11/estado.html", "<p>a página de estado antiga</p>\n")
         escrever_no_produto(com_avais, ".delta-11/esteira/shield-2026-12-12-100000-001.log", "esteira do Delta-11 v7\n$ --impressao testes/a.test.sh\nMOSTROU: nada entrou; a linha do aval está acima\n")
         escrever_no_produto(com_avais, ".delta-11/esteira/back-2026-12-12-100100-001.log", "esteira do Delta-11 v7\n$ swift test\n")
         antes_do_aviso = git_dos_avais("status", "--porcelain", "--untracked-files=all")
-        conferir("(12/12) antes de atualizar, o git do produto de mentira mostra `.codex/`, `referencias/` e `src/x.js` como soltos (sem isso, o caso abaixo não provaria nada)",
-                 all(parte in antes_do_aviso for parte in (".codex/", "referencias/estudo-do-atlas.md", "src/x.js")))
+        conferir("(12/12) antes de atualizar, o git do produto de mentira mostra `.codex/`, `.agents/`, `referencias/` e `src/x.js` como soltos (sem isso, o caso abaixo não provaria nada)",
+                 all(parte in antes_do_aviso for parte in (".codex/", ".agents/skills/do-atlas/SKILL.md", "referencias/estudo-do-atlas.md", "src/x.js")))
         atualizou_os_avais = instalar("--atualizar", str(com_avais))
         conferir("(12/12) a atualização do produto com avais antigos, relatos e estudos soltos termina bem", atualizou_os_avais.returncode == 0)
         lido = lambda nome_da_linha: (linhas_do_time / nome_da_linha).read_text(encoding="utf-8")
@@ -636,6 +663,8 @@ def conferir_tudo() -> int:
         conferir("(12/12) o que é de fora do produto (`referencias/` com os estudos do ATLAS, `.codex/`) não entra na lista \"mudanças do produto que nenhuma entrega juntou\"; um arquivo do produto (`src/x.js`) continua nela",
                  "Mudanças do produto que nenhuma entrega juntou" in pela_metade_dos_avais and "src/x.js" in pela_metade_dos_avais
                  and "referencias/" not in pela_metade_dos_avais and ".codex/" not in pela_metade_dos_avais)
+        conferir("(12/12) o `.agents/` (onde o Codex lê as skills) também é de fora do produto: uma mudança lá não aparece como \"mudança do produto que nenhuma entrega juntou\"",
+                 "src/x.js" in pela_metade_dos_avais and ".agents/" not in pela_metade_dos_avais and "do-atlas" not in pela_metade_dos_avais)
         conferir("(12/12) o relato que termina em `MOSTROU` (o `--impressao`) não conta como entrega sem fim; o relato sem ENTROU, RECUSOU nem MOSTROU continua contando",
                  "shield-2026-12-12-100000-001.log" not in pela_metade_dos_avais and "back-2026-12-12-100100-001.log" in pela_metade_dos_avais and "Entregas sem fim" in pela_metade_dos_avais)
         conferir("(12/12) a página de estado antiga (`.delta-11/estado.html`) some na atualização (o painel a substituiu)", not (com_avais / ".delta-11/estado.html").exists())
@@ -716,6 +745,35 @@ def conferir_tudo() -> int:
         filtrada = gavetas["windows"].sem_o_que_nao_existe_na_casa(lista_de_proibidos, Path("C:/Users/dono"), {}, manter_dentro=Path("C:/Users/dono/produto"))
         conferir("(3W) o `srt-win` cria um arquivo vazio em cada lugar proibido que não existe: o que não existe na casa do dono sai da lista (sem coringa e fora do produto), o resto fica",
                  filtrada == ["C:\\Users\\dono\\NTUSER.DAT*", "C:\\Users\\dono\\produto\\.delta-11\\cofre", "D:\\fora\\segredo"])
+        cercado = tmp / "vazios-do-cercado"
+        (cercado / ".agents").mkdir(parents=True)
+        (cercado / "com-conteudo").write_text("do dono\n", encoding="utf-8")
+        (cercado / "vazio-ja-existia").write_text("", encoding="utf-8")
+        lugares = {"filesystem": {"denyWrite": [str(cercado / ".codex"), str(cercado / ".agents"), str(cercado / ".kilo")],
+                                  "denyRead": [str(cercado / "com-conteudo"), str(cercado / "*.pem"), str(cercado / "vazio-ja-existia")]}}
+        win_g = gavetas["windows"]
+        ausentes = win_g.lugares_proibidos_ausentes(lugares)
+        registro, primeiro = win_g.comecar_no_cercado(lugares)
+        for nome in (".codex", ".kilo"):  # o que o `srt-win` faz enquanto roda: um arquivo vazio em cada lugar proibido que não existia
+            (cercado / nome).write_text("", encoding="utf-8")
+        _, segundo = win_g.comecar_no_cercado(lugares)  # um segundo comando, de outro agente, começa enquanto o primeiro roda
+        vivos = {int(primeiro.split("-")[1])}
+        saiu_o_primeiro = win_g.terminar_no_cercado(registro, primeiro, vivo=lambda numero: numero in vivos)
+        ainda_segura = (cercado / ".codex").is_file()
+        (cercado / ".kilo").write_text("alguém escreveu\n", encoding="utf-8")
+        saiu_o_segundo = win_g.terminar_no_cercado(registro, segundo, vivo=lambda numero: numero in vivos)
+        conferir("(3W) o arquivo vazio que o `srt-win` deixa num lugar proibido que não existia sai quando o ÚLTIMO comando do cercado termina (o `.codex` volta a não existir e a pasta pode nascer); com outro comando rodando ele fica e segura o lugar; o que já existia, o que tem conteúdo e o coringa ficam",
+                 ausentes == [str(cercado / ".codex"), str(cercado / ".kilo")] and saiu_o_primeiro == [] and ainda_segura
+                 and saiu_o_segundo == [str(cercado / ".codex")] and not (cercado / ".codex").exists() and (cercado / ".kilo").read_text(encoding="utf-8") == "alguém escreveu\n"
+                 and (cercado / "vazio-ja-existia").exists() and (cercado / ".agents").is_dir() and not list(registro.glob("rodando-*")) and not (registro / "ausentes.json").exists())
+        caiu = win_g.registro_dos_cercados(lugares)
+        (caiu / "rodando-999999999-velho").write_text("", encoding="utf-8")  # um comando que caiu no meio (o processo morreu) não prende a limpeza
+        (cercado / ".codex").write_text("", encoding="utf-8")
+        (caiu / "ausentes.json").write_text(json.dumps([str(cercado / ".codex")]), encoding="utf-8")
+        _, terceiro = win_g.comecar_no_cercado(lugares)
+        conferir("(3W) a marca de um comando do cercado que caiu no meio não prende a limpeza: o próximo comando, ao terminar, apaga o vazio que ficou",
+                 win_g.terminar_no_cercado(caiu, terceiro, vivo=lambda numero: False) == [str(cercado / ".codex")] and not list(caiu.glob("rodando-*")))
+        shutil.rmtree(caiu, ignore_errors=True)  # o registro fica no temporário do usuário: o teste não deixa sobra
         # Windows direto: o que da gaveta do Windows roda também no Mac (listas, comandos, textos), provado sem um Windows.
         # O que chama o Windows de verdade se prova num Windows: a junção, por `provar-juncao-windows.py` (a bateria a roda no teste do GitHub); o cercado, à mão, por `provar-cercado-windows.py`.
         win = gavetas["windows"]
@@ -823,14 +881,29 @@ def conferir_tudo() -> int:
         conferir("a porta do Codex: .codex/ tem hooks.json, config.toml e os 18 agentes, sem marca de modelo esquecida",
                  len(modelos_do_codex) == 18 and bool(hooks_do_codex) and bool(config_do_codex)
                  and not any("{{" in (novo / ".codex" / a).read_text(encoding="utf-8") for a in ["hooks.json", "config.toml", *(f"agents/{m.name}" for m in modelos_do_codex)]))
-        conferir("o hooks.json do Codex chama os vigias do produto pelo caminho dele, com o programa codex no fim, e tem os cinco eventos",
-                 set(hooks_do_codex.get("hooks", {})) == {"PreToolUse", "PostToolUse", "SessionStart", "SubagentStart", "SubagentStop"}
-                 and all(c.endswith(" codex") and (novo / ".claude/hooks/delta-11").as_posix() in c for c in comandos_do_codex) and len(comandos_do_codex) == 8)
+        # Os números vêm do arquivo modelo (`porta-de-entrada/codex/hooks.json`): 7 eventos e 11 comandos (com `UserPromptSubmit` e `Stop`, do vigia dos defeitos).
+        modelo_do_hooks = json.loads((MOTOR / "porta-de-entrada" / "codex" / "hooks.json").read_text(encoding="utf-8"))["hooks"]
+        comandos_do_modelo = [h["command"] for grupos in modelo_do_hooks.values() for g in grupos for h in g["hooks"]]
+        conferir("o hooks.json do Codex chama os vigias do produto pelo caminho dele, com o programa codex no fim, e tem os sete eventos (11 comandos, como o arquivo modelo)",
+                 set(hooks_do_codex.get("hooks", {})) == {"PreToolUse", "PostToolUse", "SessionStart", "SubagentStart", "SubagentStop", "UserPromptSubmit", "Stop"}
+                 and set(hooks_do_codex["hooks"]) == set(modelo_do_hooks) and len(modelo_do_hooks) == 7 and len(comandos_do_modelo) == 11
+                 and all(c.endswith(" codex") and (novo / ".claude/hooks/delta-11").as_posix() in c for c in comandos_do_codex) and len(comandos_do_codex) == len(comandos_do_modelo) == 11)
+        def para_na_falha(hooks: dict) -> set:
+            return {(evento, re.search(r"delta-11/([\w-]+\.py)", h["command"]).group(1)) for evento, grupos in hooks.items() for g in grupos for h in g["hooks"]
+                    if h.get("onFailure") == "block" and "delta-11/" in h["command"]}
+        def eventos_do_vigia(hooks: dict, programa: str) -> dict:
+            return {evento: [g for g in grupos if any(programa in h["command"] for h in g["hooks"])] for evento, grupos in hooks.items() if any(programa in h["command"] for g in grupos for h in g["hooks"])}
+        defeitos_instalado = eventos_do_vigia(hooks_do_codex["hooks"], "defeitos_do_delta_11.py")
+        conferir("(12/12) o hooks.json instalado mantém `onFailure: block` só na trava (PreToolUse) e na `situacao.py` (SessionStart): os outros vigias não prendem a ação se quebrarem",
+                 para_na_falha(hooks_do_codex["hooks"]) == {("PreToolUse", "trava.py"), ("SessionStart", "situacao.py")} == para_na_falha(modelo_do_hooks))
+        conferir("(12/12) o hooks.json instalado tem `defeitos_do_delta_11.py` em SessionStart, UserPromptSubmit e Stop (os dois últimos sem matcher), sem `onFailure`",
+                 set(defeitos_instalado) == {"SessionStart", "UserPromptSubmit", "Stop"} and all("matcher" not in g for e in ("UserPromptSubmit", "Stop") for g in defeitos_instalado[e])
+                 and all("onFailure" not in h for grupos in defeitos_instalado.values() for g in grupos for h in g["hooks"] if "defeitos_do_delta_11.py" in h["command"]))
         servidor_do_codex = config_do_codex.get("mcp_servers", {}).get("delta11", {})
-        conferir("o config.toml do Codex liga o servidor do Delta-11 (com carimbo, aprovado), o terminal do Codex desligado, a V2 dos agentes e o ATLAS na conversa principal",
+        conferir("o config.toml do Codex liga o servidor do Delta-11 (com carimbo, aprovado), o terminal do Codex desligado, a V2 dos agentes (sem `max_depth`: ele saiu de propósito) e o ATLAS na conversa principal",
                  servidor_do_codex.get("cwd") == novo.as_posix() and servidor_do_codex.get("default_tools_approval_mode") == "approve"
                  and servidor_do_codex["args"][-1] == "--carimbo" and servidor_do_codex["args"][2] == (novo / ".claude/hooks/delta-11/servidor-mcp.py").as_posix()
-                 and config_do_codex["features"] == {"multi_agent_v2": True, "shell_tool": False} and config_do_codex["agents"]["max_depth"] == 3
+                 and config_do_codex["features"] == {"multi_agent_v2": True, "shell_tool": False} and "max_depth" not in config_do_codex.get("agents", {}) and config_do_codex.get("agents") == {"max_concurrent_threads_per_session": 6}
                  and "ATLAS" in config_do_codex["developer_instructions"] and "/hooks" in config_do_codex["developer_instructions"])
         conferir("cada agente do Codex tem name, description, a página, o esforço e o terminal do Codex desligado",
                  all((lambda d: d["name"] == m.stem and d["description"] and d["developer_instructions"] and d["features"] == {"shell_tool": False} and d["model_reasoning_effort"] in ("high", "medium"))
@@ -856,14 +929,21 @@ def conferir_tudo() -> int:
         velho = codex_de_mentira("0.162.1")
         pasta_velha = tmp / "produto-com-codex-velho"
         feito = subprocess.run([sys.executable, "-B", str(INSTALAR), str(pasta_velha)], capture_output=True, text=True, env=velho, encoding="utf-8", errors="replace")
-        conferir("a instalação padrão com um Codex mais velho que o 0.170.0 instala e avisa, com o comando de atualizar (que é do dono)",
-                 feito.returncode == 0 and "0.162.1" in feito.stdout and "0.170.0" in feito.stdout and "npm install -g @openai/codex@latest" in feito.stdout and "do dono" in feito.stdout)
+        conferir("a instalação padrão com um Codex mais velho que o 0.175.0 instala e avisa, com o comando de atualizar (que é do dono)",
+                 feito.returncode == 0 and "0.162.1" in feito.stdout and "0.175.0" in feito.stdout and "npm install -g @openai/codex@latest" in feito.stdout and "do dono" in feito.stdout)
         pedida = tmp / "produto-com-porta-pedida-e-codex-velho"
         feito = subprocess.run([sys.executable, "-B", str(INSTALAR), "--portas", "claude-code,codex", str(pedida)], capture_output=True, text=True, env=velho, encoding="utf-8", errors="replace")
         conferir("com a porta do Codex pedida e um Codex mais velho: recusa, diz como atualizar, e não cria a pasta", feito.returncode != 0 and "0.162.1" in feito.stdout and not pedida.exists())
-        certo = codex_de_mentira("0.170.0")
+        for versao_velha, onde in (("0.174.9", "produto-com-codex-0-174"), ("0.170.0", "produto-com-codex-0-170")):
+            feito = subprocess.run([sys.executable, "-B", str(INSTALAR), str(tmp / onde)], capture_output=True, text=True, env=codex_de_mentira(versao_velha), encoding="utf-8", errors="replace")
+            conferir(f"a instalação padrão com o Codex {versao_velha} (velho: o mínimo agora é o 0.175.0) instala, avisa da versão e diz 0.175.0",
+                     feito.returncode == 0 and versao_velha in feito.stdout and "0.175.0 ou mais" in feito.stdout and "npm install -g @openai/codex@latest" in feito.stdout)
+            feito = subprocess.run([sys.executable, "-B", str(INSTALAR), "--portas", "claude-code,codex", str(tmp / (onde + "-pedida"))], capture_output=True, text=True, env=codex_de_mentira(versao_velha), encoding="utf-8", errors="replace")
+            conferir(f"com a porta do Codex pedida e o Codex {versao_velha}: recusa, diz 0.175.0 e não cria a pasta",
+                     feito.returncode != 0 and versao_velha in feito.stdout and "0.175.0" in feito.stdout and not (tmp / (onde + "-pedida")).exists())
+        certo = codex_de_mentira("0.175.0")
         feito = subprocess.run([sys.executable, "-B", str(INSTALAR), "--portas", "claude-code,codex", str(pedida)], capture_output=True, text=True, env=certo, encoding="utf-8", errors="replace")
-        conferir("com o Codex 0.170.0 e a porta pedida: instala sem aviso de versão e diz os dois passos únicos do Codex (confiar na pasta, aprovar em /hooks)",
+        conferir("com o Codex 0.175.0 e a porta pedida: instala sem aviso de versão e diz os dois passos únicos do Codex (confiar na pasta, aprovar em /hooks)",
                  feito.returncode == 0 and "foi conferido na" not in feito.stdout and "confia nela" in feito.stdout and "/hooks" in feito.stdout)
         # Vigias de fora que casam tudo: só avisa.
         (Path(CASA_DE_MENTIRA) / ".codex").mkdir(exist_ok=True)
@@ -894,6 +974,54 @@ def conferir_tudo() -> int:
                  any(g["hooks"][0]["command"] == "echo do-dono" for g in hooks_juntos.get("hooks", {}).get("PreToolUse", [])) and len(hooks_juntos.get("hooks", {}).get("PreToolUse", [])) == 2
                  and (do_dono / ".codex/agents/meu-revisor.toml").is_file() and "MARCA-DO-DONO" not in (do_dono / ".codex/agents/front.toml").read_text(encoding="utf-8")
                  and (guardados / "codex-agente-front.toml").read_text(encoding="utf-8").count("MARCA-DO-DONO") == 2)
+        vigias_do_dono_juntos = [h for grupos in hooks_juntos["hooks"].values() for g in grupos for h in g["hooks"]]
+        conferir("(12/12) a junção com o `hooks.json` do dono: a trava e a `situacao.py` entram com `onFailure: block`, os outros vigias sem; o vigia do dono fica como era (sem `onFailure`)",
+                 para_na_falha(hooks_juntos["hooks"]) == {("PreToolUse", "trava.py"), ("SessionStart", "situacao.py")}
+                 and any(h == {"type": "command", "command": "echo do-dono"} for h in vigias_do_dono_juntos))
+        defeitos_juntos = eventos_do_vigia(hooks_juntos["hooks"], "defeitos_do_delta_11.py")
+        conferir("(12/12) a junção com o `hooks.json` do dono: `defeitos_do_delta_11.py` entra em SessionStart, UserPromptSubmit e Stop (os dois últimos sem matcher), e o PreToolUse do dono continua ao lado da trava",
+                 set(defeitos_juntos) == {"SessionStart", "UserPromptSubmit", "Stop"} and all("matcher" not in g for e in ("UserPromptSubmit", "Stop") for g in defeitos_juntos[e])
+                 and len(hooks_juntos["hooks"]["PreToolUse"]) == 2)
+        # (12/12, achado na prova com o Codex de verdade) O config.toml que um Delta-11 anterior escreveu não é do dono: a chave que a versão nova tirou
+        # (`max_depth`) não pode sobreviver à atualização. Três jeitos: o arquivo antigo do Delta-11 sozinho; ele com uma chave do dono fora das marcas;
+        # e um já juntado cuja "cópia do dono" guardada é, ela mesma, um arquivo antigo do Delta-11.
+        antigo_do_delta = ("# delta-11 v7: escrito pelo instalador do motor; o --atualizar o troca (o que o dono já tinha fora destas marcas é mantido).\n"
+                           "# BEGIN delta-11\ndeveloper_instructions = \"velho\"\n\n[agents]\nmax_depth = 3\nmax_concurrent_threads_per_session = 6\n# END delta-11\n")
+        juntado_antigo = ("# delta-11 v7: a configuração do Delta-11 juntada com a que a pasta já tinha (a cópia original está em .delta-11/motor/instrucoes-anteriores/); o --atualizar a refaz.\n"
+                          "developer_instructions = \"velho\"\n\n[agents]\nmax_depth = 3\n")
+        for nome_da_pasta, config_antigo, copia_guardada, chave_do_dono in (("produto-com-config-antigo-do-delta", antigo_do_delta, None, False),
+                                                                            ("produto-com-config-antigo-e-chave-fora-das-marcas", antigo_do_delta + 'model = "do-dono"\n', None, True),
+                                                                            ("produto-com-config-juntado-de-copia-do-delta", juntado_antigo, antigo_do_delta, False)):
+            antigo = tmp / nome_da_pasta
+            if copia_guardada:  # o juntado só existe num produto com o v7 já instalado: instala, põe o config antigo e a cópia, e atualiza
+                # (13/12: o caso instalava do zero numa pasta com `.delta-11/` sem a marca do v7, e o instalador a recusava como v6)
+                feito = subprocess.run([sys.executable, "-B", str(INSTALAR), str(antigo)], capture_output=True, text=True, env=certo, encoding="utf-8", errors="replace")
+                (antigo / ".delta-11" / "motor" / "instrucoes-anteriores").mkdir(parents=True, exist_ok=True)
+                (antigo / ".delta-11" / "motor" / "instrucoes-anteriores" / "codex-config.toml").write_text(copia_guardada, encoding="utf-8")
+            (antigo / ".codex").mkdir(parents=True, exist_ok=True)
+            (antigo / ".codex" / "config.toml").write_text(config_antigo, encoding="utf-8")
+            feito = subprocess.run([sys.executable, "-B", str(INSTALAR), *(("--atualizar",) if copia_guardada else ()), str(antigo)],
+                                   capture_output=True, text=True, env=certo, encoding="utf-8", errors="replace")
+            texto_novo = (antigo / ".codex" / "config.toml").read_text(encoding="utf-8") if (antigo / ".codex" / "config.toml").is_file() else ""
+            lido = tomllib.loads(texto_novo) if texto_novo else {}
+            conferir(f"(12/12) {nome_da_pasta}: o que um Delta-11 anterior escreveu no config.toml sai (sem `max_depth`, as instruções novas), e o do dono fica",
+                     feito.returncode == 0 and "max_depth" not in lido.get("agents", {}) and lido.get("developer_instructions") != "velho"
+                     and lido.get("agents", {}).get("max_concurrent_threads_per_session") == 6
+                     and (lido.get("model") == "do-dono") == chave_do_dono
+                     and ("juntada" in texto_novo.splitlines()[0]) == chave_do_dono)
+        # `approval_policy = "untrusted"` no config do dono: o Codex aposentou esse jeito; o aviso (só com a porta do Codex pedida) manda rodar `codex doctor`.
+        for nome_da_pasta, config_do_dono, portas_pedidas, deve_avisar in (("produto-com-untrusted", 'approval_policy = "untrusted"\n', ("--portas", "claude-code,codex"), True),
+                                                                        ("produto-sem-untrusted", 'approval_policy = "on-request"\n', ("--portas", "claude-code,codex"), False),
+                                                                        ("produto-com-untrusted-sem-a-porta-pedida", 'approval_policy = "untrusted"\n', (), False)):
+            com_politica = tmp / nome_da_pasta
+            (com_politica / ".codex").mkdir(parents=True)
+            (com_politica / ".codex" / "config.toml").write_text(config_do_dono, encoding="utf-8")
+            feito = subprocess.run([sys.executable, "-B", str(INSTALAR), *portas_pedidas, str(com_politica)], capture_output=True, text=True, env=certo, encoding="utf-8", errors="replace")
+            avisou = "approval_policy" in feito.stdout and "codex doctor" in feito.stdout
+            conferir(f"(12/12) {'com' if 'com-untrusted' in nome_da_pasta else 'sem'} `approval_policy = \"untrusted\"` no config do dono"
+                     f"{' e sem pedir a porta do Codex' if not portas_pedidas else ' e com a porta do Codex pedida'}: "
+                     f"{'o aviso sai e cita `codex doctor`' if deve_avisar else 'o aviso não sai'}",
+                     feito.returncode == 0 and avisou == deve_avisar and (deve_avisar or "codex doctor" not in feito.stdout))
         antes_da_atualizacao = ((do_dono / ".codex/config.toml").read_text(encoding="utf-8"), (do_dono / ".codex/hooks.json").read_text(encoding="utf-8"), sorted(a.name for a in guardados.iterdir()))
         feito = subprocess.run([sys.executable, "-B", str(INSTALAR), "--atualizar", str(do_dono)], capture_output=True, text=True, env=certo, encoding="utf-8", errors="replace")
         depois_da_atualizacao = ((do_dono / ".codex/config.toml").read_text(encoding="utf-8"), (do_dono / ".codex/hooks.json").read_text(encoding="utf-8"), sorted(a.name for a in guardados.iterdir()))

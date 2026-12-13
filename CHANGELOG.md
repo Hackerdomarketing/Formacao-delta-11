@@ -1,5 +1,50 @@
 # CHANGELOG — Formação Δ-11
 
+## Delta-11 v7.1.11 (2026-12-13) — o Codex de volta, igual ao Claude Code, e o PIXEL obcecado pelo design em todas as telas
+
+### Por que existe
+
+- O Codex estava parado desde 28/11. Esta versão o traz de volta, com a porta dele igual à do Claude Code.
+- Num produto real, o PIXEL do Codex desenhou telas feias: as fontes sumiram, a logomarca virou texto, os cantos ficaram quadrados. E as telas secundárias saíam com menos cuidado que a principal. Esta versão dá ao PIXEL o olho de designer e o mapa de todas as telas e de todos os estados, nas duas portas.
+
+### O que mudou
+
+- **No Windows, o `.codex` não vira mais um arquivo vazio.** O cercado do Windows protege um lugar proibido que ainda não existe criando ali um arquivo vazio, e ele ficava; depois, a instalação do Codex não conseguia criar a pasta. Agora o último comando do cercado a terminar apaga esse arquivo vazio (enquanto outro roda, ele continua segurando o lugar).
+- **Os testes antes de gravar e de enviar rodam todos ao mesmo tempo**, e o que já passou com os mesmos arquivos não roda de novo.
+- **O Codex de volta, a partir da 0.175.0.** O instalador pede essa versão. Ele avisa quando a configuração do dono ainda tem `approval_policy = "untrusted"`, que o Codex aposentou, e lembra o `codex doctor`.
+- **A trava e o aviso de abertura param a ação se quebrarem** (`onFailure: "block"`). Antes, um vigia quebrado no Codex deixava tudo passar.
+- **O Codex recebe os mesmos vigias do Claude Code**, incluindo o aviso de defeitos do Delta-11 (no início, a cada mensagem e no fim da resposta). Uma conferência nova acusa quando um vigia é ligado numa porta e falta na outra.
+- **Os nomes novos das ferramentas de agentes do Codex** (`stop_agent`, `post`, os prefixos colados) são lidos.
+  - Uma chamada só de revisão, que não roda, não conta como ação.
+  - Uma ferramenta de agente com um prefixo desconhecido é barrada.
+  - As conversas voltadas atrás e as guardadas compactadas também são achadas.
+- **As instruções pessoais do dono no Codex** (o `AGENTS.md` da casa do Codex) não mandam nos agentes chamados: cada agente diz que ali vale a página dele. O ATLAS continua lendo as instruções pessoais, nas duas portas.
+- **`.agents/`, a pasta de skills do Codex**, fica protegida como `.codex/` e não conta como mudança do produto.
+- **O modelo de cada agente não fica mais congelado na instalação.** A atualização troca o modelo antigo do motor pelo de agora e mantém o que o dono trocou à mão (o registro fica em `modelos-do-motor.txt`).
+- **O mesmo esforço de raciocínio nas duas portas** para cada família de agente. O PIXEL roda no Opus, com esforço alto.
+- **O PIXEL obcecado pelo design.** Uma base de consulta nova em `modelos/`, com 6 manuais `design-*.md`:
+  - a beleza é o produto;
+  - **no produto que já existe, a cara é intocável**: a logomarca, as fontes, as cores, os cantos e os temas ficam; a referência empresta só a disposição;
+  - no produto novo, nada da cara de "feito por IA";
+  - percepção, sistema de cores e espaços, interações, acessibilidade e conversão;
+  - a crítica de designer na foto da tela antes de entregar.
+- **Todas as telas e todos os estados** (`design-estados-e-telas-completas.md`):
+  - o mapa de todas as telas da tarefa antes de desenhar;
+  - os quatro desfechos de cada ação: deu certo, deu errado, desistiu, demorou;
+  - os estados de dado: vazio, carregando, falha, parcial, cheio, sem acesso, sem internet;
+  - os estados por tipo de produto;
+  - qual peça de aviso usar;
+  - na amostra, cada estado abre sem mexer no código (`?estado=vazio`);
+  - as telas secundárias com o acabamento da principal.
+- **As fontes e a logomarca conferidas por programa.** A conferência das direções diz FALTA quando uma fonte citada no estilo não é carregada por nada. Num produto que já existe, ela também diz FALTA quando as fontes ou a logomarca do original sumiram.
+- **Os testes do Codex de volta ao dia a dia:** eles rodam na gravação e nos testes dos três sistemas.
+
+### Como testar
+
+- Atualize o projeto: `bash ~/Documents/VSCODE/Formacao-delta-11/instalar.sh --atualizar ~/projetos/meu-produto`.
+- Abra uma conversa nova depois de atualizar: a conversa antiga não lê os manuais novos.
+- No Codex: `codex --version` tem de dizer 0.175.0 ou mais. Depois, confie na pasta e aprove os vigias em `/hooks`.
+
 ## Delta-11 v7.1.10 (2026-12-12) — entregas mais rápidas, nenhum problema escondido e o time avisando os defeitos do próprio Delta-11
 
 ### Por que existe

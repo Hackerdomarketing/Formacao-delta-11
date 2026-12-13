@@ -405,6 +405,56 @@ def casos_da_experiencia(base: Path) -> list[tuple[str, bool, str]]:
         com_a_cara_do_dono("Cara trazida pelo dono: referencias/marca/", so_a_clara=False, arquivos=(("referencias/marca/logo.png", "png"),))(r)
     sem_a_excecao("12/12 as duas linhas certas mas NENHUMA direção montada: FALTA (a cara só vale montada)", nenhuma_montada,
                   esperado="FALTA: 0 direção(ões) na amostra; o dono escolhe entre pelo menos 3")
+    # 13/12 — as fontes e a logomarca, pelo que a tela carrega: a direção que cita uma fonte sem carregá-la (tirou o link "para abrir sem
+    # internet") falta; no produto que já existe, a direção que larga as fontes ou a logomarca da tela original falta.
+    def direcao_com_estilo(css: str, cabeca: str = "", nome: str = "clara", arquivos: tuple = ()):
+        def mudar(r: Path) -> None:
+            pasta = f".delta-11/luz/amostras/{nome}"
+            shutil.rmtree(r / pasta, ignore_errors=True)
+            escrever(r, f"{pasta}/inicio.html", f'<head>{cabeca}<link rel="stylesheet" href="estilo/tela.css"></head><h1>Encomendas</h1>'
+                                                 '<a href="encomenda.html">Nova</a>\n')
+            escrever(r, f"{pasta}/encomenda.html", '<link rel="stylesheet" href="estilo/tela.css"><h1>Bolo</h1><a href="inicio.html">Voltar</a>\n')
+            escrever(r, f"{pasta}/estilo/tela.css", css)
+            for relativo, texto in arquivos:
+                escrever(r, f"{pasta}/{relativo}", texto)
+        return mudar
+    LINK_DAS_FONTES = '<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;600&family=Bebas+Neue&display=swap" rel="stylesheet">'
+    CSS_COM_FONTES = ":root { --font-texto: 'Inter Tight', system-ui, sans-serif; --font-size-base: 16px; }\nh1 { font-family: \"Bebas Neue\", sans-serif !important; }\n"
+    caso("13/12 direção que cita fontes sem carregá-las (o link das fontes tirado): FALTA, com o nome de cada fonte",
+         direcao_com_estilo(CSS_COM_FONTES), "camada-1",
+         "FALTA: a direção clara pede fontes que não carrega (o navegador põe outra no lugar e a cara quebra): Bebas Neue, Inter Tight.")
+    caso("13/12 as mesmas fontes, com o link do serviço de fontes na página: OK, sem FALTA (o tamanho na variável `--font-size` não conta como fonte)",
+         direcao_com_estilo(CSS_COM_FONTES, LINK_DAS_FONTES), "camada-1", "OK: 3 direção(ões) prontas", True)
+    caso("13/12 a fonte num `@font-face` com o arquivo dela na pasta (abre sem internet): OK, sem FALTA",
+         direcao_com_estilo("@font-face { font-family: 'Marca'; src: url('../fontes/marca.woff2') format('woff2'); }\nbody { font-family: Marca, serif; }\n",
+                            arquivos=(("fontes/marca.woff2", "fonte"),)), "camada-1", "OK: 3 direção(ões) prontas", True)
+    caso("13/12 o `@font-face` aponta um arquivo que não existe: FALTA",
+         direcao_com_estilo("@font-face { font-family: 'Marca'; src: url('../fontes/marca.woff2'); }\nbody { font-family: Marca, serif; }\n"),
+         "camada-1", "FALTA: a direção clara pede fontes que não carrega (o navegador põe outra no lugar e a cara quebra): Marca.")
+    caso("13/12 só fontes do sistema (`system-ui`, `Arial`, `inherit`): nada a carregar, sem FALTA",
+         direcao_com_estilo("body { font-family: system-ui, Arial, sans-serif; } p { font-family: inherit; }\n"), "camada-1", "OK: 3 direção(ões) prontas", True)
+    def produto_que_ja_existe(r: Path) -> None:
+        """A tela original: a página da raiz carrega as fontes pelo link, o estilo e a logomarca."""
+        escrever(r, "index.html", f'<head>{LINK_DAS_FONTES}<link rel="stylesheet" href="estilo/tela.css"></head><img src="imagens/logo.svg"><h1>Encomendas</h1>\n')
+        escrever(r, "estilo/tela.css", CSS_COM_FONTES)
+        escrever(r, "imagens/logo.svg", "<svg/>")
+    def ja_existe_e(*mudancas):
+        return lambda r: [produto_que_ja_existe(r)] + [m(r) for m in mudancas]
+    caso("13/12 produto que já existe, direção que guarda as fontes e a logomarca da tela original: OK, sem FALTA",
+         ja_existe_e(*(direcao_com_estilo(CSS_COM_FONTES, LINK_DAS_FONTES + '<img src="imagens/logo.svg">', nome=n, arquivos=(("imagens/logo.svg", "<svg/>"),))
+                       for n in ("clara", "escura", "colorida"))), "camada-1", "OK: 3 direção(ões) prontas", True)
+    caso("13/12 produto que já existe, direção que trocou as fontes por outras, carregadas: FALTA, largou as fontes do produto",
+         ja_existe_e(direcao_com_estilo("body { font-family: 'Roboto', sans-serif; }\n",
+                                        '<link href="https://fonts.googleapis.com/css2?family=Roboto" rel="stylesheet"><img src="imagens/logo.svg">',
+                                        arquivos=(("imagens/logo.svg", "<svg/>"),))),
+         "camada-1", "FALTA: a direção clara largou fontes do produto que já existe: Bebas Neue, Inter Tight (a cara do produto é intocável")
+    caso("13/12 produto que já existe, direção que trocou a logomarca por texto: FALTA",
+         ja_existe_e(direcao_com_estilo(CSS_COM_FONTES, LINK_DAS_FONTES)), "camada-1",
+         "FALTA: a direção clara não mostra a logomarca do produto (logo.svg): a tela dela não a carrega.")
+    caso("13/12 Camada 2 em diante: o produto cuja tela pede uma fonte que não carrega: FALTA",
+         lambda r: (escrever(r, "index.html", '<link rel="stylesheet" href="src/tela.css"><div id="raiz"></div>\n'),
+                    escrever(r, "src/tela.css", "body { font-family: 'Fraunces', serif; }\n")), "camada-2",
+         "FALTA: o produto pede fontes que não carrega (o navegador põe outra no lugar e a cara quebra): Fraunces.")
     conferencia = carregar_a_conferencia()
     def devendo(nome: str, mudar, esperado) -> None:
         raiz = produto_com_tela(base, f"devendo-{len(resultados):02d}")

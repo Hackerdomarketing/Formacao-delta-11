@@ -6,10 +6,10 @@ Os vigias do Codex falham abertos (um defeito, uma saída que ele não entende, 
 comparam. Se algo mudou sem a trava ter liberado, o ATLAS para e avisa o dono (a frase de `avisos`).
 
 A foto guarda:
-  - o hash de cada arquivo vigiado: tudo em `.codex/` (a configuração do Codex: só o instalador escreve), tudo em `.delta-11/regras/` e
-    `.delta-11/motor/VERSAO`, e todo arquivo de `.delta-11/` ou `.codex/` que uma escrita LIBERADA pela trava tocou (o relógio, depois da
+  - o hash de cada arquivo vigiado: tudo em `.codex/` (a configuração do Codex: só o instalador escreve) e em `.agents/` (onde o Codex lê as skills), tudo em
+    `.delta-11/regras/` e `.delta-11/motor/VERSAO`, e todo arquivo de `.delta-11/`, `.codex/` ou `.agents/` que uma escrita LIBERADA pela trava tocou (o relógio, depois da
     ferramenta, refaz a conta da trava para o pedido e só então grava o hash novo; se a trava o barraria, é um aviso na hora);
-  - a presença de `.git`, `.delta-11`, `.claude`, `.codex` e das portas (`AGENTS.md`, `.claude/agents/atlas.md`, `.claude/settings.json`,
+  - a presença de `.git`, `.delta-11`, `.claude`, `.codex`, `.agents` e das portas (`AGENTS.md`, `.claude/agents/atlas.md`, `.claude/settings.json`,
     `.claude/hooks/delta-11/`, `.codex/hooks.json`) que existiam;
   - as peças do `.git`: o `HEAD`, o hash do `config`, a lista de `hooks` (com o hash de cada um) e os nomes de `refs/heads` e `refs/tags`
     (um ramo ou etiqueta que SUMIU é aviso; um novo não é: a esteira cria ramos).
@@ -38,15 +38,15 @@ sys.dont_write_bytecode = True  # o dono roda `python3 impressao_digital.py --re
 import carimbo  # noqa: E402
 
 PORTA_DO_CODEX = ".codex/hooks.json"
-VIGIADAS = (".codex", ".delta-11/regras")  # pastas inteiras: todo arquivo precisa estar na foto
+VIGIADAS = (".codex", ".agents", ".delta-11/regras")  # pastas inteiras: todo arquivo precisa estar na foto
 VIGIADAS_AVULSAS = (".delta-11/motor/VERSAO",)
-ONDE_SE_REGISTRA = (".delta-11/", ".codex/")
-PRESENCAS = (".git", ".delta-11", ".claude", ".codex", "AGENTS.md", ".claude/agents/atlas.md", ".claude/settings.json", ".claude/hooks/delta-11", PORTA_DO_CODEX)
+ONDE_SE_REGISTRA = (".delta-11/", ".codex/", ".agents/")
+PRESENCAS = (".git", ".delta-11", ".claude", ".codex", ".agents", "AGENTS.md", ".claude/agents/atlas.md", ".claude/settings.json", ".claude/hooks/delta-11", PORTA_DO_CODEX)
 ESPERA_DA_TRANCA = 5.0
 PASTA_DAS_APROVACOES = ".delta-11/registro/impressao-aprovada"  # a trava deixa o CRONOS e o ATLAS escreverem aqui (lugares.md)
 APROVA_O_TIME_ATE = 12  # mais mudanças de uma vez não é deslize do time: só o dono aprova
 # As peças que SÃO as travas: o time não as muda em trabalho nenhum (só o instalador), e aprovar a mudança delas seria o agente se destravar sozinho.
-DAS_TRAVAS = (".codex", ".delta-11/regras/", ".delta-11/motor/VERSAO", ".git/hooks/", ".git/config", ".git deixou")
+DAS_TRAVAS = (".codex", ".agents", ".delta-11/regras/", ".delta-11/motor/VERSAO", ".git/hooks/", ".git/config", ".git deixou")
 
 
 def no_windows() -> bool:
@@ -222,7 +222,7 @@ def criado_nesta_escrita(raiz: Path, rel: str, foto: dict | None) -> bool:
 
 
 def registrar_escritas(raiz: Path, pedido: dict, conferir) -> list[str]:
-    """Depois de uma ferramenta que escreveu arquivos (`pedido["arquivos"]`, caminhos inteiros): para cada um que fica em `.delta-11/` ou `.codex/`,
+    """Depois de uma ferramenta que escreveu arquivos (`pedido["arquivos"]`, caminhos inteiros): para cada um que fica em `.delta-11/`, `.codex/` ou `.agents/`,
     a trava confere o pedido de novo (`conferir(pedido, raiz)`: a frase da recusa ou None). Liberado: o hash novo entra na foto (ou o arquivo sai
     dela, se foi apagado). Barrado: não entra, e devolve o aviso (a escrita aconteceu mesmo assim: o vigia falhou aberto ou foi contornado)."""
     if not ativa(raiz) or not pedido.get("arquivos"):

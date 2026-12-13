@@ -3,6 +3,7 @@ name: leitor-do-teste
 description: "Use só quando o Selador pedir um agente novo para um teste."
 tools: Read, Grep, Glob
 model: sonnet
+effort: medium
 permissionMode: auto
 omitClaudeMd: true
 color: orange

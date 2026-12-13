@@ -3,6 +3,7 @@ name: shield
 description: "Use quando o CRONOS tiver um brief para o território Contratos, pulsos e provas, ou quando um Construtor pedir aval para mudar um teste."
 tools: Read, Grep, Glob, Write, Edit, Bash
 model: sonnet
+effort: medium
 permissionMode: auto
 omitClaudeMd: true
 color: green

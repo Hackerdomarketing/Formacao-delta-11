@@ -149,6 +149,15 @@ def main() -> None:
     linhas = [cabeca]
     linhas += o_que_as_camadas_devem(raiz)  # antes de tudo: o time não segue em cima de uma camada que ficou errada (05/12)
     if pedido.get("motor") == "codex":
+        # O modelo de cada papel pela lista de hoje da conta (13/12): a lista do Codex muda e um nome gravado na instalação pode ser recusado.
+        try:
+            import carimbo
+            ajustados = motor.tradutor_de("codex").ajustar_modelos_dos_papeis(raiz, carimbo.casa(), pedido.get("conversa", ""), pedido.get("sessao", ""))
+        except Exception as erro:
+            ajustados = []
+            linhas.append(f"- Não consegui conferir os modelos dos papéis do Codex contra a lista de hoje da conta: {erro}")
+        if ajustados:
+            linhas.append("- Os modelos dos papéis do Codex foram ajustados à lista de hoje da conta (o melhor de cada família): " + "; ".join(ajustados) + ".")
         herdados = []
         for nome in sorted(mapa["agentes"]):
             papel = raiz / ".codex" / "agents" / f"{nome}.toml"
@@ -163,7 +172,7 @@ def main() -> None:
                     and not re.search(r"^\s*model\s*=", cabecalho, flags=re.MULTILINE)):
                 herdados.append(nome)
         if herdados:
-            linhas.append("- Na instalação, faltou a família de modelo no catálogo do Codex para estes papéis: "
+            linhas.append("- A lista de modelos do Codex desta conta não tem a família destes papéis: "
                           + ", ".join(herdados) + ". Eles usam o modelo da conversa.")
     for vivo in desta:
         linhas.append(f"- O CRONOS de {vivo.get('quadro')} trabalha nesta conversa: agentId {vivo.get('agente')} (fale com ele por mensagem).")

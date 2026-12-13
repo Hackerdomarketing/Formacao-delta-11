@@ -8,14 +8,14 @@ deixar nada da versão anterior para trás (a volta atrás é pelo git). Não ex
                           para rodar de novo com --pode depois de o dono dizer "pode" na conversa).
 
 Uso: python3 instalar.py <pasta-do-produto>               (produto novo, ou produto que já existe sem o v7)
-     python3 instalar.py --atualizar <pasta-do-produto>   (troca agentes, travas, esteira, modelos e configuração; mantém o modelo de IA que o projeto escolheu para cada agente)
+     python3 instalar.py --atualizar <pasta-do-produto>   (troca agentes, travas, esteira, modelos e configuração; mantém o modelo de IA que o dono trocou à mão em cada agente)
      python3 instalar.py --passar-do-v6 <pasta> [--ensaio] [--criar-git] [--guardar-copias]   (projeto com o Delta-11 antigo, de qualquer versão da 3
                           à 6: passa para o v7, substituindo, com volta atrás pelo git; --ensaio só mostra o que faria, sem mudar nada; detalhes em passagem_do_v6.py)
      --motor <programa>   o programa de agentes que roda o produto: claude-code (o padrão; na atualização, o que a pasta já tem).
                           Fica gravado em .delta-11/motor/VERSAO e no fim do comando de cada gancho: o motor nunca o adivinha.
      --portas <lista>     as portas por onde programas de agentes entram no produto, separadas por vírgula (`claude-code` e `codex`, as duas por padrão;
                           na atualização, as que a pasta já tem). Ficam em .delta-11/motor/VERSAO (campo portas). A do Codex escreve `.codex/` (fora do git)
-                          e grava a impressão digital do produto; pede o Codex 0.170.0 ou mais (recusa um mais velho só quando a porta foi pedida aqui).
+                          e grava a impressão digital do produto; pede o Codex 0.175.0 ou mais (recusa um mais velho só quando a porta foi pedida aqui).
                           As portas Kimi, Kilo e MiniMax saíram do Delta-11 em 2026-11-28: a atualização de um produto que as tinha só avisa do que
                           ficou velho na pasta; não apaga nada do projeto.
      --automacao          o modo de automação: grava `automacao: sim` na VERSAO e instala o fluxo da esteira do repositório (.github/workflows/esteira.yml).
@@ -92,9 +92,9 @@ MARCA_DO_PULSO_DO_CERCADO = ".pulso-do-cercado-passou"
 # A esteira que o produto tinha construído (sem o cabeçalho da do motor) foi trocada: o aviso de abertura o conta ao ATLAS.
 CABECALHO_DA_ESTEIRA_DO_MOTOR = b"# A esteira do Delta-11 v7: o programa do MOTOR"
 ESTEIRA_PROPRIA_TROCADA = Path(".delta-11") / "motor" / "esteira-propria-trocada.md"
-VERSAO_MINIMA_DO_CODEX = (0, 170, 0)  # a versão do código lido na pesquisa (rust-v0.170.0): o formato dos vigias e do servidor foi conferido nela
+VERSAO_MINIMA_DO_CODEX = (0, 175, 0)  # 12/12: a 0.175.0 tem o `onFailure` dos vigias (desde a 0.173.0) e as ferramentas de agentes da V3, que o Delta-11 usa
 COMO_ATUALIZAR_O_CODEX = ("Atualizar o Codex é do dono, pelo mesmo jeito que o instalou: `npm install -g @openai/codex@latest` (se foi pelo npm) ou `brew upgrade codex` "
-                          "(se foi pelo Homebrew); depois `codex --version` tem de dizer 0.170.0 ou mais.")
+                          "(se foi pelo Homebrew); depois `codex --version` tem de dizer 0.175.0 ou mais.")
 MARCA_DO_CODEX_DO_DELTA11 = "# delta-11 v7"
 PELA_METADE = Path(".delta-11") / "motor" / "atualizado-com-camada-aberta.md"
 PROGRAMA_PADRAO = "claude-code"
@@ -556,6 +556,11 @@ def instalar_agentes(destino: Path, atualizar: bool) -> int:
     manifesto = destino / ".claude" / "hooks" / "delta-11" / "agentes-instalados.txt"
     antigos = set(manifesto.read_text(encoding="utf-8").split()) if manifesto.exists() else set()
     novos = sorted(p.name for p in (MOTOR / "agentes").glob("*.md"))
+    # O modelo que o motor pôs em cada agente na instalação anterior: só assim a atualização separa a escolha do dono (fica) do modelo
+    # antigo do motor (troca pelo de agora). Sem este registro, um agente promovido de modelo continuava para sempre no antigo.
+    registro_de_modelos = manifesto.parent / "modelos-do-motor.txt"
+    modelos_anteriores = dict(l.split("\t", 1) for l in registro_de_modelos.read_text(encoding="utf-8").splitlines() if "\t" in l) if registro_de_modelos.exists() else {}
+    modelos_do_motor: dict[str, str] = {}
     outros = sorted(p.name for p in pasta.glob("*.md") if p.name not in antigos | set(novos)) if pasta.is_dir() else []
     if outros:
         avisos.append(f"A pasta tem outros agentes ({', '.join(outros)}); nenhum agente do Delta-11 consegue chamá-los.")
@@ -568,20 +573,29 @@ def instalar_agentes(destino: Path, atualizar: bool) -> int:
         if e_windows():
             texto = agente_para_o_windows(texto)  # Windows: sem Bash nem PowerShell; o terminal é o do servidor
         alvo = pasta / nome
-        if atualizar and alvo.exists():
+        do_motor = next((l for l in texto.split("\n") if l.startswith("model: ")), None)
+        if atualizar and alvo.exists() and do_motor:
             escolhido = next((l for l in alvo.read_text(encoding="utf-8").splitlines() if l.startswith("model: ")), None)
-            if escolhido:
-                texto = "\n".join(escolhido if l.startswith("model: ") else l for l in texto.split("\n"))
+            anterior = modelos_anteriores.get(nome)
+            if escolhido and escolhido != do_motor:
+                if anterior is not None and escolhido != anterior:  # o dono trocou o modelo que o motor tinha posto: a escolha dele fica
+                    texto = "\n".join(escolhido if l.startswith("model: ") else l for l in texto.split("\n"))
+                else:  # era o modelo do motor (ou instalação sem o registro): vale o do motor de agora
+                    avisos.append(f"O agente {nome} passou de {escolhido[7:]} para {do_motor[7:]}, o modelo que o motor usa agora. Se a escolha "
+                                  f"anterior era sua, troque de volta a linha model: em .claude/agents/{nome}; daqui em diante ela fica.")
+        if do_motor:
+            modelos_do_motor[nome] = do_motor
         alvo.write_text(texto, encoding="utf-8")
     manifesto.parent.mkdir(parents=True, exist_ok=True)
     manifesto.write_text("\n".join(novos) + "\n", encoding="utf-8")
+    registro_de_modelos.write_text("".join(f"{n}\t{m}\n" for n, m in sorted(modelos_do_motor.items())), encoding="utf-8")
     return len(novos)
 
 
 def instalar_ganchos_e_modelos(destino: Path) -> None:
     ganchos = destino / ".claude" / "hooks" / "delta-11"
     ganchos.mkdir(parents=True, exist_ok=True)
-    do_motor = {o.name for o in (MOTOR / "ganchos").iterdir() if o.is_file()} | {"lugares.json", "agentes-instalados.txt", "esteira.py"}
+    do_motor = {o.name for o in (MOTOR / "ganchos").iterdir() if o.is_file()} | {"lugares.json", "agentes-instalados.txt", "modelos-do-motor.txt", "esteira.py"}
     for velho in ganchos.iterdir():
         if velho.is_file() and velho.name not in do_motor:
             velho.unlink()  # gancho de uma versão anterior do motor (por exemplo guardar-registro.sh)
@@ -749,6 +763,8 @@ def ligar_o_vigia_de_fora(destino: Path, programa: str) -> None:
     pasta_dos_registros = Path.home() / "Library" / "Logs" if sys.platform == "darwin" else Path.home() / ".local" / "state"  # o Linux: o lugar do estado do usuário
     registro = pasta_dos_registros / "delta-11" / f"{nome}.log"
     registro.parent.mkdir(parents=True, exist_ok=True)
+    for marca_de_aviso in (".mudado", ".acesso"):  # o aviso dado antes (um por motivo) não pode calar o da próxima vez: a instalação nova zera
+        Path(f"{registro}{marca_de_aviso}").unlink(missing_ok=True)
     ficha = gaveta.PASTA_DOS_LIGADOS / f"{nome}{getattr(gaveta, 'SUFIXO_DA_FICHA', '.plist')}"
     ganchos = destino / ".claude" / "hooks" / "delta-11"
     comando = [python_estavel(), "-I", "-B", "-c", LANCADOR_DO_VIGIA, str(destino.resolve()), programa, nome, str(ficha), str(registro),
@@ -812,7 +828,7 @@ def instalar_esteira(destino: Path) -> list[str]:
 
 # O que não é produto, como na conferência (`conferencia.py`, DE_FORA_DO_PRODUTO): 12/12, os estudos do ATLAS em `referencias/` saíam, na
 # atualização, como "mudanças do produto que nenhuma entrega juntou", e o CRONOS os tratava como trabalho do produto.
-DE_FORA_DO_PRODUTO = (".delta-11/", ".claude/", ".codex/", "referencias/")
+DE_FORA_DO_PRODUTO = (".delta-11/", ".claude/", ".codex/", ".agents/", "referencias/")  # `.agents/`: onde o Codex lê as skills; como `.codex/`, não é mudança do produto
 
 
 def converter_os_avais_antigos(destino: Path) -> list[str]:
@@ -1042,6 +1058,22 @@ def juntar_dicionarios(dono: dict, nosso: dict) -> dict:
     return saida
 
 
+def parte_do_dono_no_config_do_codex(texto: str) -> str:
+    """O que é do dono num `.codex/config.toml`: o arquivo inteiro, se não foi o Delta-11 que o escreveu; num escrito pelo Delta-11, só o que fica
+    fora das marcas `# BEGIN delta-11` e `# END delta-11` (o que está dentro é do Delta-11 daquela versão e é trocado inteiro)."""
+    if not texto.startswith(MARCA_DO_CODEX_DO_DELTA11):
+        return texto
+    fora, dentro = [], False
+    for linha in texto.splitlines(keepends=True)[1:]:
+        if linha.strip() == "# BEGIN delta-11":
+            dentro = True
+        elif linha.strip() == "# END delta-11":
+            dentro = False
+        elif not dentro:
+            fora.append(linha)
+    return "".join(fora)
+
+
 def guardar_copia_do_dono(destino: Path, arquivo: Path, nome: str) -> Path:
     guarda = destino / ".delta-11" / "motor" / "instrucoes-anteriores"
     guarda.mkdir(parents=True, exist_ok=True)
@@ -1052,28 +1084,15 @@ def guardar_copia_do_dono(destino: Path, arquivo: Path, nome: str) -> Path:
     return novo
 
 
-def modelos_do_catalogo_codex(catalogo: Path) -> dict[str, str]:
-    """Primeiro modelo visível de cada família, pela prioridade do catálogo desta instalação."""
-    try:
-        dados = json.loads(catalogo.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return {}
-    modelos = dados.get("models") if isinstance(dados, dict) else None
-    if not isinstance(modelos, list):
-        return {}
-    escolhidos = {}
-    for modelo in modelos:
-        if not isinstance(modelo, dict) or modelo.get("visibility") != "list":
-            continue
-        slug = modelo.get("slug")
-        if not isinstance(slug, str):
-            continue
-        familia = slug.rsplit("-", 1)[-1].capitalize()
-        prioridade = modelo.get("priority")
-        if familia in {"Astra", "Sol", "Terra"} and isinstance(prioridade, int):
-            if familia not in escolhidos or prioridade < escolhidos[familia][0]:
-                escolhidos[familia] = (prioridade, slug)
-    return {familia: entrada[1] for familia, entrada in escolhidos.items()}
+def modelos_do_catalogo_codex(catalogo: Path) -> dict[str, str] | None:
+    """Primeiro modelo visível de cada família, pela prioridade do catálogo desta instalação (a mesma conta que a abertura de cada conversa refaz).
+    Só uma lista baixada pelo Codex que o terminal acha (`codex --version`): uma de outro Codex do computador pode trazer modelo que este recusa;
+    None sem lista de confiança: aí cada papel fica com o modelo automático que já tinha (o novo herda o da conversa) até uma conversa escolher."""
+    _, versao = versao_do_codex()
+    especificacao = importlib.util.spec_from_file_location("tradutor_do_codex", MOTOR / "ganchos" / "motores" / "codex.py")
+    tradutor = importlib.util.module_from_spec(especificacao)
+    especificacao.loader.exec_module(tradutor)
+    return tradutor.modelos_do_catalogo(catalogo, ".".join(map(str, versao)) if versao else "")
 
 
 def instalar_a_configuracao_do_codex(destino: Path, usar_catalogo: bool = True) -> None:
@@ -1122,11 +1141,23 @@ def instalar_a_configuracao_do_codex(destino: Path, usar_catalogo: bool = True) 
     escrito = texto_nosso
     existente = alvo.read_text(encoding="utf-8") if alvo.is_file() else ""
     ja_juntado = existente.startswith(MARCA_DO_CODEX_DO_DELTA11) and "juntada" in existente.splitlines()[0]  # uma atualização: o que o dono tinha já está dentro, e a cópia original já foi guardada
+    guardada = destino / ".delta-11" / "motor" / "instrucoes-anteriores" / "codex-config.toml"
+    # A junção parte só do que é do dono: o que um Delta-11 anterior escreveu sai inteiro, para a chave que a versão nova tirou não voltar (12/12: o `max_depth`).
+    if ja_juntado:
+        do_dono = parte_do_dono_no_config_do_codex(guardada.read_text(encoding="utf-8")) if guardada.is_file() else existente  # sem a cópia, o juntado inteiro (o jeito de antes)
+    else:
+        do_dono = parte_do_dono_no_config_do_codex(existente)
+    try:
+        sem_nada_do_dono = not leitor_de_toml().loads(do_dono)
+    except Exception:
+        sem_nada_do_dono = False  # não se lê: vai para a junção, que guarda o do dono e avisa
+    if sem_nada_do_dono:
+        existente = ""  # só o Delta-11 (ou só comentários fora das marcas): o arquivo volta a ser só o do Delta-11
     if existente:
-        copia = guardar_copia_do_dono(destino, alvo, "codex-config.toml") if not ja_juntado else destino / ".delta-11" / "motor" / "instrucoes-anteriores" / "codex-config.toml"
+        copia = guardar_copia_do_dono(destino, alvo, "codex-config.toml") if not ja_juntado else guardada
         try:
             tomllib = leitor_de_toml()
-            fundido = juntar_dicionarios(tomllib.loads(alvo.read_text(encoding="utf-8")), tomllib.loads(texto_nosso))
+            fundido = juntar_dicionarios(tomllib.loads(do_dono), tomllib.loads(texto_nosso))
             escrito = MARCA_DO_CODEX_DO_DELTA11 + ": a configuração do Delta-11 juntada com a que a pasta já tinha (a cópia original está em .delta-11/motor/instrucoes-anteriores/); o --atualizar a refaz.\n" + toml_de_dicionario(fundido) + "\n"
             tomllib.loads(escrito)  # confere que o que escrevi se lê de volta
             if not ja_juntado:
@@ -1148,6 +1179,8 @@ def instalar_a_configuracao_do_codex(destino: Path, usar_catalogo: bool = True) 
     casa = carimbo_do_motor().casa()
     inicio = Path(os.environ["CODEX_HOME"]).expanduser() if casa == Path.home() and os.environ.get("CODEX_HOME") else casa / ".codex"
     catalogo = modelos_do_catalogo_codex(inicio / "models_cache.json") if usar_catalogo else {}
+    sem_lista = catalogo is None
+    catalogo = catalogo or {}
     ausentes = set()
     for modelo in sorted((modelos / "agents").glob("*.toml")):
         texto = modelo.read_text(encoding="utf-8").replace("{{PASTA_DO_PRODUTO}}", produto).replace("{{PYTHON}}", python)
@@ -1157,9 +1190,11 @@ def instalar_a_configuracao_do_codex(destino: Path, usar_catalogo: bool = True) 
         if marca:
             familia = marca.group(1)
             automatico = catalogo.get(familia, "")
+            padrao_anterior = re.search(r"^# modelo automático do Delta-11: (.*)$", anterior, re.MULTILINE) if anterior.startswith(MARCA_DO_CODEX_DO_DELTA11) else None
+            if sem_lista and padrao_anterior:
+                automatico = padrao_anterior.group(1)
             escolhido = automatico
             if anterior.startswith(MARCA_DO_CODEX_DO_DELTA11):
-                padrao_anterior = re.search(r"^# modelo automático do Delta-11: (.*)$", anterior, re.MULTILINE)
                 try:
                     existente = leitor_de_toml().loads(anterior).get("model", "")
                 except ValueError:
@@ -1170,13 +1205,28 @@ def instalar_a_configuracao_do_codex(destino: Path, usar_catalogo: bool = True) 
             selecao = "\n# modelo automático do Delta-11: " + automatico
             if escolhido:
                 selecao += "\nmodel = " + json.dumps(escolhido)
-            elif usar_catalogo and not automatico:
+            elif usar_catalogo and not automatico and not sem_lista:
                 ausentes.add(familia)
                 selecao += "\n# família ausente no catálogo da instalação"
             texto = texto[:marca.end()] + selecao + texto[marca.end():]
         alvo.write_text(texto, encoding="utf-8")
     if ausentes:
         avisos.append("Sem modelo visível no catálogo local para " + ", ".join(sorted(ausentes)) + ": esses papéis herdam o modelo da conversa no Codex.")
+
+
+def instrucoes_pessoais_do_codex() -> list[str]:
+    """O `AGENTS.md` (ou o `AGENTS.override.md`, que o Codex lê no lugar dele) da casa do Codex, não vazio: o Codex o junta às instruções de toda conversa,
+    também à de um agente chamado, e não há chave para tirá-lo (13/12). Só confere se existe; nunca lê o que está escrito nele."""
+    casa = carimbo_do_motor().casa()
+    inicio = Path(os.environ["CODEX_HOME"]).expanduser() if casa == Path.home() and os.environ.get("CODEX_HOME") else casa / ".codex"
+    for nome in ("AGENTS.override.md", "AGENTS.md"):
+        arquivo = inicio / nome
+        try:
+            if arquivo.is_file() and arquivo.stat().st_size > 0:
+                return [arquivo.as_posix()]
+        except OSError:
+            continue
+    return []
 
 
 def vigias_de_fora_que_casam_tudo() -> list[str]:
@@ -1208,6 +1258,18 @@ def vigias_de_fora_que_casam_tudo() -> list[str]:
 
 def avisar_do_codex(destino: Path, pediu_a_porta: bool) -> list[str]:
     """Tudo que o instalador confere e diz sobre o Codex; devolve os dois passos únicos do dono (o que não dá para o instalador fazer por ele)."""
+    try:  # a configuração do Codex da pasta, já juntada com a do dono: o Codex aposentou o `approval_policy = "untrusted"`
+        juntada = leitor_de_toml().loads((destino / ".codex" / "config.toml").read_text(encoding="utf-8"))
+    except Exception:
+        juntada = {}
+    if juntada.get("approval_policy") == "untrusted":
+        avisos.append("A configuração do Codex desta pasta tem `approval_policy = \"untrusted\"`, um jeito de pedir aprovação que o Codex aposentou: ele pode não valer mais. "
+                      "Rode `codex doctor` para o Codex conferir a configuração e dizer o que trocar.")
+    for arquivo in instrucoes_pessoais_do_codex():
+        avisos.append(f"{arquivo} (as instruções pessoais do Codex) entra em toda conversa do Codex, também na de cada agente do Delta-11 que o ATLAS chama: "
+                      "o Codex não tem um jeito de deixar um agente sem ele. Cada agente sabe que ali só vale a página dele, mas um pedido escrito nesse arquivo "
+                      "(um jeito de desenhar, uma ferramenta, uma pasta) ainda pode puxá-lo para fora do papel. Se o arquivo serve a outros trabalhos, deixe nele só "
+                      "o que vale para todos, ou abra o Delta-11 com outra casa do Codex (a variável `CODEX_HOME`).")
     for arquivo in vigias_de_fora_que_casam_tudo():
         avisos.append(f"{arquivo} tem um vigia do Codex que casa com todas as ferramentas (PreToolUse): se ele devolver outro `updatedInput`, o carimbo do Delta-11 se perde e o "
                       "servidor recusa tudo. Confira o resultado real antes de alterar: vigias de notificação podem coexistir. Só ajuste o vigia adicional se ele de fato substituir os argumentos carimbados.")
@@ -1621,7 +1683,7 @@ def main() -> int:
     passos_do_codex = []
     if "codex" in portas:  # Etapa 1 — Codex
         instalar_a_configuracao_do_codex(destino)
-        if "codex" in pedido_de_portas:  # o Codex está no backlog desde 2026-11-28: os avisos e os passos dele só saem para quem o pediu (`--portas codex`)
+        if "codex" in pedido_de_portas:  # os avisos e os passos do Codex só saem para quem pediu a porta (`--portas codex`)
             passos_do_codex = avisar_do_codex(destino, True)
     da_esteira = instalar_esteira(destino)
     if atualizar:

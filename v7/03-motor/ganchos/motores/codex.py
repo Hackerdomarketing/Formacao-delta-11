@@ -1,6 +1,9 @@
 """Tradutor do Codex (OpenAI): transforma o evento dos vigias dele no pedido comum do motor.
 
-Formato conferido no código-fonte do Codex 0.170.0 (marca `rust-v0.170.0`, https://github.com/openai/codex/tree/rust-v0.170.0):
+Formato conferido no código-fonte do Codex 0.170.0 (marca `rust-v0.170.0`, https://github.com/openai/codex/tree/rust-v0.170.0) e relido
+na 0.175.0 e na 0.177.3 (12/12/2026; marcas `rust-v0.175.0` e `rust-v0.177.3`): os campos e os nomes abaixo não mudaram; entraram o
+`stop_agent` (V3), o `post` (V3 sem mensagem direta, 0.177.3), o prefixo `multi_agent_v1` colado em todas as ferramentas da V1 e o campo
+`review_only` (a chamada só é revista: nada roda e nenhum PostToolUse segue).
   entrada   codex-rs/hooks/schema/generated/{pre-tool-use,post-tool-use,session-start,subagent-start,subagent-stop}.command.input.schema.json
             campos: session_id, turn_id, transcript_path (texto ou nulo), cwd, hook_event_name, model, permission_mode, tool_name,
             tool_input, tool_use_id; agent_id e agent_type só nos agentes chamados; source no SessionStart;
@@ -25,6 +28,7 @@ coisa inesperada nelas (ferramenta, argumento, tipo) recusa. Só biblioteca padr
 """
 from __future__ import annotations
 
+import datetime
 import importlib.util
 import json
 import os
@@ -34,7 +38,7 @@ import time
 from pathlib import Path
 
 NOME = "Codex"
-VERSAO_PROVADA = "0.170.0"  # a do código lido; o instalador exige no mínimo esta
+VERSAO_PROVADA = "0.175.0"  # a do código lido (relido também na 0.177.3); o instalador exige no mínimo esta
 AQUI = Path(__file__).resolve().parent
 SEM_RAIZ = "o tradutor do Codex não achou a pasta do produto (os ganchos vivem em <produto>/.claude/hooks/delta-11/)."
 EVENTOS = {"PreToolUse": "antes", "PostToolUse": "depois", "SessionStart": "abertura",
@@ -44,13 +48,26 @@ PREFIXO_DO_SERVIDOR = f"mcp__{SERVIDOR}__"
 NOMES_DO_PROCESSO = ("codex",)
 VARIAVEL_DA_CAPTURA = "DELTA11_CAPTURAR_EVENTOS"
 MARCAS_DO_PATCH = ("*** Add File: ", "*** Update File: ", "*** Delete File: ", "*** Move to: ")
-ALVOS_DO_PAI = {"main", "root", "/root", "parent", "pai"}  # como o filho pode chamar a conversa principal (A PROVAR NO ENSAIO: o nome que o Codex aceita)
+# Como o filho chama a conversa principal: só `/root` (protocol/src/agent_path.rs, `AgentPath::resolve`). `main`, `root`, `parent` sem barra
+# o Codex lê como o caminho de um filho de quem manda, não como a principal: a trava os confere como qualquer outro nome.
+ALVOS_DO_PAI = {"/root"}
 # As ferramentas de mensagem: V2 (`send_message`, `followup_task`) e V1 (`send_input`, que o gancho vê como `multi_agent_v1send_input`).
 FERRAMENTAS_DE_MENSAGEM = {"send_message", "send_input", "multi_agent_v1send_input", "followup_task"}
-FERRAMENTAS_DE_PARAR = {"close_agent", "multi_agent_v1close_agent", "interrupt_agent"}
-FERRAMENTAS_DE_AGENTES = {"spawn_agent", "resume_agent", "wait_agent", "list_agents", *FERRAMENTAS_DE_MENSAGEM, *FERRAMENTAS_DE_PARAR}
-ALIASES_DE_AGENTES = {prefixo + nome: nome for prefixo in ("collaboration", "collaboration.", "functions.")
-                     for nome in FERRAMENTAS_DE_AGENTES}
+# Parar: V1 (`close_agent`), V2 (`interrupt_agent`) e V3 (`stop_agent`, que também pode parar o próprio agente).
+FERRAMENTAS_DE_PARAR = {"close_agent", "multi_agent_v1close_agent", "interrupt_agent", "stop_agent"}
+# `post`: o relato do agente na V3 com `disable_direct_message` (0.177.3); os argumentos dele não estão no código do Codex (vêm de uma extensão).
+FERRAMENTAS_DE_AGENTES = {"spawn_agent", "resume_agent", "wait_agent", "list_agents", "post", *FERRAMENTAS_DE_MENSAGEM, *FERRAMENTAS_DE_PARAR}
+# Os prefixos que o Codex cola no nome: `collaboration` (V2/V3, o padrão de `multi_agent_v2.tool_namespace`) e `multi_agent_v1` (V1).
+PREFIXOS_DE_AGENTES = ("collaboration", "collaboration.", "functions.", "multi_agent_v1")
+ALIASES_DE_AGENTES = {prefixo + nome: nome for prefixo in PREFIXOS_DE_AGENTES for nome in FERRAMENTAS_DE_AGENTES}
+
+
+def prefixo_desconhecido(nome: str) -> bool:
+    """Uma ferramenta de agentes com um prefixo que este tradutor não conhece (o dono trocou `multi_agent_v2.tool_namespace`, ou o Codex mudou o
+    nome): ela mexe em agentes e a trava não saberia conferir. O `spawn_agent` fica fora: qualquer prefixo dele já é conferido como chamada."""
+    if not nome or nome.startswith("mcp__") or nome in ALIASES_DE_AGENTES or nome in FERRAMENTAS_DE_AGENTES:
+        return False
+    return any(nome.endswith(f) for f in FERRAMENTAS_DE_AGENTES - {"spawn_agent", "post"})
 
 
 def nome_da_ferramenta(nome: str) -> str:
@@ -243,6 +260,9 @@ def traduzir(evento: dict) -> dict:
     if "spawn" in nome.lower() and nome != "spawn_agent" and not nome.startswith("mcp__") and (EVENTOS.get(evento.get("hook_event_name") or "") == "antes"):
         raise PedidoInvalido(f"`{nome}` cria agente por um caminho que o Delta-11 não confere: chame o papel com `spawn_agent` "
                              "(com `agent_type`, `task_name`, `message` e `fork_turns: \"none\"`).")
+    if prefixo_desconhecido(nome) and EVENTOS.get(evento.get("hook_event_name") or "") == "antes":
+        raise PedidoInvalido(f"`{nome}` mexe em agentes com um nome que o Delta-11 não conhece (o prefixo das ferramentas de agentes mudou?): "
+                             "use as ferramentas de agentes do Codex com o prefixo de fábrica (`multi_agent_v2.tool_namespace` sem mudar).")
     entrada = evento.get("tool_input")
     agente, tipo = evento.get("agent_id") or "", evento.get("agent_type") or ""
     # A conversa principal não traz agent_type: é o ATLAS. Um agente chamado sempre traz (o `default` quando não tem papel): sem ele, sem papel.
@@ -273,7 +293,10 @@ def traduzir(evento: dict) -> dict:
     }
     if "tool_response" in evento:
         pedido["tool_response"] = evento["tool_response"]
-    if nome == "spawn_agent":
+    if evento.get("review_only") is True:
+        # A chamada só é revista: a trava responde (barra o que é proibido), mas nada roda; não se registra agente, pedido nem relógio.
+        pedido["so_revisao"] = True
+    elif nome == "spawn_agent":
         pedido["acao_de_agente"] = "iniciar"
     elif nome in FERRAMENTAS_DE_PARAR:
         pedido["acao_de_agente"] = "parar"
@@ -419,7 +442,9 @@ def arquivo_da_conversa(sessao: str) -> Path | None:
     pasta = pasta_das_conversas()
     if not pasta.is_dir():
         return None
-    achados = [a for a in pasta.glob(f"*/*/*/rollout-*-{sessao}.jsonl*") if a.is_file()]
+    # Depois de voltar a conversa atrás, o Codex grava num arquivo novo: `rollout-<hora>-<id da conversa>_<id da gravação>.jsonl`.
+    achados = [a for padrao in (f"*/*/*/rollout-*-{sessao}.jsonl*", f"*/*/*/rollout-*-{sessao}_*.jsonl*")
+               for a in pasta.glob(padrao) if a.is_file()]
     return max(achados, key=lambda a: a.stat().st_mtime) if achados else None
 
 
@@ -434,7 +459,7 @@ def _metadados_da_conversa(arquivo: Path) -> dict:
         dados = linha["payload"]
         origem = dados.get("source")
         origem = origem.get("subagent", {}).get("thread_spawn", {}) if isinstance(origem, dict) else {}
-        return {"id": dados.get("id"), "pai": origem.get("parent_thread_id"), "tarefa": origem.get("agent_path")}
+        return {"id": dados.get("id"), "pai": origem.get("parent_thread_id"), "tarefa": origem.get("agent_path"), "versao": dados.get("cli_version")}
     except (OSError, ValueError, KeyError, AttributeError, TypeError):
         return {}
 
@@ -443,6 +468,12 @@ def identidade_do_agente(agente: str, conversa: str = "") -> dict:
     arquivo = Path(conversa) if conversa else arquivo_da_conversa(agente)
     dados = _metadados_da_conversa(arquivo) if arquivo else {}
     return dados if dados.get("id") == agente else {}
+
+
+def id_no_nome(arquivo: Path) -> str:
+    """O id da conversa no nome do arquivo (`rollout-<hora>-<id>[_<id da gravação>].jsonl[.zst]`); vazio se o nome não segue o formato."""
+    achado = re.search(r"([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})(?:_[^.]*)?\.jsonl(?:\.zst)?$", arquivo.name)
+    return achado.group(1) if achado else ""
 
 
 def sinais_do_agente(registro: dict, *, incluir_proprio: bool = True) -> list[float]:
@@ -454,6 +485,8 @@ def sinais_do_agente(registro: dict, *, incluir_proprio: bool = True) -> list[fl
     if propria and propria.is_file():
         dias.add(propria.parent)
     arquivos = {a for dia in dias for a in dia.glob("*.jsonl") if a.is_file()}
+    # As conversas paradas há 7 dias o Codex comprime (`.jsonl.zst`): abri-las pede biblioteca de fora. Delas vale só a data, e o id sai do nome.
+    comprimidos = {a for dia in dias for a in dia.glob("*.jsonl.zst") if a.is_file()}
     metadados = {a: _metadados_da_conversa(a) for a in arquivos}
     ids = {registro.get("agente")}
     for a, dados in metadados.items():
@@ -470,6 +503,7 @@ def sinais_do_agente(registro: dict, *, incluir_proprio: bool = True) -> list[fl
     if not incluir_proprio:
         ids.difference_update(coordenadores)
     sinais = [a.stat().st_mtime for a, dados in metadados.items() if dados.get("id") in ids]
+    sinais += [a.stat().st_mtime for a in comprimidos if id_no_nome(a) in ids]
     if incluir_proprio and propria and propria.is_file():
         sinais.append(propria.stat().st_mtime)
     return sinais
@@ -509,3 +543,155 @@ def caches_liberados(principal: Path) -> list[Path]:
     """Os caches em que a caixa do terminal grava: os mesmos de sempre, que moram na configuração do Claude Code da pasta (o motor comum)."""
     config = json.loads((principal / ".claude" / "settings.json").read_text(encoding="utf-8"))
     return [Path(c).expanduser() for c in config.get("sandbox", {}).get("filesystem", {}).get("allowWrite", [])]
+
+
+# --- O modelo de cada papel, pela lista de hoje (13/12) ---------------------------------------------------------------------------------
+# O Codex não tem nome de modelo sem número (provado na conta do dono: `astra` e `gpt-astra` são recusados) e a lista muda: em 13/12 o
+# `gpt-6.3-astra` gravado na instalação saiu da lista da conta e o CRONOS foi recusado. Por isso cada papel guarda só a família (a hierarquia,
+# como Opus e Sonnet no Claude Code) e o modelo dela é conferido contra a lista que o próprio Codex mantém (`models_cache.json`) toda vez que
+# uma conversa abre, não só na instalação.
+MARCA_DO_DELTA11 = "# delta-11 v7"
+FAMILIAS_DO_CODEX = ("Astra", "Sol", "Terra")
+FAMILIA_AUSENTE = "# família ausente no catálogo da instalação"
+_MARCA_DA_FAMILIA = re.compile(r"^# família do modelo: (\w+)$", re.MULTILINE)
+_MARCA_DO_AUTOMATICO = re.compile(r"^# modelo automático do Delta-11: ?(.*)$", re.MULTILINE)
+_LINHA_DO_MODELO = re.compile(r'^model = ("[^"\n]*")$', re.MULTILINE)
+_QUALQUER_MODELO = re.compile(r"^\s*model\s*=", re.MULTILINE)
+
+
+def catalogo_do_codex(casa: Path) -> Path:
+    """A lista de modelos que o Codex guarda (ele a baixa da conta do aluno e a renova sozinho). `CODEX_HOME` vale só para a casa de verdade."""
+    inicio = Path(os.environ["CODEX_HOME"]).expanduser() if casa == Path.home() and os.environ.get("CODEX_HOME") else casa / ".codex"
+    return inicio / "models_cache.json"
+
+
+def _so_numeros(versao: object) -> str:
+    """"0.174.0-alpha.17" → "0.174.0": a lista guarda a versão sem o sufixo; "" quando não há versão."""
+    achado = re.match(r"\d+\.\d+\.\d+", versao) if isinstance(versao, str) else None
+    return achado.group(0) if achado else ""
+
+
+def modelos_do_catalogo(catalogo: Path, versao: str | None = None, recusados: frozenset[str] = frozenset()) -> dict[str, str] | None:
+    """O primeiro modelo visível de cada família, pela prioridade da lista, fora os que a conta já `recusados`. None quando a lista não pôde ser
+    lida, ou quando foi baixada por outra versão do Codex que não a `versao` dada: sem uma lista de confiança, nada se troca.
+    Por que a versão (13/12): a lista mora num arquivo só do computador, e todo Codex dele a regrava (o do terminal, o do aplicativo do ChatGPT);
+    uma lista baixada por outro trouxe o `gpt-6.3-astra`, que o Codex desta conversa não aceita."""
+    try:
+        dados = json.loads(catalogo.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    modelos = dados.get("models") if isinstance(dados, dict) else None
+    if not isinstance(modelos, list) or (versao is not None and _so_numeros(dados.get("client_version")) != _so_numeros(versao)):
+        return None
+    escolhidos: dict[str, tuple[int, str]] = {}
+    for modelo in modelos:
+        if not isinstance(modelo, dict) or modelo.get("visibility") != "list":
+            continue
+        slug, prioridade = modelo.get("slug"), modelo.get("priority")
+        if not isinstance(slug, str) or not isinstance(prioridade, int) or slug in recusados:
+            continue
+        familia = slug.rsplit("-", 1)[-1].capitalize()
+        if familia in FAMILIAS_DO_CODEX and (familia not in escolhidos or prioridade < escolhidos[familia][0]):
+            escolhidos[familia] = (prioridade, slug)
+    return {familia: entrada[1] for familia, entrada in escolhidos.items()}
+
+
+def papel_com_modelo(texto: str, automatico: str) -> str | None:
+    """O papel do Codex escrito pelo Delta-11 com o modelo da família trocado pelo de hoje (`automatico`; vazio: a família saiu da lista e o papel
+    passa a usar o modelo da conversa, em vez de um nome que a conta recusa). None quando nada muda, quando o arquivo não é do Delta-11 ou quando o
+    modelo é escolha do dono (o `model` diferente do automático anotado, ou escrito de outro jeito): a escolha do dono nunca é trocada."""
+    if not texto.startswith(MARCA_DO_DELTA11):
+        return None
+    familia = _MARCA_DA_FAMILIA.search(texto)
+    if not familia:
+        return None
+    cabeca, separador, corpo = texto.partition("developer_instructions =")
+    anotado = _MARCA_DO_AUTOMATICO.search(cabeca)
+    linha = _LINHA_DO_MODELO.search(cabeca)
+    if len(_QUALQUER_MODELO.findall(cabeca)) != (1 if linha else 0):
+        return None  # um `model` escrito de outro jeito: é do dono
+    atual = json.loads(linha.group(1)) if linha else ""
+    if atual != (anotado.group(1).strip() if anotado else ""):
+        return None
+    limpa = [l for l in cabeca.split("\n") if not (_MARCA_DO_AUTOMATICO.fullmatch(l) or _LINHA_DO_MODELO.fullmatch(l) or l == FAMILIA_AUSENTE)]
+    nova = "\n".join(limpa)
+    ponto = _MARCA_DA_FAMILIA.search(nova).end()
+    selecao = "\n# modelo automático do Delta-11: " + automatico + ("\nmodel = " + json.dumps(automatico) if automatico else "\n" + FAMILIA_AUSENTE)
+    novo = nova[:ponto] + selecao + nova[ponto:] + separador + corpo
+    return None if novo == texto else novo
+
+
+RECUSA_DO_MODELO = re.compile(rb"The '([\w.\-]+)' model is not supported")
+DIAS_DAS_RECUSAS = 3
+
+
+def versao_da_conversa(conversa: str, sessao: str = "") -> str | None:
+    """A versão do Codex que roda esta conversa: a primeira linha do registro dela (`session_meta`) a diz em `cli_version`.
+    O registro vem do `transcript_path` do evento ou, quando ele chega nulo, do número da sessão."""
+    arquivo = Path(conversa) if conversa else arquivo_da_conversa(sessao)
+    versao = _metadados_da_conversa(arquivo).get("versao") if arquivo else None
+    return versao if isinstance(versao, str) and versao else None
+
+
+def modelos_recusados(raiz_do_produto: Path, casa: Path, versao: str) -> frozenset[str]:
+    """Os modelos que a conta recusou a um agente desta pasta nos últimos dias, na mesma versão do Codex (uma versão nova pode aceitar).
+    Lê só os registros das conversas do Codex dos últimos `DIAS_DAS_RECUSAS` dias cuja pasta é esta; não copia nada deles."""
+    pastas = catalogo_do_codex(casa).parent / "sessions"
+    hoje = datetime.date.today()
+    recusados = set()
+    for dias in range(DIAS_DAS_RECUSAS):
+        dia = hoje - datetime.timedelta(days=dias)
+        for registro in (pastas / f"{dia.year:04d}" / f"{dia.month:02d}" / f"{dia.day:02d}").glob("rollout-*.jsonl"):
+            try:
+                with open(registro, "rb") as arquivo:
+                    meta = (json.loads(arquivo.readline()).get("payload") or {})
+                    if meta.get("cli_version") != versao or Path(str(meta.get("cwd", ""))).resolve() != raiz_do_produto.resolve():
+                        continue
+                    recusados.update(m.decode() for m in RECUSA_DO_MODELO.findall(arquivo.read()))
+            except (OSError, ValueError, AttributeError):
+                continue
+    return frozenset(recusados)
+
+
+def ajustar_modelos_dos_papeis(raiz_do_produto: Path, casa: Path, conversa: str = "", sessao: str = "") -> list[str]:
+    """Na abertura da conversa: cada papel do Delta-11 em `.codex/agents/` recebe o melhor modelo de hoje da família dele. A impressão digital
+    acompanha só os arquivos que o motor trocou e que estavam como ela os conhecia (um arquivo mudado fora da trava não é lavado aqui: o aviso dela
+    continua). Devolve as frases do que mudou ("cronos: gpt-6.3-astra → gpt-6.2-astra")."""
+    versao = versao_da_conversa(conversa, sessao)
+    if versao is None:
+        return []  # sem saber qual Codex roda a conversa, não há como saber se a lista é dele
+    modelos = modelos_do_catalogo(catalogo_do_codex(casa), versao, modelos_recusados(raiz_do_produto, casa, versao))
+    pasta = raiz_do_produto / ".codex" / "agents"
+    if modelos is None or not pasta.is_dir():
+        return []
+    sys.path.insert(0, str(AQUI.parent))
+    import impressao_digital as foto  # noqa: E402 (ao lado dos ganchos)
+    registro = foto.ler_registro(raiz_do_produto) if foto.ativa(raiz_do_produto) else None
+    trocados: dict[str, str] = {}
+    frases = []
+    for papel in sorted(pasta.glob("*.toml")):
+        if papel.is_symlink() or not papel.is_file():
+            continue
+        try:
+            texto = papel.read_text(encoding="utf-8")
+        except (OSError, UnicodeError):
+            continue
+        familia = _MARCA_DA_FAMILIA.search(texto)
+        novo = papel_com_modelo(texto, modelos.get(familia.group(1), "")) if familia else None
+        rel = f".codex/agents/{papel.name}"
+        if novo is None or (registro is not None and registro["arquivos"].get(rel) != foto.hash_de(papel)):
+            continue
+        antes = _LINHA_DO_MODELO.search(texto.partition("developer_instructions =")[0])
+        provisorio = papel.with_name(papel.name + f".{os.getpid()}.novo")
+        provisorio.write_text(novo, encoding="utf-8")
+        os.replace(provisorio, papel)
+        trocados[rel] = foto.hash_de(papel)
+        depois = modelos.get(familia.group(1), "")
+        frases.append(f"{papel.stem}: {json.loads(antes.group(1)) if antes else 'o da conversa'} → {depois or 'o da conversa (a família saiu da lista)'}")
+    if trocados and registro is not None:
+        with foto.Tranca(foto.caminho_do_registro(raiz_do_produto)):
+            dado = foto.ler_registro(raiz_do_produto)
+            if dado is not None:
+                dado["arquivos"].update(trocados)
+                foto.gravar_registro(raiz_do_produto, dado)
+    return frases

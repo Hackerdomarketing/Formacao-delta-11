@@ -166,6 +166,13 @@ def caminhos_da_pasta(raiz: Path) -> set[str]:
 
 CWD = re.compile(r'"cwd"\s*:\s*"((?:[^"\\]|\\.)*)"')
 PAPEL = re.compile(r'"agent_role"\s*:\s*"([^"]*)"')
+# A origem da conversa, na primeira linha (`session_meta`): `source` = {"subagent": ...} e/ou `thread_source` = "subagent" dizem que um agente a chamou.
+# Aspas soltas só existem nas chaves do JSON: o mesmo texto dentro de uma mensagem vem com `\"` e não casa.
+ORIGEM_DE_AGENTE = re.compile(r'"source"\s*:\s*\{\s*"subagent"')
+FONTE_DA_CONVERSA = re.compile(r'"thread_source"\s*:\s*"([^"]*)"')
+SEM_PAPEL = "sem papel"
+# Muda quando o jeito de ler a conversa muda: o que ficou guardado pelo jeito antigo não vale (o arquivo não mudou, mas o resultado sim).
+FORMATO_DO_CACHE_DO_CODEX = 2
 APELIDO = re.compile(r'"agent_nickname"\s*:\s*"([^"]*)"')
 INICIO_PROPRIO = re.compile(r'"subagent_history_start_ordinal"\s*:\s*(\d+)')
 ORDINAL = re.compile(r'"ordinal"\s*:\s*(\d+)')
@@ -194,6 +201,10 @@ def ler_conversa_do_codex(arquivo: Path, caminhos: set[str]) -> dict | None:
         if not cwd or json.loads(f'"{cwd.group(1)}"') not in caminhos:
             return None
         papel, apelido, inicio = PAPEL.search(cabeca), APELIDO.search(cabeca), INICIO_PROPRIO.search(cabeca)
+        fonte = FONTE_DA_CONVERSA.search(cabeca)
+        # Chamada por um agente: pela origem, ou pelo papel, ou pelo `thread_source`. Um agente chamado sem papel (`default`) vem sem `agent_role`
+        # e NÃO é o ATLAS: só a conversa sem origem de agente é a principal.
+        chamada = bool(ORIGEM_DE_AGENTE.search(cabeca) or (fonte and fonte.group(1) == "subagent") or (papel and papel.group(1)))
         proprio = int(inicio.group(1)) if inicio else 0  # num agente que nasceu de cópia, as linhas antes disto são da conversa de quem chamou
         total, primeiro, modelo = None, None, ""
         for linha in linhas:
@@ -210,12 +221,13 @@ def ler_conversa_do_codex(arquivo: Path, caminhos: set[str]) -> dict | None:
                 modelo = achado.group(1) if achado else modelo  # o último: o modelo pode mudar no meio
     if not total:
         return None
-    return {"papel": papel.group(1) if papel and papel.group(1) else "atlas", "descricao": apelido.group(1) if apelido else "conversa principal",
+    return {"papel": papel.group(1) if papel and papel.group(1) else (SEM_PAPEL if chamada else "atlas"),
+            "descricao": apelido.group(1) if apelido else ("agente sem apelido" if chamada else "conversa principal"),
             "entrada": int(total.get("input_tokens") or 0) - int(total.get("cached_input_tokens") or 0),
             "saida": int(total.get("output_tokens") or 0), "cache_lido": int(total.get("cached_input_tokens") or 0),
             "cache_escrito": int(total.get("cache_write_input_tokens") or 0), "gasto": 0.0,
             "carga_ao_nascer": int((primeiro or {}).get("input_tokens") or 0), "modelo": modelo,
-            "respostas": 0, "sem_preco": True, "programa": "codex", "principal": not (papel and papel.group(1))}
+            "respostas": 0, "sem_preco": True, "programa": "codex", "principal": not chamada}
 
 
 def instalado_desde(raiz: Path) -> float:
@@ -242,10 +254,15 @@ def conversas_do_codex(raiz: Path) -> list[dict]:
         guardado = json.loads(CACHE_DO_CODEX.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         guardado = {}
-    if guardado.get("raiz") != str(raiz):
-        guardado = {"raiz": str(raiz), "arquivos": {}}
+    if guardado.get("raiz") != str(raiz) or guardado.get("formato") != FORMATO_DO_CACHE_DO_CODEX:
+        guardado = {"raiz": str(raiz), "formato": FORMATO_DO_CACHE_DO_CODEX, "arquivos": {}}
     novos, achadas = {}, []
-    for arquivo in casa.glob("*/*/*/rollout-*.jsonl"):
+    # `rollout-<hora>-<id>.jsonl`; depois de voltar a conversa atrás, `rollout-<hora>-<id da conversa>_<id do rollout>.jsonl`; parada há 7 dias,
+    # `.jsonl.zst` (comprimida). O `*` depois de `.jsonl` pega os três.
+    for arquivo in casa.glob("*/*/*/rollout-*.jsonl*"):
+        comprimida = arquivo.name.endswith(".jsonl.zst")
+        if not (comprimida or arquivo.name.endswith(".jsonl")):
+            continue
         try:
             info = arquivo.stat()
         except OSError:
@@ -254,7 +271,9 @@ def conversas_do_codex(raiz: Path) -> list[dict]:
             continue
         marca = f"{info.st_size}:{int(info.st_mtime)}"
         antes = guardado["arquivos"].get(str(arquivo))
-        if antes and antes.get("marca") == marca:
+        if comprimida:
+            dado = None  # sem biblioteca de fora não se abre: dela só vale a data do arquivo (o `mudou` abaixo)
+        elif antes and antes.get("marca") == marca:
             dado = antes.get("dado")
         else:
             try:
@@ -266,7 +285,7 @@ def conversas_do_codex(raiz: Path) -> list[dict]:
             achadas.append(dado)
     try:
         CACHE_DO_CODEX.parent.mkdir(parents=True, exist_ok=True)
-        CACHE_DO_CODEX.write_text(json.dumps({"raiz": str(raiz), "arquivos": novos}), encoding="utf-8")
+        CACHE_DO_CODEX.write_text(json.dumps({"raiz": str(raiz), "formato": FORMATO_DO_CACHE_DO_CODEX, "arquivos": novos}), encoding="utf-8")
     except OSError:
         pass
     return achadas

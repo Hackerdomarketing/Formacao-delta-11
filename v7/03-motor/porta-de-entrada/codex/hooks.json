@@ -8,7 +8,8 @@
      {
       "type": "command",
       "command": "{{PYTHON}} -B \"{{PASTA_DO_PRODUTO}}/.claude/hooks/delta-11/trava.py\" codex",
-      "timeout": 60
+      "timeout": 60,
+      "onFailure": "block"
      }
     ]
    }
@@ -32,7 +33,13 @@
      {
       "type": "command",
       "command": "{{PYTHON}} -B \"{{PASTA_DO_PRODUTO}}/.claude/hooks/delta-11/situacao.py\" codex",
-      "timeout": 60
+      "timeout": 60,
+      "onFailure": "block"
+     },
+     {
+      "type": "command",
+      "command": "{{PYTHON}} -B \"{{PASTA_DO_PRODUTO}}/.claude/hooks/delta-11/defeitos_do_delta_11.py\" codex",
+      "timeout": 30
      }
     ]
    }
@@ -81,6 +88,28 @@
      {
       "type": "command",
       "command": "{{PYTHON}} -B \"{{PASTA_DO_PRODUTO}}/.claude/hooks/delta-11/cronos-vivo.py\" codex",
+      "timeout": 30
+     }
+    ]
+   }
+  ],
+  "UserPromptSubmit": [
+   {
+    "hooks": [
+     {
+      "type": "command",
+      "command": "{{PYTHON}} -B \"{{PASTA_DO_PRODUTO}}/.claude/hooks/delta-11/defeitos_do_delta_11.py\" codex",
+      "timeout": 30
+     }
+    ]
+   }
+  ],
+  "Stop": [
+   {
+    "hooks": [
+     {
+      "type": "command",
+      "command": "{{PYTHON}} -B \"{{PASTA_DO_PRODUTO}}/.claude/hooks/delta-11/defeitos_do_delta_11.py\" codex",
       "timeout": 30
      }
     ]

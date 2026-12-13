@@ -3,6 +3,7 @@ name: arquiteto
 description: "Use para desenhar a estrutura de um produto grande ou para rever esse desenho quando o ATLAS ou o CRONOS consultar você."
 tools: Read, Grep, Glob, Write, Edit, WebFetch, WebSearch
 model: opus
+effort: high
 permissionMode: auto
 omitClaudeMd: true
 color: blue

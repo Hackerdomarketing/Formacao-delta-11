@@ -158,7 +158,9 @@ QUEBRAS_NAS_FONTES.update({
     # 12/12, a lei "Pulso": a lei que roda sem dizer o teste que a provoca, o caso que saiu do teste e o teste que a gravação deixou de rodar.
     "lei que roda sem o teste que a provoca": trocar("fontes/leis-do-processo.md", " `testar-trava.py` — `Paralelo: o CRONOS chama o quarto agente da camada` |", " |"),
     "lei cujo caso saiu do teste": trocar("../03-motor/ferramentas/testar-trava.py", '"Paralelo: o CRONOS chama o quarto agente da camada"', '"o CRONOS chama mais um"'),
-    "lei cujo teste a gravação não roda": trocar("ferramentas/ganchos/pre-commit", " testar-vigia-de-fora.py; do", "; do"),
+    "lei cujo teste a gravação não roda": trocar("ferramentas/rodar-pulsos.py", '    Pulso("testar-vigia-de-fora"', '    # Pulso("testar-vigia-de-fora"'),
+    # 13/12: o gancho de commit que deixou de chamar quem roda os pulsos (nenhum teste rodaria na gravação).
+    "gancho de commit que não chama os pulsos": criar("ferramentas/ganchos/pre-commit", "#!/bin/sh\nexit 0\n"),
     # 08/12: um programa novo do motor sem a saída em UTF-8 (no Windows, o travessão dele quebraria quem lê a resposta).
     "programa que começa sozinho sem a saída em UTF-8": criar("../03-motor/ferramentas/programa-sem-a-protecao.py",
                                                               'import sys\n\nif __name__ == "__main__":\n    print("—")\n'),
@@ -170,7 +172,7 @@ QUEBRAS_NAS_FONTES.update({
 # O motivo que o vigia tem de dar para cada quebra (travar por outro motivo não conta).
 # A primeira chave que aparece no nome da quebra decide; a ordem importa.
 MOTIVOS = [
-    ("lei que roda sem", "roda sem teste que a provoca"), ("caso saiu do teste", "o caso que não está em"), ("a gravação não roda", "não é rodado pela gravação"),
+    ("lei que roda sem", "roda sem teste que a provoca"), ("caso saiu do teste", "o caso que não está em"), ("a gravação não roda", "não é rodado pela gravação"), ("não chama os pulsos", "não chama rodar-pulsos.py"),
     ("sem a saída em UTF-8", "sem a saída em UTF-8"),
     ("erro de escrita", "erro de escrita"),
     ("para quem mantém", "regra de papel escondida"), ("valor repetido", "repete o valor"), ("sem crase", "citado sem crase"),
@@ -271,6 +273,28 @@ def testar_gancho(pasta: Path, ambiente: dict[str, str]) -> bool:
     return git("commit", "-q", "-m", "teste").returncode != 0
 
 
+def testar_segredo_no_commit(pasta: Path, ambiente: dict[str, str]) -> bool | None:
+    """Uma linha nova com o formato de uma chave (os formatos moram na esteira) faz o gancho recusar o commit, dizendo o arquivo e a linha,
+    sem mostrar a chave. None quando esta cópia não tem a esteira."""
+    esteira = RAIZ.parent / "03-motor" / "esteira" / "esteira.py"
+    if not esteira.is_file():
+        return None
+    regras = pasta / "v7" / "02-regras"
+    regras.parent.mkdir(parents=True)
+    shutil.copytree(RAIZ / "ferramentas", regras / "ferramentas", ignore=shutil.ignore_patterns("__pycache__"))
+    (pasta / "v7" / "03-motor" / "esteira").mkdir(parents=True)
+    shutil.copy2(esteira, pasta / "v7" / "03-motor" / "esteira" / "esteira.py")
+    chave_falsa = "AK" + "IA" + "Q7" * 8  # em pedaços: inteira, a varredura deste mesmo repositório a tomaria por chave de verdade
+    (pasta / "config.py").write_text(f"ACESSO = {chave_falsa!r}\n", encoding="utf-8")
+    git = lambda *a: subprocess.run(["git", "-C", str(pasta), *a], capture_output=True, text=True, env=ambiente, encoding="utf-8", errors="replace")
+    git("init", "-q"); git("config", "user.email", "teste@exemplo"); git("config", "user.name", "teste")
+    git("config", "core.hooksPath", "v7/02-regras/ferramentas/ganchos")
+    git("add", "-A")
+    feito = git("commit", "-q", "-m", "com chave")
+    saida = feito.stdout + feito.stderr
+    return feito.returncode != 0 and "config.py, linha 1: chave da AWS" in saida and chave_falsa not in saida
+
+
 def testar_envio(pasta: Path, ambiente: dict[str, str]) -> bool:
     """Um commit sujo feito pulando o gancho (--no-verify) tem de ser recusado no envio; um limpo tem de subir."""
     regras = pasta / "v7" / "02-regras"
@@ -292,8 +316,8 @@ def testar_envio(pasta: Path, ambiente: dict[str, str]) -> bool:
 
 
 def testar_envio_sem_repetir(pasta: Path, ambiente: dict[str, str]) -> bool:
-    """O gancho de commit anota a impressão digital (a árvore do git) do que conferiu; o envio da mesma árvore sobe sem
-    conferir de novo. Uma árvore sem anotação (commit com --no-verify) é conferida no envio, e a recusa não vira anotação."""
+    """O gancho de commit guarda, na pasta do git, a impressão digital dos arquivos com que cada pulso passou; o envio dos mesmos arquivos
+    sobe sem rodar o pulso de novo. Arquivos que nenhum pulso aprovou (commit com --no-verify) rodam no envio, e a recusa não vira aprovação."""
     regras = pasta / "v7" / "02-regras"
     regras.parent.mkdir(parents=True)
     for nome in ("fontes", "paginas", "ferramentas"):
@@ -306,17 +330,18 @@ def testar_envio_sem_repetir(pasta: Path, ambiente: dict[str, str]) -> bool:
     git("add", "-A")
     if git("commit", "-q", "-m", "limpo").returncode != 0:
         return False  # o gancho recusou um commit limpo: travaria por outro motivo, o teste não vale
-    anotacoes = pasta / ".git" / "delta11-arvores-conferidas.txt"
-    arvore_limpa = git("rev-parse", "HEAD^{tree}").stdout.strip()
+    memoria = pasta / ".git" / "delta11-pulsos-aprovados.json"
+    aprovados_no_commit = memoria.read_text(encoding="utf-8") if memoria.is_file() else ""
     envio_limpo = git("push", str(remoto), "HEAD:refs/heads/main")
-    pulou_a_conferida = envio_limpo.returncode == 0 and "não confere de novo" in envio_limpo.stdout + envio_limpo.stderr
+    pulou_o_aprovado = envio_limpo.returncode == 0 and " 0 rodam agora" in envio_limpo.stdout + envio_limpo.stderr
     alvo = regras / "fontes" / "travas.md"
     alvo.write_text(alvo.read_text(encoding="utf-8") + "\nO brief tem até 6 páginas.\n", encoding="utf-8")
     git("add", "-A"); git("commit", "-q", "--no-verify", "-m", "sujo")
-    arvore_suja = git("rev-parse", "HEAD^{tree}").stdout.strip()
     envio_sujo = git("push", str(remoto), "HEAD:refs/heads/main")
-    anotadas = anotacoes.read_text(encoding="utf-8").split() if anotacoes.is_file() else []
-    return pulou_a_conferida and arvore_limpa in anotadas and envio_sujo.returncode != 0 and arvore_suja not in anotadas
+    if not aprovados_no_commit or not memoria.is_file():
+        return False  # o commit limpo não deixou memória: o envio não teria do que se lembrar
+    recusa_nao_aprovou = json.loads(memoria.read_text(encoding="utf-8"))["aprovados"] == json.loads(aprovados_no_commit)["aprovados"]
+    return pulou_o_aprovado and envio_sujo.returncode != 0 and recusa_nao_aprovou
 
 
 ESPIAO_DO_GIT = """import os
@@ -331,6 +356,7 @@ def testar_pulsos_sem_o_git_de_quem_grava(pasta: Path, ambiente: dict[str, str])
     ferramentas = pasta / "v7" / "02-regras" / "ferramentas"
     ferramentas.mkdir(parents=True)
     shutil.copytree(RAIZ / "ferramentas" / "ganchos", ferramentas / "ganchos")
+    shutil.copy2(RAIZ / "ferramentas" / "rodar-pulsos.py", ferramentas / "rodar-pulsos.py")
     (ferramentas / "conferir-regras.py").write_text(ESPIAO_DO_GIT, encoding="utf-8")
     anotado = pasta.parent / "espiao-do-git.txt"
     com_espiao = {**ambiente, "DELTA11_ESPIAO_DO_GIT": str(anotado)}
@@ -342,10 +368,10 @@ def testar_pulsos_sem_o_git_de_quem_grava(pasta: Path, ambiente: dict[str, str])
     git(pasta, "add", "-A")
     feitos = [git(pasta, "commit", "-q", "-m", "na pasta principal").returncode == 0,
               git(pasta, "worktree", "add", "-q", "-b", "ramo", str(outra)).returncode == 0]
-    (outra / "um.txt").write_text("um\n", encoding="utf-8")
+    (outra / "v7" / "um.txt").write_text("um\n", encoding="utf-8")  # dentro de v7/: com os mesmos arquivos, a memória dos pulsos não rodaria o espião
     git(outra, "add", "-A")
     feitos.append(git(outra, "-c", "core.hooksPath=v7/02-regras/ferramentas/ganchos", "commit", "-q", "-m", "no worktree").returncode == 0)
-    (outra / "dois.txt").write_text("dois\n", encoding="utf-8")
+    (outra / "v7" / "dois.txt").write_text("dois\n", encoding="utf-8")
     git(outra, "add", "-A")
     feitos += [git(outra, "commit", "-q", "--no-verify", "-m", "sem anotação").returncode == 0,
                git(outra, "push", "-q", str(remoto), "ramo").returncode == 0]
@@ -424,8 +450,15 @@ def main() -> int:
         print(f"  {'travou' if envio else 'PASSOU'} — gancho de envio: commit sujo feito sem o gancho (--no-verify) não sobe")
         if not envio:
             falhas.append("gancho de envio")
+        segredo = testar_segredo_no_commit(tmp / "segredo", ambiente)
+        if segredo is None:
+            print("  PULADO — gancho: chave nas linhas novas: esta cópia não tem a esteira (os formatos de segredo moram nela)")
+        else:
+            print(f"  {'travou' if segredo else 'PASSOU'} — gancho: commit com uma chave numa linha nova, sem mostrar a chave")
+            if not segredo:
+                falhas.append("chave nas linhas novas do commit")
         sem_repetir = testar_envio_sem_repetir(tmp / "sem-repetir", ambiente)
-        print(f"  {'ok' if sem_repetir else 'FALHOU'} — gancho de envio: o que o commit já conferiu sobe sem repetir; o resto é conferido")
+        print(f"  {'ok' if sem_repetir else 'FALHOU'} — gancho de envio: o pulso que já passou com os mesmos arquivos não roda de novo; o resto roda")
         if not sem_repetir:
             falhas.append("envio sem repetir o que o commit conferiu")
         sem_git = testar_pulsos_sem_o_git_de_quem_grava(tmp / "espiao", ambiente)

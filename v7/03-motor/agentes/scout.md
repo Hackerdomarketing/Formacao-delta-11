@@ -3,6 +3,7 @@ name: scout
 description: "Use quando o alarme do produto apontar um erro em produção."
 tools: Read, Grep, Glob, Write, Edit, Bash
 model: sonnet
+effort: medium
 permissionMode: auto
 omitClaudeMd: true
 color: green

@@ -32,7 +32,7 @@ CODIGO_E_COPIAS = "o código do produto e as cópias das candidatas (`.claude/wo
 SO_OLHAM = ("cronos",)  # terminal vigiado só para conferir (decisão de 2026-11-21; o ATLAS saiu daqui em 2026-11-28: terminal livre)
 # Quem mexe no código lê só o brief, o código e estes lugares (a carga dele); listar o resto só gastaria leitura.
 # A caixa de areia barra o terminal de todos aqui (relativo à raiz do produto); a configuração da pasta usa esta lista.
-NAO_GRAVA_PELO_TERMINAL = [".delta-11", ".git", "esteira", "CLAUDE.md", "CLAUDE.local.md", "AGENTS.md", ".mcp.json", ".gitignore", ".worktreeinclude", ".claude/rules", ".claude/CLAUDE.md", ".codex", 
+NAO_GRAVA_PELO_TERMINAL = [".delta-11", ".git", "esteira", "CLAUDE.md", "CLAUDE.local.md", "AGENTS.md", ".mcp.json", ".gitignore", ".worktreeinclude", ".claude/rules", ".claude/CLAUDE.md", ".codex", ".agents",
                            ".claude/worktrees/*/.claude", ".claude/worktrees/*/.delta-11"]  # nas cópias das candidatas, a trava e as linhas delas
 # Segredos e o teste guardado: o terminal de ninguém os lê (a ferramenta de ler, a trava confere quem pode).
 # O jeito de rodar o produto: o único comando, além da esteira, que roda fora da caixa de areia do Claude Code.
@@ -50,9 +50,9 @@ LE_QUEM_MEXE_NO_CODIGO = {"`.delta-11/esteira/`", "`.delta-11/regras/enderecos.t
 LE_QUEM_MEXE_NA_TELA = {"`.delta-11/experiencia/`", "`.delta-11/experiencia/tarefas.md`", "`.delta-11/luz.md`", "`.delta-11/luz/amostras/`", "`referencias/`"}
 MEXEM_NA_TELA = ("front", "pixel")
 # As portas por onde um programa de agentes entra no produto, e onde cada uma instala a página do ATLAS (a conversa principal, sem página de papel).
-# O Claude Code e o Codex (o Codex parado desde 2026-11-28, no backlog). Kimi, Kilo e MiniMax saíram do Delta-11 em 2026-11-28.
+# O Claude Code e o Codex (o Codex de volta em 2026-12-12, versão mínima 0.175.0). Kimi, Kilo e MiniMax saíram do Delta-11 em 2026-11-28.
 PORTAS = {"claude-code": ("Claude Code", ".claude/agents/atlas.md"),
-          "codex": ("Codex", ".codex/config.toml")}  # Etapa 1 — Codex
+          "codex": ("Codex", ".codex/config.toml")}
 INICIO_DO_AVISO_DE_ABERTURA = "Situação do produto, contada pelo motor do Delta-11"  # como situacao.py abre o aviso que o ATLAS recebe ao abrir a conversa
 CABECALHO_CORPO = "Você é o {papel} do Delta-11 v7. A sua página está abaixo: siga só ela. Os números estão ao lado de cada nome, entre parênteses; a referência é de {palavras} palavras por página. O motor conta o que você escreve.\n\n"
 
@@ -275,13 +275,13 @@ def montar(agente: dict, lugares: list[dict], rotas: list[dict]) -> tuple[str, i
     if agente["modelo"] not in {"fable", "opus", "sonnet"}:
         raise SystemExit(f"{agente['nome']}: família do Claude Code inválida em agentes.md: {agente['modelo']}")
     familia = agente["família no Codex"]
-    if familia not in ESFORCO_DO_CODEX:
+    if familia not in ESFORCO_POR_FAMILIA:
         raise SystemExit(f"{agente['nome']}: família do Codex inválida em agentes.md: {familia}")
     principal = agente["nome"] == "atlas"
     frente = ["---", f"name: {agente['nome']}", f"description: {json.dumps(agente['quando usar'], ensure_ascii=False)}",
               *([] if agente["ferramentas"] == "todas" else [f"tools: {agente['ferramentas']}"]), f"model: {agente['modelo']}"]  # `todas`: sem a lista, herda tudo da conversa
     if not principal:
-        frente += ["permissionMode: auto", "omitClaudeMd: true"]
+        frente += [f"effort: {ESFORCO_POR_FAMILIA[familia]}", "permissionMode: auto", "omitClaudeMd: true"]
     frente += [f"color: {agente['cor']}", "---"]
     papel_arquivo = PAGINAS / f"{agente['papel'].upper()}.md"
     if papel_arquivo.is_file():
@@ -344,21 +344,28 @@ def mapa(agentes: list[dict], lugares: list[dict], rotas: list[dict]) -> str:
 
 # ---------- Etapa 1 — Codex: a configuração que o instalador copia para `.codex/` do produto ----------
 # Os arquivos de `porta-de-entrada/codex/` são MODELOS: `{{PASTA_DO_PRODUTO}}` e `{{PYTHON}}` são trocados pelo instalador (no hooks.json, depois de ler o JSON; no
-# TOML, pelo caminho com barras normais). Formato conferido no Codex 0.170.0 (marca rust-v0.170.0): `features.multi_agent_v2` (booleano ou tabela), `features.shell_tool`,
-# `agents.max_depth` (só V1), `agents.max_concurrent_threads_per_session`, `mcp_servers.<id>.{command,args,cwd,default_tools_approval_mode,startup_timeout_sec,tool_timeout_sec}` em
-# https://github.com/openai/codex/blob/rust-v0.170.0/codex-rs/core/config.schema.json ; o formato do `hooks.json` em https://learn.chatgpt.com/docs/hooks .
+# TOML, pelo caminho com barras normais). Formato conferido no Codex 0.175.0 (marca rust-v0.175.0; relido na 0.177.3): `features.multi_agent_v2` (booleano ou tabela),
+# `features.shell_tool`, `agents.max_concurrent_threads_per_session`, `mcp_servers.<id>.{command,args,cwd,default_tools_approval_mode,startup_timeout_sec,tool_timeout_sec}` em
+# https://github.com/openai/codex/blob/rust-v0.175.0/codex-rs/core/config.schema.json ; o formato do `hooks.json` em https://learn.chatgpt.com/docs/hooks . `agents.max_depth`
+# saiu (12/12): só vale na V1 e dava a ideia falsa de um teto. `onFailure: "block"` (desde a 0.173.0, protocol/src/hooks.rs) para quem não pode falhar calado.
 PORTA_DO_CODEX = MOTOR / "porta-de-entrada" / "codex"
-ESFORCO_DO_CODEX = {"Astra": "high", "Sol": "medium", "Terra": "medium"}
+# O esforço de raciocínio de cada família, o mesmo nas duas portas: `model_reasoning_effort` no Codex e `effort:` nos agentes chamados do Claude Code
+# (o ATLAS fica com o esforço que o dono escolhe na conversa). Uma tabela só, para as portas nunca pensarem com fôlegos diferentes.
+ESFORCO_POR_FAMILIA = {"Astra": "high", "Sol": "medium", "Terra": "medium"}
 PASTA_NO_MODELO, PYTHON_NO_MODELO = "{{PASTA_DO_PRODUTO}}", "{{PYTHON}}"
 CODEX_ADENDO = (
     "\n\n---\n\n## No Codex (o motor do Delta-11)\n"
     "As ferramentas desta página têm outro nome no Codex; o terminal do Codex está desligado e tudo passa pelo servidor `delta11` (o vigia carimba cada pedido):\n"
     "- Read, Grep, Glob, Write, Edit: `ler`, `buscar`, `listar`, `escrever`, `editar` do servidor `delta11` (`caminho`, `padrao`...). Para mudar arquivos de texto existentes, `apply_patch` também vale, na mesma regra de lugar.\n"
     "- Bash: `terminal` (`comando`). `sh esteira <papel> <arquivos>`: `esteira` com `argumentos` (a lista, um por item). A caixa do produto e a tela do app: `caixa_do_produto` e `tela_do_app`, também com `argumentos`.\n"
-    "- Agent (chamar um papel): `spawn_agent` com `agent_type` (o nome do papel, como `cronos`), `task_name` (um nome curto sem espaço), `message` (a ordem inteira: o agente não vê esta conversa) e `fork_turns: \"none\"` (sem ele, a trava barra). Guarde o identificador devolvido. Esperar: `wait_agent`. SendMessage: `send_message`; para acordar agente encerrado, `followup_task`; `target` é o identificador ou nome completo devolvido. Parar: `interrupt_agent` (V2) ou `close_agent` quando existir (V1). Use os nomes e argumentos expostos pela ferramenta deste Codex.\n"
-    "- Ao chamar CRONOS, declare o quadro no `task_name`: `quadro_<pasta_com_sublinhados>__<identificador>`, por exemplo `quadro_camada_2__retomada` para `.delta-11/quadro/camada-2/`. A pasta precisa existir; troque cada hífen por sublinhado e use letras minúsculas/números no identificador. Mantenha também a pasta na mensagem. O Codex V2 cifra a mensagem antes do vigia: este nome explícito permite conferir e acompanhar o alvo. Texto legível divergente recusa; todas as permissões continuam valendo. Na medição da Camada 7, o CRONOS da reaberta segue a decisão registrada conforme o modelo de abertura. Para a partida cifrada, use `quadro_<destino_com_sublinhados>__reabertura`. Em mensagem legível, envie só o caminho da decisão ou um link para ele. Uma retomada cifrada sem finalidade verificável aguarda.\n"
+    "- Agent (chamar um papel): `spawn_agent` com `agent_type` (o nome do papel, como `cronos`), `task_name` (um nome curto sem espaço), `message` (a ordem inteira: o agente não vê esta conversa) e `fork_turns: \"none\"` (sem ele, a trava barra). Guarde o identificador devolvido. Esperar: `wait_agent`; ver os que existem: `list_agents`. SendMessage: `send_message`; para acordar agente encerrado, `followup_task` (V2); `target` é o identificador ou nome completo devolvido (a conversa principal é `/root`). Parar: `stop_agent` (V3), `interrupt_agent` (V2) ou `close_agent` (V1). Use os nomes e argumentos expostos pela ferramenta deste Codex.\n"
+    "- Ao chamar CRONOS, declare o quadro no `task_name`: `quadro_<pasta_com_sublinhados>__<identificador>`, por exemplo `quadro_camada_2__retomada` para `.delta-11/quadro/camada-2/`. A pasta precisa existir; troque cada hífen por sublinhado e use letras minúsculas/números no identificador. Mantenha também a pasta na mensagem. O Codex pode cifrar a mensagem antes do vigia: este nome explícito permite conferir e acompanhar o alvo. Texto legível divergente recusa; todas as permissões continuam valendo. Na medição da Camada 7, o CRONOS da reaberta segue a decisão registrada conforme o modelo de abertura. Para a partida cifrada, use `quadro_<destino_com_sublinhados>__reabertura`. Em mensagem legível, envie só o caminho da decisão ou um link para ele. Uma retomada cifrada sem finalidade verificável aguarda.\n"
     "- O relógio: o `relogio` do servidor dá a hora do motor, e cada ferramenta depois dela também a traz. A trava barra o que o papel não pode, com a frase do motivo: não tente outro caminho.\n"
 )
+# Só nos agentes chamados (13/12): o Codex junta a toda conversa o `AGENTS.md` da casa dele, sem chave para tirar; no Claude Code, o agente chamado nasce sem
+# as instruções pessoais (`omitClaudeMd`) e o ATLAS as lê. Igual nas duas portas: o ATLAS não recebe esta linha.
+CODEX_SO_A_PAGINA = ("- O Codex junta a esta página as instruções pessoais do dono (o `AGENTS.md` da casa do Codex): aqui não valem. Vale esta página, o `AGENTS.md` do "
+                     "produto e as regras do Delta-11; se aquele arquivo pedir outro jeito, outra ferramenta ou outra pasta, siga esta página.\n")
 # Cópias pela esteira (Codex): o Codex não cria a cópia isolada de um agente chamado; quem a cria é a esteira, e quem a pede é quem chama candidatas (rotas.md; hoje, o CRONOS).
 CODEX_COPIAS = ("- A cópia de cada candidata: `esteira` com `argumentos` = `[\"{papel}\", \"--nova-copia\", \"<nome>\"]` (nome com letras, números e hífen); ela devolve `CAMINHO: .claude/worktrees/<nome>`. "
                 "Chame a candidata com `spawn_agent` e passe esse caminho: ela trabalha pelo servidor com `pasta` = o caminho.\n")
@@ -391,19 +398,24 @@ def comando_do_vigia(programa: str) -> str:
 
 
 def texto_do_hooks_do_codex() -> str:
-    """`.codex/hooks.json`: os mesmos vigias do Claude Code (porta-de-entrada/settings.json), com o programa dito no fim do comando."""
-    def vigia(programa: str, tempo: int) -> dict:
-        return {"type": "command", "command": comando_do_vigia(programa), "timeout": tempo}
+    """`.codex/hooks.json`: os mesmos vigias do Claude Code (porta-de-entrada/settings.json), com o programa dito no fim do comando. A trava e o
+    aviso de abertura param a ação se o próprio vigia quebrar (`onFailure: "block"`); o dos defeitos nunca prende a conversa por um defeito dele."""
+    def vigia(programa: str, tempo: int, parar_na_falha: bool = False) -> dict:
+        gancho = {"type": "command", "command": comando_do_vigia(programa), "timeout": tempo}
+        return {**gancho, "onFailure": "block"} if parar_na_falha else gancho
     return json.dumps({
         "description": "delta-11 v7: escrito pelo instalador do motor; o --atualizar o troca.",
         "hooks": {
-            "PreToolUse": [{"matcher": "*", "hooks": [vigia("trava.py", 60)]}],
+            "PreToolUse": [{"matcher": "*", "hooks": [vigia("trava.py", 60, parar_na_falha=True)]}],
             "PostToolUse": [{"matcher": "*", "hooks": [vigia("relogio.py", 30)]}],
-            "SessionStart": [{"matcher": "startup|resume|clear|compact|fork", "hooks": [vigia("situacao.py", 60)]}],
+            "SessionStart": [{"matcher": "startup|resume|clear|compact|fork",
+                              "hooks": [vigia("situacao.py", 60, parar_na_falha=True), vigia("defeitos_do_delta_11.py", 30)]}],
             "SubagentStart": [{"matcher": "cronos|arquiteto", "hooks": [vigia("cronos-vivo.py", 30)]}],
             "SubagentStop": [{"matcher": "documentador", "hooks": [vigia("guardar-registro.py", 60)]},
                              {"matcher": "cronos", "hooks": [vigia("cronos-vivo.py", 30), vigia("guardar-registro.py", 60)]},
                              {"matcher": "arquiteto", "hooks": [vigia("cronos-vivo.py", 30)]}],
+            "UserPromptSubmit": [{"hooks": [vigia("defeitos_do_delta_11.py", 30)]}],
+            "Stop": [{"hooks": [vigia("defeitos_do_delta_11.py", 30)]}],
         }}, ensure_ascii=False, indent=1) + "\n"
 
 
@@ -418,7 +430,6 @@ def texto_do_config_do_codex(atlas: dict, lugares: list[dict], rotas: list[dict]
         "multi_agent_v2 = true\n"
         "shell_tool = false\n\n"
         "[agents]\n"
-        "max_depth = 3\n"
         "max_concurrent_threads_per_session = 6\n\n"
         "[mcp_servers.delta11]\n"
         f"command = {toml_curto(PYTHON_NO_MODELO)}\n"
@@ -438,8 +449,8 @@ def texto_do_agente_do_codex(agente: dict, lugares: list[dict], rotas: list[dict
         f"name = {toml_curto(agente['nome'])}\n"
         f"description = {toml_curto(agente['quando usar'])}\n"
         f"# família do modelo: {agente['família no Codex']}\n"
-        f"model_reasoning_effort = {toml_curto(ESFORCO_DO_CODEX[agente['família no Codex']])}\n"
-        f"developer_instructions = {toml_de_texto(corpo + CODEX_ADENDO + (CODEX_COPIAS.replace('{papel}', agente['nome']) if agente['nome'] in {r['quem'] for r in rotas if r['jeito'] == 'cópia isolada'} else ''))}\n\n"
+        f"model_reasoning_effort = {toml_curto(ESFORCO_POR_FAMILIA[agente['família no Codex']])}\n"
+        f"developer_instructions = {toml_de_texto(corpo + CODEX_ADENDO + CODEX_SO_A_PAGINA + (CODEX_COPIAS.replace('{papel}', agente['nome']) if agente['nome'] in {r['quem'] for r in rotas if r['jeito'] == 'cópia isolada'} else ''))}\n\n"
         "[features]\n"
         "shell_tool = false\n")
 
@@ -451,6 +462,39 @@ def arquivos_do_codex(agentes: list[dict], lugares: list[dict], rotas: list[dict
     for a in agentes:
         saida[PORTA_DO_CODEX / "agents" / f"{a['nome']}.toml"] = texto_do_agente_do_codex(a, lugares, rotas)
     return saida
+
+
+# Os vigias do Claude Code que o Codex não tem como ter (evento, programa). Hoje nenhum: todo vigia de um vale no outro.
+SO_NO_CLAUDE_CODE: set[tuple[str, str]] = set()
+
+
+def vigias_por_evento(ganchos: dict) -> dict[tuple[str, str], bool]:
+    """(evento, programa) -> se o vigia para a ação quando ele mesmo quebra. O programa é o arquivo .py no comando."""
+    achados: dict[tuple[str, str], bool] = {}
+    for evento, grupos in ganchos.items():
+        for grupo in grupos:
+            for gancho in grupo.get("hooks", []):
+                programa = re.search(r"delta-11/([\w-]+\.py)", gancho.get("command", ""))
+                if programa:
+                    chave = (evento, programa.group(1))
+                    achados[chave] = achados.get(chave, False) or gancho.get("onFailure") == "block"
+    return achados
+
+
+def diferencas_entre_as_portas(hooks_do_codex: str) -> list[str]:
+    """Todo vigia do Claude Code (porta-de-entrada/settings.json) tem o seu igual no Codex, no mesmo evento, e quem para na falha lá para aqui.
+    Sem esta conferência, um vigia ligado só no Claude Code passava calado (foi assim com os defeitos do Delta-11, em 12/12)."""
+    claude = vigias_por_evento(json.loads((MOTOR / "porta-de-entrada" / "settings.json").read_text(encoding="utf-8")).get("hooks", {}))
+    codex = vigias_por_evento(json.loads(hooks_do_codex).get("hooks", {}))
+    problemas = []
+    for (evento, programa), para in sorted(claude.items()):
+        if (evento, programa) in SO_NO_CLAUDE_CODE:
+            continue
+        if (evento, programa) not in codex:
+            problemas.append(f"o vigia {programa} ({evento}) está no Claude Code e falta no Codex (texto_do_hooks_do_codex)")
+        elif para and not codex[(evento, programa)]:
+            problemas.append(f"o vigia {programa} ({evento}) para a ação na falha no Claude Code e não no Codex (onFailure)")
+    return problemas
 
 
 def main() -> int:
@@ -509,7 +553,8 @@ def main() -> int:
             problemas.append("lugares.json desatualizado (rode montar-agentes.py)")
     else:
         MAPA.write_text(texto_mapa, encoding="utf-8")
-    do_codex = arquivos_do_codex(agentes, lugares, rotas)  # Etapa 1 — Codex
+    do_codex = arquivos_do_codex(agentes, lugares, rotas)
+    problemas += diferencas_entre_as_portas(do_codex[PORTA_DO_CODEX / "hooks.json"])
     for caminho, conteudo in do_codex.items():
         if conferir:
             if not caminho.is_file() or caminho.read_text(encoding="utf-8") != conteudo:

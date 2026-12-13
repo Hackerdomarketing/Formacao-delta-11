@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Pulso do Codex (ganchos/motores/codex.py e o vigia que o usa): eventos simulados no formato do Codex 0.170.0, nunca o Codex de verdade.
+"""Pulso do Codex (ganchos/motores/codex.py e o vigia que o usa): eventos simulados no formato do Codex 0.175.0, nunca o Codex de verdade.
 
-O formato (campos de entrada, nomes das ferramentas, saída aceita) vem do código-fonte do Codex na marca rust-v0.170.0 (o tradutor cita cada arquivo);
+O formato (campos de entrada, nomes das ferramentas, saída aceita) vem do código-fonte do Codex nas marcas rust-v0.175.0 e rust-v0.177.3 (o tradutor cita cada arquivo);
 o que só o programa rodando prova está no roteiro do ensaio (só o Codex de verdade prova). Prova:
   (a) o tradutor: cada ferramenta do Codex vira a ferramenta que a trava sabe conferir (o patch com todos os arquivos, o terminal, chamar, mensagem,
       parar, ler imagem, cada ferramenta do servidor do Delta-11), o papel vem de `agent_type` (sem ele, o ATLAS; `default` e agente sem papel, nada),
-      e qualquer coisa inesperada nas ferramentas do servidor recusa;
+      e qualquer coisa inesperada nas ferramentas do servidor recusa; os prefixos de fábrica das ferramentas de agentes viram o nome de fábrica,
+      o prefixo desconhecido é barrado, e a chamada `review_only` só é revista (nada se registra);
   (b) o vigia (trava.py codex) barra e libera como o do Claude Code, sem CLAUDE_PROJECT_DIR (a pasta é a de quem tem o gancho);
   (c) o carimbo: só quando a trava libera uma ferramenta do servidor, `allow` com `updatedInput` igual aos argumentos mais o carimbo; o servidor o aceita
       uma vez e o recusa na segunda; o `Bash` e o `apply_patch` nunca são carimbados; sem chave, nada é carimbado e o motivo chega ao agente;
@@ -89,7 +90,7 @@ def main() -> int:
         git_do_pulso = {**sem_projeto, "GIT_AUTHOR_NAME": "pulso", "GIT_AUTHOR_EMAIL": "p@x", "GIT_COMMITTER_NAME": "pulso", "GIT_COMMITTER_EMAIL": "p@x"}
 
         def evento(papel: str, ferramenta: str, entrada, hook: str = "PreToolUse", agente: str = "", **mais) -> dict:
-            """Um evento com todos os campos que o Codex 0.170.0 manda (pre-tool-use.command.input.schema.json)."""
+            """Um evento com todos os campos que o Codex 0.175.0 manda (pre-tool-use.command.input.schema.json; a 0.177.3 trouxe `review_only`)."""
             if "spawn_agent" in str(ferramenta) and isinstance(entrada, dict):
                 entrada = {"fork_turns": "none", **entrada}  # o jeito certo de chamar (a lei Carga); o caso sem ele está abaixo
             e = {"session_id": "esta-conversa", "turn_id": "turno-1", "transcript_path": None, "cwd": str(p), "hook_event_name": hook, "model": "gpt-5.2",
@@ -140,11 +141,54 @@ def main() -> int:
         for nome in ("send_message", "send_input", "multi_agent_v1send_input", "followup_task"):
             m = traduzido("atlas", nome, {"target": "cronos_c3", "message": "oi"})
             conferir(f"(a) `{nome}` vira `SendMessage` (para quem, o texto)", m["ferramenta"] == "SendMessage" and m["dados"] == {"to": "cronos_c3", "message": "oi"}, repr(m))
-        conferir("(a) o filho que manda mensagem à conversa principal (root, /root, main) manda a `main`",
-                 all(traduzido("cronos", "send_message", {"target": alvo, "message": "x"})["dados"]["to"] == "main" for alvo in ("root", "/root", "main", "Parent")))
-        for nome in ("close_agent", "multi_agent_v1close_agent", "interrupt_agent"):
+        conferir("(a) o filho que manda mensagem à conversa principal pelo caminho `/root` (o único que o Codex lê como a principal) manda a `main`",
+                 traduzido("cronos", "send_message", {"target": "/root", "message": "x"})["dados"]["to"] == "main")
+        conferir("(a) `root`, `main` e `Parent` sem barra ficam como vieram: o Codex os lê como caminho relativo de um filho, não como a principal",
+                 all(traduzido("cronos", "send_message", {"target": alvo, "message": "x"})["dados"]["to"] == alvo for alvo in ("root", "main", "Parent")))
+        for nome in ("close_agent", "multi_agent_v1close_agent", "interrupt_agent", "stop_agent", "collaborationstop_agent"):
             m = traduzido("atlas", nome, {"target": "cronos_c3"})
-            conferir(f"(a) `{nome}` vira `TaskStop` (task_id)", m["ferramenta"] == "TaskStop" and m["dados"] == {"task_id": "cronos_c3"}, repr(m))
+            conferir(f"(a) `{nome}` vira `TaskStop` (task_id), e é uma ação de parar que o Codex confirma depois",
+                     m["ferramenta"] == "TaskStop" and m["dados"] == {"task_id": "cronos_c3"} and m["acao_de_agente"] == "parar" and m["confirmar_depois"] is True, repr(m))
+        # Os prefixos que o Codex cola (0.175.0 e 0.177.3): `collaboration` (V2/V3) e `multi_agent_v1` (V1) viram o nome de fábrica.
+        for bruto, de_fabrica in (("collaborationstop_agent", "stop_agent"), ("collaborationpost", "post"), ("multi_agent_v1wait_agent", "wait_agent"),
+                                  ("multi_agent_v1resume_agent", "resume_agent")):
+            conferir(f"(a) `{bruto}` vira o nome de fábrica `{de_fabrica}`", codex.nome_da_ferramenta(bruto) == de_fabrica and traduzido("atlas", bruto, {})["ferramenta_original"] == de_fabrica)
+        conferir("(a) `stop_agent` está entre as ferramentas de parar (como `close_agent`) e `post` entre as de agentes",
+                 "stop_agent" in codex.FERRAMENTAS_DE_PARAR and "close_agent" in codex.FERRAMENTAS_DE_PARAR and "post" in codex.FERRAMENTAS_DE_AGENTES)
+        conferir("(a) cada prefixo de fábrica (`collaboration`, `collaboration.`, `functions.`, `multi_agent_v1`) colado em cada ferramenta de agentes volta ao nome de fábrica",
+                 all(codex.nome_da_ferramenta(prefixo + nome) == nome for prefixo in codex.PREFIXOS_DE_AGENTES for nome in codex.FERRAMENTAS_DE_AGENTES))
+        # `review_only: true` (0.177.3): a chamada só é revista; nada roda e nenhum PostToolUse segue.
+        revista = traduzido("atlas", "spawn_agent", {"task_name": "cronos_r", "agent_type": "cronos", "message": "Conduza .delta-11/quadro/camada-3/"}, review_only=True)
+        iniciada = traduzido("atlas", "spawn_agent", {"task_name": "cronos_r", "agent_type": "cronos", "message": "Conduza .delta-11/quadro/camada-3/"})
+        conferir("(a) `review_only: true` num `spawn_agent`: o pedido sai com `so_revisao` e sem `acao_de_agente` (a chamada normal sai ao contrário)",
+                 revista["so_revisao"] is True and "acao_de_agente" not in revista and revista["ferramenta"] == "Agent" and revista["dados"]["subagent_type"] == "cronos"
+                 and iniciada["acao_de_agente"] == "iniciar" and "so_revisao" not in iniciada, repr((revista, iniciada)))
+        parada_revista = traduzido("atlas", "close_agent", {"target": "cronos_c3"}, review_only=True)
+        conferir("(a) `review_only: true` ao parar: sem `acao_de_agente` e sem `confirmar_depois` (não há PostToolUse para confirmar nada)",
+                 parada_revista["so_revisao"] is True and "acao_de_agente" not in parada_revista and "confirmar_depois" not in parada_revista, repr(parada_revista))
+        conferir("(a) `review_only` que não é o booleano `true` (texto \"true\", 1, false) não liga a revisão",
+                 all("so_revisao" not in traduzido("atlas", "wait_agent", {}, review_only=valor) for valor in ("true", 1, False, None)))
+        # Ferramenta de agentes com um prefixo que o tradutor não conhece: barrada no PreToolUse, com a frase sobre o prefixo.
+        for desconhecida in ("agentssend_message", "agentsstop_agent", "agentswait_agent", "agentsclose_agent", "agentsinterrupt_agent", "agentsfollowup_task"):
+            try:
+                tradutor(evento("atlas", desconhecida, {"target": "x", "message": "oi"}))
+                certo = False
+            except ValueError as erro:
+                certo = getattr(erro, "mostrar", False) and "o prefixo das ferramentas de agentes mudou" in str(erro) and desconhecida in str(erro)
+            conferir(f"(a) `{desconhecida}` (ferramenta de agentes com prefixo desconhecido) no PreToolUse: o tradutor recusa, falando do prefixo", certo)
+        depois_do_prefixo = tradutor(evento("atlas", "agentssend_message", {"target": "x", "message": "oi"}, hook="PostToolUse"))
+        conferir("(a) a mesma ferramenta de prefixo desconhecido no PostToolUse não é barrada (já rodou: só o antes barra)", depois_do_prefixo["evento"] == "depois")
+        for liberada in ("update_plan", "mcp__x__send_message", "list_agent_models", "send_message_to_user_async", "agentsspawn_agent", "agentspost"):
+            try:
+                tradutor(evento("atlas", liberada, {"message": "oi", "agent_type": "cronos", "task_name": "t"}))
+                certo = True
+            except ValueError as erro:
+                certo = False if "prefixo das ferramentas" in str(erro) else True
+            conferir(f"(a) `{liberada}` não cai na regra do prefixo desconhecido", certo and not codex.prefixo_desconhecido(liberada))
+        chamada_com_prefixo = traduzido("atlas", "agentsspawn_agent", {"task_name": "cronos_p", "agent_type": "cronos", "message": "Conduza .delta-11/quadro/camada-3/"})
+        conferir("(a) `agentsspawn_agent` (qualquer prefixo antes de `spawn_agent`) é tratado como a chamada de agente: vira `Agent`, com a mesma conferência",
+                 chamada_com_prefixo["ferramenta"] == "Agent" and chamada_com_prefixo["acao_de_agente"] == "iniciar" and chamada_com_prefixo["dados"]["subagent_type"] == "cronos"
+                 and chamada_com_prefixo["ferramenta_original"] == "spawn_agent", repr(chamada_com_prefixo))
         conferir("(a) `wait_agent`, `list_agents` e `resume_agent` ficam com o nome que o Codex deu (a trava só barra o que conhece)",
                  all(traduzido("atlas", n, {})["ferramenta"] == n for n in ("wait_agent", "list_agents", "resume_agent")))
         mapeadas = {"ler": ("Read", {"file_path": "a"}, []), "buscar": ("Grep", {"pattern": "x", "path": "src"}, []), "listar": ("Glob", {"pattern": "**/*.js"}, []),
@@ -252,6 +296,34 @@ def main() -> int:
         quebrado = gancho("trava.py", "isto não é json")
         conferir("(b) JSON quebrado: barra", quebrado.returncode == 2 and "não conseguiu ler o pedido" in quebrado.stderr, quebrado.stderr)
 
+        # ---------- o prefixo desconhecido das ferramentas de agentes, de ponta a ponta (0.175.0) ----------
+        for desconhecida, entrada in (("agentssend_message", {"target": "cronos_c9", "message": "siga"}), ("agentsstop_agent", {"target": "cronos_c9"})):
+            for papel_ in ("", "cronos", "front"):
+                feito = vigia(papel_, desconhecida, entrada)
+                conferir(f"(b) `{desconhecida}` (prefixo desconhecido) chamado por {papel_ or 'atlas'}: a trava barra, com a frase sobre o prefixo",
+                         feito.returncode == 2 and "o prefixo das ferramentas de agentes mudou" in feito.stderr and "TRAVA DO DELTA-11" in feito.stderr, feito.stderr)
+        for liberada, entrada in (("update_plan", {"plan": []}), ("list_agent_models", {}), ("send_message_to_user_async", {"message": "oi"}), ("post", {"message": "pronto"}),
+                                  ("collaborationpost", {"message": "pronto"})):
+            feito = vigia("", liberada, entrada)
+            conferir(f"(b) `{liberada}` passa pela trava (não é ferramenta de agentes com prefixo desconhecido)", feito.returncode == 0 and feito.stdout == "", feito.stderr)
+        feito = vigia("", "mcp__x__send_message", {"message": "oi"})
+        conferir("(b) `mcp__x__send_message` não cai na regra do prefixo desconhecido (é de outro servidor: a regra dele é a das ferramentas de fora)", "o prefixo das ferramentas de agentes" not in feito.stderr, feito.stderr)
+        # `agentsspawn_agent`: o que termina em `spawn_agent` é a chamada de agente e leva a regra dela (não a do prefixo desconhecido).
+        feito = vigia("", "agentsspawn_agent", {"task_name": "f_9", "agent_type": "front", "message": "faça", "fork_turns": "all"})
+        conferir("(b) `agentsspawn_agent` com `fork_turns: all`: barra pela lei Carga, a regra da chamada de agente (não a do prefixo desconhecido)",
+                 feito.returncode == 2 and "fork_turns" in feito.stderr and "o prefixo das ferramentas" not in feito.stderr, feito.stderr)
+        feito = vigia("", "agentsspawn_agent", {"task_name": "x_9", "message": "faça"})
+        conferir("(b) `agentsspawn_agent` sem papel: barra, \"diz qual papel chama\" (a mesma frase do `spawn_agent`)", feito.returncode == 2 and "diz qual papel chama" in feito.stderr, feito.stderr)
+        feito = vigia("", "agentsspawn_agent", {"task_name": "f_9", "agent_type": "front", "message": "faça"})
+        conferir("(b) `agentsspawn_agent` do ATLAS chamando o FRONT, do jeito certo: passa como o `spawn_agent`", feito.returncode == 0, feito.stderr)
+        feito = vigia("front", "agentsspawn_agent", {"task_name": "i_9", "agent_type": "inspetor", "message": "aprove"})
+        conferir("(b) `agentsspawn_agent` do FRONT chamando o Inspetor: barra, como o `spawn_agent` (a regra de quem pode chamar quem vale pelo prefixo desconhecido também)",
+                 feito.returncode == 2 and "não escolhe outro agente" in feito.stderr, feito.stderr)
+        for nome_de_fabrica in ("collaborationstop_agent", "multi_agent_v1close_agent"):
+            feito = vigia("", nome_de_fabrica, {"target": "cronos_que_nao_existe"})
+            conferir(f"(b) `{nome_de_fabrica}` do ATLAS passa pela mesma regra de parar (só para um CRONOS desta conversa)",
+                     feito.returncode == 2 and "só para um CRONOS desta conversa" in feito.stderr, feito.stderr)
+
         # ---------- chamar e mandar mensagem: o nome da tarefa que o Codex dá ao agente ----------
         externo = vigia("cronos", "spawn_agent", {"task_name": "ajudante", "agent_type": "general-purpose",
                                                    "message": "Receba esta tarefa"})
@@ -294,10 +366,56 @@ def main() -> int:
         parar = vigia("", "close_agent", {"target": "cronos_c9"})
         registro_depois = next((json.loads(a.read_text(encoding="utf-8")) for a in (ganchos / "vivos").glob("*.json") if json.loads(a.read_text(encoding="utf-8")).get("agente") == "ag-c9"), {})
         conferir("(b) o ATLAS pode parar o CRONOS, mas a autorização anterior ainda não o dá como parado", parar.returncode == 0 and registro_depois.get("trabalhando") is True, repr(registro_depois))
+        # `review_only: true` ao parar: a trava responde, mas a chamada não roda; o CRONOS continua trabalhando e o registro dele não muda nem um byte.
+        antes_da_revisao = arquivo_c9.read_bytes()
+        parar_so_revisto = vigia("", "close_agent", {"target": "cronos_c9"}, review_only=True)
+        conferir("(b) `review_only` ao parar o CRONOS: a trava libera, e o registro dele não muda (não o dá como parado)",
+                 parar_so_revisto.returncode == 0 and arquivo_c9.read_bytes() == antes_da_revisao and json.loads(arquivo_c9.read_text(encoding="utf-8")).get("trabalhando") is True,
+                 parar_so_revisto.stderr)
+        parar_so_revisto = vigia("", "close_agent", {"target": "/root/outro/cronos_c9"}, review_only=True)
+        conferir("(b) `review_only` não afrouxa a trava: parar um alvo que não é de um CRONOS desta conversa continua barrado",
+                 parar_so_revisto.returncode == 2 and "só para um CRONOS desta conversa" in parar_so_revisto.stderr, parar_so_revisto.stderr)
         fim_da_chamada = gancho("relogio.py", evento("", "close_agent", {"target": "cronos_c9"}, hook="PostToolUse",
                                                     tool_response={"previous_status": "running"}))
         registro_depois = next((json.loads(a.read_text(encoding="utf-8")) for a in (ganchos / "vivos").glob("*.json") if json.loads(a.read_text(encoding="utf-8")).get("agente") == "ag-c9"), {})
         conferir("(b) só o resultado confirmado de parar faz o CRONOS deixar de contar", fim_da_chamada.returncode == 0 and registro_depois.get("trabalhando") is False, repr(registro_depois))
+
+        # ---------- `review_only` (0.177.3): a trava responde, mas nada é anotado ----------
+        vivos = ganchos / "vivos"
+        pedidos_de_cronos = lambda: sorted(a.name for a in vivos.glob("pedido-*.json"))
+        pedidos_de_arquiteto = lambda: sorted(a.name for a in (vivos / "arquitetos").glob("pedido-*.json"))
+        for velho_pedido in (*vivos.glob("pedido-*.json"), *(vivos / "arquitetos").glob("pedido-*.json")):
+            velho_pedido.unlink()
+        antes = pedidos_de_cronos()
+        for camada in ("60", "61"):  # dois seguidos: se o primeiro tivesse sido anotado, o segundo bateria em "acabou de ser ligado"
+            so_revisto = vigia("", "spawn_agent", {"task_name": f"cronos_c{camada}", "agent_type": "cronos", "message": f"Conduza .delta-11/quadro/camada-{camada}/ agora"}, review_only=True)
+            conferir(f"(b) `review_only` ao chamar o CRONOS da camada {camada}: a trava libera e não anota o pedido (nem o de um CRONOS seguinte)",
+                     so_revisto.returncode == 0 and so_revisto.stdout == "" and pedidos_de_cronos() == antes, f"{so_revisto.stderr} {pedidos_de_cronos()}")
+        recusado_na_revisao = vigia("", "spawn_agent", {"task_name": "cronos_x", "agent_type": "cronos", "message": "Conduza a camada"}, review_only=True)
+        conferir("(b) `review_only` não afrouxa a trava: o CRONOS sem a pasta do quadro continua barrado", recusado_na_revisao.returncode == 2 and "diz a pasta do quadro" in recusado_na_revisao.stderr, recusado_na_revisao.stderr)
+        de_verdade = vigia("", "spawn_agent", {"task_name": "cronos_c60", "agent_type": "cronos", "message": "Conduza .delta-11/quadro/camada-60/ agora"})
+        conferir("(b) controle: a mesma chamada sem `review_only` anota o pedido (então a revisão acima não anotou por causa do `review_only`)",
+                 de_verdade.returncode == 0 and len(pedidos_de_cronos()) == len(antes) + 1, f"{de_verdade.stderr} {pedidos_de_cronos()}")
+        for velho_pedido in vivos.glob("pedido-*.json"):
+            velho_pedido.unlink()
+        antes_do_arquiteto = pedidos_de_arquiteto()
+        arquiteto_revisto = vigia("", "spawn_agent", {"task_name": "arq_r", "agent_type": "arquiteto", "message": "Reescreva as regras"}, review_only=True)
+        conferir("(b) `review_only` ao chamar o ARQUITETO: a trava libera e não anota o pedido dele (um ARQUITETO de verdade não fica barrado por uma chamada só revista)",
+                 arquiteto_revisto.returncode == 0 and pedidos_de_arquiteto() == antes_do_arquiteto, f"{arquiteto_revisto.stderr} {pedidos_de_arquiteto()}")
+        arquiteto_de_verdade = vigia("", "spawn_agent", {"task_name": "arq_r", "agent_type": "arquiteto", "message": "Reescreva as regras"})
+        conferir("(b) controle: o ARQUITETO chamado sem `review_only` anota o pedido",
+                 arquiteto_de_verdade.returncode == 0 and len(pedidos_de_arquiteto()) == len(antes_do_arquiteto) + 1, f"{arquiteto_de_verdade.stderr} {pedidos_de_arquiteto()}")
+        for velho_pedido in (vivos / "arquitetos").glob("pedido-*.json"):
+            velho_pedido.unlink()
+        reabertura = patch("*** Add File: .delta-11/quadro/camada-8-r1/quadro.md", "+reabertura")
+        registro_antes = arquivo_c9.read_bytes()
+        escrita_revista = vigia("cronos", "apply_patch", {"command": reabertura}, agente="ag-c9", review_only=True)
+        conferir("(b) `review_only` ao escrever o quadro de uma reabertura: a trava libera e o CRONOS não ganha o quadro na lista dele",
+                 escrita_revista.returncode == 0 and arquivo_c9.read_bytes() == registro_antes, escrita_revista.stderr)
+        escrita_de_verdade = vigia("cronos", "apply_patch", {"command": reabertura}, agente="ag-c9")
+        conferir("(b) controle: a mesma escrita sem `review_only` anota o quadro da reabertura no registro do CRONOS",
+                 escrita_de_verdade.returncode == 0 and "camada-8-r1" in json.loads(arquivo_c9.read_text(encoding="utf-8")).get("quadros", []), f"{escrita_de_verdade.stderr}")
+        arquivo_c9.write_bytes(registro_antes)  # o controle mexeu no registro: volta como estava
 
         # ---------- (c) o carimbo ----------
         def carimbado(papel_: str, ferramenta: str, entrada: dict) -> tuple[subprocess.CompletedProcess, dict | None]:
@@ -351,24 +469,17 @@ def main() -> int:
             (p / ".env").write_text("MARCADOR=valor-ficticio-do-env\n", encoding="utf-8")
             (p / ".env.local").write_text("MARCADOR=valor-ficticio-local\n", encoding="utf-8")
             comando = "/bin/cat .env .env.local"
-            try:
-                lido_pelo_atlas = terminal.executar_na_caixa(comando, "atlas", True, p, p, p, None, sem_projeto, 5)
-                recusado = False
-            except servidor.Recusado as erro:
-                lido_pelo_atlas = str(erro)
-                recusado = True
+            lido_pelo_atlas = terminal.executar_na_caixa(comando, "atlas", True, p, p, p, None, sem_projeto, 5)
             lido_pelo_back = terminal.executar_na_caixa(comando, "back", False, p, p, p, None, sem_projeto, 5)
-            conferir("(c) a caixa do terminal do ATLAS protege os arquivos de segredos; a do BACK os lê",
-                     recusado and "valor-ficticio" not in lido_pelo_atlas and "valor-ficticio-do-env" in lido_pelo_back
-                     and "valor-ficticio-local" in lido_pelo_back, lido_pelo_atlas)
+            conferir("(c) o ATLAS livre (29/11): a caixa do terminal dele lê os arquivos de segredos (`.env` e `.env.local`), como a do BACK",
+                     "valor-ficticio-do-env" in lido_pelo_atlas and "valor-ficticio-local" in lido_pelo_atlas
+                     and "valor-ficticio-do-env" in lido_pelo_back and "valor-ficticio-local" in lido_pelo_back, lido_pelo_atlas)
+        atlas_no_guardado = vigia("", "Bash", {"command": "cat .delta-11/teste-guardado/camada-1.md"})
+        conferir("(c) o ATLAS livre ainda não lê o teste guardado, nem pelo terminal (a trava barra)",
+                 atlas_no_guardado.returncode == 2 and "não lê .delta-11/teste-guardado" in atlas_no_guardado.stderr, atlas_no_guardado.stderr)
         for nome, papel_, ferramenta, entrada, trecho in (
                 ("FRONT lê o cofre", "front", "ler", {"caminho": ".delta-11/cofre/chave.txt"}, "não lê"),
-                ("ATLAS lê o valor já depositado", "", "ler", {"caminho": ".delta-11/cofre/entrada-da-prova"}, "não lê"),
-                ("ATLAS edita o valor já depositado", "", "editar", {"caminho": ".delta-11/cofre/entrada-da-prova", "antigo": "valor-ficticio", "novo": "outro-marcador"}, "não lê"),
                 ("ATLAS lê o teste guardado", "", "ler", {"caminho": ".delta-11/teste-guardado/camada-1.md"}, "não lê"),
-                ("ATLAS lê .env", "", "ler", {"caminho": ".env"}, "não lê"),
-                ("ATLAS lê .env.local", "", "ler", {"caminho": ".env.local"}, "não lê"),
-                ("ATLAS pede a caixa de testes", "", "caixa_do_produto", {"argumentos": ["olhar", "npm", "test"]}, "a caixa do produto é para quem roda"),
                 ("FRONT escreve em .delta-11/", "front", "escrever", {"caminho": ".delta-11/luz.md", "conteudo": "x"}, "não escreve em"),
                 ("FRONT edita o .git", "front", "editar", {"caminho": ".git/config", "antigo": "a", "novo": "b"}, "`.git/`"),
                 ("FRONT manda o terminal gravar no git", "front", "terminal", {"comando": "git commit -m x"}, "história do git"),
@@ -383,6 +494,12 @@ def main() -> int:
         feito = vigia("front", "mcp__delta11__ler", "caminho=a")
         conferir("(c) a entrada que não é um objeto: a trava barra", feito.returncode == 2 and "não são um objeto" in feito.stderr, feito.stderr)
         for nome, papel_, ferramenta, entrada in (("a esteira com o próprio nome", "front", "esteira", {"argumentos": ["front", "src/telas/novo.js"]}),
+                                                  # O ATLAS livre (28/11 e 29/11): o cofre, o valor depositado, o `.env` e a caixa de testes são dele; só o teste guardado fica fechado.
+                                                  ("o ATLAS lê o valor já depositado", "", "ler", {"caminho": ".delta-11/cofre/entrada-da-prova"}),
+                                                  ("o ATLAS edita o valor já depositado", "", "editar", {"caminho": ".delta-11/cofre/entrada-da-prova", "antigo": "valor-ficticio", "novo": "outro-marcador"}),
+                                                  ("o ATLAS lê .env", "", "ler", {"caminho": ".env"}),
+                                                  ("o ATLAS lê .env.local", "", "ler", {"caminho": ".env.local"}),
+                                                  ("o ATLAS pede a caixa de testes", "", "caixa_do_produto", {"argumentos": ["olhar", "npm", "test"]}),
                                                   ("o CRONOS pedindo a cópia de uma candidata pela esteira", "cronos", "esteira", {"argumentos": ["cronos", "--nova-copia", "cand-a"]}),
                                                   ("a caixa do produto", "front", "caixa_do_produto", {"argumentos": ["npm", "test"]}), ("o relógio", "", "relogio", {})):
             feito, saida = carimbado(papel_, ferramenta, entrada)
@@ -479,7 +596,7 @@ def main() -> int:
         (papeis_instalados / "back.toml").write_text(marca_ausente + 'model = "manual"\n', encoding="utf-8")
         com_heranca = gancho("situacao.py", evento("", "", {}, hook="SessionStart", source="startup"))
         conferir("(h) abertura identifica o papel sem modelo e respeita a escolha manual",
-                 com_heranca.returncode == 0 and "para estes papéis: front." in com_heranca.stdout, com_heranca.stdout)
+                 com_heranca.returncode == 0 and "não tem a família destes papéis: front." in com_heranca.stdout, com_heranca.stdout)
 
         # ---------- (f) a conversa do Codex se sabe viva pelo processo e pelo arquivo dela ----------
         (raiz / "bin").mkdir()
@@ -513,6 +630,42 @@ def main() -> int:
         conferir("(f) um número de processo que agora é de outro programa não conta como vivo", viva(intruso.pid, "conv-recente") is False)
         conferir("(f) um processo que não existe: não vive", viva(999999) is False and viva(0) is False)
         conferir("(f) a pasta das conversas é a da casa de mentira dos pulsos", codex.pasta_das_conversas() == casa / ".codex" / "sessions")
+        # Depois de voltar a conversa atrás, o Codex grava num arquivo novo: `rollout-<hora>-<id da conversa>_<id da gravação>.jsonl` (0.175.0).
+        id_a, id_b = "0197a1b2-c3d4-4e5f-8a9b-0c1d2e3f4a5b", "0197a1b2-c3d4-4e5f-8a9b-ffffffffffff"
+        antigo = conversa(id_a, 600)
+        depois_de_voltar = pasta_do_dia / f"rollout-2026-11-18T11-30-00-{id_a}_{id_b}.jsonl"
+        depois_de_voltar.write_text("{}\n", encoding="utf-8")
+        os.utime(depois_de_voltar, (time.time() - 30,) * 2)
+        conferir("(f) `arquivo_da_conversa` acha o `rollout-<hora>-<id>_<outro id>.jsonl` de depois de voltar atrás (e, com os dois, fica com o mais recente)",
+                 codex.arquivo_da_conversa(id_a) == depois_de_voltar, codex.arquivo_da_conversa(id_a))
+        antigo.unlink()
+        conferir("(f) só com o arquivo de depois de voltar atrás, `arquivo_da_conversa` ainda o acha (e o id da gravação não é um id de conversa)",
+                 codex.arquivo_da_conversa(id_a) == depois_de_voltar and codex.arquivo_da_conversa(id_b) is None, codex.arquivo_da_conversa(id_a))
+        conferir("(f) a conversa de depois de voltar atrás conta como viva pelo arquivo dela (mexido há pouco)", viva(vivo.pid, id_a) is True)
+        os.utime(depois_de_voltar, (time.time() - 3 * 3600,) * 2)
+        conferir("(f) e parada há três horas, não conta mais", viva(vivo.pid, id_a) is False)
+        depois_de_voltar.unlink()
+        id_c, id_d = "0197a1b2-c3d4-4e5f-8a9b-0c1d2e3f4a5c", "0197a1b2-c3d4-4e5f-8a9b-0c1d2e3f4a5d"
+        conferir("(f) `id_no_nome` tira o id de `rollout-<hora>-<id>.jsonl.zst`", codex.id_no_nome(Path(f"rollout-2026-11-18T10-00-00-{id_c}.jsonl.zst")) == id_c)
+        conferir("(f) `id_no_nome` tira o id da conversa (o primeiro) de `rollout-<hora>-<id>_<id>.jsonl`", codex.id_no_nome(Path(f"rollout-2026-11-18T10-00-00-{id_c}_{id_d}.jsonl")) == id_c)
+        conferir("(f) `id_no_nome` também tira o id de `rollout-<hora>-<id>.jsonl` e de `rollout-<hora>-<id>_<id>.jsonl.zst`",
+                 codex.id_no_nome(Path(f"rollout-2026-11-18T10-00-00-{id_c}.jsonl")) == id_c and codex.id_no_nome(Path(f"rollout-2026-11-18T10-00-00-{id_c}_{id_d}.jsonl.zst")) == id_c)
+        conferir("(f) `id_no_nome` dá vazio para `x.jsonl` e para nomes fora do formato", all(codex.id_no_nome(Path(n)) == "" for n in ("x.jsonl", "x.jsonl.zst", f"rollout-{id_c}.txt", "conv-recente.jsonl")))
+        # A conversa parada há 7 dias o Codex a comprime: dela só vale a data do arquivo (abri-la pediria uma biblioteca de fora), e o id sai do nome.
+        comprimida = pasta_do_dia / f"rollout-2026-11-18T09-00-00-{id_c}.jsonl.zst"
+        comprimida.write_bytes(b"isto nao e uma conversa comprimida de verdade: abrir quebraria")
+        os.utime(comprimida, (time.time() - 5000,) * 2)
+        de_outro = pasta_do_dia / f"rollout-2026-11-18T09-00-00-{id_d}.jsonl.zst"
+        de_outro.write_bytes(b"outra")
+        os.utime(de_outro, (time.time() - 10,) * 2)
+        quando = time.mktime((2026, 11, 18, 12, 0, 0, 0, 0, -1))
+        sinais = codex.sinais_do_agente({"agente": id_c, "quando": quando, "conversa_do_agente": str(pasta_do_dia / "nao-existe.jsonl")})
+        conferir("(f) `sinais_do_agente` conta a conversa comprimida (`.jsonl.zst`) do agente pela data do arquivo, sem abri-la, e não conta a de outro id",
+                 len(sinais) == 1 and abs(sinais[0] - comprimida.stat().st_mtime) < 1, sinais)
+        conferir("(f) `sinais_do_agente(incluir_proprio=False)` não conta a comprimida do próprio coordenador",
+                 codex.sinais_do_agente({"agente": id_c, "quando": quando, "conversa_do_agente": str(pasta_do_dia / "nao-existe.jsonl")}, incluir_proprio=False) == [])
+        comprimida.unlink()
+        de_outro.unlink()
         # A atividade do pai não prova a do filho: o CRONOS também precisa do próprio sinal recente.
         registro = {"agente": "a51codex", "quadro": "camada-51", "sessao": "conv-parada", "pid": vivo.pid, "motor": "codex", "trabalhando": True,
                     "conversa_do_agente": str(conversa("a51codex", 60))}

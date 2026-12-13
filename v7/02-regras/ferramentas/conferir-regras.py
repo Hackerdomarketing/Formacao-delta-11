@@ -7,6 +7,7 @@ Uso: python3 conferir-regras.py      (o pulso deste vigia é testar-vigia.py)
 """
 from __future__ import annotations
 
+import ast
 import importlib.util
 import json
 import os
@@ -42,7 +43,8 @@ INCLUI = re.compile(r"^<!-- inclui: .*? -->\s*$", re.MULTILINE)
 CARACTERES_PERMITIDOS = set("—–“”‘’·→÷×…≠≤≥")
 PARA_QUEM_MANTEM = "(para quem mantém o Delta-11"
 LUGARES = {"00-plano-camada-2.md", "fontes", "paginas", "ferramentas", "registro", "modelos"}
-FERRAMENTAS = {"conferir-regras.py", "gerar-paginas.py", "testar-vigia.py", "ganchos/pre-commit", "ganchos/pre-merge-commit", "ganchos/pre-push"}
+FERRAMENTAS = {"conferir-regras.py", "gerar-paginas.py", "testar-vigia.py", "rodar-pulsos.py", "testar-rodar-pulsos.py",
+               "ganchos/pre-commit", "ganchos/pre-merge-commit", "ganchos/pre-push"}
 MARCA_DO_REGISTRO = "> REGISTRO: versão antiga"
 NAO_VALE = "Não vale"
 
@@ -394,17 +396,31 @@ def conferir_programas_compilam(falhas: list[str]) -> None:
         falhas.append("programa(s) com erro de escrita (não abrem em nenhum sistema): " + "; ".join(quebrados))
 
 
+def pulsos_do_rodador(rodador: Path) -> set[str]:
+    """Os nomes dos pulsos que a gravação roda, lidos da lista PULSOS de rodar-pulsos.py sem rodá-lo (cada `Pulso("nome", ...)`)."""
+    try:
+        arvore = ast.parse(rodador.read_text(encoding="utf-8"))
+    except SyntaxError:
+        return set()  # o erro de escrita já é dito pela conferência dos programas
+    return {no.args[0].value for no in ast.walk(arvore)
+            if isinstance(no, ast.Call) and getattr(no.func, "id", "") == "Pulso" and no.args and isinstance(no.args[0], ast.Constant)}
+
+
 CASO_DA_LEI = re.compile(r"^`([^`]+\.py)` — `([^`]+)`$")
 
 
 def conferir_pulso_das_leis(falhas: list[str]) -> None:
     """A lei "Pulso": toda lei que roda nomeia, na tabela das leis, o teste e o caso que a provocam; o caso tem de estar no teste,
-    e o teste tem de ser um dos que a gravação roda (o gancho de commit)."""
+    e o teste tem de ser um dos que a gravação roda: um pulso da lista de rodar-pulsos.py, que o gancho de commit chama."""
     tabela = FONTES / "leis-do-processo.md"
     gancho = RAIZ / "ferramentas" / "ganchos" / "pre-commit"
-    if not tabela.is_file() or not gancho.is_file():
-        return  # a falta de um dos dois já é dita pela conferência dos lugares
-    roda_na_gravacao = gancho.read_text(encoding="utf-8")
+    rodador = RAIZ / "ferramentas" / "rodar-pulsos.py"
+    if not tabela.is_file() or not gancho.is_file() or not rodador.is_file():
+        return  # a falta de um deles já é dita pela conferência dos lugares
+    if "rodar-pulsos.py" not in gancho.read_text(encoding="utf-8"):
+        falhas.append("o gancho de commit (ganchos/pre-commit) não chama rodar-pulsos.py: nenhum pulso roda na gravação")
+        return
+    roda_na_gravacao = pulsos_do_rodador(rodador)
     for linha in tabela.read_text(encoding="utf-8").splitlines():
         colunas = [c.strip() for c in linha.strip().strip("|").split("|")]
         if not linha.startswith("| ") or colunas[0] == "Lei" or len(colunas) < 3 or not colunas[2].startswith("roda"):
@@ -422,8 +438,8 @@ def conferir_pulso_das_leis(falhas: list[str]) -> None:
             falhas.append(f"lei '{lei}': o teste {teste} não existe nas ferramentas das regras nem nas do motor")
         elif caso not in arquivo.read_text(encoding="utf-8"):
             falhas.append(f"lei '{lei}': o caso que não está em {teste}: '{caso}'")
-        elif teste not in roda_na_gravacao:
-            falhas.append(f"lei '{lei}': o teste {teste} não é rodado pela gravação (ganchos/pre-commit)")
+        elif Path(teste).stem not in roda_na_gravacao:
+            falhas.append(f"lei '{lei}': o teste {teste} não é rodado pela gravação (a lista PULSOS de rodar-pulsos.py)")
 
 
 def main() -> int:

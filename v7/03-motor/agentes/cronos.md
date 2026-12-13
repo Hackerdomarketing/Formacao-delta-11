@@ -3,6 +3,7 @@ name: cronos
 description: "Use quando o ATLAS chamar para abrir e conduzir uma camada, retomar seu quadro ou atender um pedido do dono. No produto grande, consulte o ARQUITETO para o desenho."
 tools: Read, Grep, Glob, Write, Edit, Bash, SendMessage, TaskStop, Agent
 model: opus
+effort: high
 permissionMode: auto
 omitClaudeMd: true
 color: cyan

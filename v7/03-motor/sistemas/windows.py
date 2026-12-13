@@ -33,7 +33,9 @@ Fatos conferidos (FATO) e deduções (DEDUÇÃO) citam a fonte:
 from __future__ import annotations
 
 import base64
+import contextlib
 import ctypes
+import hashlib
 import json
 import os
 import re
@@ -42,6 +44,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path, PureWindowsPath
 
@@ -376,6 +379,7 @@ def rodar_no_cercado(comando: str, configuracao: dict, pasta: Path, tempo: int, 
         raise RuntimeError(f"{SEM_CERCADO}: falta o pacote @anthropic-ai/sandbox-runtime {VERSAO_DO_CERCADO} (npm i -g @anthropic-ai/sandbox-runtime@{VERSAO_DO_CERCADO}).")
     with tempfile.NamedTemporaryFile("w", suffix=".json", prefix="delta11-cercado-", delete=False, encoding="utf-8") as arquivo:
         json.dump(configuracao, arquivo)
+    registro, marca = comecar_no_cercado(configuracao)
     try:
         processo = subprocess.Popen([*programa, "--settings", arquivo.name, "-c", comando], cwd=str(pasta), env=ambiente, stdin=subprocess.DEVNULL,
                                     stdout=subprocess.PIPE, stderr=subprocess.STDOUT, creationflags=getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0))
@@ -388,10 +392,103 @@ def rodar_no_cercado(comando: str, configuracao: dict, pasta: Path, tempo: int, 
             codigo = None
         return codigo, saida.decode("utf-8", errors="replace")
     finally:
+        terminar_no_cercado(registro, marca)
         try:
             os.remove(arquivo.name)
         except OSError:
             pass
+
+
+def lugares_proibidos_ausentes(configuracao: dict) -> list[str]:
+    """Os lugares proibidos (de gravar ou de ler, sem coringa) que ainda não existem: o `srt-win` cria um ARQUIVO vazio em cada um enquanto roda
+    (descoberto na rodada 2). Dentro do produto isso estragava o que nasce depois: o `.codex` de um produto sem a porta do Codex virava um
+    arquivo, a instalação do Codex quebrava ao criar `.codex/agents` (publicação da v7.1.11, 13/12), e a foto da impressão digital via aparecer
+    um `.codex` que ninguém pôs."""
+    sistema = configuracao.get("filesystem", {})
+    return [item for item in [*sistema.get("denyWrite", []), *sistema.get("denyRead", [])] if "*" not in item and not os.path.lexists(item)]
+
+
+def tirar_os_vazios_do_cercado(ausentes: list[str]) -> list[str]:
+    """Apaga o arquivo vazio que o cercado deixou num lugar proibido que não existia antes (só arquivo comum de tamanho zero; um atalho, uma
+    pasta ou um arquivo com conteúdo ficam): o lugar volta a não existir, como estava. Devolve o que apagou."""
+    apagados = []
+    for item in ausentes:
+        try:
+            if not os.path.islink(item) and os.path.isfile(item) and os.path.getsize(item) == 0:
+                os.remove(item)
+                apagados.append(item)
+        except OSError:
+            pass
+    return apagados
+
+
+def registro_dos_cercados(configuracao: dict) -> Path:
+    """A pasta (no temporário do dono) que anota os comandos que rodam agora no cercado de um mesmo produto (a chave é a lista do que não se
+    grava, que traz o endereço do produto), e os lugares que estavam vazios antes deles."""
+    proibidos = sorted(item.lower() for item in configuracao.get("filesystem", {}).get("denyWrite", []))
+    pasta = Path(tempfile.gettempdir()) / "delta11-cercados" / hashlib.sha256("\n".join(proibidos).encode("utf-8")).hexdigest()[:24]
+    pasta.mkdir(parents=True, exist_ok=True)
+    return pasta
+
+
+@contextlib.contextmanager
+def _registro_travado(pasta: Path):
+    """Um processo de cada vez mexe no registro (no Windows, a trava de arquivo; fora dele, os testes rodam sem disputa)."""
+    with open(pasta / "trava", "a+b") as arquivo:
+        if os.name == "nt":
+            travar_arquivo(arquivo)
+        try:
+            yield
+        finally:
+            if os.name == "nt":
+                destravar_arquivo(arquivo)
+
+
+def _outros_no_cercado(pasta: Path, marca: str, vivo) -> bool:
+    """Há outro comando rodando no cercado deste produto? A marca de um processo que já morreu sai."""
+    for outra in pasta.glob("rodando-*"):
+        if outra.name == marca:
+            continue
+        try:
+            numero = int(outra.name.split("-")[1])
+        except (IndexError, ValueError):
+            numero = 0
+        if numero > 0 and vivo(numero):
+            return True
+        outra.unlink(missing_ok=True)
+    return False
+
+
+def _ausentes_anotados(pasta: Path) -> list[str]:
+    try:
+        return [str(item) for item in json.loads((pasta / "ausentes.json").read_text(encoding="utf-8"))]
+    except (OSError, ValueError, TypeError):
+        return []
+
+
+def comecar_no_cercado(configuracao: dict) -> tuple[Path, str]:
+    """Antes do cercado: anota este comando como rodando e junta os lugares proibidos que estão vazios agora aos já anotados (os de quem roda ao
+    mesmo tempo, ou os de um comando que caiu no meio). Devolve o registro e a marca deste comando."""
+    pasta, marca = registro_dos_cercados(configuracao), f"rodando-{os.getpid()}-{uuid.uuid4().hex}"
+    with _registro_travado(pasta):
+        juntos = sorted(set(_ausentes_anotados(pasta)) | set(lugares_proibidos_ausentes(configuracao)))
+        (pasta / "ausentes.json").write_text(json.dumps(juntos), encoding="utf-8")
+        (pasta / marca).write_text("", encoding="utf-8")
+    return pasta, marca
+
+
+def terminar_no_cercado(pasta: Path, marca: str, *, vivo=None) -> list[str]:
+    """Depois do cercado: tira a marca deste comando e, se nenhum outro roda no cercado do mesmo produto, apaga os arquivos vazios que o cercado
+    deixou nos lugares anotados. Enquanto um outro roda, o arquivo vazio fica: é ele que segura o lugar proibido para esse outro (apagá-lo no meio
+    deixaria criar a pasta ali). Devolve o que apagou."""
+    vivo = vivo if vivo is not None else processo_existe
+    with _registro_travado(pasta):
+        (pasta / marca).unlink(missing_ok=True)
+        if _outros_no_cercado(pasta, marca, vivo):
+            return []
+        apagados = tirar_os_vazios_do_cercado(_ausentes_anotados(pasta))
+        (pasta / "ausentes.json").unlink(missing_ok=True)
+        return apagados
 
 
 def teste_de_verdade_do_cercado(mapa: dict, *, dominios: list[str] | None = None, casa: Path | None = None) -> list[tuple[str, bool, str]]:

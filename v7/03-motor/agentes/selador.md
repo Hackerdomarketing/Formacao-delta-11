@@ -3,6 +3,7 @@ name: selador
 description: "Use no passo 6 do ciclo, depois dos relatos do Destruidor e do Revisor; na escolha das candidatas do coração (Camada 3); e, numa reabertura, para testar as camadas seladas de cima."
 tools: Read, Grep, Glob, Bash, Write, Agent
 model: opus
+effort: high
 permissionMode: auto
 omitClaudeMd: true
 color: orange

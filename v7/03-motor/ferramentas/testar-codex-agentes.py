@@ -134,7 +134,7 @@ class CicloCodex(unittest.TestCase):
     def criar_quadro(self, nome="camada-2", situacao="aberto"):
         pasta = self.raiz / ".delta-11/quadro" / nome
         pasta.mkdir(parents=True, exist_ok=True)
-        (pasta / "quadro.md").write_text("Situação: " + situacao + "\n")
+        (pasta / "quadro.md").write_text("Situação: " + situacao + "\n", encoding="utf-8")
         return pasta
 
     def test_retomada_avisa_se_quadro_diz_selada_sem_decisao_do_selador(self):
@@ -142,7 +142,7 @@ class CicloCodex(unittest.TestCase):
         with patch.object(reg, "esteiras_rodando", return_value=[]):
             for selo in (None, "Decisão: BLOQUEADO", "Decisão: SELADO | BLOQUEADO"):
                 if selo:
-                    (pasta / "selo.md").write_text(selo)
+                    (pasta / "selo.md").write_text(selo, encoding="utf-8")
                 with self.subTest(selo=selo):
                     self.assertTrue(any("Selador" in aviso for aviso in reg.parados_no_meio(self.raiz)))
 
@@ -159,13 +159,13 @@ class CicloCodex(unittest.TestCase):
                 (linha, False),
             ]
             for linhas, espera_aviso in casos:
-                (pasta / "selo.md").write_text(cabecalho + linhas)
+                (pasta / "selo.md").write_text(cabecalho + linhas, encoding="utf-8")
                 with self.subTest(linhas=linhas):
                     self.assertEqual(bool(reg.parados_no_meio(self.raiz)), espera_aviso)
 
     def test_abertura_com_recado_livre_chega_ao_cronos(self):
         pasta = self.criar_quadro()
-        (pasta / "abertura.md").write_text("Construir a estrutura prevista na Luz.\n")
+        (pasta / "abertura.md").write_text("Construir a estrutura prevista na Luz.\n", encoding="utf-8")
         pedido = self.declaracao(mensagem="A abertura está pronta em .delta-11/quadro/camada-2/. Pode começar.")
         self.assertIsNone(self.conferir_na_trava(pedido))
         self.assertTrue(reg.quadro_aberto(self.raiz, "camada-2"))
@@ -242,7 +242,7 @@ class CicloCodex(unittest.TestCase):
         for porta in ("claude-code", "codex"):
             for tamanho, papel in (("pequeno", "cronos"), ("médio", "cronos"), ("grande", "arquiteto")):
                 with self.subTest(porta=porta, tamanho=tamanho):
-                    (origem / "abertura.md").write_text("Tamanho: " + tamanho)
+                    (origem / "abertura.md").write_text("Tamanho: " + tamanho, encoding="utf-8")
                     referencia = f".delta-11/quadro/{destino}/linhas/{papel}-1.md"
                     mensagem = referencia if porta == "codex" else f"[Conduza a camada reaberta]({referencia})"
                     if porta == "codex":
@@ -254,13 +254,13 @@ class CicloCodex(unittest.TestCase):
                     # A existência da pasta ou a decisão escrita pelo papel errado não autoriza.
                     prova = f"Reabertura: camada-7 -> {destino}\nMedição até: {prazo}\n"
                     outro = "cronos" if papel == "arquiteto" else "arquiteto"
-                    (linhas / f"{outro}-1.md").write_text(prova)
+                    (linhas / f"{outro}-1.md").write_text(prova, encoding="utf-8")
                     certa = linhas / f"{papel}-1.md"
                     for invalida in ("", prova.replace("camada-7", "camada-7-r1"),
                                      prova.replace(destino, "camada-4-r1"), prova.replace("2999", "2998")):
-                        certa.write_text(invalida)
+                        certa.write_text(invalida, encoding="utf-8")
                         self.assertIn("mede o produto", self.conferir_na_trava(pedido))
-                    certa.write_text(prova)
+                    certa.write_text(prova, encoding="utf-8")
                     with patch.object(reg, "anotar_pedido"):
                         self.assertIsNone(self.conferir_na_trava(pedido))
 
@@ -272,12 +272,12 @@ class CicloCodex(unittest.TestCase):
         linhas = pasta / "linhas"
         linhas.mkdir()
         referencia = f".delta-11/quadro/{destino}/linhas/cronos-1.md"
-        (self.raiz / referencia).write_text(f"Reabertura: camada-7 -> {destino}\nMedição até: {prazo}\n")
-        (pasta / "selo.md").write_text("**Decisão:** BLOQUEADO")
+        (self.raiz / referencia).write_text(f"Reabertura: camada-7 -> {destino}\nMedição até: {prazo}\n", encoding="utf-8")
+        (pasta / "selo.md").write_text("**Decisão:** BLOQUEADO", encoding="utf-8")
         reg.gravar("filho.json", {"agente": "filho", "sessao": "pai-1", "quadro": destino, "trabalhando": False})
         for abertura in ("Tamanho: **pequeno** (nenhum sinal).", "**Caminho:** médio (dois sinais).",
                          "Pelos sinais, o produto é pequeno."):
-            (origem / "abertura.md").write_text(abertura)
+            (origem / "abertura.md").write_text(abertura, encoding="utf-8")
             for porta in ("codex", "claude-code"):
                 for msg, permite in ((referencia, True), (f"[Retome conforme a decisão]({referencia})", True),
                                      ("Pedido comum: troque o botão", False), ("Troque o botão\n" + referencia, False)):
@@ -288,20 +288,20 @@ class CicloCodex(unittest.TestCase):
                                              "tool_name": nome, "tool_input": dados}, porta)
                         self.assertEqual(self.conferir_na_trava(ev) is None, permite)
         for abertura in ("", "Tamanho: pequeno\nCaminho: grande", "Tamanho: pequeno ou grande"):
-            (origem / "abertura.md").write_text(abertura)
+            (origem / "abertura.md").write_text(abertura, encoding="utf-8")
             self.assertFalse(trava.reabertura_decidida(self.raiz, "camada-7", destino, prazo, referencia, ""))
-        (origem / "abertura.md").write_text("Tamanho: pequeno")
+        (origem / "abertura.md").write_text("Tamanho: pequeno", encoding="utf-8")
         for alvo in ("camada-7-r1", "camada-4-7-r1"):
             ref_alvo = f".delta-11/quadro/{alvo}/linhas/cronos-1.md"
             arquivo = self.raiz / ref_alvo
             arquivo.parent.mkdir(parents=True)
-            arquivo.write_text(f"Reabertura: camada-7 -> {alvo}\nMedição até: {prazo}\n")
+            arquivo.write_text(f"Reabertura: camada-7 -> {alvo}\nMedição até: {prazo}\n", encoding="utf-8")
             self.assertFalse(trava.reabertura_decidida(self.raiz, "camada-7", alvo, prazo, ref_alvo, ""))
         for sufixo, esperado in (("retomada", False), ("reabertura", True)):
             pedido = self.declaracao(tarefa="quadro_camada_3_r1__" + sufixo)
             with patch.object(reg, "anotar_pedido"):
                 self.assertEqual(self.conferir_na_trava(pedido) is None, esperado)
-        (pasta / "selo.md").write_text("Decisão: SELADO")
+        (pasta / "selo.md").write_text("Decisão: SELADO", encoding="utf-8")
         self.assertFalse(trava.reabertura_decidida(self.raiz, "camada-7", destino, prazo, referencia, ""))
 
     def test_declaracao_nao_libera_camada_7_durante_medicao(self):
@@ -323,7 +323,7 @@ class CicloCodex(unittest.TestCase):
 
     def test_declaracao_nao_autoriza_spawn_durante_pausa(self):
         self.criar_quadro()
-        (self.raiz / ".delta-11/pausa.md").write_text("Situação: pausado\n")
+        (self.raiz / ".delta-11/pausa.md").write_text("Situação: pausado\n", encoding="utf-8")
         pedido = self.declaracao(agent_type="cronos", agent_id="cronos-1")
         self.assertIn("pausou o projeto", self.conferir_na_trava(pedido))
 
@@ -349,12 +349,17 @@ class CicloCodex(unittest.TestCase):
         os.utime(propria, (time.time() - 4000,) * 2)
         filho = propria.parent / "rollout-y-neto.jsonl"
         filho.write_text(json.dumps({"type": "session_meta", "payload": {"id": "neto", "source": {"subagent": {
-            "thread_spawn": {"parent_thread_id": "filho-1", "agent_path": "/root/cronos_c2/back"}}}}}) + "\n")
+            "thread_spawn": {"parent_thread_id": "filho-1", "agent_path": "/root/cronos_c2/back"}}}}}) + "\n", encoding="utf-8")
         self.assertTrue(reg.ativo({"motor": "codex", "agente": "filho-1", "conversa_do_agente": str(propria)}))
 
     def test_primeira_escrita_do_cronos_respeita_camada_antes_do_gancho_de_inicio(self):
         self.raiz = self.raiz.resolve()
         self.iniciar()
+        # A lei "Ordem das camadas" vem antes: a Camada 3 só abre com a Camada 2 selada (o selo diz SELADO). Com o selo posto,
+        # o que barra a primeira escrita é só o que este caso quer provar: o CRONOS novo ainda não tem o gancho de início.
+        selo_da_camada_2 = self.raiz / ".delta-11" / "quadro" / "camada-2" / "selo.md"
+        selo_da_camada_2.parent.mkdir(parents=True, exist_ok=True)
+        selo_da_camada_2.write_text("Decisão: SELADO\n", encoding="utf-8")
         arquivo = self.transcricao()
         pedido = evento("apply_patch", {"command": "*** Begin Patch\n*** Add File: .delta-11/quadro/camada-3/abertura.md\n+nova\n*** End Patch"},
                         cwd=str(self.raiz), session_id="filho-1", agent_id="filho-1", agent_type="cronos", transcript_path=str(arquivo))
@@ -419,9 +424,9 @@ class CicloCodex(unittest.TestCase):
         pasta = self.raiz / "sessions/2026/11/25"
         pasta.mkdir(parents=True)
         propria = pasta / "rollout-x-filho-1.jsonl"
-        propria.write_text(json.dumps({"type": "session_meta", "payload": {"id": "filho-1"}}) + "\n")
+        propria.write_text(json.dumps({"type": "session_meta", "payload": {"id": "filho-1"}}) + "\n", encoding="utf-8")
         os.utime(propria, (time.time() - 4000,) * 2)
-        (pasta / "rollout-y-outro.jsonl").write_text(json.dumps({"type": "session_meta", "payload": {"id": "outro"}}) + "\n")
+        (pasta / "rollout-y-outro.jsonl").write_text(json.dumps({"type": "session_meta", "payload": {"id": "outro"}}) + "\n", encoding="utf-8")
         self.assertFalse(reg.ativo({"motor": "codex", "agente": "filho-1", "conversa_do_agente": str(propria)}))
 
     def transcricao(self, agente="filho-1"):
@@ -429,7 +434,7 @@ class CicloCodex(unittest.TestCase):
         pasta.mkdir(parents=True, exist_ok=True)
         propria = pasta / f"rollout-x-{agente}.jsonl"
         propria.write_text(json.dumps({"type": "session_meta", "payload": {"id": agente,
-            "source": {"subagent": {"thread_spawn": {"parent_thread_id": "pai-1", "agent_path": "/root/cronos_c2"}}}}}) + "\n")
+            "source": {"subagent": {"thread_spawn": {"parent_thread_id": "pai-1", "agent_path": "/root/cronos_c2"}}}}}) + "\n", encoding="utf-8")
         return propria
 
     def gancho(self, tipo, agente="filho-1", **mais):
@@ -489,15 +494,15 @@ class CicloCodex(unittest.TestCase):
     def test_conclusao_posterior_nao_reavisa_linhas_antigas_mas_novas_contam(self):
         pasta = self.raiz / ".delta-11/quadro/camada-2/linhas"
         pasta.mkdir(parents=True)
-        (pasta.parent / "quadro.md").write_text("Situação: aberto\n")
+        (pasta.parent / "quadro.md").write_text("Situação: aberto\n", encoding="utf-8")
         for nome, texto, idade in (("cronos-2.md", "trabalhando", 8000), ("shield-23.md", "trabalhando", 7000),
                                   ("cronos-10.md", "encerrado: pedido feito", 6000)):
             a = pasta / nome
-            a.write_text("Situação: " + texto + "\n")
+            a.write_text("Situação: " + texto + "\n", encoding="utf-8")
             os.utime(a, (time.time() - idade,) * 2)
         self.assertEqual(reg.parados_no_meio(self.raiz), [])
         a = pasta / "front-30.md"
-        a.write_text("Situação: trabalhando\n")
+        a.write_text("Situação: trabalhando\n", encoding="utf-8")
         os.utime(a, (time.time() - 3000,) * 2)
         avisos = reg.parados_no_meio(self.raiz)
         self.assertEqual(len(avisos), 1)
@@ -507,10 +512,10 @@ class CicloCodex(unittest.TestCase):
     def test_encerramento_sem_conclusao_nao_esconde_trabalho_pendente(self):
         pasta = self.raiz / ".delta-11/quadro/camada-2/linhas"
         pasta.mkdir(parents=True)
-        (pasta.parent / "quadro.md").write_text("Situação: aberto\n")
+        (pasta.parent / "quadro.md").write_text("Situação: aberto\n", encoding="utf-8")
         for nome, texto, idade in (("shield-23.md", "trabalhando", 7000), ("cronos-10.md", "encerrado: falhou", 6000)):
             a = pasta / nome
-            a.write_text("Situação: " + texto + "\n")
+            a.write_text("Situação: " + texto + "\n", encoding="utf-8")
             os.utime(a, (time.time() - idade,) * 2)
         self.assertIn("shield-23.md", reg.parados_no_meio(self.raiz)[0])
 

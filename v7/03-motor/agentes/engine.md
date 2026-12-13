@@ -3,6 +3,7 @@ name: engine
 description: "Use quando o CRONOS tiver um brief para o território Servidor."
 tools: Read, Grep, Glob, Write, Edit, Bash
 model: sonnet
+effort: medium
 permissionMode: auto
 omitClaudeMd: true
 color: green

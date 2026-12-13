@@ -41,6 +41,7 @@ Como ler: `<X>` é a pasta da camada ou do pedido (`camada-3`, `pedido-12`); `<n
 | `.delta-11/` | qualquer outro arquivo aqui | ninguém | todos menos revisor |
 | `.claude/` | a configuração, os agentes, as travas e as cópias das candidatas (`worktrees/`) | ninguém | todos |
 | `.codex/` | a configuração do Codex | ninguém | todos |
+| `.agents/` | as skills do Codex | ninguém | todos |
 | `CLAUDE.md` | a porta de entrada do produto (a do motor) | ninguém | todos |
 | `AGENTS.md` | a porta de entrada neutra, para os outros programas de agentes (a do motor) | ninguém | todos |
 | `CLAUDE.local.md` | instruções locais de outro sistema | ninguém | todos |

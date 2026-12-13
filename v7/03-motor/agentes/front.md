@@ -3,6 +3,7 @@ name: front
 description: "Use quando o CRONOS tiver um brief para o território Estrutura da tela."
 tools: Read, Grep, Glob, Write, Edit, Bash
 model: sonnet
+effort: medium
 permissionMode: auto
 omitClaudeMd: true
 color: green

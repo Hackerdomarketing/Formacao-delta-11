@@ -15,8 +15,9 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+from urllib.parse import unquote
 
-DE_FORA_DO_PRODUTO = (".delta-11/", ".claude/", ".codex/", "referencias/")  # `referencias/`: o que o dono solta e os estudos do ATLAS, que a trava
+DE_FORA_DO_PRODUTO = (".delta-11/", ".claude/", ".codex/", ".agents/", "referencias/")  # `referencias/`: o que o dono solta e os estudos do ATLAS, que a trava
 # manda gravar lá (08/12: a conferência contava os estudos como produto fora da esteira, e o ATLAS teve de tirá-los da pasta)
 
 
@@ -432,6 +433,176 @@ def cara_trazida_pelo_dono(raiz: Path, texto_da_luz: str) -> str:
     return caminho
 
 
+# As fontes e a logomarca, pelo fruto (13/12): uma direção que cita uma fonte sem carregá-la (tirou o link das fontes "para abrir sem
+# internet") aparece com a fonte reserva do navegador, e a cara quebra sem ninguém dizer; no produto que já existe, a direção que larga
+# as fontes dele ou a logomarca já não é o produto dele. Confere-se o que a tela carrega de fato, a partir da primeira página. A regra:
+# `.delta-11/motor/modelos/design-de-interface.md`.
+FONTES_DO_SISTEMA = {
+    "serif", "sansserif", "monospace", "cursive", "fantasy", "systemui", "uisansserif", "uiserif", "uimonospace", "uirounded", "emoji",
+    "math", "fangsong", "inherit", "initial", "unset", "revert", "revertlayer", "applesystem", "blinkmacsystemfont", "segoeui",
+    "segoeuiemoji", "segoeuisymbol", "applecoloremoji", "notocoloremoji", "arial", "arialblack", "helvetica", "helveticaneue", "times",
+    "timesnewroman", "georgia", "courier", "couriernew", "verdana", "tahoma", "trebuchetms", "menlo", "monaco", "consolas", "sfmono",
+    "sfmonoregular", "liberationmono", "lucidagrande", "lucidaconsole", "ubuntu", "cantarell", "oxygen", "notosans", "droidsans", "impact",
+}
+ESTILO = (".css", ".scss", ".sass", ".less", ".html", ".htm", ".vue", ".svelte")
+CODIGO = (".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".mts")
+IMAGEM = (".svg", ".png", ".webp", ".jpg", ".jpeg", ".gif", ".avif", ".ico")
+LOCAL = r"(?!https?:|//|data:|#|mailto:|tel:|javascript:)"
+
+
+def _nome_da_fonte(nome: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", nome.lower())
+
+
+def _achar(pasta: Path, de: Path, endereco: str) -> Path | None:
+    """O arquivo que um endereço local da tela aponta: relativo a quem aponta, ou à raiz (e à `public/`) quando começa por `/`;
+    nos programas, também sem a extensão e como pasta com `index`; `@/` é `src/`."""
+    endereco = unquote(endereco.split("?")[0].split("#")[0]).strip()
+    if not endereco:
+        return None
+    if endereco.startswith("@/"):
+        bases = [pasta / "src" / endereco[2:]]
+    elif endereco.startswith("/"):
+        bases = [pasta / endereco.lstrip("/"), pasta / "public" / endereco.lstrip("/")]
+    elif endereco.startswith("."):
+        bases = [de.parent / endereco]
+    else:
+        bases = [de.parent / endereco] if de.suffix in ESTILO else []  # num programa, o nome solto é uma peça instalada
+    for base in bases:
+        for candidato in [base] + [base.with_name(base.name + e) for e in CODIGO + (".css",)] + [base / ("index" + e) for e in CODIGO]:
+            try:
+                if candidato.is_file() and candidato.resolve().is_relative_to(pasta.resolve()):
+                    return candidato
+            except OSError:
+                continue
+    return None
+
+
+def _apontados(texto: str, sufixo: str) -> list[str]:
+    if sufixo in (".html", ".htm"):
+        achados = re.findall(rf"(?:href|src)\s*=\s*[\"']{LOCAL}([^\"']+)[\"']", texto, re.I)
+        achados += re.findall(rf"http-equiv\s*=\s*[\"']refresh[\"'][^>]*url\s*=\s*{LOCAL}([^\"'>;]+)", texto, re.I)
+    else:
+        achados = []
+    achados += re.findall(rf"@import\s+(?:url\()?\s*[\"']?{LOCAL}([^\"')\s;]+)", texto, re.I)
+    achados += re.findall(rf"url\(\s*[\"']?{LOCAL}([^\"')]+)", texto, re.I)
+    if sufixo in CODIGO or sufixo in (".vue", ".svelte", ".html", ".htm"):
+        achados += re.findall(r"(?:import|export)\s[^;]*?from\s*[\"']([^\"']+)[\"']|import\s*\(?\s*[\"']([^\"']+)[\"']", texto)
+    return [a if isinstance(a, str) else next((x for x in a if x), "") for a in achados]
+
+
+def tela_carregada(pasta: Path, entradas: list[str]) -> tuple[dict[Path, str], set[Path]]:
+    """Os arquivos de estilo e de código que a tela carrega a partir das páginas de entrada, seguindo cada link, estilo, programa e
+    importação local; e as imagens que ela aponta."""
+    textos: dict[Path, str] = {}
+    imagens: set[Path] = set()
+    fila = [pasta / e for e in entradas if (pasta / e).is_file()]
+    while fila:
+        atual = fila.pop()
+        if atual in textos:
+            continue
+        try:
+            texto = atual.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        textos[atual] = texto
+        for endereco in _apontados(texto, atual.suffix.lower()):
+            alvo = _achar(pasta, atual, endereco)
+            if alvo is None:
+                continue
+            if alvo.suffix.lower() in IMAGEM:
+                imagens.add(alvo)
+            elif alvo.suffix.lower() in ESTILO + CODIGO + (".vue", ".svelte") and alvo not in textos:
+                fila.append(alvo)
+    return textos, imagens
+
+
+def entradas_da_tela(pasta: Path) -> list[str]:
+    """A primeira página: `inicio.html` (a das direções soltas), `index.html` (a das bases e dos produtos com programa de montar) ou, num
+    produto que já existe sem nenhuma das duas, as páginas soltas da raiz dele."""
+    for nome in ("inicio.html", "index.html"):
+        if (pasta / nome).is_file():
+            return [nome]
+    return sorted(f.name for f in pasta.glob("*.html")) if pasta.is_dir() else []
+
+
+def _primeira_da_lista(valor: str) -> str | None:
+    """A fonte que a lista pede de verdade (a primeira); None quando ela é do sistema, uma variável ou um número."""
+    achada = re.match(r"\s*(?:\"([^\"]+)\"|'([^']+)'|([^,\"';{}<>!]+))", valor)
+    primeira = next((g for g in achada.groups() if g), "").strip() if achada else ""
+    if not re.match(r"[A-Za-z]", primeira) or "(" in primeira or _nome_da_fonte(primeira) in FONTES_DO_SISTEMA:
+        return None
+    return primeira
+
+
+def fontes_citadas(arquivos: dict[Path, str]) -> dict[str, str]:
+    """{nome normalizado: como está escrito} de cada fonte que o estilo pede (a primeira de cada `font-family` e de cada variável de fonte)."""
+    citadas = {}
+    for caminho, texto in arquivos.items():
+        if not caminho.suffix.lower() in ESTILO:
+            continue
+        sem_font_face = re.sub(r"@font-face\s*\{[^}]*\}", "", texto, flags=re.I)
+        valores = re.findall(r"(?<![\w-])font-family\s*:\s*([^;{}<>]+)", sem_font_face, re.I)
+        valores += [v for nome, v in re.findall(r"(--[\w-]*(?:font|fonte|family|tipo|letra)[\w-]*)\s*:\s*([^;{}]+)", sem_font_face, re.I)
+                    if not re.search(r"size|weight|height|spacing|style|tamanho|peso|altura|espaco|estilo|line", nome, re.I)]
+        for valor in valores:
+            primeira = _primeira_da_lista(valor)
+            if primeira:
+                citadas.setdefault(_nome_da_fonte(primeira), primeira)
+    return citadas
+
+
+def fontes_carregadas(pasta: Path, arquivos: dict[Path, str]) -> set[str]:
+    """As fontes que chegam de verdade ao navegador: `@font-face` com o arquivo existente (ou um endereço da internet), o link de um serviço
+    de fontes (`family=`), `@fontsource` e `next/font`."""
+    carregadas = set()
+    for caminho, texto in arquivos.items():
+        for bloco in re.findall(r"@font-face\s*\{([^}]*)\}", texto, re.I):
+            familia = re.search(r"font-family\s*:\s*([^;]+)", bloco, re.I)
+            enderecos = re.findall(r"url\(\s*[\"']?([^\"')]+)", bloco, re.I)
+            if familia and any(e.startswith(("http:", "https:", "//", "data:")) or _achar(pasta, caminho, e if e.startswith(("/", ".")) else "./" + e)
+                               for e in enderecos):
+                carregadas.add(_nome_da_fonte(familia.group(1).strip().strip("\"'")))
+        for familias in re.findall(r"[?&]family=([^&\"')\s]+)", texto):
+            for familia in familias.split("|"):
+                carregadas.add(_nome_da_fonte(unquote(familia.split(":")[0].replace("+", " "))))
+        for pacote in re.findall(r"@fontsource(?:-variable)?/([\w-]+)", texto):
+            carregadas.add(_nome_da_fonte(pacote))
+        for nomes in re.findall(r"import\s*\{([^}]*)\}\s*from\s*[\"']next/font/google[\"']", texto):
+            carregadas.update(_nome_da_fonte(n.split(" as ")[0]) for n in nomes.split(",") if n.strip())
+    return carregadas
+
+
+def conferir_as_fontes(pasta: Path, nivel: str, quem: str) -> list[str]:
+    """Toda fonte que a tela pede está carregada; sem isso o navegador põe a reserva dele no lugar."""
+    arquivos, _ = tela_carregada(pasta, entradas_da_tela(pasta))
+    carregadas = fontes_carregadas(pasta, arquivos)
+    soltas = sorted(nome for chave, nome in fontes_citadas(arquivos).items() if chave not in carregadas)
+    if soltas:
+        return [dizer_regra_nova(nivel, f"{quem} pede fontes que não carrega (o navegador põe outra no lugar e a cara quebra): {', '.join(soltas)}. "
+                                        "Carregue cada uma pelo link do serviço de fontes ou pelo arquivo dela num `@font-face`.")]
+    return []
+
+
+def conferir_a_cara_do_produto(raiz: Path, direcao: Path, nivel: str) -> list[str]:
+    """No produto que já existe, a direção muda a disposição e guarda a cara: a tela original (as páginas da direção que o produto também
+    tem, ou a primeira página dele) carrega fontes e logomarca; a direção carrega as mesmas."""
+    da_direcao, imagens_da_direcao = tela_carregada(direcao, entradas_da_tela(direcao))
+    comuns = [c.relative_to(direcao).as_posix() for c in da_direcao if c.suffix.lower() in (".html", ".htm") and (raiz / c.relative_to(direcao)).is_file()]
+    original, imagens_originais = tela_carregada(raiz, comuns or entradas_da_tela(raiz))
+    carregadas_no_original = fontes_carregadas(raiz, original)
+    pedidas = {chave: nome for chave, nome in fontes_citadas(original).items() if chave in carregadas_no_original}
+    saida = []
+    largadas = sorted(nome for chave, nome in pedidas.items() if chave not in fontes_carregadas(direcao, da_direcao))
+    if largadas:
+        saida.append(dizer_regra_nova(nivel, f"a direção {direcao.name} largou fontes do produto que já existe: {', '.join(largadas)} "
+                                             "(a cara do produto é intocável; muda só a disposição)."))
+    marcas = sorted(i.name for i in imagens_originais if re.search(r"logo|marca|brand", i.name, re.I))
+    if marcas and not {i.name for i in imagens_da_direcao} & set(marcas):
+        saida.append(dizer_regra_nova(nivel, f"a direção {direcao.name} não mostra a logomarca do produto ({marcas[0]}): a tela dela não a carrega."))
+    return saida
+
+
 def conferir_as_direcoes(raiz: Path, nivel: str, texto_da_luz: str = "") -> list[str]:
     """A Camada 1 com tela, só pelo resultado (decisões de 30/11: a Luz é livre, como o Claude Design, e a direção aprovada
     é o começo do produto, sem ser refeita): cada direção em `.delta-11/luz/amostras/<direção>/` é uma cópia da base pronta, com
@@ -443,8 +614,12 @@ def conferir_as_direcoes(raiz: Path, nivel: str, texto_da_luz: str = "") -> list
                       and ((d / "package.json").is_file() or any(d.glob("*.html")))) if pasta.is_dir() else []
     saida = []
     minimo = ler_os_valores(raiz).get("valores", {}).get("direcoes_min", [3])[0]
+    produto_que_ja_existe = bool(entradas_da_tela(raiz))  # antes da direção entrar, só o produto que já existe tem tela na raiz
     for direcao in direcoes:
         nome = direcao.name
+        saida.extend(conferir_as_fontes(direcao, nivel, f"a direção {nome}"))
+        if produto_que_ja_existe:
+            saida.extend(conferir_a_cara_do_produto(raiz, direcao, nivel))
         if (direcao / "package.json").is_file():
             if not telas_marcadas(direcao / "src"):
                 saida.append(dizer_regra_nova(nivel, f"a direção {nome} sem nenhuma tela marcada com `data-tela` em `src/` (a marca que o teste das telas procura)."))
@@ -542,6 +717,8 @@ def conferir_a_experiencia(raiz: Path, quadro: str) -> list[str]:
         sem_marca = sorted(nomes - telas_marcadas(raiz / "src"))
         saida.append(dizer_regra_nova(nivel, f"telas do fluxo sem a marca `data-tela` no código do produto (`src/`): {', '.join(sem_marca)}.") if sem_marca
                      else f"OK: as {len(nomes)} tela(s) do fluxo estão marcadas no código do produto.")
+    if numero >= 2:
+        saida.extend(conferir_as_fontes(raiz, nivel, "o produto"))
     if numero >= 3 and nomes:
         saida.extend(conferir_o_teste_das_telas(raiz, nivel, nomes, ligacoes, lista_de_tarefas))
         saida.extend(conferir_as_fotos(raiz, nivel, sorted(nomes), lista_de_tarefas))
