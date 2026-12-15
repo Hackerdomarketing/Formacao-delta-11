@@ -242,8 +242,16 @@ def preparar_acao_codex(pedido: dict) -> None:
     if not pedido.get("tool_use_id") or not pedido.get("sessao") or not pedido.get("acao_de_agente"):
         return
     arquivo, selo = _acao_codex(pedido)
+    reserva = {"selo": selo, "quando": time.time()}
+    if pedido["acao_de_agente"] == "retomar":
+        # Como o alvo estava na hora da chamada: o Post decide por isto, não pelo relógio (no Windows o relógio anda de 15 em 15 ms,
+        # e o fim do agente e a chamada caíam no mesmo instante: o agente que terminou depois voltava a "trabalhando").
+        alvo = (pedido.get("dados") or {}).get("to") or ""
+        alvos = [r for r in registros() if r.get("motor") == "codex" and r.get("sessao") == pedido["sessao"] and refere_ao_agente(r, alvo)]
+        if len(alvos) == 1:
+            reserva.update(alvo_trabalhava=bool(alvos[0].get("trabalhando")), mudou_do_alvo=alvos[0].get("mudou", 0))
     arquivo.parent.mkdir(parents=True, exist_ok=True)
-    arquivo.write_text(json.dumps({"selo": selo, "quando": time.time()}), encoding="utf-8")
+    arquivo.write_text(json.dumps(reserva), encoding="utf-8")
 
 
 def _resultado_codex(valor):
@@ -336,7 +344,11 @@ def registrar_resultado_codex(pedido: dict) -> None:
         parado(r["agente"])
     elif acao == "retomar" and (pedido["tool_response"] == "" or
             isinstance(resposta, dict) and (resposta.get("submission_id") or resposta.get("status") == "running")):
-        if not r.get("trabalhando") and r.get("mudou", 0) <= antes["quando"]:
+        if "alvo_trabalhava" in antes:  # parado na hora da chamada e nada mudou desde então: a retomada o reabre
+            reabre = not antes["alvo_trabalhava"] and r.get("mudou", 0) == antes["mudou_do_alvo"]
+        else:
+            reabre = r.get("mudou", 0) <= antes["quando"]
+        if not r.get("trabalhando") and reabre:
             r.update(trabalhando=True, inicio_da_vez=time.time(), mudou=time.time(), ultimo_sinal=time.time())
             gravar(nome_do_registro(r["agente"]), r)
 

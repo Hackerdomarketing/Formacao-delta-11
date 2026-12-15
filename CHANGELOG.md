@@ -1,5 +1,23 @@
 # CHANGELOG — Formação Δ-11
 
+## Delta-11 v7.1.15 (2026-12-15) — no Windows, um agente do Codex que já terminou não volta mais a "trabalhando"
+
+### Por que existe
+
+- Na publicação da v7.1.14, a bateria do Windows reprovou uma vez em dois testes. Na segunda vez eles passaram.
+- O primeiro mostrava um defeito de verdade. No Windows o relógio anda de 15 em 15 milésimos de segundo. Quando o agente chamado pelo Codex terminava no mesmo instante em que o ATLAS mandava um recado para ele, o agente voltava a aparecer como "trabalhando". Isso prendia o relógio do quadro e o aviso de quem está trabalhando.
+- O segundo era um defeito só do teste da fila de testes: dois programas escreviam no mesmo arquivo ao mesmo tempo, e no Windows uma linha se perdia.
+
+### O que mudou
+
+- **A retomada de um agente do Codex não depende mais do relógio.** Na hora do recado, o Delta-11 anota se o agente estava trabalhando. Quando a resposta chega, ele só reabre o agente se o agente estava parado e nada mudou desde então.
+- **O teste da fila de testes não perde mais anotações.** Cada programa de teste escreve no próprio arquivo.
+
+### Como testar
+
+- Atualize o projeto: `bash ~/Documents/VSCODE/Formacao-delta-11/instalar.sh --atualizar ~/projetos/meu-produto`.
+- Abra uma conversa nova depois de atualizar.
+
 ## Delta-11 v7.1.14 (2026-12-15) — a esteira de produto grande não é mais cortada aos 10 minutos e, se for cortada, deixa recibo
 
 ### Por que existe

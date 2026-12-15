@@ -26,10 +26,14 @@ RODADOR = RAIZ_DAS_REGRAS / "ferramentas" / "rodar-pulsos.py"
 ESTEIRA = RAIZ_DAS_REGRAS.parent / "03-motor" / "esteira" / "esteira.py"
 
 # O pulso de mentira: anota quem rodou e as variáveis GIT_* que recebeu, espera 2 s e falha se houver a quebra plantada ao lado dele.
+# Cada pulso anota num arquivo só dele (nome = o instante + o pulso): dois pulsos acrescentando no mesmo arquivo ao mesmo tempo perdiam
+# uma linha no Windows, onde o "acrescentar no fim" não é garantido entre programas (rodada 1 da v7.1.14, 15/12).
 PULSO_DE_MENTIRA = """import os, sys, time
 from pathlib import Path
-with open(os.environ["PULSO_DE_MENTIRA_ANOTA"], "a", encoding="utf-8") as anota:
-    anota.write(Path(__file__).stem + " " + " ".join(sorted(k for k in os.environ if k.startswith("GIT_"))) + "|\\n")
+pasta = Path(os.environ["PULSO_DE_MENTIRA_ANOTA"])
+pasta.mkdir(exist_ok=True)
+(pasta / f"{time.time_ns():024d}-{os.getpid()}-{Path(__file__).stem}.txt").write_text(
+    Path(__file__).stem + " " + " ".join(sorted(k for k in os.environ if k.startswith("GIT_"))) + "|", encoding="utf-8")
 time.sleep(2)
 if (Path(__file__).parent / "quebra-plantada.txt").is_file():
     print("ERRADO: a quebra plantada")
@@ -53,8 +57,9 @@ def rodar(raiz: Path, ambiente: dict[str, str], *extras: str) -> subprocess.Comp
                            "--pular", "testar-rodar-pulsos", *extras], capture_output=True, text=True, env=ambiente, encoding="utf-8", errors="replace")
 
 
-def anotados(arquivo: Path) -> list[str]:
-    return arquivo.read_text(encoding="utf-8").splitlines() if arquivo.is_file() else []
+def anotados(pasta: Path) -> list[str]:
+    """As anotações dos pulsos, na ordem em que rodaram (o nome de cada arquivo começa pelo instante)."""
+    return [a.read_text(encoding="utf-8") for a in sorted(pasta.iterdir())] if pasta.is_dir() else []
 
 
 def carregar_o_rodador():
@@ -78,7 +83,7 @@ def main() -> int:
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
         raiz = montar_raiz(tmp / "raiz")
-        anota, memoria, registro = tmp / "anotados.txt", tmp / "memoria.json", tmp / "registro.json"
+        anota, memoria, registro = tmp / "anotados", tmp / "memoria.json", tmp / "registro.json"
         registro.write_text('{"projects": []}\n', encoding="utf-8")
         (tmp / "casa").mkdir()
         limpo = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
