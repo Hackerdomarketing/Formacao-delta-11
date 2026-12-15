@@ -174,9 +174,18 @@
      "versao": "1.8.1",
      "licenca": "MIT",
      "territorio": "front",
-     "para": "janelas, menus, dicas, abas e botões colados, com teclado e foco prontos",
+     "para": "janelas, menus, dicas, abas, botões colados, caixa de seleção, caixa de marcar, escolha única e área de rolagem, com teclado e foco prontos",
      "context7": "",
-     "pergunta": "Dialog, DropdownMenu, Popover, Tooltip, Tabs e ToggleGroup com React 19, estilizados com Tailwind"
+     "pergunta": "Dialog, DropdownMenu, Popover, Tooltip, Tabs, ToggleGroup, Select, Checkbox, RadioGroup e ScrollArea com React 19, estilizados com Tailwind"
+    },
+    {
+     "nome": "react-day-picker",
+     "versao": "10.0.2",
+     "licenca": "MIT",
+     "territorio": "front",
+     "para": "o calendário da peça Data (o Radix não tem calendário), dentro do Popover do Radix",
+     "context7": "",
+     "pergunta": "DayPicker modo single com locale ptBR, classNames com Tailwind, dias desabilitados antes e depois de uma data"
     },
     {
      "nome": "@tabler/icons-react",

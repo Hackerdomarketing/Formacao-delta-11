@@ -1,6 +1,6 @@
 # Modelo da Luz do produto
 
-**Produto que já existe** (não nasceu por estas camadas): a Luz é escrita a partir do produto real, com o dono, e diz que ele já existe.
+**Produto que já existe** (não nasceu por estas camadas): a Luz é escrita a partir do produto real, com o dono, e diz que ele já existe. As partes primordiais feitas à mão (entrar, cadastro, senha, formulários, pagamento, envio de arquivo, menus e janelas) serão trocadas pelas peças das bibliotecas escolhidas, por garantia; o Arquiteto as lista na abertura da primeira camada.
 
 **A Luz é curta e diz três coisas: para quem, que resultado, e qual a prova de uso; com tela, também a cara do produto.** Quem age, em que ordem e com que autoridade já vem pronto do Delta-11 (as regras do time e o motor); não se redecide na Luz. Como o produto se comporta nos casos de detalhe (ordem, acentos, arquivo estragado, mensagens) é das regras do produto, na Camada 2.
 

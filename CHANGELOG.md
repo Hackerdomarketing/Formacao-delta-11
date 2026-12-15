@@ -1,5 +1,29 @@
 # CHANGELOG — Formação Δ-11
 
+## Delta-11 v7.1.13 (2026-12-15) — todo o visual pelas bibliotecas, as contas de teste e o aviso da cobrança do GitHub
+
+### Por que existe
+
+- Algumas partes do produto (as caixas de seleção, por exemplo) saíam com a peça crua do navegador, sem a biblioteca de design escolhida, e destoavam do resto.
+- Produto que chegava pronto ao Delta-11 mantinha partes primordiais feitas à mão (a tela de entrar, por exemplo), sem a garantia da biblioteca que já corrigiu os defeitos.
+- Produto com login não tinha contas de teste padronizadas.
+- Quando o GitHub não começava os testes por pagamento pendente, o agente tentava de novo e contava como reprovação.
+
+### O que mudou
+
+- **Definidas as bibliotecas, principalmente as de design, todas as partes do produto usam essas bibliotecas.** A regra está em todo construtor e no manual de design.
+- **Peças novas na base, feitas com o Radix:** caixa de seleção, caixa de marcar, escolha entre opções, data, envio de arquivo e barra de rolagem.
+- **A conferência de cada camada, da Camada 2 em diante, aponta o arquivo e a linha de cada peça crua do navegador** (`<select>`, `<dialog>`, caixa de marcar crua, `alert`) e a barra de rolagem sem o estilo do produto. Vale no Windows, no Mac e no Linux.
+- **Produto que já existe:** na primeira camada, o Arquiteto lista as partes primordiais feitas à mão, e cada uma vira troca pela peça da biblioteca.
+- **A regra nova vale para o que já passou:** os projetos que já passaram da Camada 2 vão dever as peças da biblioteca; o ATLAS reabre.
+- **As contas de teste em todo produto com login:** `docs/contas-de-teste.md` com uma conta por papel, sem senha escrita; um programa de dados de teste que não duplica e não roda fora do ambiente local ou de teste; as senhas só no `.env`. A conta do revisor da loja só quando o produto vai para uma loja.
+- **A cobrança do GitHub:** quando o teste nem começa por pagamento pendente ou limite de gastos, a esteira não tenta de novo, não conta como reprovação e avisa o dono de que só ele resolve, em github.com → Settings → Billing and plans.
+
+### Como testar
+
+- Atualize o projeto: `bash ~/Documents/VSCODE/Formacao-delta-11/instalar.sh --atualizar ~/projetos/meu-produto`.
+- Abra uma conversa nova depois de atualizar: a conversa antiga não lê os manuais novos.
+
 ## Delta-11 v7.1.12 (2026-12-15) — o protótipo do produto inteiro, um PIXEL mais criativo e os modelos do Codex sempre conferidos
 
 ### Por que existe

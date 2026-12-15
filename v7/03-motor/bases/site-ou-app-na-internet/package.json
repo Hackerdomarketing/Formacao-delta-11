@@ -22,7 +22,8 @@
     "react-hook-form": "7.92.0",
     "@hookform/resolvers": "7.0.9",
     "radix-ui": "1.8.1",
-    "@tabler/icons-react": "3.52.0"
+    "@tabler/icons-react": "3.52.0",
+    "react-day-picker": "10.0.2"
   },
   "devDependencies": {
     "vite": "8.4.0",

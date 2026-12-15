@@ -1548,7 +1548,7 @@ CASOS.append(("o aviso de abertura tira as cópias órfãs que a esteira criou e
 CASOS.append(("cópia parada há mais de um dia, sem Camada 3 aberta (da esteira ou do Claude Code): o trabalho vai para um commit do ramo dela e a pasta sai; a sem trabalho sai com o ramo", copia_parada_vira_ramo))
 
 
-GH_DE_MENTIRA = '#!/bin/sh\n# O gh de mentira do pulso: responde como o GitHub, sem internet. CENARIO: aprova, reprova, reprova-e-passa, nao-comeca, sem-login.\nESTADO="@ESTADO@"; CENARIO="@CENARIO@"\ncase "$1 $2" in\n  "auth status") [ "$CENARIO" = sem-login ] && exit 1; exit 0 ;;\n  "repo view") if [ "$CENARIO" = publico ]; then echo \'{"visibility":"PUBLIC"}\'; else echo \'{"visibility":"PRIVATE"}\'; fi ;;\n  "run list") if [ "$CENARIO" = nao-comeca ]; then echo "[]"; else echo \'[{"databaseId": 7}]\'; fi ;;\n  "run view")\n    if [ "$5" = jobs ]; then echo \'{"jobs":[{"name":"conferir no ubuntu-latest","conclusion":"failure","steps":[{"name":"A esteira","conclusion":"failure"}]},{"name":"conferir no macos-latest","conclusion":"success"}]}\'; exit 0; fi ;;\n  api\\ repos/\\{owner\\}/\\{repo\\}/actions/runs/*)\n    VEZ=$(cat "$ESTADO" 2>/dev/null || echo 1)\n    case "$CENARIO" in\n      aprova|publico) echo \'{"status":"completed","conclusion":"success","run_attempt":1}\' ;;\n      reprova) echo "{\\"status\\":\\"completed\\",\\"conclusion\\":\\"failure\\",\\"run_attempt\\":$VEZ}" ;;\n      reprova-e-passa) if [ "$VEZ" = 2 ]; then echo \'{"status":"completed","conclusion":"success","run_attempt":2}\'; else echo \'{"status":"completed","conclusion":"failure","run_attempt":1}\'; fi ;;\n    esac ;;\n  "run rerun") echo 2 > "$ESTADO"; echo "rodou de novo: $3 $4" >> "$ESTADO.log" ;;\nesac\n'
+GH_DE_MENTIRA = '#!/bin/sh\n# O gh de mentira do pulso: responde como o GitHub, sem internet. CENARIO: aprova, reprova, reprova-e-passa, cobranca, nao-comeca, sem-login.\nESTADO="@ESTADO@"; CENARIO="@CENARIO@"\ncase "$1 $2" in\n  "auth status") [ "$CENARIO" = sem-login ] && exit 1; exit 0 ;;\n  "repo view") if [ "$CENARIO" = publico ]; then echo \'{"visibility":"PUBLIC"}\'; else echo \'{"visibility":"PRIVATE"}\'; fi ;;\n  "run list") if [ "$CENARIO" = nao-comeca ]; then echo "[]"; else echo \'[{"databaseId": 7}]\'; fi ;;\n  "run view")\n    if [ "$5" = jobs ] && [ "$CENARIO" = cobranca ]; then echo \'{"jobs":[{"databaseId":70,"name":"conferir no ubuntu-latest","conclusion":"failure","steps":[]}]}\'; exit 0; fi\n    if [ "$5" = jobs ]; then echo \'{"jobs":[{"name":"conferir no ubuntu-latest","conclusion":"failure","steps":[{"name":"A esteira","conclusion":"failure"}]},{"name":"conferir no macos-latest","conclusion":"success"}]}\'; exit 0; fi ;;\n  api\\ repos/\\{owner\\}/\\{repo\\}/actions/runs/*)\n    VEZ=$(cat "$ESTADO" 2>/dev/null || echo 1)\n    case "$CENARIO" in\n      aprova|publico) echo \'{"status":"completed","conclusion":"success","run_attempt":1}\' ;;\n      reprova) echo "{\\"status\\":\\"completed\\",\\"conclusion\\":\\"failure\\",\\"run_attempt\\":$VEZ}" ;;\n      cobranca) echo \'{"status":"completed","conclusion":"failure","run_attempt":1}\' ;;\n      reprova-e-passa) if [ "$VEZ" = 2 ]; then echo \'{"status":"completed","conclusion":"success","run_attempt":2}\'; else echo \'{"status":"completed","conclusion":"failure","run_attempt":1}\'; fi ;;\n    esac ;;\n  api\\ repos/\\{owner\\}/\\{repo\\}/check-runs/*) echo \'[{"message":"The job was not started because recent account payments have failed or your spending limit needs to be increased. Please check the Billing & plans section in your settings"}]\' ;;\n  "run rerun") echo 2 > "$ESTADO"; echo "rodou de novo: $3 $4" >> "$ESTADO.log" ;;\nesac\n'
 
 
 FLUXO_NOVO = "name: esteira\n# as máquinas vêm de: sh esteira --maquinas\n"
@@ -1627,6 +1627,13 @@ def nao_publica_se_o_teste_nao_comeca(p: Path) -> tuple[bool, str]:
     return texto.startswith("ALERTA") and "não começou o teste" in texto and not publicou, saida + texto
 
 
+def cobranca_do_github_avisa_o_dono_sem_rodar_de_novo(p: Path) -> tuple[bool, str]:
+    texto, publicou, saida, gh = publicacao_com_o_github(p, "cobranca", rodadas_antes=1)
+    return (ultima(saida) == "ENTROU" and not publicou and texto.startswith("ALERTA") and "pagamento pendente" in texto
+            and "Billing and plans" in texto and "avise o dono agora" in texto and "reprovou duas vezes" not in texto
+            and not (gh / "estado.log").exists() and rodadas_reprovadas_no_produto(p) == "1"), saida + texto
+
+
 def sem_login_do_gh_nao_publica_e_avisa(p: Path) -> tuple[bool, str]:
     texto, publicou, saida, _ = publicacao_com_o_github(p, "sem-login")
     return (entrou((0, saida)) and not publicou and texto.startswith("ALERTA") and "falta o login do GitHub" in texto
@@ -1660,6 +1667,8 @@ CASOS.append(("a terceira rodada seguida reprovada: não publica e avisa o dono"
 CASOS.append(("publicou: as rodadas reprovadas voltam a zero", publicou_zera_as_rodadas_reprovadas))
 CASOS.append(("o GitHub reprova e passa ao rodar de novo: publica", roda_de_novo_uma_vez_e_publica))
 CASOS.append(("o teste do GitHub não começa: não publica e avisa", nao_publica_se_o_teste_nao_comeca))
+CASOS.append(("o GitHub trava por cobrança (15/12): não roda de novo, não soma rodada reprovada e avisa o dono de que é o pagamento",
+              cobranca_do_github_avisa_o_dono_sem_rodar_de_novo))
 CASOS.append(("sem o login do GitHub: a mudança entra, mas não publica e avisa (05/12)", sem_login_do_gh_nao_publica_e_avisa))
 CASOS.append(("sem o login do GitHub, com a liberação do dono (publicar-sem-github.md): publica sem o teste e diz", sem_login_com_a_liberacao_do_dono_publica))
 CASOS.append(("o produto sem GitHub nenhum: entra, não publica, e o alerta pede a conta grátis", sem_github_nenhum_nao_publica))

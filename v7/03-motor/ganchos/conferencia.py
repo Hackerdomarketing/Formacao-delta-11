@@ -208,6 +208,8 @@ def conferir(raiz: Path, quadro: str) -> list[str]:
     saida.extend(comparar_o_peso(raiz, quadro))
     saida.extend(conferir_tamanhos_e_sem_depois(raiz, pasta, estado))
     saida.extend(conferir_a_experiencia(raiz, quadro))
+    if re.match(r"camada-[2-7]", quadro):  # da Camada 2 em diante, onde as bibliotecas já foram escolhidas
+        saida.extend(conferir_as_pecas_do_visual(raiz))
     return saida
 
 
@@ -280,6 +282,86 @@ def produto_com_tela(luz: str) -> bool | None:
     return None
 
 
+# Todo o visual pelas bibliotecas (15/12, palavras do dono: "definidas as bibliotecas, principalmente as de design, todas as partes do
+# produto usam essas bibliotecas"). A peça crua do navegador aparece com o desenho do sistema (a caixa de seleção meio transparente do
+# Mac, o calendário de cada sistema) e destoa da tela. Cada uma tem a peça da base que a substitui, em `src/components/`.
+SUBSTITUTA = {
+    "select": "`Selecao`", "datalist": "`Selecao`", "dialog": "`Janela` (o Dialog do Radix)",
+    "checkbox": "`CaixaDeMarcar`", "radio": "`EscolhaUnica`", "range": "o `Slider` do Radix",
+    "date": "`Data`", "datetime-local": "`Data`", "time": "`Data`", "month": "`Data`", "week": "`Data`",
+    "color": "uma peça montada com a biblioteca escolhida", "file": "`Arquivo`",
+    "alert": "`AvisoFlutuante` ou `Janela`", "confirm": "`Janela` (a pergunta de confirmação)", "prompt": "`Janela` com um `Campo`",
+}
+# Em minúsculas de propósito: no JSX, `<Dialog.Root>` ou `<Select.Trigger>` (maiúscula) é a peça da biblioteca, e `<dialog>` ou
+# `<select>` (minúscula) é a peça crua do navegador.
+MARCA_CRUA = re.compile(r"<(select|datalist|dialog)\b")
+MARCA_DE_ENTRADA = re.compile(r"<input\b(?:=>|[^>])*>")  # a seta `=>` de uma função dentro da marca não a fecha
+TIPO_CRU = re.compile(r"\btype\s*=\s*\{?\s*[\"'`](checkbox|radio|date|datetime-local|time|month|week|range|color|file)[\"'`]", re.IGNORECASE)
+JANELA_DO_NAVEGADOR = re.compile(r"(?<![\w.$])(?:window\.)?(alert|confirm|prompt)\s*\(")
+ARQUIVOS_DE_TELA = (".tsx", ".jsx", ".ts", ".js", ".vue", ".svelte", ".html")
+BARRA_DE_ROLAGEM = re.compile(r"scrollbar-color|::-webkit-scrollbar")
+
+
+def _em_comentario(texto: str, inicio: int) -> bool:
+    """Se o achado está num comentário (`//`, `/*`, `*`, `{/*`, `<!--`): o comentário que explica a regra não é peça crua."""
+    linha = texto[texto.rfind("\n", 0, inicio) + 1:inicio].lstrip()
+    return linha.startswith(("//", "/*", "*", "{/*", "<!--")) or bool(re.search(r"(?<![:\w])//", linha))
+
+
+def _arquivo_do_produto(caminho: str) -> bool:
+    baixo = caminho.lower()
+    partes = baixo.split("/")
+    return (not baixo.startswith(DE_FORA_DO_PRODUTO) and not {"node_modules", "tests", "test", "e2e", "__tests__", "dist", "build"} & set(partes[:-1])
+            and not re.search(r"\.(spec|test|stories)\.[a-z]+$", baixo))
+
+
+def conferir_as_pecas_do_visual(raiz: Path) -> list[str]:
+    """No produto com tela: nenhuma peça crua do navegador no código do produto (cada achado com o arquivo e a linha, e a peça da base
+    que a substitui) e a barra de rolagem com o estilo do produto em algum CSS. O campo de arquivo escondido (`hidden` ou `sr-only`),
+    que a peça `Arquivo` aciona, é o único cru permitido. Produto de terminal, ou Luz sem o tipo, não confere nada aqui."""
+    luz = raiz / ".delta-11" / "luz.md"
+    if not luz.is_file() or not produto_com_tela(luz.read_text(encoding="utf-8", errors="replace")):
+        return []
+    arquivos = [c for c in git(raiz, "ls-files", "-z").split("\0") if c and _arquivo_do_produto(c)]
+    achados, tem_barra = [], False
+    for caminho in arquivos:
+        baixo = caminho.lower()
+        if not baixo.endswith(ARQUIVOS_DE_TELA + (".css", ".scss", ".sass", ".less")):
+            continue
+        try:
+            texto = (raiz / caminho).read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        if BARRA_DE_ROLAGEM.search(texto):
+            tem_barra = True
+        if not baixo.endswith(ARQUIVOS_DE_TELA):
+            continue
+        pecas = [(m.start(), m.group(1).lower(), f"<{m.group(1).lower()}") for m in MARCA_CRUA.finditer(texto)]
+        for m in MARCA_DE_ENTRADA.finditer(texto):
+            tipo = TIPO_CRU.search(m.group(0))
+            escondido = re.search(r"\bhidden\b|sr-only", m.group(0))
+            if tipo and not (tipo.group(1).lower() == "file" and escondido):
+                pecas.append((m.start(), tipo.group(1).lower(), f'<input type="{tipo.group(1).lower()}"'))
+        if baixo.endswith((".tsx", ".jsx", ".vue", ".svelte", ".html")) or "/src/" in f"/{baixo}":
+            pecas += [(m.start(), m.group(1), f"{m.group(1)}(") for m in JANELA_DO_NAVEGADOR.finditer(texto)
+                      if not re.search(r"(function|const|let|var)\s+$", texto[max(0, m.start() - 20):m.start()])]
+        for inicio, nome, mostrado in sorted(pecas):
+            if not _em_comentario(texto, inicio):
+                achados.append(f"{caminho}:{texto.count(chr(10), 0, inicio) + 1} (`{mostrado}`): use {SUBSTITUTA[nome]} de src/components/")
+    saida = []
+    if achados:
+        saida.append(f"FALTA: peça crua do navegador no produto ({len(achados)}): " + "; ".join(achados[:12])
+                     + ("; e mais " + str(len(achados) - 12) if len(achados) > 12 else "")
+                     + ". Definidas as bibliotecas, todas as partes do produto usam essas bibliotecas: a peça que a base não tem se monta "
+                       "com a biblioteca escolhida, em src/components/, no estilo do produto.")
+    else:
+        saida.append("OK: nenhuma peça crua do navegador no produto (todo o visual pelas peças da biblioteca).")
+    saida.append("OK: a barra de rolagem tem o estilo do produto." if tem_barra else
+                 "FALTA: a barra de rolagem com o desenho do sistema: nenhum CSS do produto tem `scrollbar-color` ou `::-webkit-scrollbar` "
+                 "(a base traz as duas em src/aparencia/tema.css).")
+    return saida
+
+
 def dizer_regra_nova(nivel: str, texto: str) -> str:
     return f"{nivel}: {texto}"
 
@@ -287,11 +369,12 @@ def dizer_regra_nova(nivel: str, texto: str) -> str:
 # As camadas que já passaram, pelas regras de agora (05/12). Um projeto que veio de uma versão anterior do Delta-11 (o v6, um v7 antigo)
 # ou que pulou uma camada pode estar adiante sem o fruto de uma camada de antes, como os protótipos da Camada 1. A conferência olha cada
 # camada abaixo da mais alta do quadro: ela existe, e o fruto dela (a Luz com a cara do produto e as direções, na 1; as tarefas e o fluxo,
-# na 2) não tem falta. O aviso de abertura leva a lista ao ATLAS, que conta ao dono e reabre a primeira; a esteira só aceita entrega
+# na 2; e, desde 15/12, nenhuma peça crua do navegador, porque a 2 escolhe as bibliotecas) não tem falta. O aviso de abertura leva a lista ao ATLAS, que conta ao dono e reabre a primeira; a esteira só aceita entrega
 # nessa camada até ela não dever mais.
 ONDE_ESTA_A_REGRA = {
     1: "`.delta-11/motor/modelos/luz-do-produto.md` (Amostras) e `.delta-11/motor/modelos/experiencia-do-produto.md` (As direções)",
-    2: "`.delta-11/motor/modelos/experiencia-do-produto.md` (tarefas.md e o fluxo)",
+    2: "`.delta-11/motor/modelos/experiencia-do-produto.md` (tarefas.md e o fluxo) e `.delta-11/motor/modelos/design-de-interface.md` "
+       "(todo o visual pelas peças da biblioteca)",
 }
 
 
@@ -319,7 +402,10 @@ def camadas_que_devem(raiz: Path) -> list[tuple[int, list[str]]]:
         if numero not in achadas:
             devendo.append((numero, [f"a Camada {numero} nunca foi feita nesta versão do Delta-11 (o projeto veio de uma versão anterior ou pulou a camada)"]))
             continue
-        faltas = [l.removeprefix("FALTA: ") for l in conferir_a_experiencia(raiz, achadas[numero][-1]) if l.startswith("FALTA")] if numero in (1, 2) else []
+        conferido = conferir_a_experiencia(raiz, achadas[numero][-1]) if numero in (1, 2) else []
+        if numero == 2:  # 15/12: a Camada 2 escolhe as bibliotecas; o produto que passou dela com peça crua a deve
+            conferido += conferir_as_pecas_do_visual(raiz)
+        faltas = [l.removeprefix("FALTA: ") for l in conferido if l.startswith("FALTA")]
         if faltas:
             devendo.append((numero, faltas))
     return devendo

@@ -22,6 +22,14 @@ Na Camada 2 do produto, o CRONOS manda o BACK entregar a base pela esteira, como
 | `tests/capturas.spec.ts`, `tests/telas.json` | o teste das telas: clica o fluxo, tira as fotos e conta os cliques de cada tarefa | shield |
 
 As peças são as da base do cardápio, nas versões exatas dele; as de `quando_precisar` entram só quando a Luz pede.
+
+## Todo o visual pelas peças
+Definidas as bibliotecas, principalmente as de design, todas as partes do produto usam essas bibliotecas. As peças prontas de `src/components/`:
+- **Ação e aviso:** `Botao`, `Pilula`, `Dica`, `AvisoFlutuante`, `MenuDeAcoes`, `Janela`, `Gaveta`, `Abas`, `Segmentado`, `Icone`.
+- **Formulário:** `Campo` (texto), `Selecao` (escolher numa lista), `CaixaDeMarcar` (sim ou não), `EscolhaUnica` (uma entre poucas, à vista), `Data` (calendário), `Arquivo` (enviar arquivo, com arrastar e soltar).
+- **Estados e espaço:** `Carga`, `Esqueleto`, `Vazio`, `AreaDeRolagem`. A barra de rolagem da página inteira já sai nas cores do tema (`src/aparencia/tema.css`).
+
+Nunca a peça crua do navegador: `<select>`, `<input type="checkbox|radio|date|time|range|color">`, `<dialog>`, `<datalist>`, o campo de arquivo à vista, nem `alert`, `confirm` e `prompt`. Elas aparecem com o desenho do sistema e destoam da tela. A conferência de cada camada as acha e aponta o arquivo e a linha. Peça que falta: o FRONT a monta com a biblioteca escolhida, em `src/components/`, no estilo do produto.
 Estrutura: React com Vite, organizada como um projeto profissional.
 O padronizador é o Biome (`biome.json`); ele passou no teste de 28/11 (arruma o código sem mudar o que ele faz e não briga com o TypeScript).
 
@@ -36,3 +44,4 @@ Pasta nova de código (por exemplo, a de uma parte do negócio que não mora em 
 A linha `capturas:` de `esteira-comandos.txt` roda, na cópia limpa da esteira, `npm run capturas`: instala o navegador de teste (o Chromium do Playwright; a segunda vez só confere) e roda `tests/capturas.spec.ts`. É um comando só, sem `&&` na linha da esteira, e roda igual no Mac e no PowerShell do Windows. A esteira dá uma porta livre a cada rodada (`PORTA_DAS_CAPTURAS`) e o `playwright.config.ts` sobe sempre um servidor novo desta pasta (`reuseExistingServer: false`); depois, ela guarda as fotos e os cliques em `.delta-11/esteira/capturas/`, com a versão do código.
 `tests/telas.json` é a cópia que o teste usa da Experiência (`.delta-11/experiencia/`): as telas do fluxo (nome, endereço, estados e os textos da direção escolhida que têm de continuar aparecendo), as ligações de `fluxo.md` e as tarefas de `tarefas.md`. A conferência do Delta-11 confere que os dois dizem o mesmo. Cada tela no código leva `data-tela="<nome>"` e marca a ação principal com `data-acao-principal`.
 **Produto com login ou com dados:** o teste nunca usa segredo real. Os dados de exemplo aparecem quando a variável `VITE_DADOS_DE_EXEMPLO` vale `1` (o `playwright.config.ts` a liga no servidor das fotos); o usuário de teste vem desses dados e entra pelo campo `entrar` de `tests/telas.json`: `{"endereco": "/entrar", "campos": {"E-mail": "teste@exemplo.com", "Senha": "senha-de-teste"}, "botao": "Entrar"}` (os rótulos dos campos e o texto do botão como aparecem na tela).
+**As contas de teste (todo produto com login):** `teste@exemplo.com` é a conta de quem usa. O VAULT escreve `docs/contas-de-teste.md` com uma conta por papel (quem administra, quem usa, quem não tem acesso, quando houver papéis, e uma conta vazia), todas com e-mail `@exemplo.com` e nenhuma senha escrita. O programa de dados de teste pode rodar duas vezes sem duplicar e se recusa a rodar fora do ambiente local ou de teste. As senhas são sorteadas e ficam no `.env`; o `.env.example` traz só os nomes.

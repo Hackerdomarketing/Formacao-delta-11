@@ -232,6 +232,7 @@ def produto_com_tela(base: Path, nome: str) -> Path:
     escrever(raiz, ".delta-11/experiencia/fluxo.md", "# Fluxo\n\n" + FLUXO)
     escrever(raiz, "tests/telas.json", json.dumps(TELAS_JSON, ensure_ascii=False))
     escrever(raiz, "src/telas/Telas.tsx", TELAS_NO_CODIGO)
+    escrever(raiz, "src/aparencia/tema.css", "html { scrollbar-color: var(--color-linha) transparent; }\n")
     git(raiz, "add", "-A")
     git(raiz, "commit", "-q", "-m", "front: src/telas/Telas.tsx\n\nEsteira: entrou")
     fotos = ".delta-11/esteira/capturas"
@@ -547,6 +548,72 @@ def casos_da_experiencia(base: Path) -> list[tuple[str, bool, str]]:
             lambda a: [n for n, _ in a] == [2] and "nunca foi feita" in a[0][1][0])
     devendo("reaberta e certa de novo, a Camada 1 não deve: vale a última reabertura",
             lambda r: escrever(r, ".delta-11/quadro/camada-1-r1/quadro.md", "# Quadro\n\nSituação: selado\n"), lambda a: a == [])
+    def com_select_cru(r: Path) -> None:
+        escrever(r, "src/telas/Filtro.tsx", "export const Filtro = () => (\n  <form>\n    <select name=\"x\"><option>a</option></select>\n  </form>\n);\n")
+        git(r, "add", "-A")
+        git(r, "commit", "-q", "-m", "front: src/telas/Filtro.tsx\n\nEsteira: entrou")
+    devendo("15/12 a Camada 3 aberta com uma caixa de seleção crua: a Camada 2 deve, com o arquivo e a linha, e a regra aponta o design",
+            com_select_cru, lambda a: [n for n, _ in a] == [2] and any("src/telas/Filtro.tsx:3" in f for f in a[0][1])
+            and "design-de-interface.md" in conferencia.dizer_o_que_devem(a))
+    return resultados
+
+
+def casos_das_pecas_do_visual(base: Path) -> list[tuple[str, bool, str]]:
+    """15/12 todo o visual pelas bibliotecas: a peça crua do navegador no código do produto dá FALTA com o arquivo e a linha; a peça da
+    base, o campo de arquivo escondido e o comentário que explica a regra dão OK; o CSS sem a barra de rolagem do produto dá FALTA; o
+    produto de terminal não confere nada; e a conferência da Camada 2 em diante a inclui."""
+    resultados = []
+    def caso(nome: str, arquivos: dict, esperado: str, certo_sem_falta: bool = False, luz: str = "", tirar_o_tema: bool = False) -> None:
+        raiz = produto_com_tela(base, f"pecas-{len(resultados):02d}")
+        if luz:
+            escrever(raiz, ".delta-11/luz.md", luz)
+        if tirar_o_tema:
+            (raiz / "src/aparencia/tema.css").unlink()
+        for rel, texto in arquivos.items():
+            escrever(raiz, rel, texto)
+        git(raiz, "add", "-A")
+        git(raiz, "commit", "-q", "--allow-empty", "-m", "front: telas\n\nEsteira: entrou")
+        saida = "\n".join(conferencia.conferir_as_pecas_do_visual(raiz))
+        certo = (esperado in saida) if esperado else saida == ""
+        resultados.append((nome, certo and (sem_falta(saida) if certo_sem_falta else True), saida))
+
+    caso("o produto com tela certo: nenhuma peça crua e a barra de rolagem com o estilo do produto, sem FALTA", {},
+         "OK: nenhuma peça crua do navegador no produto", True)
+    caso("uma caixa de seleção crua: FALTA com o arquivo, a linha e a peça que a substitui",
+         {"src/telas/Filtro.tsx": "export const Filtro = () => (\n  <form>\n    <select name=\"x\"><option>a</option></select>\n  </form>\n);\n"},
+         "src/telas/Filtro.tsx:3 (`<select`): use `Selecao` de src/components/")
+    caso("caixa de marcar crua em várias linhas, com uma seta no meio da marca: FALTA",
+         {"src/telas/Lista.tsx": "export const L = ({ m }) => (\n  <input\n    onChange={(e) => m(e)}\n    type=\"checkbox\"\n  />\n);\n"},
+         "src/telas/Lista.tsx:2 (`<input type=\"checkbox\"`): use `CaixaDeMarcar`")
+    caso("data, escolha e janela do navegador cruas: FALTA para cada uma",
+         {"src/telas/Agenda.tsx": "export function Agenda() {\n  if (confirm(\"apagar?\")) return <input type='date' />;\n  return <input type={\"radio\"} />;\n}\n"},
+         "src/telas/Agenda.tsx:2 (`confirm(`)")
+    caso("o campo de arquivo escondido que a peça Arquivo aciona é o único cru permitido: OK",
+         {"src/components/Arquivo.tsx": "export const A = () => <input type=\"file\" className=\"sr-only\" />;\n"},
+         "OK: nenhuma peça crua do navegador no produto", True)
+    caso("a peça da biblioteca com maiúscula (`<Dialog.Root>`, `<Select.Trigger>`) não é a crua do navegador: OK",
+         {"src/components/Janela.tsx": "export const J = () => (\n  <Dialog.Root>\n    <Select.Trigger />\n  </Dialog.Root>\n);\n"},
+         "OK: nenhuma peça crua do navegador no produto", True)
+    caso("o campo de arquivo à mostra: FALTA", {"src/telas/Envio.tsx": "export const E = () => <input type=\"file\" />;\n"},
+         "src/telas/Envio.tsx:1 (`<input type=\"file\"`): use `Arquivo`")
+    caso("o comentário que explica a regra, os testes e o que é de fora do produto não contam: OK",
+         {"src/components/Selecao.tsx": "// Nunca o <select> do navegador.\nexport const S = () => null; // <dialog> nunca\n",
+          "tests/filtro.spec.ts": "await page.locator('<select').click();\n", "src/telas/Filtro.test.tsx": "render(<select />);\n",
+          "referencias/antigo.html": "<select></select>\n"},
+         "OK: nenhuma peça crua do navegador no produto", True)
+    caso("um endereço com // na mesma linha não esconde a peça crua: FALTA",
+         {"src/telas/Link.tsx": "export const K = () => <a href=\"https://exemplo.com\"><select /></a>;\n"}, "src/telas/Link.tsx:1 (`<select`)")
+    caso("nenhum CSS com a barra de rolagem do produto: FALTA", {}, "FALTA: a barra de rolagem com o desenho do sistema", tirar_o_tema=True)
+    caso("o produto de terminal não confere nada", {"src/telas/Filtro.tsx": "<select />\n"}, "",
+         luz="# Luz\n\n6. **O tipo e o prazo:** programa de terminal, em uma semana.\n")
+    raiz = produto_com_tela(base, "pecas-na-camada")
+    escrever(raiz, "src/telas/Filtro.tsx", "<select />\n")
+    git(raiz, "add", "-A")
+    git(raiz, "commit", "-q", "-m", "front: src/telas/Filtro.tsx\n\nEsteira: entrou")
+    texto = "\n".join(conferencia.conferir(raiz, "camada-3")) + "\n---\n" + "\n".join(conferencia.conferir(raiz, "camada-1"))
+    em_cima, embaixo = texto.split("\n---\n")
+    resultados.append(("a conferência da Camada 3 inclui as peças do visual; a da Camada 1 (antes das bibliotecas), não",
+                       "FALTA: peça crua do navegador no produto" in em_cima and "peça crua" not in embaixo, texto))
     return resultados
 
 
@@ -709,14 +776,14 @@ def main() -> int:
 
     with tempfile.TemporaryDirectory() as pasta_dos_casos_novos:
         base = Path(pasta_dos_casos_novos).resolve()
-        for nome, certo, saida in casos_da_conferencia(base) + casos_da_experiencia(base) + casos_do_sorteio(base) + casos_da_contagem_de_devolucoes(base) + casos_do_recorte(base):
+        for nome, certo, saida in casos_da_conferencia(base) + casos_da_experiencia(base) + casos_das_pecas_do_visual(base) + casos_do_sorteio(base) + casos_da_contagem_de_devolucoes(base) + casos_do_recorte(base):
             conferir(nome, certo, " | ".join(saida.strip().splitlines()[-8:]))
 
     if erros:
         print(f"PULSO DA CONFERÊNCIA FALHOU — {len(erros)}: " + "; ".join(erros))
         return 1
     print("PULSO DA CONFERÊNCIA OK — o programa vê o tamanho das regras, os territórios, a esteira da camada, o teste vermelho recusado, "
-          "o que ficou fora da esteira, o quadro parado, o rascunho e a comparação do estado, o PESOU MAIS, os tamanhos, o \"sem depois\", a Experiência de um produto com tela (as direções da Camada 1, as tarefas e o fluxo, as telas marcadas no código, o telas.json, as fotos da última versão, os cliques, o sorteio de cada direção, as fotos e as notas da avaliação, a regra nova valendo inteira e as camadas que já passaram conferidas pelas regras de agora) e o recorte do fruto das 7 camadas.")
+          "o que ficou fora da esteira, o quadro parado, o rascunho e a comparação do estado, o PESOU MAIS, os tamanhos, o \"sem depois\", a Experiência de um produto com tela (as direções da Camada 1, as tarefas e o fluxo, as telas marcadas no código, o telas.json, as fotos da última versão, os cliques, o sorteio de cada direção, as fotos e as notas da avaliação, a regra nova valendo inteira e as camadas que já passaram conferidas pelas regras de agora), as peças cruas do navegador e a barra de rolagem do produto e o recorte do fruto das 7 camadas.")
     return 0
 
 

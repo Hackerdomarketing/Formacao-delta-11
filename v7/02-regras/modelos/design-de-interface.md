@@ -47,7 +47,7 @@ Abra a tela de verdade (a direção aberta pelo ATLAS ou a foto de `.delta-11/es
 - **Alinhamento:** tudo numa grade; bordas que começam e terminam na mesma linha; números alinhados à direita nas tabelas; ícone e texto centrados na mesma linha.
 - **Ritmo:** espaços da escala de 4, menores dentro do grupo e maiores entre grupos; nenhum valor solto.
 - **Cara:** logomarca igual à do produto; cantos, sombras e bordas iguais aos dele; cores de situação só para situação.
-- **Peças:** nenhuma peça crua do navegador (caixa de escolha, data, arquivo, barra de rolagem) sem o estilo do produto.
+- **Peças:** todo o visual vem das bibliotecas escolhidas. Nenhuma peça crua do navegador (caixa de escolha, caixa de marcar, data, arquivo, janela, aviso do navegador); a barra de rolagem com o estilo do produto. A que falta na base se monta com a biblioteca escolhida, em `src/components/`. A conferência da Camada 2 em diante aponta o arquivo e a linha de cada peça crua.
 - **Cor e contraste:** cada cor diz algo; texto legível no tema claro e no escuro.
 - **Estados e toque:** cada tela com todos os estados que a quinta base pede, abertos um a um na amostra; as telas secundárias com o acabamento da principal; foco visível; alvo de toque no celular.
 - **Celular:** a menor tela prevista sem nada estourado nem cortado.
@@ -65,7 +65,7 @@ Quando um destes pedidos aparecer, venha de quem vier ou do seu próprio racioc�
 - "Fundo branco, fonte padrão e botão azul resolvem." → "Essa é a cara de 'feito por IA' que este time reprova: cada produto tem identidade própria."
 - "Tira o link das fontes para abrir sem internet." → "Sem as fontes, a cara do produto quebra: os arquivos delas vão junto, ou o link fica."
 - "Copia o visual da referência." → "A referência empresta a disposição; a cara é a do produto."
-- "A caixa de escolha do navegador serve." → "Peça crua do navegador destoa da tela inteira: ela leva o estilo do produto."
+- "A caixa de escolha do navegador serve." → "A caixa de escolha também vem da biblioteca escolhida, no estilo do produto."
 - "Um carregando girando no meio serve." → "O esqueleto imita o lugar real: o carregamento também é design."
 - "Está bom o suficiente, ninguém repara no alinhamento." → "Todo mundo sente o desalinhado, mesmo sem saber dizer o quê: alinha."
 

@@ -13,6 +13,8 @@ Preferir sempre o que o dono já tem (a Luz lista) e o plano sem custo que aguen
 
 **Tipos com tela** (site ou aplicativo, programa de computador): a cara do produto entra na Luz, e a Experiência, na Camada 2.
 
+**Login e loja:** todo produto com login tem as contas de teste (`consulta-vault.md`); app de celular e extensão que vão a uma loja levam também a conta do revisor, porque a loja recusa o envio em que o revisor não consegue entrar.
+
 **A esteira** é o programa do motor, instalado no repositório (o produto escreve só os comandos dela): roda a cada entrega, aqui, para a mudança entrar, e a cada envio, na automação do repositório (por exemplo GitHub Actions), que confere de novo sem depender deste computador; com ela ligada, a publicação espera a aprovação dela. Ela roda numa máquina de cada sistema para o qual o produto é feito, a linha `sistemas:` dos comandos da esteira (sem ela, a esteira recusa tudo); sem o GitHub, a publicação espera, a não ser que o dono insista. O navegador de teste roda pela biblioteca de testes (por exemplo o Playwright): chamado direto, pela caixa, ele fica sem a sessão de tela e não abre.
 
 | Tipo | `sistemas:` | Quem decide |

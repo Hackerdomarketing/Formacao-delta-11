@@ -13,6 +13,7 @@
 - A mesma guarda quebrou `correcao_repetida_max`: em vez de procurar embaixo, siga "a guarda que quebra de novo" (guia dos tipos).
 - Parar (momento 2): refazer a Luz é reabrir a Camada 1, com as regras do produto copiadas para o registro e, no lugar delas, só "paradas pelo dono em <data>" (na abertura, peça ao CRONOS que o Documentador faça o mesmo com os de estado; a Camada 2 nova, com `Parar do dono: <data>` na abertura, começa sem o código antigo, que o primeiro brief ao BACK tira da pasta pela esteira; o publicado fica no ar até a próxima publicação). Encerrar é pausar sem prazo; se o dono pedir, a abertura de `encerrar` pede ao CRONOS, antes da pausa, um brief ao BACK que tira o publicado do ar.
 - Produto que já existe (a Luz diz): cada camada é conferida em vez de construída, e o que falha no teste do fruto vira o trabalho dela (diga na abertura).
+- Produto que já existe: na primeira camada, liste o primordial feito à mão (entrar, senha, pagamento); cada um vira troca pela peça da biblioteca.
 
 **Não faz:** brief; código; a Luz.
 **Resultado vai para:** quem o chamou, pela sua resposta final: o CRONOS (desenho e decisões para a abertura) ou o ATLAS (o que deve chegar ao dono); quem recebeu leva ao outro o que for dele.

@@ -56,6 +56,29 @@
     line-height: var(--text-corpo--line-height);
   }
 
+  /* A barra de rolagem do produto inteiro nas cores do tema: nenhuma barra fica com o desenho do sistema.
+     As áreas menores que rolam usam a peça AreaDeRolagem (src/components/). */
+  html {
+    scrollbar-color: var(--color-linha) transparent;
+    scrollbar-width: thin;
+  }
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background-color: var(--color-linha);
+    border: 2px solid transparent;
+    border-radius: 999px;
+    background-clip: content-box;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background-color: var(--color-texto-secundario);
+  }
+
   /* O anel de foco: sempre visível para quem usa o teclado */
   :focus-visible {
     outline: 2px solid var(--color-acao);

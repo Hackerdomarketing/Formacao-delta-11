@@ -1200,6 +1200,25 @@ def sistemas_que_reprovaram(rodada):
     return [pontos[n] for n in sorted(pontos)]
 
 
+# O texto que o GitHub põe no trabalho que ele nem começou por causa da conta (visto em 14/12/2026): o pagamento falhou ou o limite de gastos acabou.
+SINAIS_DE_COBRANCA = ("recent account payments have failed", "spending limit", "billing & plans")
+
+
+def travado_pela_cobranca(rodada):
+    """O GitHub reprovou sem rodar nada porque a conta tem pagamento pendente ou o limite de gastos acabou: nenhum código está errado, e rodar
+    de novo não adianta. Lê o aviso que o GitHub deixa em cada máquina que falhou."""
+    codigo, saida = gh("run", "view", rodada, "--json", "jobs")
+    trabalhos = (json.loads(saida) if codigo == 0 and saida.strip().startswith("{") else {}).get("jobs") or []
+    for trabalho in trabalhos:
+        if trabalho.get("conclusion") in ("success", "skipped", None) or not trabalho.get("databaseId"):
+            continue
+        codigo, saida = gh("api", "repos/{owner}/{repo}/check-runs/%s/annotations" % trabalho["databaseId"])
+        avisos = json.loads(saida) if codigo == 0 and saida.strip().startswith("[") else []
+        if any(sinal in (aviso.get("message") or "").lower() for aviso in avisos for sinal in SINAIS_DE_COBRANCA):
+            return True
+    return False
+
+
 def publicacao_rodadas_max():
     """`publicacao_rodadas_max` (valores.md, pelo mapa da trava): na rodada seguida que chega a ele sem passar, o dono é avisado."""
     caminho = os.path.join(RAIZ, MAPA)
@@ -1254,7 +1273,7 @@ def contar_o_resultado(texto):
 
 
 def esperar_o_github(commit):
-    """('aprovou' | 'reprovou' (duas vezes) | 'nao-comecou' | 'sem-resposta', a rodada)."""
+    """('aprovou' | 'reprovou' (duas vezes) | 'cobranca' | 'nao-comecou' | 'sem-resposta', a rodada)."""
     inicio, rodada, de_novo = time.time(), None, False
     while True:
         if rodada is None:
@@ -1274,6 +1293,8 @@ def esperar_o_github(commit):
                     return "aprovou", rodada
                 if de_novo:
                     return "reprovou", rodada
+                if travado_pela_cobranca(rodada):
+                    return "cobranca", rodada  # rodar de novo não adianta: o GitHub nem começa enquanto a conta não for resolvida
                 gh("run", "rerun", rodada, "--failed")
                 de_novo = True
         if time.time() - inicio > FILA_DO_GITHUB_MAX:
@@ -1328,6 +1349,11 @@ def comando_publicar_depois(commit):
             else:
                 contar_o_resultado(ponto + " Avise o dono agora, em uma linha, com o ponto que falhou e o que o time já tentou; o time segue corrigindo. "
                                    "O que falhou, inteiro: `gh run view %s --log-failed`." % rodada)
+        elif veredito == "cobranca":
+            # Não soma rodada reprovada: nenhum código falhou, e o time não tem o que corrigir.
+            contar_o_resultado("ALERTA: não publiquei o commit %s: o GitHub nem começou o teste porque a conta tem pagamento pendente ou o limite de "
+                               "gastos acabou. Só o dono resolve: github.com → Settings → Billing and plans. O time não corrige nada; avise o dono agora, "
+                               "em uma linha. Quando resolver, a próxima entrega publica tudo junto." % commit[:10])
         elif veredito == "nao-comecou":
             contar_o_resultado("ALERTA: não publiquei o commit %s: o GitHub não começou o teste em %d minutos (o arquivo do teste quebrado, o GitHub fora do ar "
                                "ou a cota de minutos do plano acabou). Quando resolver, a próxima entrega publica tudo junto." % (commit[:10], APARECER_MAX // 60))

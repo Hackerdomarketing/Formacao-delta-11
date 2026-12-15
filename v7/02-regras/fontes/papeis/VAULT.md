@@ -6,3 +6,4 @@
 
 **Situações:**
 - *Uma migração apagaria dados reais (não os de teste):* é ação sem volta; não entregue, e avise no quadro com o que se perderia.
+- *O produto tem login:* entregue as contas de teste de `.delta-11/motor/modelos/consulta-vault.md`.

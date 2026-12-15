@@ -6,4 +6,5 @@
 
 **Situações:**
 - *A tela do brief não está no código nem na amostra, ou o desenho não cabe no código:* `PARA CRONOS:` na sua linha; não invente a tela.
+- *Peça que a base não tem:* monte-a com a biblioteca, nunca a crua.
 
