@@ -18,6 +18,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 if os.name == "nt":  # o `python -I` ignora o PYTHONUTF8: sem isto a saída iria na página de códigos do Windows e um `\ufffd` derrubaria o pulso
@@ -464,6 +465,33 @@ def main() -> int:
         except servidor_da_esteira.Recusado as recusa:
             recusou_sem_programa = str(recusa)
         conferir("(Junção) sem o programa nem no commit nem na pasta, recusa dizendo o que falta (nunca roda outra coisa)", "não achei o programa da esteira" in recusou_sem_programa, recusou_sem_programa)
+
+        # Defeito #1 (14/12): a esteira de um produto grande passava de 600 s e o servidor a matava sem recibo. O teto dela e o da caixa do produto
+        # é o do conector (3600 s), o do terminal comum continua 600 s; e, ao passar do tempo, vem primeiro o aviso de encerrar (a esteira escreve o
+        # recibo) e só depois da folga, a morte.
+        conferir("a esteira e a caixa do produto têm o teto do conector (3600 s); o terminal comum continua com 600 s",
+                 servidor_da_esteira.TEMPO_DA_ESTEIRA == 3600 and servidor_da_esteira.TEMPO_MAXIMO == 600
+                 and (GANCHOS / "servidor-mcp.py").read_text(encoding="utf-8").count("TEMPO_DA_ESTEIRA, 1, TEMPO_DA_ESTEIRA") == 3,  # a esteira (pela ferramenta e pelo terminal) e a caixa
+                 (servidor_da_esteira.TEMPO_DA_ESTEIRA, servidor_da_esteira.TEMPO_MAXIMO))
+        recibo = Path(tmp_esteira) / "recebe-o-aviso.py"
+        recibo.write_text("import signal, sys, time\n"
+                          "def avisado(numero, quadro):\n    print('RECIBO: encerrada de fora', flush=True)\n    sys.exit(3)\n"
+                          "for nome in ('SIGTERM', 'SIGBREAK'):\n    if hasattr(signal, nome):\n        signal.signal(getattr(signal, nome), avisado)\n"
+                          "print('comecou', flush=True)\ntime.sleep(60)\n", encoding="utf-8")
+        comeco = time.time()
+        try:
+            servidor_da_esteira.Servidor.executar([sys.executable, "-I", str(recibo)], Path(tmp_esteira), sem_git, 2)
+            cortado = ""
+        except servidor_da_esteira.Recusado as recusa:
+            cortado = str(recusa)
+        demorou = time.time() - comeco
+        if os.name == "nt":  # o aviso no Windows é o CTRL_BREAK, que só chega quando há console: sem ele, a folga e o taskkill encerram do mesmo jeito
+            conferir("passou do tempo: o comando é encerrado com o aviso do tempo limite (no Windows, com o CTRL_BREAK quando há console)",
+                     "tempo limite de 2 s" in cortado and demorou < 2 + servidor_da_esteira.FOLGA_PARA_O_RECIBO + 15, (cortado[-300:], demorou))
+            print("  (aviso: no Windows o recibo " + ("chegou" if "RECIBO" in cortado else "não chegou (sem console)") + ")")
+        else:
+            conferir("passou do tempo: primeiro o aviso de encerrar, e o comando ainda escreve o recibo antes de sair (a esteira diz onde parou)",
+                     "RECIBO: encerrada de fora" in cortado and "tempo limite de 2 s" in cortado and demorou < 15, (cortado[-300:], demorou))
 
     if falhas:
         print(f"PULSO DO SERVIDOR FALHOU — {len(falhas)} caso(s): " + "; ".join(falhas))

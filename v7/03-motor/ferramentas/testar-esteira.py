@@ -16,6 +16,7 @@ import importlib.util
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -424,6 +425,27 @@ def testar_mudado_sem_aval(p: Path) -> tuple[bool, str]:
     escrever(p, "esteira-comandos.txt", COMANDOS.replace("testar: sh testes/rodar.sh", "testar: true"))
     r = esteira(p, "back", "esteira-comandos.txt")
     return recusou(r, "esteira-comandos.txt (muda o `testar:`"), r[1]
+
+
+def encerrada_de_fora(p: Path) -> tuple[bool, str]:
+    """Defeito #1 (14/12): quem chamou a esteira a encerra no meio (o tempo limite do servidor). Ela deixa o recibo: RECUSOU, em que passo
+    parou, nada entrou; e o relato guarda o mesmo veredito (a conferência conta as entregas pelos relatos)."""
+    escrever(p, "src/telas/inicio.js", "BOM 7\n")
+    aprovar_amostra(p, {"src/telas/inicio.js": "BOM 7\n"})
+    head = git(p, "rev-parse", "HEAD")
+    sinal = p.parent / f"{p.name}-sinal-encerrar"
+    processo = subprocess.Popen(["sh", "esteira", "front", "src/telas/inicio.js"], cwd=p, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                                env={**AMBIENTE, "PULSO_SINAL": str(sinal)}, encoding="utf-8", errors="replace", start_new_session=True)
+    limite = time.time() + 120
+    while not sinal.exists() and time.time() < limite and processo.poll() is None:
+        time.sleep(0.1)
+    os.killpg(processo.pid, signal.SIGTERM)  # como o servidor faz ao passar do tempo
+    saida = processo.communicate(timeout=60)[0]
+    relatos = sorted((p / ".delta-11" / "esteira").glob("front-*.log"), key=lambda a: a.stat().st_mtime)
+    no_relato = relatos[-1].read_text(encoding="utf-8") if relatos else ""
+    fim = ultima(saida)
+    return (processo.returncode == 128 + signal.SIGTERM and fim.startswith("RECUSOU: a esteira foi encerrada de fora") and "rodar.sh" in fim
+            and git(p, "rev-parse", "HEAD") == head and fim in no_relato), saida + "\n--- relato ---\n" + no_relato[-600:]
 
 
 def outro_entrou_antes(p: Path) -> tuple[bool, str]:
@@ -1217,6 +1239,7 @@ CASOS = [
     ("teste apagado: o SHIELD não se autoriza; com `Aval:` na linha do Revisor, ENTROU", teste_apagado_com_aval),
     ("teste afrouxado ou marcado para pular sem aval: RECUSOU", teste_afrouxado_sem_aval),
     ("mudar o `testar:` de esteira-comandos.txt sem aval: RECUSOU", testar_mudado_sem_aval),
+    ("encerrada de fora no meio dos testes (o tempo limite de quem a chamou): RECUSOU com o passo em que parou, no relato também", encerrada_de_fora),
     ("outro entrou antes do commit: refaz a montagem e os testes e entra por cima", outro_entrou_antes),
     ("outro entrou no mesmo arquivo: RECUSOU (choque)", outro_entrou_no_mesmo_arquivo),
     ("remoto com avanço simples: traz, entra por cima e envia", remoto_avanco_simples),

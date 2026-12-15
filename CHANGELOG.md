@@ -1,5 +1,24 @@
 # CHANGELOG — Formação Δ-11
 
+## Delta-11 v7.1.14 (2026-12-15) — a esteira de produto grande não é mais cortada aos 10 minutos e, se for cortada, deixa recibo
+
+### Por que existe
+
+- Defeito #1, mandado por um projeto em uso: num produto grande, a entrega soma a conferência dos tipos, milhares de testes, a sentinela e as fotos das telas, e isso passou de 10 minutos.
+- O servidor do Delta-11 encerrava a esteira aos 600 segundos, no meio das fotos, à força e sem aviso. A esteira sumia sem dizer se a entrega tinha entrado e sem pedir a revisão.
+
+### O que mudou
+
+- **A esteira e a caixa do produto podem rodar até 1 hora**, o mesmo limite que o conector já dava. O terminal comum continua com 2 minutos de padrão e 10 de máximo.
+- **Se mesmo assim passar do tempo, a esteira deixa recibo.** O servidor primeiro avisa a esteira para encerrar. Ela escreve, na tela e no relato, "RECUSOU: a esteira foi encerrada de fora … durante <o passo em que estava>; nada desta entrega entrou". Só 20 segundos depois o servidor encerra à força o que sobrou.
+- **Se o aviso chega bem na hora do commit, a esteira termina o commit primeiro.** O commit é curto. Depois ela diz que a entrega entrou e o que ficou sem rodar.
+- **Para entregar de novo:** basta entregar. Os testes que já passaram nesta versão do código não rodam outra vez.
+
+### Como testar
+
+- Atualize o projeto: `bash ~/Documents/VSCODE/Formacao-delta-11/instalar.sh --atualizar ~/projetos/meu-produto`.
+- Abra uma conversa nova depois de atualizar, porque o servidor do Delta-11 recarrega na conversa nova.
+
 ## Delta-11 v7.1.13 (2026-12-15) — todo o visual pelas bibliotecas, as contas de teste e o aviso da cobrança do GitHub
 
 ### Por que existe

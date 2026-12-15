@@ -132,6 +132,10 @@ apagar_sobras()
 RODADA = tempfile.mkdtemp(prefix="esteira-%d-" % os.getpid(), dir=TEMPORARIO)
 RODANDO = None  # o sinal de que esta esteira roda (.delta-11/esteira/rodando/<nome>-<pid>), que o relógio do motor lê
 R = None
+PASSO = "o começo"  # o último comando que a esteira mandou rodar: o recibo de quem a encerra por fora diz onde ela parou
+NO_COMMIT = False  # o commit é curto e não para pela metade: um aviso de encerrar que chega nele espera ele acabar
+SINAL_ADIADO = None
+ENTREGUE = None  # o commit desta entrega, quando já entrou
 
 
 class Recusa(Exception):
@@ -222,7 +226,9 @@ def dizer(texto):
 
 def rodar(comando, cwd=None, env=None, entrada=None, ver=None):
     """Roda e guarda no relato o comando e a saída inteira. Devolve (código, saída)."""
-    R.escrever("$ " + (ver or " ".join(comando)))
+    global PASSO
+    PASSO = ver or " ".join(comando)
+    R.escrever("$ " + PASSO)
     try:
         feito = subprocess.run(comando, cwd=cwd or RAIZ, env=env if env is not None else SEM_GIT, input=entrada,
                                capture_output=True, text=True, encoding="utf-8", errors="replace")
@@ -1636,13 +1642,19 @@ class TravaDoCommit:
     """Duas esteiras ao mesmo tempo: uma faz o commit por vez (o `git update-ref` com o antigo segura o resto)."""
 
     def __enter__(self):
+        global NO_COMMIT
         pasta_do_git = git("rev-parse", "--git-common-dir")[1].strip()
         self.arquivo = open(os.path.join(RAIZ, pasta_do_git, "delta-11-esteira.lock"), "w", encoding="utf-8")
         SISTEMA.travar_arquivo(self.arquivo)
+        NO_COMMIT = True
 
     def __exit__(self, *erro):
+        global NO_COMMIT
+        NO_COMMIT = False
         SISTEMA.destravar_arquivo(self.arquivo)
         self.arquivo.close()
+        if SINAL_ADIADO is not None:
+            raise Encerrada(SINAL_ADIADO)
 
 
 def commitar(head, arvore, nomes, arquivos, fonte):
@@ -1663,6 +1675,8 @@ def commitar(head, arvore, nomes, arquivos, fonte):
         novo = novo.strip()
         if git("update-ref", "refs/heads/" + ramo(), novo, head)[0] != 0:
             return None
+        global ENTREGUE
+        ENTREGUE = novo
         if os.path.realpath(fonte) != RAIZ:
             for a in arquivos:
                 origem, alvo = os.path.join(fonte, a), os.path.join(RAIZ, a)
@@ -2410,6 +2424,15 @@ def principal(args):
         recusar("a esteira terminou sem dizer se entrou")
     except Pronto:
         veredito, codigo = "ENTROU", 0
+    except Encerrada as encerrada:  # quem chamou a esteira a encerrou (o tempo limite do servidor, o dono): o recibo diz onde e se entrou
+        onde = " ".join(PASSO.split())[:200]
+        if ENTREGUE:
+            veredito = ("ENTROU: commit %s; a esteira foi encerrada de fora (sinal %d) logo depois, durante `%s`: o que vinha depois do commit "
+                        "não rodou" % (ENTREGUE[:10], encerrada.numero, onde))
+        else:
+            veredito = ("RECUSOU: a esteira foi encerrada de fora (sinal %d, o tempo limite de quem a chamou) durante `%s`; nada desta entrega "
+                        "entrou. Entregue de novo: o teste que já passou nesta versão do código não roda outra vez" % (encerrada.numero, onde))
+        codigo = 128 + encerrada.numero
     except SoMostrou as mostrou:  # não começa por ENTROU nem RECUSOU: a conferência conta as entregas pelos relatos
         veredito, codigo = "MOSTROU: nada entrou; %s" % mostrou, 0
     except Recusa as recusa:
@@ -2422,8 +2445,20 @@ def principal(args):
     return codigo
 
 
+class Encerrada(BaseException):  # BaseException: nenhum `except Exception` do caminho a engole
+    def __init__(self, numero):
+        super().__init__(numero)
+        self.numero = int(numero)
+
+
 def sair_por_sinal(numero, quadro):
-    raise SystemExit(128 + numero)
+    global SINAL_ADIADO
+    if R is None:
+        raise SystemExit(128 + numero)
+    if NO_COMMIT:
+        SINAL_ADIADO = numero
+        return
+    raise Encerrada(numero)
 
 
 for _sinal in SISTEMA.sinais_de_encerramento():

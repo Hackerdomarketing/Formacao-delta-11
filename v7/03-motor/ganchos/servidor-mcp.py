@@ -44,6 +44,10 @@ MAXIMO_DA_BUSCA = 500
 ARQUIVOS_NA_BUSCA = 20000
 SAIDA_MAXIMA = 60_000  # caracteres de saída de um comando que voltam ao agente
 TEMPO_PADRAO, TEMPO_MAXIMO = 120, 600
+# A esteira e a caixa do produto somam passos (tipos, milhares de testes, a sentinela, as fotos): num produto grande a soma passou de 600 s e o
+# servidor encerrava a esteira no meio, sem recibo (defeito do Delta-11 #1, 14/12). O teto delas é o mesmo que o conector já dá (`tool_timeout_sec`).
+TEMPO_DA_ESTEIRA = 3600
+FOLGA_PARA_O_RECIBO = 20  # passado o tempo, o aviso de encerrar vem primeiro; só depois desta folga o processo é morto
 # O terminal dos agentes nunca vê as chaves das IAs que estiverem no ambiente.
 # Só as chaves de IA conhecidas saem; o resto do ambiente (inclusive as variáveis do próprio produto) fica como está.
 CHAVES_DE_IA = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "OPENAI_API_KEY", "MINIMAX_API_KEY", "MOONSHOT_API_KEY", "KIMI_API_KEY", "DEEPSEEK_API_KEY", "ZHIPU_API_KEY",
@@ -155,7 +159,7 @@ def ferramentas_do_servidor(com_carimbo: bool, no_mac: bool) -> list[dict]:
                                  "pasta": PASTA}, ["caminho", "antigo", "novo"])},
         {"name": "terminal", "description": "Roda um comando no terminal, dentro da caixa do papel: grava só no produto, nunca em .git/, .delta-11/ nem .claude/, e não lê segredos. "
                                             "A trava confere o comando como confere o Bash.", "annotations": muda,
-         "inputSchema": esquema({"comando": {"type": "string"}, "pasta": PASTA, "tempo_limite": {"type": "integer", "description": f"segundos (padrão {TEMPO_PADRAO}, no máximo {TEMPO_MAXIMO})"}}, ["comando"])},
+         "inputSchema": esquema({"comando": {"type": "string"}, "pasta": PASTA, "tempo_limite": {"type": "integer", "description": f"segundos (padrão {TEMPO_PADRAO}, no máximo {TEMPO_MAXIMO}; a esteira e a caixa do produto: até {TEMPO_DA_ESTEIRA})"}}, ["comando"])},
         {"name": "esteira", "description": "Entrega à esteira: roda `sh esteira <argumentos>` na raiz, fora da caixa. O primeiro argumento é o nome do papel; depois, os arquivos. "
                                          "O CRONOS a usa também para pedir a cópia de uma candidata: `[\"cronos\", \"--nova-copia\", \"<nome>\"]` devolve o caminho `.claude/worktrees/<nome>`.", "annotations": muda,
          "inputSchema": esquema({"argumentos": {"type": "array", "items": {"type": "string"}}, "pasta": PASTA, "tempo_limite": {"type": "integer"}}, ["argumentos"])},
@@ -449,15 +453,19 @@ class Servidor:
     # ---------- o terminal ----------
 
     def ferramenta_terminal(self, papel: str, a: dict) -> str:
-        return self.rodar(papel, texto_de(a, "comando"), self.pasta_do_pedido(a), inteiro_de(a, "tempo_limite", TEMPO_PADRAO, 1, TEMPO_MAXIMO))
+        comando = texto_de(a, "comando")
+        cru = trava.sem_marcas_de_aspas(comando)
+        if trava.CHAMA_A_ESTEIRA.search(cru) or trava.CHAMA_A_CAIXA.search(cru):  # a esteira pelo terminal tem o mesmo teto da ferramenta dela
+            return self.rodar(papel, comando, self.pasta_do_pedido(a), inteiro_de(a, "tempo_limite", TEMPO_DA_ESTEIRA, 1, TEMPO_DA_ESTEIRA))
+        return self.rodar(papel, comando, self.pasta_do_pedido(a), inteiro_de(a, "tempo_limite", TEMPO_PADRAO, 1, TEMPO_MAXIMO))
 
     def ferramenta_esteira(self, papel: str, a: dict) -> str:
         palavras = " ".join(argumento_do_terminal(x) for x in lista_de_textos(a, "argumentos"))
-        return self.rodar(papel, "sh esteira " + palavras, self.pasta_do_pedido(a), inteiro_de(a, "tempo_limite", TEMPO_MAXIMO, 1, TEMPO_MAXIMO))
+        return self.rodar(papel, "sh esteira " + palavras, self.pasta_do_pedido(a), inteiro_de(a, "tempo_limite", TEMPO_DA_ESTEIRA, 1, TEMPO_DA_ESTEIRA))
 
     def ferramenta_caixa_do_produto(self, papel: str, a: dict) -> str:
         palavras = " ".join(argumento_do_terminal(x) for x in lista_de_textos(a, "argumentos"))
-        return self.rodar(papel, trava_caixa() + " " + palavras, self.pasta_do_pedido(a), inteiro_de(a, "tempo_limite", TEMPO_MAXIMO, 1, TEMPO_MAXIMO))
+        return self.rodar(papel, trava_caixa() + " " + palavras, self.pasta_do_pedido(a), inteiro_de(a, "tempo_limite", TEMPO_DA_ESTEIRA, 1, TEMPO_DA_ESTEIRA))
 
     def ferramenta_tela_do_app(self, papel: str, a: dict) -> str:
         if self.sistema != "mac":
@@ -652,12 +660,22 @@ class Servidor:
             saida, _ = processo.communicate(timeout=tempo)
             terminou = True
         except subprocess.TimeoutExpired:
-            if no_windows:
-                subprocess.run(["taskkill", "/F", "/T", "/PID", str(processo.pid)], capture_output=True)
-            with contextlib.suppress(ProcessLookupError, PermissionError, AttributeError):
-                if not no_windows:
-                    os.killpg(processo.pid, signal.SIGKILL)
-            saida, _ = processo.communicate()
+            # Primeiro o aviso de encerrar (a esteira o recebe e escreve o recibo: em que passo parou e se a entrega entrou); só depois da
+            # folga, a morte. Antes era a morte direto, e a esteira sumia sem recibo (defeito #1, 14/12).
+            with contextlib.suppress(ProcessLookupError, PermissionError, AttributeError, OSError):
+                if no_windows:
+                    os.kill(processo.pid, signal.CTRL_BREAK_EVENT)  # o grupo de processos próprio recebe o SIGBREAK
+                else:
+                    os.killpg(processo.pid, signal.SIGTERM)
+            try:
+                saida, _ = processo.communicate(timeout=FOLGA_PARA_O_RECIBO)
+            except subprocess.TimeoutExpired:
+                if no_windows:
+                    subprocess.run(["taskkill", "/F", "/T", "/PID", str(processo.pid)], capture_output=True)
+                with contextlib.suppress(ProcessLookupError, PermissionError, AttributeError):
+                    if not no_windows:
+                        os.killpg(processo.pid, signal.SIGKILL)
+                saida, _ = processo.communicate()
             terminou = False
         texto = saida.decode("utf-8", errors="replace")
         if len(texto) > SAIDA_MAXIMA:
