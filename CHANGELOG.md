@@ -1,5 +1,30 @@
 # CHANGELOG — Formação Δ-11
 
+## Delta-11 v7.1.12 (2026-12-15) — o protótipo do produto inteiro, um PIXEL mais criativo e os modelos do Codex sempre conferidos
+
+### Por que existe
+
+- O protótipo da Camada 1 mostrava só uma parte do produto, e o dono não conseguia ajustar em rodadas até ficar do jeito dele.
+- As direções do PIXEL saíam parecidas entre si e com cara de "feito por IA".
+- No Codex, numa conversa retomada depois de atualizar o Codex, o PIXEL ficava preso no modelo antigo, calado.
+
+### O que mudou
+
+- **O protótipo mostra o produto inteiro, com rodadas de ajuste.** Em `rodadas.md`, a lista `## O que o produto faz`; toda direção tem o mesmo conteúdo, e a conferência cobra a lista.
+- **A criatividade do PIXEL:**
+  - uma lista de clichês proibidos no manual de design (o que denuncia "feito por IA"), no produto novo;
+  - um sorteio a cada direção: estilo, paleta, par de fontes e disposição tirados por programa (`caixa-do-produto.py olhar sorteio <direção>`), sem repetir entre as direções;
+  - a avaliação pelas fotos numa conversa nova do PIXEL, com quatro notas de 0 a 10; nota abaixo de `nota_min` volta ao PIXEL, até `avaliacoes_max` vezes, e aí o dono decide vendo;
+  - a conferência da Camada 1 cobra o sorteio, as fotos e as notas. No Windows, a foto e a nota só informam.
+  - Os projetos que já passaram da Camada 1 vão dever o sorteio, as fotos e as notas: o ATLAS reabre.
+- **Os modelos dos papéis do Codex, sempre conferidos.** Na conversa retomada, o motor pergunta ao Codex do computador a versão dele (`codex --version`); se ela bate com a lista de modelos da conta, os papéis recebem o modelo mais novo. Quando não dá para conferir, a abertura avisa o porquê e o que fazer, em vez de ficar calada.
+
+### Como testar
+
+- Atualize o projeto: `bash ~/Documents/VSCODE/Formacao-delta-11/instalar.sh --atualizar ~/projetos/meu-produto`.
+- Abra uma conversa nova depois de atualizar: a conversa antiga não lê os manuais novos.
+- No Codex: `codex --version` tem de dizer 0.175.0 ou mais.
+
 ## Delta-11 v7.1.11 (2026-12-13) — o Codex de volta, igual ao Claude Code, e o PIXEL obcecado pelo design em todas as telas
 
 ### Por que existe

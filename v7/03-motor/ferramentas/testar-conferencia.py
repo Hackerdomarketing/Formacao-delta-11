@@ -8,6 +8,7 @@ from __future__ import annotations
 import shutil
 import atexit
 import importlib.util
+import random
 import subprocess
 import sys
 import tempfile
@@ -172,14 +173,38 @@ def direcao(raiz: Path, nome: str) -> None:
     pasta = f".delta-11/luz/amostras/{nome}"
     escrever(raiz, f"{pasta}/package.json", '{"name": "produto"}\n')
     escrever(raiz, f"{pasta}/src/telas/Telas.tsx", TELAS_NO_CODIGO)
+    escrever(raiz, f"{pasta}/index.html", f"<head>{LINK_DO_SORTEIO}</head><div id=\"raiz\"></div>\n")
+    tirar_as_fotos(raiz, nome)
+
+
+LINK_DO_SORTEIO = '<link href="https://fonts.googleapis.com/css2?family=Fraunces&family=Manrope" rel="stylesheet">'
+
+
+def tirar_as_fotos(raiz: Path, nome: str, telas: tuple = ("inicio", "encomenda")) -> None:
+    """As fotos de cada tela da direção, como `npm run capturas` as grava, mais novas que o código dela."""
+    pasta = raiz / f".delta-11/luz/amostras/{nome}"
+    depois = max(a.stat().st_mtime for a in (pasta / "src").rglob("*") if a.is_file()) + 10
+    for tela in telas:
+        for onde in ("computador", "celular"):
+            foto = pasta / f"test-results/capturas/{tela}-{onde}.png"
+            escrever(raiz, foto.relative_to(raiz).as_posix(), "png")
+            os.utime(foto, (depois, depois))
 
 
 def direcao_solta(raiz: Path, nome: str) -> None:
     """Uma direção de um tipo sem base pronta: páginas soltas, que abrem por `inicio.html`."""
     shutil.rmtree(raiz / f".delta-11/luz/amostras/{nome}", ignore_errors=True)
     pasta = f".delta-11/luz/amostras/{nome}"
-    escrever(raiz, f"{pasta}/inicio.html", '<h1>Encomendas de hoje</h1><a href="encomenda.html">Nova encomenda</a>\n')
+    escrever(raiz, f"{pasta}/inicio.html", f'<head>{LINK_DO_SORTEIO}</head><h1>Encomendas de hoje</h1><a href="encomenda.html">Nova encomenda</a>\n')
     escrever(raiz, f"{pasta}/encomenda.html", '<h1>Bolo de cenoura</h1><p>Prazo: sexta</p><a href="inicio.html">Voltar</a>\n')
+
+
+RODADAS = ("# Rodadas\n\n- Pergunta: qual jeito a confeiteira entende sem ajuda?\n\n## O que o produto faz\n\n"
+           "- Cadastrar uma encomenda (coração)\n- Ver as encomendas da semana\n- Marcar uma encomenda como entregue\n\n## Notas\n\n"
+           + "".join(f"- {d}: design 8, originalidade 8, acabamento 8, funcionamento 9 — a hierarquia segura a tela\n" for d in ("clara", "escura", "colorida")))
+SORTEIO = ("# Sorteio das direções\n\n"
+           + "".join(f"- {d}: estilo editorial de revista · paleta terracota (#B5532E, #F2C14E, #FBF6EE, #2B2118) · fontes Fraunces + Manrope · "
+                     "disposição lista em cartões\n" for d in ("clara", "escura", "colorida")))
 
 
 def produto_com_tela(base: Path, nome: str) -> Path:
@@ -199,6 +224,8 @@ def produto_com_tela(base: Path, nome: str) -> Path:
     escrever(raiz, ".delta-11/luz.md", LUZ_COM_A_CARA)
     escrever(raiz, ".delta-11/luz/amostras/package.json", '{"name": "amostras"}\n')
     escrever(raiz, ".delta-11/luz/amostras/node_modules/react/package.json", '{"name": "react"}\n')
+    escrever(raiz, ".delta-11/luz/amostras/rodadas.md", RODADAS)
+    escrever(raiz, ".delta-11/luz/amostras/sorteio.md", SORTEIO)
     for nome_da_direcao in ("clara", "escura", "colorida"):
         direcao(raiz, nome_da_direcao)
     escrever(raiz, ".delta-11/experiencia/tarefas.md", "# Tarefas\n\n- Cadastrar uma encomenda: de `inicio` até `encomenda`, no máximo 2 cliques.\n")
@@ -296,12 +323,24 @@ def casos_da_experiencia(base: Path) -> list[tuple[str, bool, str]]:
          "camada-1", "FALTA: na direção clara, links que levam a tela que não existe: encomenda.html → pagar.html.")
     caso("direção de páginas soltas sem `inicio.html`: FALTA", lambda r: (direcao_solta(r, "clara"), (r / ".delta-11/luz/amostras/clara/inicio.html").unlink()),
          "camada-1", "FALTA: a direção clara sem `inicio.html`")
-    caso("direção sem ficha nem palavras do exemplo: OK (a Luz é livre; só o resultado é conferido)", lambda r: escrever(r,
-         ".delta-11/luz/amostras/escura/src/telas/Telas.tsx", 'export const Painel = () => <main data-tela="painel">Painel</main>;\n'), "camada-1",
+    caso("direção sem ficha nem palavras do exemplo: OK (a Luz é livre; só o resultado é conferido)", lambda r: (escrever(r,
+         ".delta-11/luz/amostras/escura/src/telas/Telas.tsx", 'export const Painel = () => <main data-tela="painel">Painel</main>;\n'),
+         tirar_as_fotos(r, "escura", ("painel",))), "camada-1",
          "OK: 3 direção(ões) prontas", True)
+    caso("rodadas.md sem a lista do que o produto faz: FALTA (o pedido ao PIXEL fica livre para encolher)", lambda r: escrever(r,
+         ".delta-11/luz/amostras/rodadas.md", "# Rodadas\n\n- Pergunta: qual jeito?\n"), "camada-1",
+         "FALTA: `.delta-11/luz/amostras/rodadas.md` sem a seção `## O que o produto faz`")
+    caso("lista do que o produto faz sem a linha do coração: FALTA", lambda r: escrever(r, ".delta-11/luz/amostras/rodadas.md",
+         RODADAS.replace(" (coração)", "")), "camada-1", "nenhuma linha marcada `(coração)`")
+    caso("lista do que o produto faz vazia: FALTA", lambda r: escrever(r, ".delta-11/luz/amostras/rodadas.md",
+         "# Rodadas\n\n## O que o produto faz\n\n(a escrever)\n"), "camada-1", "a seção `## O que o produto faz` de `rodadas.md` está vazia")
     caso("só duas direções: FALTA, o mínimo é três", lambda r: shutil.rmtree(r / ".delta-11/luz/amostras/colorida"),
          "camada-1", "FALTA: 2 direção(ões) na amostra; o dono escolhe entre pelo menos 3")
-    caso("a mistura ou mais opções que o dono pede, numa pasta nova: OK", lambda r: direcao(r, "mistura"), "camada-1",
+    def mistura(r: Path) -> None:  # a mistura que o dono pede não se sorteia: o ATLAS escreve o pedido no lugar; a avaliação vale igual
+        direcao(r, "mistura")
+        escrever(r, ".delta-11/luz/amostras/sorteio.md", SORTEIO + "- mistura: pedida pelo dono — as cores da clara na disposição da escura\n")
+        escrever(r, ".delta-11/luz/amostras/rodadas.md", RODADAS + "- mistura: design 8, originalidade 7, acabamento 8, funcionamento 9 — junta bem as duas\n")
+    caso("a mistura ou mais opções que o dono pede, numa pasta nova (a mistura com o pedido do dono no lugar do sorteio): OK", mistura, "camada-1",
          "OK: 4 direção(ões) prontas", True)
     caso("tarefa acima do máximo de cliques: ACHADO (informa)", lambda r: escrever(r, ".delta-11/esteira/capturas/cliques-1.json",
          json.dumps({"tarefa": "Cadastrar uma encomenda", "cliques": 3})), "camada-3", "INFORMA: ACHADO — a tarefa \"Cadastrar uma encomenda\" levou 3 cliques")
@@ -411,7 +450,7 @@ def casos_da_experiencia(base: Path) -> list[tuple[str, bool, str]]:
         def mudar(r: Path) -> None:
             pasta = f".delta-11/luz/amostras/{nome}"
             shutil.rmtree(r / pasta, ignore_errors=True)
-            escrever(r, f"{pasta}/inicio.html", f'<head>{cabeca}<link rel="stylesheet" href="estilo/tela.css"></head><h1>Encomendas</h1>'
+            escrever(r, f"{pasta}/inicio.html", f'<head>{cabeca}{LINK_DO_SORTEIO}<link rel="stylesheet" href="estilo/tela.css"></head><h1>Encomendas</h1>'
                                                  '<a href="encomenda.html">Nova</a>\n')
             escrever(r, f"{pasta}/encomenda.html", '<link rel="stylesheet" href="estilo/tela.css"><h1>Bolo</h1><a href="inicio.html">Voltar</a>\n')
             escrever(r, f"{pasta}/estilo/tela.css", css)
@@ -455,6 +494,42 @@ def casos_da_experiencia(base: Path) -> list[tuple[str, bool, str]]:
          lambda r: (escrever(r, "index.html", '<link rel="stylesheet" href="src/tela.css"><div id="raiz"></div>\n'),
                     escrever(r, "src/tela.css", "body { font-family: 'Fraunces', serif; }\n")), "camada-2",
          "FALTA: o produto pede fontes que não carrega (o navegador põe outra no lugar e a cara quebra): Fraunces.")
+    # 13/12 — a criatividade do PIXEL: o sorteio de cada direção, as fotos e a nota da avaliação de outra conversa.
+    escura = ".delta-11/luz/amostras/escura"
+    def sem_a_linha(r: Path) -> None:
+        escrever(r, ".delta-11/luz/amostras/sorteio.md", SORTEIO.replace("- escura:", "- outra:"))
+    def notas_da_escura(*linhas: str):
+        return lambda r: escrever(r, ".delta-11/luz/amostras/rodadas.md", RODADAS.replace(
+            "- escura: design 8, originalidade 8, acabamento 8, funcionamento 9 — a hierarquia segura a tela\n", "".join(l + "\n" for l in linhas)))
+    def codigo_depois_das_fotos(r: Path) -> None:
+        tela = r / escura / "src/telas/Telas.tsx"
+        depois = (r / escura / "test-results/capturas/inicio-celular.png").stat().st_mtime + 60
+        os.utime(tela, (depois, depois))
+    caso("13/12 direção sem a linha dela no sorteio: FALTA", sem_a_linha, "camada-1", "FALTA: a direção escura sem a linha dela em `.delta-11/luz/amostras/sorteio.md`")
+    caso("13/12 direção que não carrega as fontes que o sorteio deu: FALTA, com o nome de cada uma",
+         lambda r: escrever(r, f"{escura}/index.html", '<div id="raiz"></div>\n'), "camada-1",
+         "FALTA: a direção escura não carrega as fontes que o sorteio deu a ela: Fraunces, Manrope.")
+    caso(f"13/12 direção sem uma das fotos: {foto}", lambda r: (r / escura / "test-results/capturas/inicio-celular.png").unlink(), "camada-1",
+         f"{foto}: a direção escura sem as fotos inicio-celular.png")
+    caso(f"13/12 fotos de antes da última mudança no código da direção: {foto}", codigo_depois_das_fotos, "camada-1",
+         f"{foto}: as fotos da direção escura são de antes da última mudança no código dela")
+    caso(f"13/12 direção sem nota na seção `## Notas`: {foto}", notas_da_escura(), "camada-1", f"{foto}: a direção escura sem nota na seção `## Notas`")
+    caso("13/12 nota abaixo de `nota_min` com avaliações por fazer: FALTA, volta ao PIXEL",
+         notas_da_escura("- escura: design 5, originalidade 8, acabamento 7, funcionamento 8 — cara de modelo pronto"), "camada-1",
+         "FALTA: a direção escura tirou design 5 e originalidade 8, abaixo de 7 (`nota_min`)")
+    caso("13/12 nota baixa na terceira avaliação (`avaliacoes_max`): só INFORMA, o dono decide vendo",
+         notas_da_escura(*["- escura: design 6, originalidade 5, acabamento 7, funcionamento 8 — ainda genérica"] * 3), "camada-1",
+         "INFORMA: a direção escura ficou com design 6 e originalidade 5 depois de 3 avaliações", True)
+    caso("13/12 nota baixa e depois, refeita, acima do mínimo: vale a última, sem FALTA",
+         notas_da_escura("- escura: design 5, originalidade 5, acabamento 7, funcionamento 8 — genérica",
+                         "- escura: design 8, originalidade 9, acabamento 8, funcionamento 8 — agora tem opinião"), "camada-1",
+         "OK: 3 direção(ões) prontas para o dono abrir", True)
+    def cara_trazida_sem_sorteio(r: Path) -> None:
+        (r / ".delta-11/luz/amostras/sorteio.md").unlink()
+        escrever(r, ".delta-11/luz/amostras/rodadas.md", RODADAS.split("## Notas")[0])
+        com_a_cara_do_dono("Cara trazida pelo dono: referencias/marca/", arquivos=(("referencias/marca/logo.png", "png"),))(r)
+    caso("13/12 a cara trazida pelo dono não se sorteia nem se avalia: sem sorteio e sem notas, sem FALTA", cara_trazida_sem_sorteio, "camada-1",
+         "INFORMA: uma direção basta", True)
     conferencia = carregar_a_conferencia()
     def devendo(nome: str, mudar, esperado) -> None:
         raiz = produto_com_tela(base, f"devendo-{len(resultados):02d}")
@@ -472,6 +547,45 @@ def casos_da_experiencia(base: Path) -> list[tuple[str, bool, str]]:
             lambda a: [n for n, _ in a] == [2] and "nunca foi feita" in a[0][1][0])
     devendo("reaberta e certa de novo, a Camada 1 não deve: vale a última reabertura",
             lambda r: escrever(r, ".delta-11/quadro/camada-1-r1/quadro.md", "# Quadro\n\nSituação: selado\n"), lambda a: a == [])
+    return resultados
+
+
+def casos_do_sorteio(base: Path) -> list[tuple[str, bool, str]]:
+    """O programa do sorteio (13/12): grava uma linha por direção, não sorteia duas vezes a mesma, não repete o que já saiu,
+    recusa nome estranho e a cara trazida pelo dono, e no produto que já existe sorteia só a disposição."""
+    especificacao = importlib.util.spec_from_file_location("sorteio_do_pulso", MOTOR / "ganchos" / "sorteio.py")
+    sorteio = importlib.util.module_from_spec(especificacao)
+    especificacao.loader.exec_module(sorteio)
+    conferencia = carregar_a_conferencia()
+    resultados = []
+    raiz = base / "sorteio-novo"
+    escrever(raiz, ".delta-11/luz.md", LUZ_COM_A_CARA)
+    primeira, segunda = sorteio.sortear(raiz, "editorial-a", random.Random(1)), sorteio.sortear(raiz, "suico-b", random.Random(1))
+    lidas = conferencia.ler_o_sorteio(raiz)
+    partes = conferencia.partes_do_sorteio(lidas.get("editorial-a", ""))
+    resultados.append(("sorteio: grava a linha da direção com estilo, paleta, fontes e disposição, que a conferência lê",
+                       primeira[0] == 0 and set(lidas) == {"editorial-a", "suico-b"} and all(partes.get(k) for k in ("estilo", "paleta", "titulo", "texto", "disposição")),
+                       repr((primeira, lidas))))
+    outra = conferencia.partes_do_sorteio(lidas.get("suico-b", ""))
+    resultados.append(("sorteio: a segunda direção não repete o que saiu para a primeira (com a mesma sorte)",
+                       all(partes.get(k) != outra.get(k) for k in ("estilo", "paleta", "fontes", "disposição")), repr(lidas)))
+    de_novo = sorteio.sortear(raiz, "editorial-a")
+    resultados.append(("sorteio: a direção já sorteada recebe a mesma linha, sem sortear de novo",
+                       de_novo[0] == 0 and "já sorteada" in de_novo[1] and conferencia.ler_o_sorteio(raiz) == lidas, repr(de_novo)))
+    estranho = sorteio.sortear(raiz, "Ruim!")
+    resultados.append(("sorteio: nome de direção estranho é recusado (saída 2), sem gravar", estranho[0] == 2 and conferencia.ler_o_sorteio(raiz) == lidas, repr(estranho)))
+    trazida = base / "sorteio-trazida"
+    escrever(trazida, "referencias/marca/logo.png", "png")
+    escrever(trazida, ".delta-11/luz.md", LUZ_COM_A_CARA + 'Cara trazida pelo dono: referencias/marca/\nConfirmada pelo dono: "ficou do jeito que eu queria"\n')
+    recusa = sorteio.sortear(trazida, "clara")
+    resultados.append(("sorteio: com a cara trazida pelo dono, não há sorteio (saída 1)",
+                       recusa[0] == 1 and not (trazida / ".delta-11/luz/amostras/sorteio.md").exists(), repr(recusa)))
+    existente = base / "sorteio-existente"
+    escrever(existente, ".delta-11/luz.md", LUZ_COM_A_CARA)
+    escrever(existente, "index.html", "<h1>Encomendas</h1>\n")
+    so_disposicao = sorteio.sortear(existente, "clara", random.Random(2))
+    resultados.append(("sorteio: no produto que já existe, sorteia só a disposição (a cara é a dele)",
+                       so_disposicao[0] == 0 and "produto que já existe" in so_disposicao[1] and "fontes" not in so_disposicao[1], repr(so_disposicao)))
     return resultados
 
 
@@ -595,14 +709,14 @@ def main() -> int:
 
     with tempfile.TemporaryDirectory() as pasta_dos_casos_novos:
         base = Path(pasta_dos_casos_novos).resolve()
-        for nome, certo, saida in casos_da_conferencia(base) + casos_da_experiencia(base) + casos_da_contagem_de_devolucoes(base) + casos_do_recorte(base):
+        for nome, certo, saida in casos_da_conferencia(base) + casos_da_experiencia(base) + casos_do_sorteio(base) + casos_da_contagem_de_devolucoes(base) + casos_do_recorte(base):
             conferir(nome, certo, " | ".join(saida.strip().splitlines()[-8:]))
 
     if erros:
         print(f"PULSO DA CONFERÊNCIA FALHOU — {len(erros)}: " + "; ".join(erros))
         return 1
     print("PULSO DA CONFERÊNCIA OK — o programa vê o tamanho das regras, os territórios, a esteira da camada, o teste vermelho recusado, "
-          "o que ficou fora da esteira, o quadro parado, o rascunho e a comparação do estado, o PESOU MAIS, os tamanhos, o \"sem depois\", a Experiência de um produto com tela (as direções da Camada 1, as tarefas e o fluxo, as telas marcadas no código, o telas.json, as fotos da última versão, os cliques, a regra nova valendo inteira e as camadas que já passaram conferidas pelas regras de agora) e o recorte do fruto das 7 camadas.")
+          "o que ficou fora da esteira, o quadro parado, o rascunho e a comparação do estado, o PESOU MAIS, os tamanhos, o \"sem depois\", a Experiência de um produto com tela (as direções da Camada 1, as tarefas e o fluxo, as telas marcadas no código, o telas.json, as fotos da última versão, os cliques, o sorteio de cada direção, as fotos e as notas da avaliação, a regra nova valendo inteira e as camadas que já passaram conferidas pelas regras de agora) e o recorte do fruto das 7 camadas.")
     return 0
 
 

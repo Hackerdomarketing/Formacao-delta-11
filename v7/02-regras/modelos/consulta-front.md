@@ -1,6 +1,6 @@
 # Base de consulta — Estrutura da tela
 
-As telas aprovadas já estão no código, vindas da direção escolhida: mantenha-as como estão e troque os dados de mentira (`dados-de-exemplo.ts`) pelo que é de verdade; tela nova vem da amostra. A peça que se repete vem das peças comuns da base, não de uma nova.
+As telas aprovadas já estão no código, vindas da direção escolhida: mantenha-as como estão e troque os dados de mentira (`dados-de-exemplo.ts`) pelo que é de verdade: na Camada 3 os do coração, na 5 os do resto; até lá, o que ainda é de mentira fica escondido de quem usa (só aparece com `VITE_DADOS_DE_EXEMPLO`). Tela nova vem da amostra. A peça que se repete vem das peças comuns da base, não de uma nova.
 
 ## Onde guardar o estado
 

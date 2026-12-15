@@ -2,7 +2,7 @@
 Consultada pelo PIXEL antes de desenhar uma direção ou uma tela nova e antes de dá-la por pronta. A tela principal é a vitrine; o produto é julgado nas outras: a lista vazia, a configuração, o perfil, o erro, a sessão que venceu. Cada uma recebe o mesmo cuidado da principal, com a mesma cara, a mesma grade e o mesmo acabamento. O visual de cada estado está em `design-fluxos-e-conversao.md`; aqui está o que não pode faltar.
 
 ## 1. O mapa das telas, antes de desenhar
-Parta das tarefas da prova de uso (ou de `tarefas.md`). Para cada tarefa, liste toda tela por onde ela passa, da entrada à saída, e não só a do meio: a lista, o detalhe, a edição, a confirmação, o sucesso, a configuração, o perfil, a tela de entrar, a de "não encontrada" e a de "sem acesso". Depois confira o mapa contra o objetivo do produto: a tarefa que precisa de uma tela que não existe ganha a tela; a tela que não serve a nenhuma tarefa sai.
+Parta de cada função listada em `rodadas.md` (ou de cada tarefa de `tarefas.md`). Para cada tarefa, liste toda tela por onde ela passa, da entrada à saída, e não só a do meio: a lista, o detalhe, a edição, a confirmação, o sucesso, a configuração, o perfil, a tela de entrar, a de "não encontrada" e a de "sem acesso". Depois confira o mapa contra o objetivo do produto: a tarefa que precisa de uma tela que não existe ganha a tela; a tela que não serve a nenhuma tarefa sai.
 
 Para cada ação (botão, envio, exclusão, pagamento), escreva a árvore antes de desenhar:
 ```

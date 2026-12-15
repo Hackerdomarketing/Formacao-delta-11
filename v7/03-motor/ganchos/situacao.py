@@ -152,10 +152,12 @@ def main() -> None:
         # O modelo de cada papel pela lista de hoje da conta (13/12): a lista do Codex muda e um nome gravado na instalação pode ser recusado.
         try:
             import carimbo
-            ajustados = motor.tradutor_de("codex").ajustar_modelos_dos_papeis(raiz, carimbo.casa(), pedido.get("conversa", ""), pedido.get("sessao", ""))
+            ajustados, aviso = motor.tradutor_de("codex").ajustar_modelos_dos_papeis(raiz, carimbo.casa(), pedido.get("conversa", ""), pedido.get("sessao", ""),
+                                                                                    retomada=origem == "resume")
         except Exception as erro:
-            ajustados = []
-            linhas.append(f"- Não consegui conferir os modelos dos papéis do Codex contra a lista de hoje da conta: {erro}")
+            ajustados, aviso = [], f"{erro}"
+        if aviso:  # 14/12: nunca calado; o ATLAS conta ao dono e não troca o modelo à mão
+            linhas.append(f"- Não conferi os modelos dos papéis do Codex contra a lista de hoje da conta: {aviso}")
         if ajustados:
             linhas.append("- Os modelos dos papéis do Codex foram ajustados à lista de hoje da conta (o melhor de cada família): " + "; ".join(ajustados) + ".")
         herdados = []

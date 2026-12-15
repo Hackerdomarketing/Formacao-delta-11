@@ -603,6 +603,102 @@ def conferir_a_cara_do_produto(raiz: Path, direcao: Path, nivel: str) -> list[st
     return saida
 
 
+def conferir_o_que_o_produto_faz(pasta: Path, nivel: str) -> list[str]:
+    """O conteúdo das amostras (13/12): toda direção mostra o produto inteiro, com o mesmo conteúdo, e muda só a cara e a
+    disposição. O que é "o produto inteiro" está escrito em `rodadas.md`, na seção `## O que o produto faz`: uma linha por coisa
+    que a pessoa faz, e a da prova de uso marcada `(coração)`. Sem a lista, o pedido ao PIXEL fica livre para encolher."""
+    rodadas = pasta / "rodadas.md"
+    texto = rodadas.read_text(encoding="utf-8", errors="replace") if rodadas.is_file() else ""
+    secao = re.search(r"^##\s+O que o produto faz\s*$(.*?)(?=^#|\Z)", texto, re.M | re.S | re.I)
+    if not secao:
+        return [dizer_regra_nova(nivel, "`.delta-11/luz/amostras/rodadas.md` sem a seção `## O que o produto faz` (uma linha por "
+                                 "coisa que a pessoa faz no produto): toda direção mostra o produto inteiro, e é essa lista que diz o que é.")]
+    linhas = [l for l in secao.group(1).splitlines() if re.match(r"\s*[-*]\s+\S", l)]
+    if not linhas:
+        return [dizer_regra_nova(nivel, "a seção `## O que o produto faz` de `rodadas.md` está vazia: uma linha por coisa que a pessoa faz no produto.")]
+    if not any("(coração)" in l.lower() for l in linhas):
+        return [dizer_regra_nova(nivel, "na seção `## O que o produto faz` de `rodadas.md`, nenhuma linha marcada `(coração)` (a da prova de uso).")]
+    return []
+
+
+def ler_o_sorteio(raiz: Path) -> dict[str, str]:
+    """O sorteio de cada direção (13/12), em `.delta-11/luz/amostras/sorteio.md`: {direção: o que saiu para ela}. Quem grava é o
+    programa `sorteio` da caixa do produto; o sorteio e a conferência leem pela mesma função."""
+    arquivo = raiz / ".delta-11" / "luz" / "amostras" / "sorteio.md"
+    texto = arquivo.read_text(encoding="utf-8", errors="replace") if arquivo.is_file() else ""
+    return {m.group(1): m.group(2).strip() for m in re.finditer(r"^\s*[-*]\s+([a-z0-9][a-z0-9-]*):\s*(.+)$", texto, re.M)}
+
+
+def partes_do_sorteio(sorteado: str) -> dict[str, str]:
+    """As partes de uma linha do sorteio: estilo, paleta (o nome), fontes (`Título + Texto`, e cada uma em `titulo` e `texto`) e disposição."""
+    partes = {}
+    for pedaco in sorteado.split(" · "):
+        chave, _, valor = pedaco.strip().partition(" ")
+        if chave in ("estilo", "paleta", "fontes", "disposição"):
+            partes[chave] = re.sub(r"\s*\(.*\)\s*$", "", valor).strip()
+    if " + " in partes.get("fontes", ""):
+        partes["titulo"], partes["texto"] = (f.strip() for f in partes["fontes"].split(" + ", 1))
+    return partes
+
+
+def ler_as_notas(pasta: Path) -> dict[str, list[tuple[int, int]]]:
+    """As avaliações de cada direção em `rodadas.md`, seção `## Notas` (13/12): uma linha por avaliação,
+    `- <direção>: design N, originalidade N, acabamento N, funcionamento N — o que pesou`. {direção: [(design, originalidade), ...]} em ordem."""
+    rodadas = pasta / "rodadas.md"
+    texto = rodadas.read_text(encoding="utf-8", errors="replace") if rodadas.is_file() else ""
+    secao = re.search(r"^##\s+Notas\s*$(.*?)(?=^#|\Z)", texto, re.M | re.S | re.I)
+    notas: dict[str, list[tuple[int, int]]] = {}
+    for linha in secao.group(1).splitlines() if secao else []:
+        m = re.match(r"\s*[-*]\s+([a-z0-9][a-z0-9-]*):.*?design\s+(\d+).*?originalidade\s+(\d+)", linha, re.I)
+        if m:
+            notas.setdefault(m.group(1), []).append((int(m.group(2)), int(m.group(3))))
+    return notas
+
+
+def conferir_o_sorteio_as_fotos_e_as_notas(raiz: Path, direcao: Path, nivel: str, sorteio: dict, notas: dict, produto_novo: bool) -> list[str]:
+    """A criatividade de cada direção (13/12): ela nasce do sorteio dela (no produto novo, com as fontes sorteadas carregadas),
+    tem as fotos de cada tela, tiradas depois da última mudança, e passou pela avaliação de outra conversa do PIXEL olhando as
+    fotos, com design e originalidade de pelo menos `nota_min`; até `avaliacoes_max` avaliações, a nota baixa volta ao PIXEL."""
+    def dizer(texto: str) -> str:  # no Windows, o navegador das fotos ainda não tem prova: a foto, e a nota que depende dela, só informam
+        return f"INFORMA: {texto} (no Windows a foto ainda só informa: o navegador das fotos não tem prova lá)" if os.name == "nt" else dizer_regra_nova(nivel, texto)
+    nome, saida = direcao.name, []
+    if nome not in sorteio:
+        saida.append(dizer_regra_nova(nivel, f"a direção {nome} sem a linha dela em `.delta-11/luz/amostras/sorteio.md`: antes de desenhar, o ATLAS tira o "
+                                             f"sorteio (`caixa-do-produto.py olhar sorteio {nome}`) e o PIXEL parte dele."))
+    elif produto_novo:
+        partes = partes_do_sorteio(sorteio[nome])
+        carregadas = fontes_carregadas(direcao, tela_carregada(direcao, entradas_da_tela(direcao))[0])
+        soltas = [partes[k] for k in ("titulo", "texto") if partes.get(k) and _nome_da_fonte(partes[k]) not in carregadas]
+        if soltas:
+            saida.append(dizer_regra_nova(nivel, f"a direção {nome} não carrega as fontes que o sorteio deu a ela: {', '.join(soltas)}."))
+    if (direcao / "package.json").is_file():
+        fotos = direcao / "test-results" / "capturas"
+        telas = sorted(telas_marcadas(direcao / "src"))
+        sem_foto = [f"{t}-{onde}.png" for t in telas for onde in ("computador", "celular") if not (fotos / f"{t}-{onde}.png").is_file()]
+        codigo = [a.stat().st_mtime for a in (direcao / "src").rglob("*") if a.is_file()] if (direcao / "src").is_dir() else []
+        tiradas = [(fotos / f"{t}-{onde}.png").stat().st_mtime for t in telas for onde in ("computador", "celular") if (fotos / f"{t}-{onde}.png").is_file()]
+        if sem_foto:
+            saida.append(dizer(f"a direção {nome} sem as fotos {', '.join(sem_foto[:6])} em `test-results/capturas/` (o ATLAS roda "
+                               "`npm run capturas` na pasta da direção, com `tests/telas.json` que o PIXEL escreveu)."))
+        elif codigo and tiradas and min(tiradas) < max(codigo):
+            saida.append(dizer(f"as fotos da direção {nome} são de antes da última mudança no código dela: tire de novo (`npm run capturas`) e avalie de novo."))
+    valores = ler_os_valores(raiz).get("valores", {})
+    minima, teto = valores.get("nota_min", [7])[0], valores.get("avaliacoes_max", [3])[0]
+    avaliacoes = notas.get(nome, [])
+    if not avaliacoes:
+        saida.append(dizer(f"a direção {nome} sem nota na seção `## Notas` de `rodadas.md`: uma conversa nova do PIXEL a avalia olhando as fotos "
+                           "(design, originalidade, acabamento e funcionamento, de 0 a 10)."))
+    elif min(avaliacoes[-1]) < minima:
+        design, originalidade = avaliacoes[-1]
+        if len(avaliacoes) < teto:
+            saida.append(dizer_regra_nova(nivel, f"a direção {nome} tirou design {design} e originalidade {originalidade}, abaixo de {minima} (`nota_min`): "
+                                                 "volta ao PIXEL que a fez, com o que a avaliação apontou, e passa por nova avaliação."))
+        else:
+            saida.append(f"INFORMA: a direção {nome} ficou com design {design} e originalidade {originalidade} depois de {len(avaliacoes)} avaliações "
+                         f"(`avaliacoes_max`): o dono decide vendo.")
+    return saida
+
+
 def conferir_as_direcoes(raiz: Path, nivel: str, texto_da_luz: str = "") -> list[str]:
     """A Camada 1 com tela, só pelo resultado (decisões de 30/11: a Luz é livre, como o Claude Design, e a direção aprovada
     é o começo do produto, sem ser refeita): cada direção em `.delta-11/luz/amostras/<direção>/` é uma cópia da base pronta, com
@@ -615,9 +711,13 @@ def conferir_as_direcoes(raiz: Path, nivel: str, texto_da_luz: str = "") -> list
     saida = []
     minimo = ler_os_valores(raiz).get("valores", {}).get("direcoes_min", [3])[0]
     produto_que_ja_existe = bool(entradas_da_tela(raiz))  # antes da direção entrar, só o produto que já existe tem tela na raiz
+    trazida = cara_trazida_pelo_dono(raiz, texto_da_luz)
+    sorteio, notas = ler_o_sorteio(raiz), ler_as_notas(pasta)
     for direcao in direcoes:
         nome = direcao.name
         saida.extend(conferir_as_fontes(direcao, nivel, f"a direção {nome}"))
+        if not trazida:  # a cara trazida pelo dono não se sorteia nem se avalia: ele a confirmou na Luz
+            saida.extend(conferir_o_sorteio_as_fotos_e_as_notas(raiz, direcao, nivel, sorteio, notas, not produto_que_ja_existe))
         if produto_que_ja_existe:
             saida.extend(conferir_a_cara_do_produto(raiz, direcao, nivel))
         if (direcao / "package.json").is_file():
@@ -643,14 +743,16 @@ def conferir_as_direcoes(raiz: Path, nivel: str, texto_da_luz: str = "") -> list
         fora = sorted(set(paginas) - vistas)
         if fora:
             saida.append(dizer_regra_nova(nivel, f"na direção {nome}, telas que nenhum link alcança a partir de `inicio.html`: {', '.join(fora)}."))
-    trazida = cara_trazida_pelo_dono(raiz, texto_da_luz)
+    if direcoes:
+        saida.extend(conferir_o_que_o_produto_faz(pasta, nivel))
     if trazida and direcoes:
         minimo = 1  # a cara que o dono trouxe, montada e confirmada por ele; sem ela, vale o mínimo de sempre
         saida.append(f"INFORMA: uma direção basta: a cara trazida pelo dono ({trazida}), montada e confirmada por ele na Luz.")
     if len(direcoes) < minimo:  # nenhuma também falta (05/12: um projeto atualizado chegou à Camada 4 sem nenhum protótipo)
         saida.append(dizer_regra_nova(nivel, f"{len(direcoes)} direção(ões) na amostra; o dono escolhe entre pelo menos {minimo} protótipos (`direcoes_min`)."))
     if direcoes and not [s for s in saida if not s.startswith("INFORMA")]:
-        saida.append(f"OK: {len(direcoes)} direção(ões) prontas para o dono abrir, cada uma com as telas marcadas ou abrindo por `inicio.html`.")
+        saida.append(f"OK: {len(direcoes)} direção(ões) prontas para o dono abrir, cada uma com as telas marcadas ou abrindo por `inicio.html`, e a lista do que o produto faz"
+                     + ("." if trazida else ", cada uma com o sorteio dela, as fotos e a nota da avaliação."))
     return saida
 
 

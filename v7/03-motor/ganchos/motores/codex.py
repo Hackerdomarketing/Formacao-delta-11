@@ -33,6 +33,8 @@ import importlib.util
 import json
 import os
 import re
+import shutil
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -633,6 +635,27 @@ def versao_da_conversa(conversa: str, sessao: str = "") -> str | None:
     return versao if isinstance(versao, str) and versao else None
 
 
+def versao_do_codex_instalado() -> str:
+    """A versão do Codex que o terminal deste computador abre (`codex --version`, como o instalador); "" quando não dá para saber."""
+    onde = shutil.which("codex")
+    if not onde:
+        return ""
+    try:
+        feito = subprocess.run([onde, "--version"], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    return _so_numeros((re.search(r"\d+\.\d+\.\d+\S*", feito.stdout + feito.stderr) or [""])[0])
+
+
+def versao_da_lista(catalogo: Path) -> str:
+    """A versão do Codex que baixou a lista de modelos; "" quando não dá para ler."""
+    try:
+        dados = json.loads(catalogo.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return ""
+    return _so_numeros(dados.get("client_version")) if isinstance(dados, dict) else ""
+
+
 def modelos_recusados(raiz_do_produto: Path, casa: Path, versao: str) -> frozenset[str]:
     """Os modelos que a conta recusou a um agente desta pasta nos últimos dias, na mesma versão do Codex (uma versão nova pode aceitar).
     Lê só os registros das conversas do Codex dos últimos `DIAS_DAS_RECUSAS` dias cuja pasta é esta; não copia nada deles."""
@@ -653,17 +676,32 @@ def modelos_recusados(raiz_do_produto: Path, casa: Path, versao: str) -> frozens
     return frozenset(recusados)
 
 
-def ajustar_modelos_dos_papeis(raiz_do_produto: Path, casa: Path, conversa: str = "", sessao: str = "") -> list[str]:
+def ajustar_modelos_dos_papeis(raiz_do_produto: Path, casa: Path, conversa: str = "", sessao: str = "", retomada: bool = False) -> tuple[list[str], str]:
     """Na abertura da conversa: cada papel do Delta-11 em `.codex/agents/` recebe o melhor modelo de hoje da família dele. A impressão digital
     acompanha só os arquivos que o motor trocou e que estavam como ela os conhecia (um arquivo mudado fora da trava não é lavado aqui: o aviso dela
-    continua). Devolve as frases do que mudou ("cronos: gpt-6.3-astra → gpt-6.2-astra")."""
-    versao = versao_da_conversa(conversa, sessao)
-    if versao is None:
-        return []  # sem saber qual Codex roda a conversa, não há como saber se a lista é dele
-    modelos = modelos_do_catalogo(catalogo_do_codex(casa), versao, modelos_recusados(raiz_do_produto, casa, versao))
+    continua). Devolve as frases do que mudou ("cronos: gpt-6.3-astra → gpt-6.2-astra") e, quando não pôde conferir, o aviso do porquê
+    e do que fazer (14/12: nunca calado; antes, o ATLAS tentava trocar à mão e dizia que "não confirmou a troca").
+    A conversa retomada (14/12): a versão no registro dela é a do dia em que ela nasceu, e o Codex atualizado depois não a regrava; aí uma
+    segunda testemunha, o `codex --version` do computador, vale quando bate com a versão da lista. Na conversa nova, a primeira linha basta e
+    a lista de outra versão continua recusada (o erro de 13/12: a lista baixada pelo Codex do aplicativo do ChatGPT)."""
     pasta = raiz_do_produto / ".codex" / "agents"
-    if modelos is None or not pasta.is_dir():
-        return []
+    if not pasta.is_dir():
+        return [], ""
+    conserto = "os papéis ficam com o modelo de antes; para receberem o mais novo de cada família, abra uma conversa nova do Codex (não retome esta)."
+    versao, catalogo = versao_da_conversa(conversa, sessao), catalogo_do_codex(casa)
+    if versao is None:
+        return [], "não consegui saber qual versão do Codex roda esta conversa: " + conserto
+    da_lista = versao_da_lista(catalogo)
+    if da_lista and da_lista != _so_numeros(versao):
+        instalado = versao_do_codex_instalado() if retomada else ""
+        if instalado and instalado == da_lista:
+            versao = instalado
+        else:
+            return [], (f"a lista de modelos da conta é do Codex {da_lista} e esta conversa é do Codex {_so_numeros(versao) or '?'}"
+                        + (f" (o do computador diz {instalado})" if retomada and instalado else "") + ": " + conserto)
+    modelos = modelos_do_catalogo(catalogo, versao, modelos_recusados(raiz_do_produto, casa, versao))
+    if modelos is None:
+        return [], ""  # sem a lista (o Codex ainda não a baixou): o modelo de antes vale, e o Codex a baixa sozinho
     sys.path.insert(0, str(AQUI.parent))
     import impressao_digital as foto  # noqa: E402 (ao lado dos ganchos)
     registro = foto.ler_registro(raiz_do_produto) if foto.ativa(raiz_do_produto) else None
@@ -694,4 +732,4 @@ def ajustar_modelos_dos_papeis(raiz_do_produto: Path, casa: Path, conversa: str 
             if dado is not None:
                 dado["arquivos"].update(trocados)
                 foto.gravar_registro(raiz_do_produto, dado)
-    return frases
+    return frases, ""

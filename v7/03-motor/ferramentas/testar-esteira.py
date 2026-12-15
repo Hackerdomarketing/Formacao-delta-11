@@ -749,6 +749,10 @@ def camada_que_passou_devendo(p: Path) -> tuple[bool, str]:
     r3 = esteira(p, "front", "src/telas/inicio.js")
     for nome in ("clara", "escura", "colorida"):
         escrever(p, f".delta-11/luz/amostras/{nome}/inicio.html", "<a href='inicio.html'>início</a>\n")
+    escrever(p, ".delta-11/luz/amostras/rodadas.md", "# Rodadas\n\n## O que o produto faz\n- Ver o início (coração)\n\n## Notas\n\n"
+             + "".join(f"- {d}: design 8, originalidade 8, acabamento 8, funcionamento 8 — avaliada pelas páginas\n" for d in ("clara", "escura", "colorida")))
+    # 13/12: as direções de antes do sorteio não se refazem: a linha delas diz isso; a nota da avaliação vale igual
+    escrever(p, ".delta-11/luz/amostras/sorteio.md", "# Sorteio\n\n" + "".join(f"- {d}: feita antes do sorteio\n" for d in ("clara", "escura", "colorida")))
     escrever(p, ".delta-11/quadro/camada-1-r1/quadro.md", "# Quadro\n\nSituação: selado\n")
     escrever(p, "src/telas/inicio.js", "BOM 41\n")
     aprovar_amostra(p, {"src/telas/inicio.js": "BOM 41\n"})

@@ -42,6 +42,8 @@
 - `vocabulario_max`: 10 termos — as palavras do produto na Luz, quando houver (máximo).
 - `direcoes_min`: 3 direções — o mínimo de propostas visuais que o PIXEL leva ao dono na primeira rodada da Camada 1, para escolher.
 - `direcoes_max`: 5 direções — o teto dessas propostas na primeira rodada (depois, o dono pede quantas quiser).
+- `nota_min`: 7 pontos — a nota mínima, de 0 a 10, em design e em originalidade, que cada direção precisa tirar quando um PIXEL que não a fez dá as notas pelas fotos dela.
+- `avaliacoes_max`: 3 avaliações — o teto de avaliações por direção; no teto, a nota baixa só informa.
 - `padroes_min`: 3 padrões — o mínimo, de cada lado, antes de mudar uma regra pelo uso.
 - `correcao_repetida_max`: 2 vezes — a mesma correção numa camada.
 - `painel_leitura_max`: 30 segundos — o tempo para ler o painel de saúde.

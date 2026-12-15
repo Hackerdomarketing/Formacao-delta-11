@@ -72,6 +72,49 @@ class ConfigCodex(unittest.TestCase):
                 self.assertIn("# modelo automático do Delta-11: bom-sol", texto)
                 self.assertNotIn("família ausente", texto)
 
+    def test_conversa_retomada_confere_a_versao_pelo_codex_do_computador_e_nunca_fica_calada(self):
+        # 14/12: a conversa nascida no Codex 0.175.0 e retomada depois de atualizar para o 0.177.4 guarda a versão velha na primeira linha;
+        # na retomada, o `codex --version` vale de segunda testemunha quando bate com a lista; sem testemunha, o aviso diz o porquê e o conserto.
+        from unittest.mock import patch
+        spec = importlib.util.spec_from_file_location("codex_do_motor", AQUI.parent / "ganchos/motores/codex.py")
+        codex = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(codex)
+        modelos = [{"slug": s, "visibility": "list", "priority": n} for n, s in enumerate(("gpt-6.3-astra", "gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.2-terra"))]
+
+        def montar_produto(t, versao_da_conversa):
+            produto, casa = Path(t) / "produto", Path(t) / "casa"
+            produto.mkdir()
+            with patch.object(instalar, "modelos_do_catalogo_codex", return_value={"Astra": "gpt-6.2-astra", "Sol": "gpt-6.2-sol", "Terra": "gpt-6.2-terra"}):
+                instalar.instalar_a_configuracao_do_codex(produto)
+            (casa / ".codex").mkdir(parents=True)
+            (casa / ".codex/models_cache.json").write_text(json.dumps({"client_version": "0.177.4", "models": modelos}), encoding="utf-8")
+            conversa = Path(t) / "rollout-conversa.jsonl"
+            if versao_da_conversa:
+                conversa.write_text(json.dumps({"type": "session_meta", "payload": {"id": "x", "cli_version": versao_da_conversa}}) + "\n", encoding="utf-8")
+            return produto, casa, str(conversa)
+
+        def modelo_do_pixel(produto):
+            return tomllib.loads((produto / ".codex/agents/pixel.toml").read_text(encoding="utf-8")).get("model")
+
+        casos = [  # (versão na conversa, retomada, o que o computador diz, o PIXEL troca?, palavra do aviso)
+            ("0.175.0", True, "0.177.4", True, ""),
+            ("0.175.0", False, "0.177.4", False, "abra uma conversa nova"),
+            ("0.175.0", True, "0.175.0", False, "o do computador diz 0.175.0"),
+            ("0.177.4", False, "", True, ""),
+            ("", True, "0.177.4", False, "não consegui saber qual versão"),
+        ]
+        for versao, retomada, instalado, troca, palavra in casos:
+            with self.subTest(versao=versao, retomada=retomada, instalado=instalado), tempfile.TemporaryDirectory() as t:
+                produto, casa, conversa = montar_produto(t, versao)
+                with patch.object(codex, "versao_do_codex_instalado", return_value=instalado):
+                    frases, aviso = codex.ajustar_modelos_dos_papeis(produto, casa, conversa, "", retomada=retomada)
+                self.assertEqual(modelo_do_pixel(produto), "gpt-6.3-astra" if troca else "gpt-6.2-astra")
+                self.assertEqual(any(f.startswith("pixel:") for f in frases), troca)
+                if palavra:
+                    self.assertIn(palavra, aviso)
+                else:
+                    self.assertEqual(aviso, "")
+
     def test_servidor_com_underscore_conserva_autorizacao_do_papel(self):
         mapa = montar.ferramentas_de_fora([
             {'nome': 'atlas', 'ferramentas': 'mcp__cua_repl__*'},

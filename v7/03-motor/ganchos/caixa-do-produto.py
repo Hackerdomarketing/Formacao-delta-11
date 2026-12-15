@@ -294,6 +294,11 @@ def main() -> None:
         pecas = importlib.util.module_from_spec(especificacao)
         especificacao.loader.exec_module(pecas)
         sys.exit(pecas.main(args[1:], principal))
+    if args[:1] == ["sorteio"]:  # o sorteio de cada direção da Camada 1 (o ATLAS): grava só em .delta-11/luz/amostras/sorteio.md
+        especificacao = importlib.util.spec_from_file_location("sorteio_do_delta11", AQUI / "sorteio.py")
+        sorteio = importlib.util.module_from_spec(especificacao)
+        especificacao.loader.exec_module(sorteio)
+        sys.exit(sorteio.main(args[1:], principal))
     if args[:1] == ["relato-da-copia"]:
         relato_da_copia(args[1] if len(args) > 1 else "")
         return
