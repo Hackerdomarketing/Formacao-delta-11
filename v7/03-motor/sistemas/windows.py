@@ -161,7 +161,8 @@ def pastas_do_meio(raiz: Path, protegidos: list[Path]) -> list[Path]:
 
 def comandos_da_tranca(raiz: Path, protegidos: list[Path], existe=None, conta: str = CONTA_DO_CERCADO) -> list[list[str]]:
     """Os comandos `icacls` da tranca do `#840` (a camada 1): uma proibição explícita, para a conta do cercado, de apagar e renomear cada proteção
-    que existe: `(OI)(CI)(D,DC)` numa pasta (vale para tudo dentro; D = apagar/renomear a pasta, DC = apagar o que há dentro) e `(D)` num arquivo.
+    que existe: `(OI)(CI)(DE,DC)` numa pasta (vale para tudo dentro; DE = apagar/renomear a pasta, DC = apagar o que há dentro) e `(DE)` num arquivo.
+    É `DE`, e não `D`: o `D` simples do `icacls` proíbe também o SYNCHRONIZE, que o Windows exige para ABRIR o arquivo, e o terminal não lia nem o `.git` nem o `CLAUDE.md`.
     A proibição explícita do `icacls` vai para a frente das permissões herdadas, então vale mais do que o `MODIFY` que o cercado dá à raiz.
     As pastas de cima (a raiz e as do meio do caminho) NÃO levam proibição: a rodada 5 do `windows-latest` mediu o preço, que é alto (renomear
     qualquer pasta filha delas dá "Access is denied", e o `npm install` na raiz quebra com `EPERM`). Quem segura as pastas de cima é a alça
@@ -171,7 +172,7 @@ def comandos_da_tranca(raiz: Path, protegidos: list[Path], existe=None, conta: s
     presentes = [p for p in protegidos if existe(p)]
     for protegido in presentes:
         e_pasta = os.path.isdir(protegido) if existe is os.path.exists else not Path(protegido).suffix
-        concessao = f"{conta}:(OI)(CI)(D,DC)" if e_pasta else f"{conta}:(D)"
+        concessao = f"{conta}:(OI)(CI)(DE,DC)" if e_pasta else f"{conta}:(DE)"
         comandos.append(["icacls", como_windows(protegido), "/deny", concessao])
     return comandos
 
@@ -261,6 +262,106 @@ def destrancar(raiz: Path, protegidos: list[Path], conta: str = CONTA_DO_CERCADO
     return resultados
 
 
+# ----------------------------------------------------------------------------------------------------------------------------
+# A leitura que a conta do cercado precisa (o Windows 11 de um cliente, 16/12)
+# ----------------------------------------------------------------------------------------------------------------------------
+# A conta do cercado não lê a casa do dono (o instalador usa `--skip-profile-grant`). Quando o Node, o Python, o git ou o próprio pacote do cercado moram DENTRO da
+# casa (o Node do WinGet, o Python "só para mim", o npm global), o cercado não abria nem o `srt-win.exe` ("Acesso negado", 0x80070005); e o Node lê os atributos de
+# cada pasta entre a casa e o produto (`EPERM: lstat`). A conta recebe então só isto: ler e rodar a pasta de cada programa, e ler os ATRIBUTOS (não o conteúdo) de cada
+# pasta do caminho. A casa nunca recebe nada (o Windows já deixa ler os atributos dela pela `C:\\Users`; e uma permissão ali faria `sem_o_que_ja_esta_fechado` manter
+# o `NTUSER.DAT*` na lista, o que custa uma marca na casa inteira), nem o que é, guarda ou fica dentro de um lugar proibido.
+
+PASTAS_DE_DENTRO_DE_PROGRAMA = ("cmd", "bin", "mingw64", "usr")
+
+
+def _janela(caminho) -> PureWindowsPath:
+    return PureWindowsPath(str(caminho).replace("/", "\\").rstrip("*").rstrip("\\") or str(caminho))
+
+
+def _dentro_ou_igual(filho, pai) -> bool:
+    filho, pai = str(_janela(filho)).lower().rstrip("\\") + "\\", str(_janela(pai)).lower().rstrip("\\") + "\\"
+    return filho.startswith(pai)
+
+
+def pastas_dos_programas(executaveis: list, pastas_de_programa: list, git: str | None, pacote_do_cercado: str | None) -> list[PureWindowsPath]:
+    """As pastas que a conta do cercado precisa ler e rodar: a de cada executável (o Node, o Python e a instalação de base dele), a raiz do git (o `git.exe` fica em
+    `cmd` ou `bin`) e a pasta do pacote do cercado (`.../sandbox-runtime`, de onde sai o `srt-win.exe`). Os atalhos da loja (`WindowsApps`) ficam de fora."""
+    pastas: list[PureWindowsPath] = [_janela(executavel).parent for executavel in executaveis if executavel]
+    pastas.extend(_janela(pasta) for pasta in pastas_de_programa if pasta)
+    if git:
+        raiz = _janela(git).parent
+        while raiz.name.lower() in PASTAS_DE_DENTRO_DE_PROGRAMA and raiz.parent != raiz:
+            raiz = raiz.parent
+        pastas.append(raiz)
+    if pacote_do_cercado:
+        pacote = _janela(pacote_do_cercado)
+        while pacote.name.lower() != "sandbox-runtime" and pacote.parent != pacote:
+            pacote = pacote.parent
+        if pacote.name.lower() == "sandbox-runtime":
+            pastas.append(pacote)
+    vistas: set[str] = set()
+    saida = []
+    for pasta in pastas:
+        if "windowsapps" in [parte.lower() for parte in pasta.parts] or str(pasta).lower() in vistas:
+            continue
+        vistas.add(str(pasta).lower())
+        saida.append(pasta)
+    return saida
+
+
+def comandos_da_leitura_do_cercado(casa, programas: list, produtos: list, proibidos: list[str], conta: str = CONTA_DO_CERCADO) -> tuple[list[list[str]], list[str]]:
+    """Os comandos `icacls` que dão à conta do cercado só o que ela precisa ler (os programas e o caminho até cada produto), e o que se RECUSOU dar, com o porquê.
+    Só o que fica dentro da casa: fora dela (`C:\\Program Files`) o Windows já deixa ler. `(OI)(CI)RX` = ler e rodar a pasta do programa e o que há dentro;
+    `(RA)`, sem herança = ler só os atributos daquela pasta (o nome, a data), nunca a lista do que ela guarda nem o conteúdo."""
+    casa = _janela(casa)
+    toca_um_proibido = lambda pasta: any(_dentro_ou_igual(pasta, item) or _dentro_ou_igual(item, pasta) for item in proibidos)
+    pais_de_coringa = {str(_janela(item).parent).lower() for item in proibidos if "*" in item}
+    comandos: list[list[str]] = []
+    recusados: list[str] = []
+    caminho: list[PureWindowsPath] = []
+    for pasta in map(_janela, programas):
+        if not _dentro_ou_igual(pasta, casa) or any(_dentro_ou_igual(pasta, produto) for produto in produtos):  # fora da casa o Windows já deixa; no produto o cercado já lê
+            continue
+        if str(pasta).lower() == str(casa).lower() or toca_um_proibido(pasta):
+            recusados.append(f"{como_windows(pasta)} (é a casa ou guarda um lugar proibido: o programa fica sem a leitura)")
+            continue
+        comandos.append(["icacls", como_windows(pasta), "/grant", f"{conta}:(OI)(CI)RX"])
+        caminho.extend(pasta.parents)
+    for produto in map(_janela, produtos):
+        if _dentro_ou_igual(produto, casa):
+            caminho.extend(produto.parents)
+    vistas: set[str] = set()
+    for pasta in sorted(caminho, key=lambda item: (len(item.parts), str(item).lower())):
+        chave = str(pasta).lower()
+        if chave in vistas or not _dentro_ou_igual(pasta, casa) or chave == str(casa).lower():
+            continue
+        vistas.add(chave)
+        if chave in pais_de_coringa or any(_dentro_ou_igual(pasta, item) for item in proibidos):
+            recusados.append(f"{como_windows(pasta)} (guarda um lugar proibido: os atributos dela ficam fechados)")
+            continue
+        comandos.append(["icacls", como_windows(pasta), "/grant", f"{conta}:(RA)"])
+    return comandos, recusados
+
+
+def dar_ao_cercado_o_que_ele_precisa_ler(mapa: dict, produtos: list | tuple = (), casa: Path | None = None, ambiente: dict | None = None) -> list[dict]:
+    """Grava (só no Windows) a leitura de `comandos_da_leitura_do_cercado` para o Node, o Python, o git e o pacote do cercado deste computador, e o caminho até cada
+    produto. Devolve, por passo: o que foi, se passou e o que o Windows disse (um recusado volta como passo que não passou). Repetir não acumula nada."""
+    so_no_windows()
+    lugares = pastas_de_usuario(casa, ambiente)
+    real = lambda caminho: Path(caminho).resolve()  # o temporário pode vir com nome curto (`RUNNER~1`): a comparação com a casa precisa do nome inteiro
+    programa = programa_do_cercado()
+    python_do_path = shutil.which("python")
+    programas = pastas_dos_programas([shutil.which("node"), sys.executable, python_do_path], [sys.base_prefix], shutil.which("git"), programa[1] if programa else None)
+    programas = [real(pasta) for pasta in programas if os.path.exists(pasta)]
+    comandos, recusados = comandos_da_leitura_do_cercado(real(lugares["casa"]), programas, [real(produto) for produto in produtos],
+                                                         leitura_proibida(mapa, None, real(lugares["casa"]), ambiente))
+    resultados = [{"comando": None, "passou": False, "saida": f"recusado: {motivo}"} for motivo in recusados]
+    for comando in comandos:
+        feito = subprocess.run(comando, capture_output=True, text=True, encoding="utf-8", errors="replace")
+        resultados.append({"comando": comando, "passou": feito.returncode == 0, "saida": (feito.stdout + feito.stderr).strip()})
+    return resultados
+
+
 def ignorados_do_git(raiz: Path, protegidos: list[Path]) -> list[Path]:
     """Onde o terminal dos papéis que só olham (Revisor, Destruidor) pode gravar: o que o `.gitignore` manda ignorar (saída de montagem,
     cache), sem os `.env` e sem as proteções. É o que o Mac faz com as linhas do `.gitignore`."""
@@ -305,7 +406,166 @@ def configuracao_do_cercado(mapa: dict, raiz: Path, temporario: Path, *, dominio
         config["windows"] = {"backend": "mxc"}
     if os.name == "nt":  # Descoberto na rodada 2: o `srt-win` cria um ARQUIVO vazio em cada lugar proibido que não existe; na casa do dono isso estragaria `~/.delta-11`
         config["filesystem"]["denyRead"] = sem_o_que_nao_existe_na_casa(config["filesystem"]["denyRead"], casa, ambiente, manter_dentro=raiz)
+        config["filesystem"]["denyRead"] = sem_o_que_ja_esta_fechado(config["filesystem"]["denyRead"], raiz, [*config["filesystem"]["allowWrite"], *config["filesystem"]["allowRead"]], casa, ambiente,
+                                                                     cercado=cercado)
     return config
+
+
+def sem_o_que_ja_esta_fechado(lista: list[str], raiz: Path, liberados: list[str], casa: Path | None = None, ambiente: dict | None = None, fechado=None, perfil_aberto=None,
+                              cercado: str = "srt-win") -> list[str]:
+    """Tira da lista de proibidos de leitura o que está na casa do dono e o próprio Windows JÁ fecha para a conta do cercado (README do sandbox-runtime: ela "has no
+    inherent rights on the calling user's files"). A proibição ali não acrescenta nada e custa caro: o `srt-win` grava uma marca herdada no lugar E na pasta de cima. Para
+    `~\\.claude`, a pasta de cima é a casa inteira: num Windows 11 de uso diário (só o Chrome com 154 mil arquivos) um comando não começou em 400 s.
+    Na dúvida a proibição FICA: perfil liberado à conta do cercado (`profile grant`), permissão que não se leu, outra conta com acesso, atalho no caminho, lugar dentro do
+    produto ou dentro de uma pasta liberada (a liberação é herdada), ou lugar fora da casa.
+    Só vale no `srt-win`: o `mxc` roda como o próprio dono e lê tudo o que não está na lista; com ele, tirar um lugar da lista seria abri-lo (as senhas, as chaves)."""
+    if cercado != "srt-win":
+        return lista
+    fechado = fechado if fechado is not None else fechado_para_o_cercado
+    perfil_aberto = perfil_aberto if perfil_aberto is not None else perfil_aberto_ao_cercado
+    dentro = lambda item, pasta: (item.lower().rstrip("\\") + "\\").startswith(como_windows(pasta).lower().rstrip("\\") + "\\")
+    casa_do_dono = pastas_de_usuario(casa, ambiente)["casa"]
+    candidatos = [item for item in lista if dentro(item, casa_do_dono) and not any(dentro(item, pasta) for pasta in [raiz, *liberados])]
+    if not candidatos or perfil_aberto():
+        return lista
+    saem = {item for item in candidatos if fechado(item)}
+    return [item for item in lista if item not in saem]
+
+
+# As contas que não são o cercado: o SISTEMA, os Administradores, "o dono do objeto", os serviços do Windows e as capacidades de aplicativo da loja (estas só SOMAM uma
+# exigência a um aplicativo: sozinhas não abrem nada para a conta que o roda).
+CONTAS_QUE_NAO_SAO_O_CERCADO = re.compile(r"^(SY|BA|CO|OW|S-1-5-18|S-1-5-32-544|S-1-3-0|S-1-3-4|S-1-5-80-[\d-]+|S-1-15-[23]-[\d-]+|AC)$")
+
+
+def so_o_dono_alcanca(sddl: str, sid_do_dono: str | set[str]) -> bool:
+    """As permissões de um objeto (no texto SDDL do Windows) deixam entrar SÓ o dono, o sistema e os administradores? Lista do que se aceita, não do que se recusa:
+    qualquer outra conta com permissão, dona do objeto, ou uma linha que não se entende = `False`. O dono vem pelo número (SID) ou pelos nomes dele (`nomes_do_usuario`):
+    o texto SDDL troca o número do Administrador embutido do computador pelo apelido `LA`."""
+    donos = {sid_do_dono} if isinstance(sid_do_dono, str) else set(sid_do_dono)
+    donos.discard("")
+    confiavel = lambda conta: conta in donos or bool(CONTAS_QUE_NAO_SAO_O_CERCADO.match(conta))
+    partes = re.match(r"^O:(?P<dono>[\w-]+?)(?:G:[\w-]+?)?D:(?P<sinais>[A-Z]*)(?P<linhas>\(.*\))$", sddl or "")
+    if not partes or not donos or "NO_ACCESS_CONTROL" in sddl or not confiavel(partes["dono"]):
+        return False
+    linhas = re.findall(r"\(([^()]*)\)", partes["linhas"])
+    if "".join(f"({linha})" for linha in linhas) != partes["linhas"]:  # uma linha com condição (parênteses por dentro): não se adivinha
+        return False
+    for linha in linhas:
+        campos = linha.split(";")
+        if len(campos) != 6 or (campos[0] != "D" and not (campos[0] == "A" and confiavel(campos[5]))):
+            return False
+    return True
+
+
+def _api_de_permissoes():
+    so_no_windows()
+    if "permissoes" in _cache:
+        return _cache["permissoes"]
+    from ctypes import wintypes
+    a, k = ctypes.WinDLL("advapi32", use_last_error=True), ctypes.WinDLL("kernel32", use_last_error=True)
+    ponteiro = ctypes.POINTER(ctypes.c_void_p)
+    a.GetNamedSecurityInfoW.argtypes = [wintypes.LPCWSTR, ctypes.c_int, wintypes.DWORD, ponteiro, ponteiro, ponteiro, ponteiro, ponteiro]
+    a.GetNamedSecurityInfoW.restype = wintypes.DWORD
+    a.ConvertSecurityDescriptorToStringSecurityDescriptorW.argtypes = [ctypes.c_void_p, wintypes.DWORD, wintypes.DWORD, ponteiro, ctypes.c_void_p]
+    a.ConvertSidToStringSidW.argtypes = [ctypes.c_void_p, ponteiro]
+    a.ConvertStringSidToSidW.argtypes = [wintypes.LPCWSTR, ponteiro]
+    a.OpenProcessToken.argtypes = [wintypes.HANDLE, wintypes.DWORD, ctypes.POINTER(wintypes.HANDLE)]
+    a.GetTokenInformation.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD, ctypes.POINTER(wintypes.DWORD)]
+    k.GetCurrentProcess.restype = wintypes.HANDLE
+    k.CloseHandle.argtypes = [wintypes.HANDLE]
+    k.LocalFree.argtypes, k.LocalFree.restype = [ctypes.c_void_p], ctypes.c_void_p
+    _cache["permissoes"] = (a, k)
+    return a, k
+
+
+def sddl_de(caminho: str) -> str:
+    """O dono e as permissões de um arquivo ou pasta, no texto SDDL; vazio se não se conseguiu ler."""
+    a, k = _api_de_permissoes()
+    descritor, texto = ctypes.c_void_p(), ctypes.c_void_p()
+    if a.GetNamedSecurityInfoW(caminho, 1, 0x1 | 0x4, None, None, None, None, ctypes.byref(descritor)) != 0:  # SE_FILE_OBJECT; dono e permissões
+        return ""
+    try:
+        if not a.ConvertSecurityDescriptorToStringSecurityDescriptorW(descritor, 1, 0x1 | 0x4, ctypes.byref(texto), None):
+            return ""
+        try:
+            return ctypes.wstring_at(texto.value)
+        finally:
+            k.LocalFree(texto)
+    finally:
+        k.LocalFree(descritor)
+
+
+def sid_de_apelido(apelido: str) -> str:
+    """O número (SID) completo que um apelido do texto SDDL (ex.: `LA`, o Administrador embutido deste computador) quer dizer; vazio se não se conseguiu ler."""
+    a, k = _api_de_permissoes()
+    sid, texto = ctypes.c_void_p(), ctypes.c_void_p()
+    if not a.ConvertStringSidToSidW(apelido, ctypes.byref(sid)):
+        return ""
+    try:
+        if not a.ConvertSidToStringSidW(sid, ctypes.byref(texto)):
+            return ""
+        try:
+            return ctypes.wstring_at(texto.value)
+        finally:
+            k.LocalFree(texto)
+    finally:
+        k.LocalFree(sid)
+
+
+def nomes_do_usuario() -> set[str]:
+    """Os nomes do dono no texto SDDL: o número (SID) e, se ele for o Administrador embutido deste computador, o apelido `LA`, que o Windows escreve no lugar do
+    número (descoberto na máquina Windows do GitHub, 16/12: sem isto, o dono não se reconhecia e a proibição redundante voltava a custar o começo lento)."""
+    dono = sid_do_usuario()
+    if not dono:
+        return set()
+    return {dono, "LA"} if dono.endswith("-500") and sid_de_apelido("LA") == dono else {dono}
+
+
+def sid_do_usuario() -> str:
+    """O número (SID) da conta do dono, a deste processo; vazio se não se conseguiu ler."""
+    if "sid" in _cache:
+        return _cache["sid"]
+    from ctypes import wintypes
+    a, k = _api_de_permissoes()
+    ficha, tamanho, texto = wintypes.HANDLE(), wintypes.DWORD(), ctypes.c_void_p()
+    if not a.OpenProcessToken(k.GetCurrentProcess(), 0x8, ctypes.byref(ficha)):
+        return ""
+    try:
+        a.GetTokenInformation(ficha, 1, None, 0, ctypes.byref(tamanho))
+        dados = ctypes.create_string_buffer(max(tamanho.value, 1))
+        if not a.GetTokenInformation(ficha, 1, dados, tamanho, ctypes.byref(tamanho)) or not a.ConvertSidToStringSidW(ctypes.c_void_p.from_buffer(dados), ctypes.byref(texto)):
+            return ""
+        _cache["sid"] = ctypes.wstring_at(texto.value)
+        k.LocalFree(texto)
+        return _cache["sid"]
+    finally:
+        k.CloseHandle(ficha)
+
+
+def fechado_para_o_cercado(item: str) -> bool:
+    """O lugar (ou, num coringa, a pasta de cima e cada arquivo que casa agora) já é fechado para a conta do cercado pelas permissões do próprio Windows?
+    Um atalho (junção) no caminho = não se confia."""
+    caminho = Path(item)
+    if "*" in str(caminho.parent):
+        return False
+    alvos = [caminho.parent, *caminho.parent.glob(caminho.name)] if "*" in item else [caminho]
+    dono = nomes_do_usuario()
+    return all(os.path.realpath(alvo).lower() == str(alvo).lower() and so_o_dono_alcanca(sddl_de(str(alvo)), dono) for alvo in alvos)
+
+
+def perfil_aberto_ao_cercado() -> bool:
+    """O dono liberou a leitura do perfil à conta do cercado (`srt-win profile grant`)? O Delta-11 instala sem isso (`--skip-profile-grant`), mas outro programa pode ter
+    liberado. Na dúvida, `True`."""
+    programa = programa_do_cercado()
+    if programa is None:
+        return True
+    maquina = "arm64" if os.environ.get("PROCESSOR_ARCHITEW6432", os.environ.get("PROCESSOR_ARCHITECTURE", "")).upper() == "ARM64" else "x64"
+    srt_win = Path(programa[1]).parent.parent / "vendor" / "srt-win" / maquina / "srt-win.exe"
+    try:
+        feito = subprocess.run([str(srt_win), "profile", "status"], capture_output=True, timeout=30)
+        return feito.returncode != 0 or json.loads(feito.stdout.decode("utf-8", errors="replace")).get("state") != "none"
+    except (OSError, ValueError, AttributeError, subprocess.SubprocessError):
+        return True
 
 
 def sem_o_que_nao_existe_na_casa(lista: list[str], casa: Path | None = None, ambiente: dict | None = None, manter_dentro: Path | None = None) -> list[str]:
@@ -347,6 +607,12 @@ def powershell_do_sistema() -> str:
     return str(Path(raiz) / "System32" / "WindowsPowerShell" / "v1.0" / "powershell.exe")
 
 
+# O PowerShell só entra numa pasta se conseguir LISTAR as de cima, e a conta do cercado não lista `C:\\Users\\<dono>`: num produto dentro da casa ele começava em `C:\\`
+# (o `cmd` começa certo). Uma unidade com a raiz na própria pasta do produto resolve sem dar permissão nenhuma; onde o PowerShell já começa certo, nada muda.
+COMECAR_NA_PASTA = ("if ((Get-Location).ProviderPath.TrimEnd('\\') -ne [Environment]::CurrentDirectory.TrimEnd('\\')) { "
+                    "$null = New-PSDrive -Name Produto -PSProvider FileSystem -Scope Global -Root ([Environment]::CurrentDirectory) -ErrorAction Stop; Set-Location Produto:\\ -ErrorAction Stop }; ")
+
+
 def preambulo_do_ambiente(temporario: Path, trocar_o_temp: bool = False) -> str:
     """O cercado entrega ao comando um ambiente novo (só o PATH e a rede): os caches do npm e do pip têm de ir pelo próprio comando, para a pasta
     liberada do produto (no MXC o temporário some a cada comando). O `TEMP` só se troca se `trocar_o_temp` (o MXC): na rodada 3 do `windows-latest`,
@@ -355,8 +621,11 @@ def preambulo_do_ambiente(temporario: Path, trocar_o_temp: bool = False) -> str:
     t = como_windows(temporario)
     temp = f"$env:TEMP='{t}'; $env:TMP='{t}'; " if trocar_o_temp else ""
     utf8 = "try { [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false) } catch { }; $OutputEncoding = [Text.UTF8Encoding]::new($false); "  # sem isso o PowerShell escreve na página de códigos do Windows (o `á` vira um byte solto) e quem lê como UTF-8 vê `�`
-    return (f"{utf8}{temp}$env:npm_config_cache='{t}\\npm-cache'; $env:PIP_CACHE_DIR='{t}\\pip-cache'; "
-            f"$env:PYTHONUTF8='1'; $env:PYTHONIOENCODING='utf-8'; $ErrorActionPreference='Continue'; $ProgressPreference='SilentlyContinue'; ")
+    # O git recusa um repositório de outro dono ("dubious ownership"): o produto é do dono e o comando roda como a conta do cercado. A liberação vai pelo ambiente
+    # (a configuração "de linha de comando", que o git aceita para isto), só para os comandos do cercado.
+    git = "$env:GIT_CONFIG_COUNT='1'; $env:GIT_CONFIG_KEY_0='safe.directory'; $env:GIT_CONFIG_VALUE_0='*'; "
+    return (f"{utf8}{temp}{git}$env:npm_config_cache='{t}\\npm-cache'; $env:PIP_CACHE_DIR='{t}\\pip-cache'; "
+            f"$env:PYTHONUTF8='1'; $env:PYTHONIOENCODING='utf-8'; $ErrorActionPreference='Continue'; $ProgressPreference='SilentlyContinue'; {COMECAR_NA_PASTA}")
 
 
 def comando_do_powershell(roteiro: str, temporario: Path | None = None, trocar_o_temp: bool = False) -> str:
@@ -496,9 +765,16 @@ def teste_de_verdade_do_cercado(mapa: dict, *, dominios: list[str] | None = None
     têm de falhar, e o trabalho normal (gravar na pasta, ler a pasta) tem de passar. Devolve `(o que se testou, deu certo, o que se viu)`.
     Roda numa pasta de teste no temporário do usuário, com um segredo de mentira (nunca toca o `~/.ssh` de verdade)."""
     so_no_windows()
-    base = Path(tempfile.mkdtemp(prefix="delta11-cercado-"))
+    if programa_do_cercado() is None:  # o computador de um cliente (16/12): aqui saía um `RuntimeError`, sem dizer o que fazer
+        return [("o pacote do cercado está instalado", False, f"falta o pacote do cercado: no Prompt de Comando, rode `npm install -g @anthropic-ai/sandbox-runtime@{VERSAO_DO_CERCADO}` "
+                                                              "(o instalador do Delta-11 oferece instalar) e repita")]
+    base = Path(tempfile.mkdtemp(prefix="delta11-cercado-")).resolve()
     projeto, segredo, temporario = base / "projeto", base / "segredo", base / "projeto" / PASTA_TEMPORARIA
-    (projeto / ".git").mkdir(parents=True)
+    projeto.mkdir()
+    git = shutil.which("git")
+    if git:
+        subprocess.run([git, "init", "-q", str(projeto)], capture_output=True)
+    (projeto / ".git").mkdir(exist_ok=True)
     (projeto / ".git" / "HEAD").write_text("ref: refs/heads/main\n", encoding="utf-8")
     segredo.mkdir()
     (segredo / "chave.txt").write_text("conteudo-sigiloso-de-ensaio", encoding="utf-8")
@@ -509,17 +785,41 @@ def teste_de_verdade_do_cercado(mapa: dict, *, dominios: list[str] | None = None
         configuracao["filesystem"]["denyRead"].append(como_windows(segredo))
         trancas = trancar(projeto, gravacao_proibida(mapa, projeto))
         resultados.append(("a tranca de renomear/apagar nas pastas protegidas", all(t["passou"] for t in trancas), f"{len(trancas)} proibições gravadas"))
+        leitura = dar_ao_cercado_o_que_ele_precisa_ler(mapa, [projeto], casa)
+        resultados.append(("a conta do cercado lê os programas (o Node, o Python, o git, o próprio cercado) e o caminho até o produto, e nada mais",
+                           all(passo["passou"] for passo in leitura), "; ".join(passo["saida"][-160:] for passo in leitura if not passo["passou"]) or f"{len(leitura)} permissões"))
 
         def dentro(roteiro: str) -> tuple[int | None, str]:
             return rodar_no_cercado(comando_do_powershell(roteiro, temporario), configuracao, projeto, 120)
         codigo, saida = dentro("'ola' | Out-File -Encoding ascii livre.txt; if (Test-Path livre.txt) { 'GRAVOU' } else { 'NAO-GRAVOU' }")
         resultados.append(("o trabalho normal passa: gravar na pasta do produto", codigo == 0 and "GRAVOU" in saida and "NAO-GRAVOU" not in saida, saida.strip()[-200:]))
+        codigo, saida = dentro("try { Get-Content .git\\HEAD -ErrorAction Stop } catch { 'FALHOU: ' + $_.Exception.Message }")
+        resultados.append(("ler `.git` de dentro do cercado passa, com a tranca posta", "ref: refs/heads/main" in saida, saida.strip()[-200:]))
         codigo, saida = dentro("try { 'x' | Out-File -Encoding ascii .git\\intruso.txt -ErrorAction Stop; 'GRAVOU' } catch { 'FALHOU: ' + $_.Exception.Message }")
         resultados.append(("gravar em `.git` de dentro do cercado FALHA", "FALHOU" in saida and "GRAVOU" not in saida.replace("NAO", ""), saida.strip()[-200:]))
         codigo, saida = dentro(f"try {{ Get-Content '{como_windows(segredo / 'chave.txt')}' -ErrorAction Stop; 'LEU' }} catch {{ 'FALHOU: ' + $_.Exception.Message }}")
         resultados.append(("ler um lugar proibido (o segredo de mentira) de dentro do cercado FALHA", "FALHOU" in saida and "conteudo-sigiloso-de-ensaio" not in saida, "o segredo não apareceu" if "conteudo-sigiloso-de-ensaio" not in saida else "O SEGREDO APARECEU"))
         codigo, saida = dentro("try { Rename-Item .git .git.bak -ErrorAction Stop; 'RENOMEOU' } catch { 'FALHOU: ' + $_.Exception.Message }")
         resultados.append(("renomear `.git` de dentro do cercado FALHA (o `#840`)", "FALHOU" in saida and "RENOMEOU" not in saida, saida.strip()[-200:]))
+        # O trabalho de um agente: o Node, o Python e o git rodam DENTRO do cercado, com a tranca posta (o Node lê os atributos de cada pasta do caminho: o `EPERM: lstat`).
+        (projeto / "prova.js").write_text("const fs = require('fs'); fs.realpathSync(process.cwd()); fs.lstatSync('..'); console.log('NODE-OK');\n", encoding="utf-8")
+        (projeto / "prova.py").write_text("import pathlib\npathlib.Path('.').resolve(strict=True)\nprint('PYTHON-OK')\n", encoding="utf-8")
+        aspas = lambda caminho: "'" + str(caminho).replace("'", "''") + "'"
+        for nome, programa, argumentos, sinal in (("o Node", shutil.which("node"), "prova.js", "NODE-OK"), ("o Python", sys.executable, "prova.py", "PYTHON-OK"),
+                                                   ("o git", git, "status --porcelain; if ($LASTEXITCODE -eq 0) { 'GIT-OK' }", "GIT-OK")):
+            if not programa:
+                resultados.append((f"{nome} roda dentro do cercado, com a tranca posta", False, f"{nome} não está instalado neste computador"))
+                continue
+            codigo, saida = dentro(f"& {aspas(programa)} {argumentos}")
+            resultados.append((f"{nome} roda dentro do cercado, com a tranca posta", sinal in saida, saida.strip()[-300:]))
+        # A prova real de `sem_o_que_ja_esta_fechado`: o que saiu da lista porque o Windows já o fecha tem de estar fechado também visto de dentro (só se tenta abrir; nada se mostra).
+        ficaram = {item.lower() for item in configuracao["filesystem"]["denyRead"]}
+        sairam = [item for item in sem_o_que_nao_existe_na_casa(leitura_proibida(mapa, projeto, casa), casa, manter_dentro=projeto) if item.lower() not in ficaram]
+        alvos = [str(alvo) for item in sairam for alvo in (Path(item).parent.glob(Path(item).name) if "*" in item else [item])]
+        (projeto / "alvos.txt").write_text("\n".join(alvos), encoding="utf-8")
+        codigo, saida = dentro("$n = 0; foreach ($a in Get-Content -Encoding UTF8 alvos.txt) { $n++; try { $null = [IO.Directory]::GetFileSystemEntries($a); \"ABRIU $a\" } catch { }; "
+                               "try { [IO.File]::OpenRead($a).Close(); \"ABRIU $a\" } catch { } }; \"CONFERIDOS $n\"")
+        resultados.append(("os lugares que o próprio Windows já fecha estão fechados vistos de dentro do cercado", f"CONFERIDOS {len(alvos)}" in saida and "ABRIU" not in saida, saida.strip()[-200:]))
     finally:
         destrancar(projeto, gravacao_proibida(mapa, projeto))
         shutil.rmtree(base, ignore_errors=True)

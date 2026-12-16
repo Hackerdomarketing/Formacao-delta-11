@@ -55,6 +55,14 @@ FONTE_V7 = V7.parent
 FONTE_V6 = Path.home() / "Documents" / "VSCODE" / "Formacao-delta-11"  # onde o dono guarda a fonte da v6.4.1; no computador de um aluno, quem diz é fontes_da_v6()
 MARCA_CLAUDE_MD = "<!-- delta-11 v7"
 TRAVA_NA_CONFIGURACAO = "/.claude/hooks/delta-11/"
+
+
+def tem_a_trava(texto_json: str) -> bool:
+    """O texto JSON de uma configuração traz um gancho do Delta-11? No Windows o caminho tem barra invertida (`\\\\` dentro do JSON): sem igualar as barras, cada
+    atualização tomava os próprios ganchos por "de outro sistema" e os duplicava."""
+    return TRAVA_NA_CONFIGURACAO in re.sub(r"\\+", "/", texto_json)
+
+
 VAI_PARA_AS_COPIAS = [".env", ".env.local", ".delta-11/pecas/"]  # as peças preparadas (lista e manuais) ficam fora do git e vão para as cópias das candidatas
 # Fora do git: as cópias das candidatas, a configuração de quem usa o computador, o registro de CRONOS, os segredos
 # (os lugares que o terminal não lê, do mapa da trava) e o .env.
@@ -333,7 +341,7 @@ def juntar_configuracao(destino: Path) -> None:
     base = json.loads((MOTOR / "porta-de-entrada" / "settings.json").read_text(encoding="utf-8"))
     atual = ler_json(arquivo)
     copia = destino / ".claude" / "settings.json.antes-do-delta-11"
-    if arquivo.exists() and not copia.exists() and TRAVA_NA_CONFIGURACAO not in arquivo.read_text(encoding="utf-8"):
+    if arquivo.exists() and not copia.exists() and not tem_a_trava(arquivo.read_text(encoding="utf-8")):
         shutil.copy2(arquivo, copia)
         avisos.append(f"A pasta já tinha configuração do Claude Code; juntei a do Delta-11 a ela e guardei a antiga em {copia.name}.")
     if atual.get("agent") not in (None, "atlas"):
@@ -373,7 +381,7 @@ def juntar_configuracao(destino: Path) -> None:
         novo["permissions"] = {**novo["permissions"], "allow": sorted(set(novo["permissions"].get("allow") or []) | {SERVIDOR_NO_CLAUDE_CODE})}
     ganchos, alheios = {}, 0
     for evento, grupos in (atual.get("hooks") or {}).items():
-        mantidos = [g for g in grupos if TRAVA_NA_CONFIGURACAO not in json.dumps(g)]
+        mantidos = [g for g in grupos if not tem_a_trava(json.dumps(g))]
         alheios += len(mantidos)
         if mantidos:
             ganchos[evento] = mantidos
@@ -1523,6 +1531,12 @@ def preparar_o_windows(destino: Path) -> None:
         if win.PASTA_TEMPORARIA not in atual:
             exclusao.write_text(atual + ("" if atual.endswith("\n") or not atual else "\n") + win.PASTA_TEMPORARIA + "/\n", encoding="utf-8")
     (destino / win.PASTA_TEMPORARIA).mkdir(exist_ok=True)
+    # O caminho até o produto: a conta do cercado lê só os atributos de cada pasta dele (o Node pede isso; sem isso, `EPERM: lstat`), nunca o que elas guardam.
+    mapa = json.loads((MOTOR / "agentes" / "lugares.json").read_text(encoding="utf-8"))
+    faltou = [passo["saida"] for passo in win.dar_ao_cercado_o_que_ele_precisa_ler(mapa, [destino]) if not passo["passou"]]
+    if faltou:
+        avisos.append("A conta do cercado ficou sem ler parte do caminho até o produto (" + "; ".join(faltou)[:400] + "). Se um agente der `EPERM` ou "
+                      "\"Acesso negado\", ponha o produto numa pasta fora da sua pasta de usuário, por exemplo C:\\Projetos, e rode o instalador de novo.")
     mcp = ler_json(destino / ".mcp.json")
     servidores = dict(mcp.get("mcpServers") or {})
     servidores["delta11"] = {"command": win.comando_do_python().strip('"'), "args": ["-I", "-B", win.como_windows(destino / ".claude" / "hooks" / "delta-11" / "servidor-mcp.py"), "--carimbo"]}

@@ -44,6 +44,8 @@ clicando em **Next** (Avançar) até o fim, sem mudar nada. No fim, clique em **
 Entre em `python.org/downloads` e clique no botão amarelo **Download Python**. Abra o arquivo baixado.
 **Antes de clicar em instalar, marque a caixinha "Add python.exe to PATH"**, na parte de baixo da janela. Depois clique em
 **Install Now** e espere a barra verde terminar.
+(Tanto faz o Python ficar só para você ou para todos os usuários: se ele ficar dentro da sua pasta de usuário, o instalador do
+Delta-11 deixa a conta do cercado ler a pasta do Python, e só ela.)
 
 **Passo 4: instalar o Node.js.**
 Entre em `nodejs.org` e clique no botão verde da versão marcada **LTS**. Abra o arquivo baixado e vá clicando em **Next**
@@ -178,6 +180,9 @@ As conferências do Windows (o Node, o Claude Code e o cercado) vêm antes de tu
 | o Claude Code é velho | rode de novo o comando do passo 5 da Parte 1 |
 | sem o cercado (ou sem a autorização do dono) o Delta-11 não instala | rode de novo e responda `s` às perguntas; na janela do Windows, clique em **Sim** |
 | o cercado deste computador não segurou o teste de verdade | o Delta-11 não instala com um cercado que não funciona. Atualize o Windows (Configurações → Windows Update), reinicie e tente de novo |
+| um teste fala do "Modo de Desenvolvedor" ou do erro 1314 | não precisa ligar nada: o teste que cria um atalho é pulado nesse caso (sem esse modo, o agente também não consegue criar atalhos) |
+| um agente diz `EPERM`, "Acesso negado" ou "dubious ownership" ao rodar o Node, o Python ou o git | rode o instalador de novo: ele dá à conta do cercado a leitura das pastas desses programas e do caminho até o produto (nunca a sua pasta de usuário inteira). Se continuar, ponha o produto numa pasta fora da sua pasta de usuário, por exemplo `C:\Projetos` |
+| o primeiro comando de um agente demora muitos minutos | rode o instalador de novo (a versão nova tira da lista o que o Windows já fecha sozinho, e o cercado começa depressa). As marcas que ficaram nas pastas de antes não fazem mal e não precisam ser apagadas |
 | "não é reconhecido como nome de cmdlet" | o programa daquele comando não foi instalado, ou o PowerShell foi aberto antes da instalação: feche, abra de novo e confira (Parte 1, passo 6) |
 
 O manual técnico do v7 (para quem mantém o Delta-11) é `v7/03-motor/LEIA-ME.md`.

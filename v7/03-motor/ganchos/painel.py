@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
-"""O painel do dono ("Δ-11 · Centro de comando", o do v6 de volta): traduz o que o v7 já grava para os quatro arquivos que o painel lê.
+"""O painel do dono ("Δ-11 · Centro de comando", o do v6 de volta): traduz o que o v7 já grava para os cinco arquivos que o painel lê.
 
 Nenhum agente escreve nada a mais para isto: o painel só lê o que o time já deixa no quadro. Quem chama é o motor: o vigia de fora
-(a cada rodada) e o aviso de abertura (antes de abrir o painel). Os quatro arquivos ficam ao lado do painel, em `.delta-11/painel/`:
+(a cada rodada) e o aviso de abertura (antes de abrir o painel). Os cinco arquivos ficam ao lado do painel, em `.delta-11/painel/`:
 
   kanban-data.js   (window.KANBAN_DATA)  a camada aberta, a situação do quadro (a "transmissão do gerente") e as tarefas de cada papel:
                    uma por linha da tabela de briefs do `quadro.md`, mais as linhas dos agentes que a tabela não cita;
   pulsos-data.js   (window.D11_PULSOS)   o último sinal de cada agente que trabalha agora (a linha dele e a conversa dele, quando o motor a acha);
   monitor-data.js  (window.D11_MONITOR)  os alertas que o vigia de fora achou (quedas, agente travado, trabalho parado, espera do dono);
   medidas-data.js  (window.D11_MEDIDAS)  o gasto (estimativa em dólar por papel), a carga de cada agente ao nascer e o peso do processo contra o do produto,
-                   como o vigia de fora os mede (medidas.py); só ele os manda, porque medir lê as conversas e a abertura da conversa não pode esperar por isso.
+                   como o vigia de fora os mede (medidas.py); só ele os manda, porque medir lê as conversas e a abertura da conversa não pode esperar por isso;
+  seladas-data.js  (window.D11_SELADAS)  as camadas seladas agora (a torre e o "quanto já está feito" da tela).
 
 Cada arquivo é gravado num temporário e trocado de uma vez: o painel nunca lê meio arquivo. Um estado que não dá para saber com
 segurança fica de fora (melhor mostrar menos que inventar). Só biblioteca padrão, sem nada de um sistema só: vale no Mac, no Windows e no Linux.
@@ -462,12 +463,36 @@ def resumo_das_medidas(medidas: dict) -> dict:
     return resumo
 
 
+CAMADA = re.compile(r"camadas?-(\d+)(?:-(\d+))?(?:-r(\d+))?")
+SELADO = re.compile(r"\bSELADO\b|^\s*[*_]*decis[aã]o[*_]*\s*:\s*[*_ ]*selad[oa]\b", re.IGNORECASE | re.MULTILINE)
+
+
+def camadas_seladas(raiz: Path) -> list[int]:
+    """As camadas seladas agora. De cada camada vale a pasta mais nova (a reabertura de número maior): selada se o `selo.md` dela diz
+    SELADO. Uma reabertura ainda aberta tira o selo das camadas de cima dela, porque o time vai conferi-las de novo."""
+    quadros = raiz / ".delta-11" / "quadro"
+    mais_nova: dict[int, tuple[int, Path]] = {}
+    for pasta in (sorted(quadros.iterdir()) if quadros.is_dir() else []):
+        m = CAMADA.fullmatch(pasta.name) if pasta.is_dir() else None
+        if not m:
+            continue
+        reabertura = int(m.group(3) or 0)
+        for camada in range(int(m.group(1)), int(m.group(2) or m.group(1)) + 1):
+            if camada not in mais_nova or reabertura >= mais_nova[camada][0]:
+                mais_nova[camada] = (reabertura, pasta)
+    seladas = {camada for camada, (_, pasta) in mais_nova.items() if SELADO.search(ler(pasta / "selo.md"))}
+    reabertas = [camada for camada, (reabertura, _) in mais_nova.items() if reabertura and camada not in seladas]
+    if reabertas:
+        seladas = {camada for camada in seladas if camada < min(reabertas)}
+    return sorted(camada for camada in seladas if camada in NOMES_DAS_CAMADAS)
+
+
 def pagina(raiz: Path) -> Path:
     return raiz / PASTA / PAGINA
 
 
 def gravar(raiz: Path, achados: dict[str, str] | None = None, agora: float | None = None, medidas: dict | None = None) -> Path | None:
-    """Refaz os quatro arquivos do painel (só onde o painel está instalado). `achados` são os fatos do vigia de fora e `medidas`, as medidas
+    """Refaz os cinco arquivos do painel (só onde o painel está instalado). `achados` são os fatos do vigia de fora e `medidas`, as medidas
     que ele fez; sem eles (o aviso de abertura), o `monitor-data.js` e o `medidas-data.js` de antes ficam. Devolve a página do painel, ou nada sem ela."""
     if not pagina(raiz).is_file():
         return None
@@ -489,6 +514,7 @@ def gravar(raiz: Path, achados: dict[str, str] | None = None, agora: float | Non
     destino = raiz / PASTA
     gravar_js(destino / "kanban-data.js", "KANBAN_DATA", kanban)
     gravar_js(destino / "pulsos-data.js", "D11_PULSOS", sinais(raiz, reg, colunas["fazendo"]))
+    gravar_js(destino / "seladas-data.js", "D11_SELADAS", camadas_seladas(raiz))
     if achados is not None or not (destino / "monitor-data.js").is_file():
         gravar_js(destino / "monitor-data.js", "D11_MONITOR", {"verificado_em": iso(agora), "alertas": alertas(achados or {}, agora, reg)})
     if medidas or not (destino / "medidas-data.js").is_file():  # medida que falhou não apaga a de antes; sem nenhuma, o painel diz que ainda não mediu

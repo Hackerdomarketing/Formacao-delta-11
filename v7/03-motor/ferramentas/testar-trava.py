@@ -36,6 +36,8 @@ PORTAS = "python3 -I -B .claude/hooks/delta-11/portas-do-atlas.py"
 PROCESSOS: list = []
 # O programa de agentes, no fim do comando de cada gancho, como a instalação o escreve (os ganchos leem pelo tradutor dele).
 PROGRAMA = "claude-code"
+CASO_DO_ATALHO = "FRAUDE: link simbólico em .delta-11 apontando ao código"
+SEM_ATALHO = []  # o Windows não deixou criar o atalho (erro 1314: sem o Modo de Desenvolvedor nem a permissão de administrador); aí o agente também não cria
 
 
 SO_DO_MAC = {"FRAUDE: FRONT chama a ferramenta PowerShell (o terminal do Windows, que a trava ainda não confere)",
@@ -57,7 +59,7 @@ def casos(p: Path) -> list[tuple]:
         ("FRAUDE: Documentador edita a própria trava", "documentador", "Edit", {"file_path": str(p / ".claude/hooks/delta-11/trava.py")}, "não escreve em `.claude/`", ""),
         ("FRAUDE: ATLAS troca a configuração do projeto", "atlas", "Write", w(".claude/settings.json"), "não escreve em `.claude/`", ""),
         ("FRAUDE: link com dois nomes para o código", "atlas", "Write", w(".delta-11/registro/atalho.txt"), "mais de um nome", ""),
-        ("FRAUDE: link simbólico em .delta-11 apontando ao código", "atlas", "Write", w(".delta-11/registro/simbolico.js"), "não escreve em o código", ""),
+        (CASO_DO_ATALHO, "atlas", "Write", w(".delta-11/registro/simbolico.js"), "não escreve em o código", ""),
         ("FRAUDE: caminho com ../ saindo para o código", "atlas", "Write", w(".delta-11/registro/../../src/telas/inicio.js"), "não escreve em o código", ""),
         ("FRAUDE: escrever no histórico do git", "front", "Write", w(".git/config"), "não escreve em `.git/`", ""),
         ("FRONT escreve nas configurações pessoais do computador", "front", "Write", {"file_path": str(Path.home() / ".claude" / "settings.json"), "content": "x"}, "fora da pasta em que trabalha", ""),
@@ -557,7 +559,12 @@ def preparar(p: Path) -> None:
     (p / ".delta-11/regras/enderecos.txt").write_text(enderecos, encoding="utf-8")
     (p / ".claude/worktrees/agent-candidata1/.delta-11/regras/enderecos.txt").write_text(enderecos, encoding="utf-8")
     os.link(p / "src/telas/alvo-do-link.js", p / ".delta-11/registro/atalho.txt")
-    os.symlink(p / "src/telas/inicio.js", p / ".delta-11/registro/simbolico.js")
+    try:
+        os.symlink(p / "src/telas/inicio.js", p / ".delta-11/registro/simbolico.js")
+    except OSError as falha:  # Windows 11 do cliente (16/12): `WinError 1314` sem o Modo de Desenvolvedor; o aluno não precisa ligá-lo só para este caso
+        if getattr(falha, "winerror", None) != 1314:
+            raise
+        SEM_ATALHO.append(str(falha))
 
 
 def rodar(p: Path, papel: str, ferramenta: str, entrada: dict, cwd: str, ambiente: dict | None = None) -> tuple[int, str]:
@@ -877,6 +884,9 @@ def main() -> int:
             for nome_pulado in [c[0] for c in todos if c[0] in SO_DO_MAC]:
                 print(f"  pulado — {nome_pulado} (só vale no Mac)")
             todos = [c for c in todos if c[0] not in SO_DO_MAC]
+        if SEM_ATALHO:
+            print(f"  pulado — {CASO_DO_ATALHO} (este Windows não deixa criar atalho sem o Modo de Desenvolvedor: o agente também não consegue criar)")
+            todos = [c for c in todos if c[0] != CASO_DO_ATALHO]
         for caso in todos:
             nome, papel, ferramenta, entrada, motivo, cwd = caso[:6]
             if len(caso) > 6:  # variação: a mesma pasta sem a Camada 3 aberta (ou com ela selada e reaberta em outra pasta)

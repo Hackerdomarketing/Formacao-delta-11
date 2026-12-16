@@ -1,5 +1,44 @@
 # CHANGELOG — Formação Δ-11
 
+## Delta-11 v7.1.17 (2026-12-16) — o Windows 11 de uso diário funciona do começo ao fim, e o painel ganha a tela nova que se atualiza sozinha
+
+### Por que existe
+
+- Num Windows 11 de uso diário, com a pasta do usuário cheia, o Delta-11 tropeçou em sete pontos:
+  - a instalação parava com o erro 1314 (o Windows sem o Modo de Desenvolvedor não deixa criar atalhos de pasta);
+  - faltando o pacote do cercado, saía uma mensagem em inglês, difícil de entender;
+  - dentro do cercado, os agentes não conseguiam rodar o Node, o Python nem o git instalados na pasta do usuário;
+  - nos projetos dentro da pasta do usuário, aparecia "acesso negado" (EPERM);
+  - cada comando levava minutos para começar: o cercado varria a pasta do usuário inteira (mais de um milhão de itens) a cada proibição;
+  - o git recusava o produto com "dubious ownership", porque dentro do cercado o produto é de outro dono;
+  - e um furo achado na revisão: no cercado reserva (o `mxc`), a limpeza que acelerava o começo teria deixado lugares proibidos abertos.
+- O painel do produto ainda era a tela antiga. A tela nova, a "Máquina", já estava aprovada.
+
+### O que mudou
+
+- **No Windows, a instalação dá ao cercado só a leitura que ele precisa.** As pastas dos programas na casa do usuário (Node, Python, git e o pacote do cercado) recebem ler e rodar. As pastas do caminho até elas e até o produto recebem só os atributos, sem herança. A pasta do usuário inteira nunca recebe nada, nem um lugar proibido, nem a pasta que guarda um.
+- **O começo é rápido numa casa cheia.** Sai da lista de proibidos o que o próprio Windows já fecha para a conta do cercado. Isso só vale no `srt-win`: no `mxc`, que roda como o próprio dono, a lista fica inteira.
+- **O git funciona dentro do cercado** com um produto de outro dono. O `safe.directory` vai só no ambiente dos comandos do cercado e não muda a configuração do computador.
+- **Mensagens claras:**
+  - faltando o pacote do cercado, a mensagem diz o que instalar;
+  - se uma permissão falha, a instalação avisa e sugere um projeto em `C:\Projetos`.
+- **O erro 1314 não derruba mais o teste da trava:** só o caso do atalho é pulado. O GUIA-DO-WINDOWS ganhou três linhas: o erro 1314, o EPERM / "dubious ownership" e a primeira vez lenta.
+- **Prova nova, só no Windows:** `prova-da-casa-cheia-do-windows` monta uma casa de mentira com 100 mil arquivos e confere três coisas:
+  - um comando no cercado acaba em menos de 120 segundos;
+  - o segredo de ensaio continua fechado;
+  - o teste de verdade do cercado prova o Node, o Python e o git lá dentro.
+- **O painel novo ("a Máquina"):**
+  - mostra a torre das camadas, quem está trabalhando e as camadas já seladas (novo arquivo `seladas-data.js`);
+  - se atualiza sozinho a cada 5 segundos, sem recarregar a página, e só redesenha quando algo mudou;
+  - um agente que caiu aparece como "Um agente caiu — o CRONOS põe outro no lugar. Você não precisa fazer nada."; só o que precisa mesmo do dono pede a decisão dele;
+  - cabe do celular à tela grande sem cortar texto.
+
+### Como testar
+
+- Atualize o projeto: `bash ~/Documents/VSCODE/Formacao-delta-11/instalar.sh --atualizar ~/projetos/meu-produto`. No Windows, no PowerShell: `python -B "$HOME\Documents\VSCODE\Formacao-delta-11\v7\03-motor\ferramentas\instalar.py" --atualizar "$HOME\projetos\meu-produto"` (como no GUIA-DO-WINDOWS).
+- Abra uma conversa nova depois de atualizar.
+- O painel fica em `.delta-11/painel/painel.html`. Abra-o no navegador.
+
 ## Delta-11 v7.1.16 (2026-12-16) — as cinco issues abertas da Formação corrigidas, e o PIXEL olha produtos de verdade antes de desenhar
 
 ### Por que existe

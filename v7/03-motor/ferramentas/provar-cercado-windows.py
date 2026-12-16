@@ -420,8 +420,8 @@ def prova_do_840(base: Path) -> None:
         cfg["filesystem"]["denyWrite"].append(W.como_windows(projeto / "pacote" / "interno" / ".claude"))
         protegidos = [*W.gravacao_proibida(MAPA, projeto), projeto / "pacote" / "interno" / ".claude"]
         todos = W.comandos_da_tranca(projeto, protegidos)
-        fixos = [c for c in todos if not c[3].endswith(":(D)")]
-        do_meio = [c for c in todos if c[3].endswith(":(D)")]
+        fixos = [c for c in todos if not c[3].endswith(":(DE)")]
+        do_meio = [c for c in todos if c[3].endswith(":(DE)")]
         for comando in aplicar(projeto, fixos, do_meio):
             feito = subprocess.run(comando, capture_output=True, text=True, encoding="utf-8", errors="replace")
             if feito.returncode != 0:

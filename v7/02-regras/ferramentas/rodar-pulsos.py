@@ -54,6 +54,7 @@ class Pulso:
 # (os testes do vigia montam repositórios só com as regras).
 PULSOS = [
     Pulso("prova-da-juncao-do-windows", "v7/03-motor/ferramentas/provar-juncao-windows.py", so_no="Windows"),
+    Pulso("prova-da-casa-cheia-do-windows", "v7/03-motor/ferramentas/provar-casa-cheia-windows.py", so_no="Windows"),
     Pulso("conferir-regras", "v7/02-regras/ferramentas/conferir-regras.py"),
     Pulso("montar-agentes", "v7/03-motor/ferramentas/montar-agentes.py", ("--conferir",)),
     Pulso("testar-trava", "v7/03-motor/ferramentas/testar-trava.py"),

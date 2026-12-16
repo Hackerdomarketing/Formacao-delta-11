@@ -264,8 +264,16 @@ def main() -> int:
             1: "Luz", 2: "Regras", 3: "Coração", 4: "Ritmo", 5: "Expansão", 6: "Consciência", 7: "Centro"}, repr(vigia.painel.NOMES_DAS_CAMADAS))
         caso("o painel não leva mais os campos da versão 6 que ninguém preenche", not ({"heartbeats", "total_ondas", "complexidade"} & set(kanban))
              and all("aprovado" not in t for t in kanban.get("concluido", [])) and all("worktree" not in a for a in pulsos.get("agentes", {}).values()), repr(list(kanban)))
-        caso("o painel lê os mesmos nomes de papel que o motor grava", all(f"'{p.upper()}'" in (pasta_do_painel / "painel.html").read_text(encoding="utf-8")
+        caso("o painel lê os mesmos nomes de papel que o motor grava", all(f"'{p}'" in (pasta_do_painel / "painel.html").read_text(encoding="utf-8")
                                                                             for p in vigia.painel.PAPEIS))
+        caso("o painel recebe as camadas seladas (seladas-data.js) e a página as lê", isinstance(ler_js("seladas-data.js", "D11_SELADAS"), list)
+             and 'data-arquivo="seladas-data.js"' in (pasta_do_painel / "painel.html").read_text(encoding="utf-8"), repr(ler_js("seladas-data.js", "D11_SELADAS")))
+        selado = base / "produto-selado"
+        for pasta_do_quadro, selo in (("camada-1", "Decisão: SELADO\n"), ("camada-2", "Decisão: SELADO\n"), ("camada-3", "Decisão: SELADO\n"), ("camada-3-r1", ""),
+                                      ("camada-4", "Decisão: SELADO\n"), ("camadas-5-6", "Decisão: devolvido\n")):
+            escrever(selado / ".delta-11" / "quadro" / pasta_do_quadro / "selo.md", selo)
+        caso("as seladas: vale a reabertura mais nova de cada camada; uma reabertura aberta (a 3) tira o selo das de cima; devolvido não é selado",
+             vigia.painel.camadas_seladas(selado) == [1, 2], repr(vigia.painel.camadas_seladas(selado)))
         # O nome no topo: o nome curto escrito, senão o título da Luz cortado, senão a pasta.
         outro = base / "outro-produto"
         nome_de = lambda: vigia.painel.projeto(outro)
@@ -470,25 +478,30 @@ def main() -> int:
         caso("o bloqueio de verdade (a linha diz bloqueado) segue pedindo o dono: caiu=false, precisa=ATLAS",
              len(preso) == 1 and preso[0]["caiu"] is False and preso[0]["precisa"] == "ATLAS" and "falta a chave" in preso[0]["motivo"], repr(preso))
         texto_do_painel = (MOTOR / "painel" / "painel.html").read_text(encoding="utf-8")
-        caso("o painel não diz mais \"Pode ter travado\" nem \"em silêncio\" do agente que caiu; diz que caiu, que o CRONOS põe outro e que não precisa de você",
-             "Pode ter travado" not in texto_do_painel and "está em silêncio" not in texto_do_painel and "não precisa de você" in texto_do_painel
-             and "!t.caiu" in texto_do_painel and "o CRONOS põe outro no lugar" in texto_do_painel.replace("O CRONOS", "o CRONOS"))
+        caso("o painel não diz mais \"Pode ter travado\" nem \"em silêncio\" do agente que caiu",
+             "Pode ter travado" not in texto_do_painel and "está em silêncio" not in texto_do_painel and "!t.caiu" in texto_do_painel)
         node = shutil.which("node")
         if node:
+            # O renderizador da tela roda no node, sem navegador: só o que ele usa da página é imitado.
             programa_js = r"""
 const fs = require('fs');
+const vm = require('vm');
 const html = fs.readFileSync(process.env.PAINEL_HTML, 'utf8');
-const pegar = nome => { const m = html.match(new RegExp('function ' + nome + '\\([^)]*\\) \\{[\\s\\S]*?\\n\\}\\n')); if (!m) throw new Error('falta ' + nome); return m[0]; };
-const fabrica = new Function('dadosDoMonitor', 'agentesAtivos', 'sinalDoAgente', 'minSince', 'nomeAgente', 'tempoRel', 'TASK_OLD_MIN',
-  pegar('verdictOf') + pegar('traduzirAlerta') + pegar('tituloDoAlerta') + 'return { verdictOf, traduzirAlerta, tituloDoAlerta };');
-const p = fabrica(() => null, () => [], () => ({ cor: 'verde' }), () => null, x => x, () => '', 120);
-console.log(JSON.stringify({
-  caiu: p.verdictOf({ bloqueado: [{ agente: 'FRONT', caiu: true }], fazendo: [] }),
-  preso: p.verdictOf({ bloqueado: [{ agente: 'FRONT', caiu: false }], fazendo: [] }),
-  misto: p.verdictOf({ bloqueado: [{ agente: 'FRONT', caiu: true }, { agente: 'BACK', caiu: false }], fazendo: [] }),
-  alerta: p.traduzirAlerta({ tipo: 'travado', agente: 'FRONT', silencio_min: 95 }),
-  titulo: p.tituloDoAlerta({ tipo: 'travado' }),
-}));
+const pedacos = html.split('<script>').map(p => p.split('</script>')[0]);
+const renderizador = pedacos.find(p => p.includes('Renderizador do Centro de Comando'));
+const nada = () => {};
+const janela = { addEventListener: nada, innerWidth: 1400, innerHeight: 900 };
+const contexto = { window: janela, document: { readyState: 'loading', addEventListener: nada }, location: { search: '', hash: '' }, console };
+vm.createContext(contexto);
+vm.runInContext(renderizador, contexto);
+const p = janela.D11Painel;
+const cartao = bloqueado => p.statusCard(p.buildView({ kanban: { fase_atual: 'Camada 3 · Coração', fazendo: [], bloqueado }, monitor: { alertas: [] } }));
+const so = h => h.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+const caiu = { agente: 'FRONT', caiu: true, precisa: 'CRONOS', motivo: 'o FRONT caiu; o CRONOS põe outro no lugar' };
+const preso = { agente: 'BACK', caiu: false, precisa: 'ATLAS', motivo: 'falta a chave do banco' };
+const sel = p.buildView({ kanban: { fase_atual: 'Camada 4 · Ritmo' }, sealed: [1, 2, 3] });
+console.log(JSON.stringify({ caiu: so(cartao([caiu])), preso: so(cartao([preso])), misto: so(cartao([caiu, preso])),
+  estado: p.buildView({ kanban: { fase_atual: 'Camada 3 · Coração', bloqueado: [caiu] } }).state, seladas: sel.sealedCount, foco: sel.focus }));
 """
             feito_js = subprocess.run([node, "-e", programa_js], capture_output=True, text=True, encoding="utf-8", timeout=60,
                                       env={**os.environ, "PAINEL_HTML": str(MOTOR / "painel" / "painel.html")})
@@ -496,18 +509,15 @@ console.log(JSON.stringify({
                 js = json.loads(feito_js.stdout)
             except ValueError:
                 js = {}
-                caso("as funções do painel.html rodam no node, sem navegador", False, feito_js.stdout + feito_js.stderr)
+                caso("o renderizador do painel.html roda no node, sem navegador", False, feito_js.stdout + feito_js.stderr)
             if js:
-                caso("painel, o veredito de quem caiu: \"Um agente caiu\", o CRONOS põe outro e não precisa de você (estado de atenção, não de emergência)",
-                     js["caiu"]["text"] == "Um agente caiu" and js["caiu"]["state"] == "watch" and "não precisa de você" in js["caiu"]["line"]
-                     and "O CRONOS põe outro no lugar" in js["caiu"]["line"], repr(js.get("caiu")))
-                caso("painel, o bloqueio de verdade segue pedindo a decisão do dono (emergência)",
-                     js["preso"]["state"] == "critical" and "precisa da sua decisão" in js["preso"]["line"], repr(js.get("preso")))
-                caso("painel, um que caiu e um preso: só o preso conta como \"precisa de você\" (o veredito lê o campo caiu)",
-                     js["misto"]["text"] == "Travado" and js["misto"]["state"] == "critical", repr(js.get("misto")))
-                caso("painel, o alerta do vigia diz que o agente caiu, que o CRONOS põe outro no lugar e que o dono não precisa fazer nada",
-                     "caiu" in js["alerta"] and "O CRONOS põe outro no lugar" in js["alerta"] and "não precisa fazer nada" in js["alerta"]
-                     and "travado" not in js["alerta"].lower() and js["titulo"] == "Agente caiu", repr((js.get("alerta"), js.get("titulo"))))
+                caso("painel, o agente que caiu: \"Um agente caiu\", o CRONOS põe outro no lugar e você não precisa fazer nada (nunca a decisão do dono)",
+                     "Um agente caiu" in js["caiu"] and "CRONOS põe outro no lugar" in js["caiu"] and "Você não precisa fazer nada" in js["caiu"]
+                     and "decisão" not in js["caiu"], js.get("caiu"))
+                caso("painel, o bloqueio de verdade pede a decisão do dono", "Parado" in js["preso"] and "precisa da sua decisão" in js["preso"], js.get("preso"))
+                caso("painel, um que caiu e um preso: o preso vem primeiro (a tela lê o campo caiu)",
+                     "Parado" in js["misto"] and "Falta a chave do banco" in js["misto"] and "precisa da sua decisão" in js["misto"], js.get("misto"))
+                caso("painel, as camadas seladas do motor contam na torre: 3 seladas, a 4 aberta e em destaque", js["seladas"] == 3 and js["foco"] == 4, repr(js))
 
         # O vigia avisa o dono com as mesmas palavras: com um CRONOS vivo para pôr outro no lugar, só diz que caiu; sem nenhum, segue pedindo o dono.
         frase_do_vigia = next(iter(dois_do_mesmo_papel["travado_com_cronos"].values()), "")

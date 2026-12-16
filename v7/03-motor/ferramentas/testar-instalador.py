@@ -80,9 +80,11 @@ def main() -> int:
 def conferir_tudo() -> int:
     falhas: list[str] = []
 
-    def conferir(nome: str, certo: bool) -> None:
+    def conferir(nome: str, certo: bool, detalhe=None) -> None:
         print(f"  {'ok' if certo else 'ERRADO'} — {nome}")
         if not certo:
+            if detalhe is not None:
+                print(f"      veio: {detalhe!r}")
             falhas.append(nome)
             mostrar_as_ultimas_instalacoes()
 
@@ -808,8 +810,8 @@ def conferir_tudo() -> int:
         conferir("(3W) a tranca do #840 (camada 1): proibição explícita de apagar e renomear para a conta do cercado SÓ nas proteções (a raiz e as pastas do meio não levam: "
                  "a rodada 5 mediu que travariam as pastas filhas e o `npm install`); o que não existe fica de fora",
                  all(c[0] == "icacls" and c[2] == "/deny" for c in comandos) and len(comandos) == 2
-                 and any(t.endswith(".git /deny srt-sandbox:(OI)(CI)(D,DC)") for t in textos) and any(t.endswith(".claude /deny srt-sandbox:(OI)(CI)(D,DC)") for t in textos)
-                 and not any(t.endswith("pacote /deny srt-sandbox:(D)") or t.endswith("produto /deny srt-sandbox:(D)") for t in textos) and not any("ausente" in t for t in textos))
+                 and any(t.endswith(".git /deny srt-sandbox:(OI)(CI)(DE,DC)") for t in textos) and any(t.endswith(".claude /deny srt-sandbox:(OI)(CI)(DE,DC)") for t in textos)
+                 and not any(t.endswith("pacote /deny srt-sandbox:(DE)") or t.endswith("produto /deny srt-sandbox:(DE)") for t in textos) and not any("ausente" in t for t in textos))
         a_segurar = win.pastas_a_segurar([produto_win / ".git", produto_win / "CLAUDE.md", produto_win / "pacote" / "interno" / ".claude", produto_win / "ausente"],
                                          existe=ausente, e_pasta=lambda caminho: Path(caminho).suffix == "" and Path(caminho).name != "CLAUDE.md")
         conferir("(3W) as alças abertas (a tranca sem permissão): só as proteções que existem e são PASTAS (não o arquivo, não o que falta)",
@@ -825,6 +827,69 @@ def conferir_tudo() -> int:
         conferir("(3W) o cercado de olhar (o terminal vigiado) lê a pasta do produto e não a grava: sem a leitura, a conta do cercado nem começa nela",
                  [x.lower() for x in de_olhar["allowRead"]] == [win.como_windows(produto_win).lower()] and win.como_windows(produto_win).lower() not in [x.lower() for x in de_olhar["allowWrite"]]
                  and [] == win.configuracao_do_cercado(mapa_win, produto_win, produto_win / win.PASTA_TEMPORARIA, dominios=[], casa=casa_de_mentira)["filesystem"]["allowRead"])
+        # Windows 11 de verdade (15/12): cada proibição de leitura na casa do dono custava minutos (o `srt-win` marca também a pasta de cima, a casa inteira).
+        dono = "S-1-5-21-1-2-3-1001"
+        fechado = f"O:{dono}D:AI(A;OICIID;FA;;;SY)(A;OICIID;FA;;;BA)(A;OICIID;FA;;;{dono})"
+        casos_de_sddl = {fechado: True, fechado + "(A;;0x100020;;;S-1-15-3-65536-5)": True, fechado + "(D;OICI;DC;;;S-1-5-21-1-2-3-1006)": True,
+                         fechado + "(A;OICI;FR;;;BU)": False, fechado + "(A;;FR;;;WD)": False, fechado + "(A;;FR;;;AU)": False, fechado + "(A;ID;FR;;;S-1-5-21-1-2-3-1005)": False,
+                         fechado.replace(f"O:{dono}", "O:S-1-5-21-1-2-3-1006"): False, f"O:{dono}": False, f"O:{dono}D:NO_ACCESS_CONTROL": False, "": False,
+                         fechado + '(XA;;FR;;;BU;(Member_of {SID(BA)}))': False}
+        errados_de_sddl = [s for s, deve in casos_de_sddl.items() if win.so_o_dono_alcanca(s, dono) != deve]
+        conferir(f"(3W) a leitura das permissões: só o dono, o sistema e os administradores = fechado para o cercado; qualquer outra conta, ou dúvida = aberto{' (erram: ' + str(errados_de_sddl) + ')' if errados_de_sddl else ''}", not errados_de_sddl)
+        do_administrador = "O:LAD:(A;OICIID;FA;;;SY)(A;OICIID;FA;;;BA)(A;OICIID;FA;;;OW)"  # a máquina Windows do GitHub (16/12): o dono é o Administrador embutido
+        conferir("(3W) o Administrador embutido se reconhece pelo apelido `LA` do texto SDDL, só quando o dono é ele; outro dono com o mesmo texto = aberto",
+                 win.so_o_dono_alcanca(do_administrador, {"S-1-5-21-1-2-3-500", "LA"}) and not win.so_o_dono_alcanca(do_administrador, dono)
+                 and not win.so_o_dono_alcanca(do_administrador, "S-1-5-21-1-2-3-500") and not win.so_o_dono_alcanca(do_administrador, set()))
+        lista_da_casa = ["C:\\Users\\dono\\.claude", "C:\\Users\\dono\\aberta", "C:\\Users\\dono\\produto\\.delta-11\\cofre", "C:\\Users\\dono\\cache\\segredo", "D:\\fora\\segredo"]
+        sem_redundancia = lambda perfil: win.sem_o_que_ja_esta_fechado(lista_da_casa, Path("C:/Users/dono/produto"), ["C:\\Users\\dono\\produto", "C:\\Users\\dono\\cache"],
+                                                                       Path("C:/Users/dono"), {}, fechado=lambda item: "aberta" not in item, perfil_aberto=lambda: perfil)
+        conferir("(3W) a proibição que só repetiria o que o Windows já fecha sai da lista; ficam a que está aberta, a de dentro do produto, a de dentro de uma pasta liberada e a de fora da casa",
+                 sem_redundancia(False) == lista_da_casa[1:])
+        conferir("(3W) com a leitura do perfil liberada ao cercado (ou sem saber), nenhuma proibição sai da lista", sem_redundancia(True) == lista_da_casa)
+        conferir("(3W) com o cercado reserva (o `mxc`, que roda como o próprio dono e lê tudo o que não está na lista), nenhuma proibição sai da lista: tirar seria abrir as senhas",
+                 win.sem_o_que_ja_esta_fechado(lista_da_casa, Path("C:/Users/dono/produto"), [], Path("C:/Users/dono"), {}, fechado=lambda item: True,
+                                               perfil_aberto=lambda: False, cercado="mxc") == lista_da_casa)
+        conferir("(3W) o PowerShell do cercado começa na pasta do produto por uma unidade própria quando não alcança as pastas de cima",
+                 "New-PSDrive" in win.preambulo_do_ambiente(Path("C:/produto/t")) and "[Environment]::CurrentDirectory" in win.preambulo_do_ambiente(Path("C:/produto/t")))
+        conferir("(3W) o git do cercado aceita o produto de outro dono (o `safe.directory` vai só pelo ambiente dos comandos do cercado)",
+                 "GIT_CONFIG_KEY_0='safe.directory'" in win.preambulo_do_ambiente(Path("C:/produto/t")))
+        # A leitura que a conta do cercado precisa (o Windows 11 de um cliente): os programas que moram na casa e o caminho até o produto, e nada mais.
+        casa_w = "C:\\Users\\dono"
+        programas_w = win.pastas_dos_programas(
+            [casa_w + "\\AppData\\Local\\Microsoft\\WinGet\\Packages\\OpenJS.NodeJS\\node-v24\\node.exe", casa_w + "\\AppData\\Local\\Microsoft\\WindowsApps\\python.exe",
+             "C:\\Program Files\\Python312\\python.exe"], [casa_w + "\\AppData\\Local\\Programs\\Python\\Python3.12"],
+            casa_w + "\\AppData\\Local\\Programs\\Git\\cmd\\git.exe", casa_w + "\\AppData\\Roaming\\npm\\node_modules\\@anthropic-ai\\sandbox-runtime\\dist\\cli.js")
+        conferir("(3W) as pastas dos programas: a do Node, a do Python (com ponto no nome), a raiz do git e a do pacote do cercado; o atalho da loja fica de fora",
+                 [str(pasta) for pasta in programas_w] == [casa_w + "\\AppData\\Local\\Microsoft\\WinGet\\Packages\\OpenJS.NodeJS\\node-v24", "C:\\Program Files\\Python312",
+                                                           casa_w + "\\AppData\\Local\\Programs\\Python\\Python3.12", casa_w + "\\AppData\\Local\\Programs\\Git",
+                                                           casa_w + "\\AppData\\Roaming\\npm\\node_modules\\@anthropic-ai\\sandbox-runtime"], [str(pasta) for pasta in programas_w])
+        proibidos_w = win.leitura_proibida(mapa, None, Path(casa_w), {})
+        comandos_w, recusados_w = win.comandos_da_leitura_do_cercado(casa_w, programas_w, [casa_w + "\\projetos\\meu produto"], proibidos_w)
+        dados_w = {c[1]: c[3] for c in comandos_w}
+        conferir("(3W) cada programa da casa recebe ler e rodar (com herança); o que está fora da casa não recebe nada",
+                 dados_w.get(casa_w + "\\AppData\\Local\\Programs\\Git") == "srt-sandbox:(OI)(CI)RX" and "C:\\Program Files\\Python312" not in dados_w
+                 and dados_w.get(casa_w + "\\AppData\\Roaming\\npm\\node_modules\\@anthropic-ai\\sandbox-runtime") == "srt-sandbox:(OI)(CI)RX", comandos_w)
+        conferir("(3W) cada pasta do caminho (até o produto e até os programas) recebe só os atributos, sem herança; a casa nunca recebe nada",
+                 dados_w.get(casa_w + "\\projetos") == "srt-sandbox:(RA)" and dados_w.get(casa_w + "\\AppData") == "srt-sandbox:(RA)"
+                 and dados_w.get(casa_w + "\\AppData\\Local\\Microsoft") == "srt-sandbox:(RA)" and casa_w not in dados_w
+                 and all(c[3] in ("srt-sandbox:(RA)", "srt-sandbox:(OI)(CI)RX") and c[2] == "/grant" for c in comandos_w) and not recusados_w, (comandos_w, recusados_w))
+        _, recusados_casa = win.comandos_da_leitura_do_cercado(casa_w, [casa_w, casa_w + "\\.claude\\ferramenta", casa_w + "\\AppData\\Roaming\\Microsoft"], [], proibidos_w)
+        conferir("(3W) nunca se dá leitura à casa inteira, a um lugar proibido nem a uma pasta que guarda um (as senhas do Windows ficam em AppData\\Roaming\\Microsoft)",
+                 len(recusados_casa) == 3, recusados_casa)
+        comandos_coringa, recusados_coringa = win.comandos_da_leitura_do_cercado(casa_w, [casa_w + "\\AppData\\Local\\Microsoft\\Windows\\Ferramenta"], [], proibidos_w)
+        conferir("(3W) a pasta de cima de um proibido com coringa (o UsrClass.dat*) não recebe nem os atributos: senão ela voltaria à lista e custaria uma marca inteira",
+                 all(c[1] != casa_w + "\\AppData\\Local\\Microsoft\\Windows" for c in comandos_coringa) and any("Microsoft\\Windows (" in r for r in recusados_coringa),
+                 (comandos_coringa, recusados_coringa))
+        duas_vezes = tmp / "junta-duas-vezes"
+        (duas_vezes / ".claude").mkdir(parents=True)
+        contar = lambda: [len([h for g in grupos for h in g["hooks"]]) for _, grupos in sorted(json.loads((duas_vezes / ".claude" / "settings.json").read_text(encoding="utf-8"))["hooks"].items())]
+        avisos_de_antes = list(instalador.avisos)
+        instalador.juntar_configuracao(duas_vezes)
+        ganchos_da_primeira = contar()
+        instalador.juntar_configuracao(duas_vezes)
+        instalador.avisos[:] = avisos_de_antes
+        conferir("(3W) atualizar não duplica os ganchos do próprio Delta-11 (no Windows o caminho deles tem barra invertida), nem guarda a própria configuração como se fosse de outro sistema",
+                 sum(ganchos_da_primeira) > 0 and contar() == ganchos_da_primeira and not (duas_vezes / ".claude" / "settings.json.antes-do-delta-11").exists())
         conferir("(3W) a escolha do cercado: o `mxc` se houver; senão o `srt-win`; senão pedir a autorização do dono (a provar no teste final: o MXC não roda no GitHub)",
                  win.escolher_cercado(True, True) == "mxc" and win.escolher_cercado(False, True) == "srt-win" and win.escolher_cercado(False, False) == "pedir-autorizacao"
                  and win.configuracao_do_cercado(mapa_win, produto_win, produto_win / "t", dominios=[], casa=casa_de_mentira, cercado="mxc")["windows"] == {"backend": "mxc"})
