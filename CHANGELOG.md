@@ -1,5 +1,37 @@
 # CHANGELOG — Formação Δ-11
 
+## Delta-11 v7.1.16 (2026-12-16) — as cinco issues abertas da Formação corrigidas, e o PIXEL olha produtos de verdade antes de desenhar
+
+### Por que existe
+
+- Havia cinco pedidos abertos na Formação (issues #2 a #6), todos achados em produtos reais dos alunos.
+- No Codex, a reabertura de uma camada era barrada: o nome da tarefa apontava para uma pasta que ainda não existia (#2 e #4).
+- O programa que anota os defeitos do Delta-11 abria de novo, como novidade, um defeito que já tinha sido corrigido (#3).
+- A conferência da Camada 1 se confundia com coleções de direções antigas, de antes das regras novas (#5).
+- O PIXEL não conseguia pôr imagens, fontes nem páginas grandes na pasta das amostras: o terminal dele não grava lá, e a ferramenta de escrever não serve para esses arquivos (#6).
+
+### O que mudou
+
+- **A reabertura funciona no Codex.** O ATLAS chama o CRONOS com o nome `quadro_<destino>__reabertura`. Esse nome vale mesmo com a pasta ainda inexistente, desde que a decisão de reabrir esteja escrita no quadro da camada de origem.
+- **Defeito já corrigido não vira issue repetida.** O programa de defeitos olha também as issues fechadas:
+  - se o defeito foi anotado antes da correção, ele é reconhecido como já resolvido;
+  - se voltou depois da correção, abre uma issue nova com "Voltou depois da correção";
+  - o defeito anotado em outro dia leva a data em que aconteceu.
+- **Coleções antigas de direções são tratadas como história.** A conferência só avisa que elas existem. Ela cobra apenas a direção escolhida, que precisa ter `package.json` ou HTML.
+- **Nova porta da caixa do produto: `amostra`.** O comando `python3 -I -B .claude/hooks/delta-11/caixa-do-produto.py amostra <direção> <origem> [<destino>]` copia um arquivo ou uma pasta para `.delta-11/luz/amostras/<direção>/`. Funciona assim:
+  - confere cada arquivo byte a byte;
+  - a origem pode estar no produto, no temporário ou num commit (`<commit>:<caminho>`);
+  - recusa segredos (`.env`, o cofre), `.git/`, `.claude/`, o resto de `.delta-11/` e o que fica fora do produto e do temporário;
+  - pula `node_modules`;
+  - só o PIXEL e o ATLAS podem usar;
+  - vale no Claude Code e no Codex, no Mac, no Linux e no Windows.
+- **O PIXEL vê antes de desenhar.** Antes de cada direção, ele baixa imagens reais das telas de produtos famosos que resolvem a mesma tarefa e as põe em `referencias/` da direção, pela porta `amostra`. O avaliador das direções também olha essas imagens.
+
+### Como testar
+
+- Atualize o projeto: `bash ~/Documents/VSCODE/Formacao-delta-11/instalar.sh --atualizar ~/projetos/meu-produto`.
+- Abra uma conversa nova depois de atualizar.
+
 ## Delta-11 v7.1.15 (2026-12-15) — no Windows, um agente do Codex que já terminou não volta mais a "trabalhando"
 
 ### Por que existe

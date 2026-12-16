@@ -557,6 +557,71 @@ def casos_da_experiencia(base: Path) -> list[tuple[str, bool, str]]:
             and "design-de-interface.md" in conferencia.dizer_o_que_devem(a))
     return resultados
 
+def colecao_de_telas(raiz: Path, nome: str, quando: float | None = None) -> None:
+    """Uma coleção de telas da mesa de desenho (Camada 3 em diante): um `inicio.html` que só liga estados de tela soltos."""
+    pasta = f".delta-11/luz/amostras/{nome}"
+    escrever(raiz, f"{pasta}/inicio.html", '<h1>Estados</h1><a href="vazio.html">Vazio</a><a href="cheio.html">Cheio</a>\n')
+    escrever(raiz, f"{pasta}/vazio.html", "<p>Nada ainda</p>\n")
+    escrever(raiz, f"{pasta}/cheio.html", "<p>Três encomendas</p>\n")
+    if quando:
+        for arquivo in (raiz / pasta).iterdir():
+            os.utime(arquivo, (quando, quando))
+
+
+def so_as_fotos(raiz: Path, nome: str) -> None:
+    """A direção que ficou só com as fotos: sem o projeto, sem as telas e sem páginas."""
+    pasta = raiz / f".delta-11/luz/amostras/{nome}"
+    for parte in ("package.json", "index.html"):
+        (pasta / parte).unlink()
+    shutil.rmtree(pasta / "src")
+
+
+def casos_das_colecoes_antigas(base: Path) -> list[tuple[str, bool, str]]:
+    """Issue #5 (16/12): depois que a Camada 1 passou, as coleções de telas da mesa de desenho não são direções (não pedem sorteio nem
+    nota e não enchem o mínimo); a escolhida continua tendo de provar a tela; na primeira vez da Camada 1 e na reaberta, a pasta nova é direção."""
+    resultados = []
+    def caso(nome: str, mudar, quadro: str, presentes: tuple, ausentes: tuple = ()) -> None:
+        raiz = produto_com_tela(base, f"colecao-{len(resultados):02d}")
+        mudar(raiz)
+        saida = experiencia(raiz, quadro)
+        resultados.append((nome, all(t in saida for t in presentes) and not any(t in saida for t in ausentes), saida))
+    colecoes = ("estados-agenda", "estados-painel", "estados-pedido")
+    def a_issue(r: Path) -> None:
+        for nome in colecoes:
+            colecao_de_telas(r, nome)
+        so_as_fotos(r, "clara")
+    caso("issue #5: três coleções antigas e a escolhida só com fotos: as coleções são história e a escolhida deve o protótipo", a_issue, "camada-1",
+         ("INFORMA: em `.delta-11/luz/amostras/`, estados-agenda, estados-painel, estados-pedido: sem linha no sorteio",
+          "FALTA: a direção clara, a escolhida pela Luz, sem o protótipo"),
+         ("estados-agenda sem a linha dela", "estados-painel sem nota", "OK: 3 direção", "OK: 6 direção", "direção(ões) na amostra"))
+    def so_colecoes(r: Path) -> None:
+        for nome in ("escura", "colorida"):
+            shutil.rmtree(r / f".delta-11/luz/amostras/{nome}")
+        for nome in colecoes:
+            colecao_de_telas(r, nome)
+    caso("issue #5: as coleções antigas não enchem o mínimo de direções", so_colecoes, "camada-1",
+         ("FALTA: 1 direção(ões) na amostra; o dono escolhe entre pelo menos 3",), ("OK: 4 direção",))
+    caso("a coleção com linha no sorteio (`feita antes do sorteio`) volta a ser direção e conta", lambda r: (colecao_de_telas(r, "antiga"),
+         escrever(r, ".delta-11/luz/amostras/sorteio.md", SORTEIO + "- antiga: feita antes do sorteio\n")), "camada-1",
+         ("a direção antiga sem nota",), ("sem linha no sorteio nem nota",))
+    def primeira_vez(r: Path) -> None:
+        for nome in ("camada-2", "camada-3"):
+            shutil.rmtree(r / f".delta-11/quadro/{nome}")
+        colecao_de_telas(r, "nova")
+    caso("na primeira vez da Camada 1, toda pasta com tela é direção: a nova sem sorteio deve a linha dela", primeira_vez, "camada-1",
+         ("a direção nova sem a linha dela em `.delta-11/luz/amostras/sorteio.md`",), ("sem linha no sorteio nem nota",))
+    def reaberta(r: Path) -> None:
+        escrever(r, ".delta-11/quadro/camada-1/selo.md", "# Selo\n\nSELADO\n")
+        abertura = r / ".delta-11/quadro/camada-1-r2/abertura.md"
+        escrever(r, abertura.relative_to(r).as_posix(), "# Abertura\n")
+        os.utime(abertura, (abertura.stat().st_mtime - 3600,) * 2)
+        colecao_de_telas(r, "estados-agenda", abertura.stat().st_mtime - 3600)
+        colecao_de_telas(r, "mistura")
+    caso("na Camada 1 reaberta, a pasta feita depois que ela abriu é direção (deve o sorteio); a coleção de antes é história", reaberta, "camada-1-r2",
+         ("a direção mistura sem a linha dela em `.delta-11/luz/amostras/sorteio.md`", "INFORMA: em `.delta-11/luz/amostras/`, estados-agenda: sem linha"),
+         ("estados-agenda sem a linha dela",))
+    return resultados
+
 
 def casos_das_pecas_do_visual(base: Path) -> list[tuple[str, bool, str]]:
     """15/12 todo o visual pelas bibliotecas: a peça crua do navegador no código do produto dá FALTA com o arquivo e a linha; a peça da
@@ -776,7 +841,7 @@ def main() -> int:
 
     with tempfile.TemporaryDirectory() as pasta_dos_casos_novos:
         base = Path(pasta_dos_casos_novos).resolve()
-        for nome, certo, saida in casos_da_conferencia(base) + casos_da_experiencia(base) + casos_das_pecas_do_visual(base) + casos_do_sorteio(base) + casos_da_contagem_de_devolucoes(base) + casos_do_recorte(base):
+        for nome, certo, saida in casos_da_conferencia(base) + casos_da_experiencia(base) + casos_das_pecas_do_visual(base) + casos_do_sorteio(base) + casos_das_colecoes_antigas(base) + casos_da_contagem_de_devolucoes(base) + casos_do_recorte(base):
             conferir(nome, certo, " | ".join(saida.strip().splitlines()[-8:]))
 
     if erros:

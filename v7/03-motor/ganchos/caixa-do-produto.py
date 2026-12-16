@@ -299,6 +299,11 @@ def main() -> None:
         sorteio = importlib.util.module_from_spec(especificacao)
         especificacao.loader.exec_module(sorteio)
         sys.exit(sorteio.main(args[1:], principal))
+    if args[:1] == ["amostra"]:  # a cópia byte a byte para a pasta de uma direção da Camada 1 (o PIXEL e o ATLAS): grava só em .delta-11/luz/amostras/<direção>/
+        especificacao = importlib.util.spec_from_file_location("amostra_do_delta11", AQUI / "amostra.py")
+        amostra = importlib.util.module_from_spec(especificacao)
+        especificacao.loader.exec_module(amostra)
+        sys.exit(amostra.main(args[1:], principal))
     if args[:1] == ["relato-da-copia"]:
         relato_da_copia(args[1] if len(args) > 1 else "")
         return

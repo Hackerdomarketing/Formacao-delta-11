@@ -342,6 +342,12 @@ def nomes_do_produto(raiz: Path | None) -> list[str]:
     return sorted(limpos, key=len, reverse=True)
 
 
+def data_do_defeito(defeito: dict) -> str:
+    """O dia em que o time anotou o defeito: o começo do nome do arquivo (`<AAAA-MM-DD>-<nome-curto>.md`); sem ele, hoje."""
+    achado = re.match(r"(\d{4}-\d{2}-\d{2})(?!\d)", Path(defeito.get("arquivo", "")).name)
+    return achado.group(1) if achado else hoje()
+
+
 def sem_prefixo_de_versao(titulo: str) -> str:
     return re.sub(r"\s+", " ", re.sub(r"^\s*\[Delta-11[^\]]*\]\s*", "", titulo)).strip().casefold()
 
@@ -356,6 +362,8 @@ def montar_pedido(defeito: dict, raiz: Path) -> tuple[str, str, str, str, str]:
               f"**O que prova:** {limpar(defeito['prova'], raiz) or 'não informado'}", ""]
     if defeito["arquivo_do_delta"]:
         linhas += [f"**Arquivo do Delta-11:** {limpar(defeito['arquivo_do_delta'], raiz)}", ""]
+    if data_do_defeito(defeito) != hoje():  # a versão é a do envio; quem lê precisa saber quando o defeito aconteceu (issue #3)
+        linhas += [f"**Anotado em:** {data_do_defeito(defeito)}"]
     linhas += [f"**Versão:** {versao}", f"**Sistema:** {sistema}", "", "_Pedido enviado pelo próprio Delta-11, com a permissão do dono do computador._"]
     corpo = limpar("\n".join(linhas), raiz)[:LETRAS_MAX_DO_CORPO]
     return curto, f"[Delta-11 {versao}] {curto}", corpo, versao, sistema
@@ -382,27 +390,40 @@ def gh_pronto() -> bool:
     return rodar_gh("auth", "status", espera=30)[0] == 0
 
 
-def enviar_pelo_gh(curto: str, completo: str, corpo: str, versao: str, sistema: str) -> str | None:
-    """Cria o pedido (ou comenta no que já existe igual). Devolve o endereço, ou None se o gh não conseguiu."""
-    pedido_igual = None
+def enviar_pelo_gh(curto: str, completo: str, corpo: str, versao: str, sistema: str, anotado_em: str = "") -> tuple[str, str] | None:
+    """Cria o pedido (ou comenta no que já existe igual). Devolve (endereço, como saiu: `novo`, `comentado` ou `já corrigido`), ou None se o
+    gh não conseguiu. Procura o igual também entre os fechados (issue #3): o defeito anotado até o dia em que o igual fechou é prova antiga do
+    que já foi corrigido e vira comentário nele; o anotado depois é o defeito que voltou, e abre um pedido novo que aponta o antigo."""
+    abertos, fechados = [], []
     busca = curto.replace('"', " ")
-    codigo, saida, _ = rodar_gh("issue", "list", "-R", REPOSITORIO_OFICIAL, "--state", "open", "--search", f"{busca} in:title", "--json", "number,title")
+    codigo, saida, _ = rodar_gh("issue", "list", "-R", REPOSITORIO_OFICIAL, "--state", "all", "--search", f"{busca} in:title",
+                                "--json", "number,title,state,closedAt")
     if codigo == 0:
         try:
-            pedido_igual = next((p for p in json.loads(saida or "[]") if sem_prefixo_de_versao(str(p.get("title", ""))) == sem_prefixo_de_versao(curto)), None)
-        except (ValueError, AttributeError):
-            pedido_igual = None
-    if pedido_igual:
-        numero = str(pedido_igual["number"])
-        codigo, _, _ = rodar_gh("issue", "comment", numero, "-R", REPOSITORIO_OFICIAL, "--body", f"Aconteceu de novo: versão {versao}, sistema {sistema}, {hoje()}")
-        return f"https://github.com/{REPOSITORIO_OFICIAL}/issues/{numero}" if codigo == 0 else None
+            for p in json.loads(saida or "[]"):
+                if sem_prefixo_de_versao(str(p.get("title", ""))) == sem_prefixo_de_versao(curto):
+                    (fechados if str(p.get("state", "open")).lower() == "closed" else abertos).append(p)
+        except (ValueError, AttributeError, TypeError):
+            abertos, fechados = [], []
+    anotado_em = anotado_em or hoje()
+    fechado = max(fechados, key=lambda p: str(p.get("closedAt") or ""), default=None)
+    fechado_em = str((fechado or {}).get("closedAt") or "")[:10]
+    if abertos or (fechado and anotado_em <= fechado_em):
+        pedido, como = (abertos[0], "comentado") if abertos else (fechado, "já corrigido")
+        numero = str(pedido["number"])
+        nota = (f"Aconteceu de novo: versão {versao}, sistema {sistema}, {hoje()}" if abertos else
+                f"Visto também antes desta correção (anotado em {anotado_em}; enviado da versão {versao}, sistema {sistema}, {hoje()}).")
+        codigo, _, _ = rodar_gh("issue", "comment", numero, "-R", REPOSITORIO_OFICIAL, "--body", nota)
+        return (f"https://github.com/{REPOSITORIO_OFICIAL}/issues/{numero}", como) if codigo == 0 else None
+    if fechado:
+        corpo = f"**Voltou depois da correção:** igual ao #{fechado['number']}, fechado em {fechado_em}.\n\n" + corpo
     codigo, saida, _ = rodar_gh("issue", "create", "-R", REPOSITORIO_OFICIAL, "--title", completo, "--body", corpo, "--label", ETIQUETA)
     if codigo != 0:  # a etiqueta pode não existir no repositório: tenta sem ela
         codigo, saida, _ = rodar_gh("issue", "create", "-R", REPOSITORIO_OFICIAL, "--title", completo, "--body", corpo)
     if codigo != 0:
         return None
     enderecos = [l.strip() for l in saida.splitlines() if l.strip().startswith("http")]
-    return enderecos[-1] if enderecos else f"https://github.com/{REPOSITORIO_OFICIAL}/issues"
+    return (enderecos[-1] if enderecos else f"https://github.com/{REPOSITORIO_OFICIAL}/issues"), "novo"
 
 
 def endereco_do_navegador(completo: str, corpo: str) -> str:
@@ -435,10 +456,12 @@ def enviar(raiz: Path, lista: list[dict], dono_respondeu_agora: bool) -> list[st
     com_gh = gh_pronto() if lista else False
     for defeito in lista:
         curto, completo, corpo, versao, sistema = montar_pedido(defeito, raiz)
-        endereco = enviar_pelo_gh(curto, completo, corpo, versao, sistema) if com_gh else None
-        if endereco:
+        saiu = enviar_pelo_gh(curto, completo, corpo, versao, sistema, data_do_defeito(defeito)) if com_gh else None
+        if saiu:
+            endereco, como = saiu
             marcar(defeito, f"enviado {endereco}")
-            saidas.append(f"Enviado: {curto} -> {endereco}")
+            saidas.append(f"Já corrigido numa versão do Delta-11 (a anotação foi juntada ao pedido fechado; atualize se ainda não atualizou): {curto} -> {endereco}"
+                          if como == "já corrigido" else f"Enviado: {curto} -> {endereco}")
             continue
         pagina = endereco_do_navegador(completo, corpo)
         if dono_respondeu_agora and abrir_no_navegador(pagina):

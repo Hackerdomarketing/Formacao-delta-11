@@ -50,6 +50,7 @@ CHAMA_A_ESTEIRA = re.compile(COMECO_DE_COMANDO + r"(?:(?:sh|bash|zsh|dash|python
 CHAMA_A_CAIXA = re.compile(COMECO_DE_COMANDO + r"(?:python3?(?:\.\d+)?\s+(?:-\w+\s+)*)?\S*caixa-do-produto\.py(?=\s|$)")
 CHAMA_O_CONTEXT7 = re.compile(r"(?:^|[;&|(]\s*|\b(?:npx|bunx)\s+(?:-\S+\s+)*|\bpnpm\s+(?:dlx|exec)\s+|\bnpm\s+(?:exec|x)\s+(?:-\S+\s+)*)(?:ctx7|@upstash/context7-mcp)(?:@\S+)?(?=\s|$)", re.IGNORECASE)
 PREPARA_AS_PECAS = re.compile(r"caixa-do-produto\.py\s+(?:(?:olhar|--raiz\s+\S+)\s+)*pecas(?=\s|$)")
+COPIA_PARA_A_AMOSTRA = re.compile(r"caixa-do-produto\.py\s+(?:(?:olhar|--raiz\s+\S+)\s+)*amostra(?=\s|$)")
 CHAMA_A_TELA = re.compile(COMECO_DE_COMANDO + r"(?:python3?(?:\.\d+)?\s+(?:-\w+\s+)*)?\S*tela-do-app\.py(?=\s|$)")
 CHAMA_AS_PORTAS = re.compile(COMECO_DE_COMANDO + r"(?:python3?(?:\.\d+)?\s+(?:-\w+\s+)*)?\S*portas-do-atlas\.py(?=\s|$)")
 BUSCA = re.compile(r"\b(grep|egrep|rg|ag|ack|find|ls)\b([^|;&]*)")
@@ -524,6 +525,8 @@ def conferir_terminal(mapa: dict, papel: str, comando: str, cwd: Path, raiz: Pat
         conferir_caixa(mapa, comando.strip(), cwd, base)
         if PREPARA_AS_PECAS.search(cru) and papel != "cronos":
             barrar("só o CRONOS prepara as peças (caixa-do-produto.py olhar pecas <base>): quem constrói recebe a lista e os manuais prontos na ordem.")
+        if COPIA_PARA_A_AMOSTRA.search(cru) and papel not in ("atlas", "pixel"):
+            barrar("só o PIXEL e o ATLAS põem arquivos nas amostras da Camada 1 (caixa-do-produto.py amostra <direção> <origem>).")
         olhando = comando.strip().startswith(mapa["caixa_do_produto"] + " olhar ")
         if terminal == "vigiado" and not olhando:
             barrar(f"o terminal do {papel} é vigiado: rode o produto com `{mapa['caixa_do_produto']} olhar <comando>` (nada do que já existe na pasta muda).")
@@ -725,6 +728,39 @@ def reabertura_decidida(raiz: Path, origem: str, destino: str, ate: str, mensage
     return (linha or "").splitlines() == [f"Reabertura: {origem} -> {destino}", f"Medição até: {ate}"]
 
 
+DECISAO_DE_REABERTURA = re.compile(r"^[\s>*`-]*Reabertura\s*:\s*`?([a-z0-9-]+)\s*->\s*([a-z0-9-]+)`?[\s*`.]*$", re.M)
+
+
+def origem_da_reabertura_nova(raiz: Path, destino: str) -> str:
+    """A reaberta cuja pasta ainda não existe (a partida no Codex, que cifra a mensagem; issues #2 e #4) só nasce da decisão
+    registrada: `Reabertura: <origem> -> <destino>` numa linha de quem decide (o CRONOS no pequeno e no médio, o ARQUITETO no
+    grande), dentro do quadro da origem ainda aberto. O destino é a próxima revisão livre de uma camada já selada. Devolve a
+    origem; vazio quando falta a decisão, quando o destino diverge ou quando há mais de uma origem para o mesmo destino."""
+    camada = re.fullmatch(r"(camada-([1-6])(?:-([1-6]))?)-r([1-9][0-9]*)", destino)
+    quadros = raiz / ".delta-11" / "quadro"
+    if not camada or (camada[3] and camada[3] <= camada[2]) or not quadros.is_dir() or (quadros / destino).exists():
+        return ""
+    revisoes = {0 if p.name == camada[1] else int(p.name.rsplit("-r", 1)[1]) for p in quadros.iterdir()
+                if p.is_dir() and re.fullmatch(re.escape(camada[1]) + r"(?:-r[1-9][0-9]*)?", p.name)}
+    if not revisoes or int(camada[4]) != max(revisoes) + 1:
+        return ""
+    ultima = camada[1] + (f"-r{max(revisoes)}" if max(revisoes) else "")
+    if not re.search(r"\bSELADO\b", registro_da_reabertura(raiz, quadros / ultima / "selo.md") or ""):
+        return ""  # a camada ainda aberta se corrige nela mesma: reabrir é só o que já selou
+    luz = tamanho_da_abertura(registro_da_reabertura(raiz, raiz / ".delta-11" / "luz.md") or "")
+    origens = set()
+    for origem in sorted(p for p in quadros.iterdir() if p.is_dir() and p.name != destino):
+        if not camada_aberta(raiz, origem.name):
+            continue
+        tamanho = tamanho_da_abertura(registro_da_reabertura(raiz, origem / "abertura.md") or "") or luz
+        decisor = {"grande": "arquiteto", "pequeno": "cronos", "médio": "cronos"}.get(tamanho)
+        for linha in sorted((origem / "linhas").glob(f"{decisor}-*.md")) if decisor else []:
+            if re.fullmatch(decisor + r"-[1-9][0-9]*\.md", linha.name) and any(
+                    m[1] == origem.name and m[2] == destino for m in DECISAO_DE_REABERTURA.finditer(registro_da_reabertura(raiz, linha) or "")):
+                origens.add(origem.name)
+    return origens.pop() if len(origens) == 1 else ""
+
+
 def barrar_na_medicao(raiz: Path, quadro: str, mensagem: str, tarefa: str = "") -> None:
     for origem in (raiz / ".delta-11" / "quadro").glob("camada-7*"):
         ate = medindo(raiz, origem.name)
@@ -744,6 +780,11 @@ def conferir_um_cronos(dados: dict, pedido: dict) -> None:
         if any(q.lower() != declarado.lower() for q in quadros_no_texto):
             barrar("o quadro declarado em task_name diverge da pasta na mensagem do CRONOS.")
         quadro = declarado
+        pasta_declarada = motor.raiz().resolve() / ".delta-11" / "quadro" / quadro
+        if not pasta_declarada.is_dir() and not origem_da_reabertura_nova(motor.raiz().resolve(), quadro):
+            barrar(f"a {quadro} ainda não existe e nasce só de uma reabertura decidida: quem decide (o CRONOS no pequeno e no médio, o "
+                   f"ARQUITETO no grande) registra na linha dele, no quadro da origem ainda aberto, `Reabertura: <origem> -> {quadro}`, e o "
+                   "destino é a próxima revisão livre de uma camada selada. Leve isso a quem decide; não crie a pasta à mão.")
     elif quadros_no_texto:
         quadro = quadros_no_texto[0].lower()
     else:

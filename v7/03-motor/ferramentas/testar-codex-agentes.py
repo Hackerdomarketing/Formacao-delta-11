@@ -304,6 +304,80 @@ class CicloCodex(unittest.TestCase):
         (pasta / "selo.md").write_text("Decisão: SELADO", encoding="utf-8")
         self.assertFalse(trava.reabertura_decidida(self.raiz, "camada-7", destino, prazo, referencia, ""))
 
+    def preparar_reabertura_da_issue(self, tamanho="grande", decisor="arquiteto"):
+        """O cenário das issues #2 e #4: a Camada 1 e a 1-r1 seladas, a origem 5-r1 aberta e a decisão na linha de quem decide."""
+        for nome in ("camada-1", "camada-1-r1"):
+            (self.criar_quadro(nome, "selada") / "selo.md").write_text("Decisão: SELADO\n", encoding="utf-8")
+        origem = self.criar_quadro("camada-5-r1", "trabalhando")
+        (origem / "abertura.md").write_text("Tamanho: " + tamanho + "\n", encoding="utf-8")
+        (origem / "linhas").mkdir()
+        decisao = origem / "linhas" / f"{decisor}-8.md"
+        decisao.write_text("Parecer sobre a lista de funções.\n\nReabertura: camada-5-r1 -> camada-1-r2\n", encoding="utf-8")
+        return origem, decisao
+
+    def test_reabertura_fora_da_medicao_parte_sem_a_pasta_do_destino(self):
+        # Issues #2 e #4: o ATLAS chama o CRONOS da reaberta antes de a pasta existir; ela nasce com ele.
+        self.preparar_reabertura_da_issue()
+        destino = self.raiz / ".delta-11/quadro/camada-1-r2"
+        antes = self.declaracao(tarefa="quadro_camada_1_r2__reabertura")
+        self.assertEqual(antes["dados"]["quadro_declarado"], "camada-1-r2")
+        self.assertIsNone(self.conferir_na_trava(antes))
+        self.assertFalse(destino.exists())  # o motor não cria a pasta: quem a cria é o CRONOS dela
+        # Chamada repetida para o mesmo destino: um só CRONOS.
+        self.assertIn("um por vez", self.conferir_na_trava(self.declaracao(tarefa="quadro_camada_1_r2__reabertura")))
+        codex.liberar(antes, self.raiz)
+        reg.registrar_resultado_codex(self.declaracao(tarefa="quadro_camada_1_r2__reabertura", depois=True,
+                                                      resposta='{"task_name":"/root/quadro_camada_1_r2__reabertura"}'))
+        self.assertEqual([r["quadro"] for r in reg.registros()], ["camada-1-r2"])
+
+    def test_reabertura_sem_pasta_continua_barrada_sem_a_decisao_certa(self):
+        def recusa(tarefa="quadro_camada_1_r2__reabertura"):
+            with patch.object(reg, "anotar_pedido"):
+                return self.conferir_na_trava(self.declaracao(tarefa=tarefa))
+        origem, decisao = self.preparar_reabertura_da_issue()
+        texto = decisao.read_text(encoding="utf-8")
+        self.assertIsNone(recusa())
+        casos = (
+            ("sem decisão", lambda: decisao.write_text("Parecer sem decisão.\n", encoding="utf-8")),
+            ("destino divergente", lambda: decisao.write_text(texto.replace("camada-1-r2", "camada-1-r3"), encoding="utf-8")),
+            ("origem que não é a pasta da linha", lambda: decisao.write_text(texto.replace("camada-5-r1 ->", "camada-4 ->"), encoding="utf-8")),
+            ("decisor errado para o tamanho", lambda: decisao.rename(decisao.with_name("cronos-8.md"))),
+            ("origem já selada", lambda: (origem / "quadro.md").write_text("Situação: selada\n", encoding="utf-8")),
+            ("última revisão ainda aberta", lambda: (origem.parent / "camada-1-r1" / "selo.md").write_text("Decisão: BLOQUEADO\n", encoding="utf-8")),
+        )
+        for nome, estragar in casos:
+            with self.subTest(caso=nome):
+                estragar()
+                self.assertIn("ainda não existe", recusa())
+            # volta ao cenário que vale antes do próximo caso
+            for arquivo in decisao.parent.glob("*.md"):
+                arquivo.unlink()
+            decisao.write_text(texto, encoding="utf-8")
+            (origem / "quadro.md").write_text("Situação: trabalhando\n", encoding="utf-8")
+            (origem.parent / "camada-1-r1" / "selo.md").write_text("Decisão: SELADO\n", encoding="utf-8")
+            self.assertIsNone(recusa())
+        # Destino que não é a próxima revisão livre, mesmo com a decisão apontando para ele.
+        decisao.write_text(texto.replace("camada-1-r2", "camada-1-r3"), encoding="utf-8")
+        self.assertIn("ainda não existe", recusa("quadro_camada_1_r3__reabertura"))
+        decisao.write_text(texto, encoding="utf-8")
+        # Duas origens decidindo o mesmo destino: sem vínculo único, não parte.
+        outra = self.criar_quadro("pedido-1", "trabalhando")
+        (outra / "abertura.md").write_text("Tamanho: grande\n", encoding="utf-8")
+        (outra / "linhas").mkdir()
+        (outra / "linhas" / "arquiteto-1.md").write_text("Reabertura: pedido-1 -> camada-1-r2\n", encoding="utf-8")
+        self.assertIn("ainda não existe", recusa())
+        # Só o nome de reabertura dispensa a pasta; os outros continuam exigindo que ela exista.
+        for tarefa in ("quadro_camada_1_r2__retomada", "quadro_camada_7_r1__reabertura", "quadro_camada_2__reabertura"):
+            with self.subTest(tarefa=tarefa), self.assertRaises(codex.PedidoInvalido):
+                self.declaracao(tarefa=tarefa)
+
+    def test_reabertura_sem_pasta_no_pequeno_vale_a_linha_do_cronos(self):
+        _, decisao = self.preparar_reabertura_da_issue("pequeno", "cronos")
+        with patch.object(reg, "anotar_pedido"):
+            self.assertIsNone(self.conferir_na_trava(self.declaracao(tarefa="quadro_camada_1_r2__reabertura")))
+            decisao.rename(decisao.with_name("arquiteto-8.md"))
+            self.assertIn("ainda não existe", self.conferir_na_trava(self.declaracao(tarefa="quadro_camada_1_r2__reabertura")))
+
     def test_declaracao_nao_libera_camada_7_durante_medicao(self):
         self.criar_quadro("camada-7", "esperando o tempo até 2999-12-31 23:59")
         pedido = self.declaracao(tarefa="quadro_camada_7__retomada")

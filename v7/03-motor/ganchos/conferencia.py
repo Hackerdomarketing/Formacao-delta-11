@@ -785,22 +785,67 @@ def conferir_o_sorteio_as_fotos_e_as_notas(raiz: Path, direcao: Path, nivel: str
     return saida
 
 
-def conferir_as_direcoes(raiz: Path, nivel: str, texto_da_luz: str = "") -> list[str]:
+def a_camada_1_ja_passou(raiz: Path) -> bool:
+    """A Camada 1 já foi selada uma vez: uma versão dela tem o selo SELADO, ou o quadro já tem camada de cima."""
+    quadros = raiz / ".delta-11" / "quadro"
+    for pasta in quadros.iterdir() if quadros.is_dir() else []:
+        formato = re.fullmatch(r"camada-([1-7])(?:-[1-7])?(?:-r\d+)?", pasta.name)
+        if not formato:
+            continue
+        selo = pasta / "selo.md"
+        if int(formato.group(1)) >= 2 or (selo.is_file() and re.search(r"\bSELADO\b", selo.read_text(encoding="utf-8", errors="replace"))):
+            return True
+    return False
+
+
+def mudada_depois(pasta: Path, momento: float) -> bool:
+    return any(a.stat().st_mtime > momento for a in pasta.rglob("*") if a.is_file() and "node_modules" not in a.parts)
+
+
+def separar_as_direcoes(raiz: Path, pasta: Path, quadro: str, texto_da_luz: str) -> tuple[list[Path], list[Path]]:
+    """(direções, história) em `.delta-11/luz/amostras/` (issue #5, 16/12). Na primeira vez da Camada 1, toda pasta com tela é direção.
+    Depois que ela passou, a pasta das amostras é também a mesa de desenho das telas novas (Camada 3 em diante), e as coleções que
+    nascem ali não são direções: direção é a escolhida pela Luz, a que tem linha no sorteio ou nota em `rodadas.md`, e, numa Camada 1
+    reaberta, a que mudou depois que ela abriu. O resto é história. A escolhida conta sempre, também sem tela, para que falte a prova dela."""
+    com_tela = sorted(d for d in pasta.iterdir() if d.is_dir() and d.name != "node_modules" and not d.name.startswith(".")
+                      and ((d / "package.json").is_file() or any(d.glob("*.html")))) if pasta.is_dir() else []
+    escolhida = direcao_escolhida(raiz, texto_da_luz)
+    if not a_camada_1_ja_passou(raiz):
+        return sorted(set(com_tela) | ({escolhida} if escolhida else set())), []
+    registradas = set(ler_o_sorteio(raiz)) | set(ler_as_notas(pasta)) | ({escolhida.name} if escolhida else set())
+    abertura = raiz / ".delta-11" / "quadro" / quadro / "abertura.md"
+    selo = raiz / ".delta-11" / "quadro" / quadro / "selo.md"
+    reaberta_agora = (re.fullmatch(r"camada-1(?:-[1-7])?-r\d+", quadro) and abertura.is_file()
+                      and not (selo.is_file() and re.search(r"\bSELADO\b", selo.read_text(encoding="utf-8", errors="replace"))))
+    direcoes = {d for d in com_tela if d.name in registradas or (reaberta_agora and mudada_depois(d, abertura.stat().st_mtime))}
+    if escolhida:
+        direcoes.add(escolhida)
+    return sorted(direcoes), [d for d in com_tela if d not in direcoes]
+
+
+def conferir_as_direcoes(raiz: Path, nivel: str, texto_da_luz: str = "", quadro: str = "camada-1") -> list[str]:
     """A Camada 1 com tela, só pelo resultado (decisões de 30/11: a Luz é livre, como o Claude Design, e a direção aprovada
     é o começo do produto, sem ser refeita): cada direção em `.delta-11/luz/amostras/<direção>/` é uma cópia da base pronta, com
     as telas marcadas com `data-tela` no código, ou, sem base pronta do tipo, páginas soltas que abrem por `inicio.html`, com todo
     link levando a uma tela que existe; e há pelo menos `direcoes_min` direções. Se ela monta e se os cliques funcionam, vê o
     dono, abrindo, e depois a esteira, na entrega da escolhida. O cartão e o que cada versão ensinou ficam no texto."""
     pasta = raiz / ".delta-11" / "luz" / "amostras"
-    direcoes = sorted(d for d in pasta.iterdir() if d.is_dir() and d.name != "node_modules" and not d.name.startswith(".")
-                      and ((d / "package.json").is_file() or any(d.glob("*.html")))) if pasta.is_dir() else []
+    direcoes, historia = separar_as_direcoes(raiz, pasta, quadro, texto_da_luz)
     saida = []
+    if historia:
+        saida.append(f"INFORMA: em `.delta-11/luz/amostras/`, {', '.join(d.name for d in historia)}: sem linha no sorteio nem nota, depois que a "
+                     "Camada 1 passou: telas da mesa de desenho, contadas como história e não como direção. Se alguma foi direção da primeira "
+                     "rodada, o ATLAS escreve a linha dela no sorteio (`- <direção>: feita antes do sorteio`).")
     minimo = ler_os_valores(raiz).get("valores", {}).get("direcoes_min", [3])[0]
     produto_que_ja_existe = bool(entradas_da_tela(raiz))  # antes da direção entrar, só o produto que já existe tem tela na raiz
     trazida = cara_trazida_pelo_dono(raiz, texto_da_luz)
     sorteio, notas = ler_o_sorteio(raiz), ler_as_notas(pasta)
     for direcao in direcoes:
         nome = direcao.name
+        if not (direcao / "package.json").is_file() and not any(direcao.glob("*.html")):
+            saida.append(dizer_regra_nova(nivel, f"a direção {nome}, a escolhida pela Luz, sem o protótipo: nem `package.json` (a cópia da base) nem "
+                                                 "`inicio.html` (as páginas soltas). Fotos sozinhas não provam a tela: o PIXEL a monta de novo nessa pasta."))
+            continue
         saida.extend(conferir_as_fontes(direcao, nivel, f"a direção {nome}"))
         if not trazida:  # a cara trazida pelo dono não se sorteia nem se avalia: ele a confirmou na Luz
             saida.extend(conferir_o_sorteio_as_fotos_e_as_notas(raiz, direcao, nivel, sorteio, notas, not produto_que_ja_existe))
@@ -871,7 +916,7 @@ def conferir_a_experiencia(raiz: Path, quadro: str) -> list[str]:
             saida.append("FALTA: a Luz não cita um caminho que existe em .delta-11/luz/amostras/ (a direção escolhida).")
         else:
             saida.append(f"OK: a Luz traz a cara do produto e cita a amostra {existentes[0]}.")
-        return saida + conferir_as_direcoes(raiz, nivel, texto_da_luz)
+        return saida + conferir_as_direcoes(raiz, nivel, texto_da_luz, quadro)
     experiencia = raiz / ".delta-11" / "experiencia"
     tarefas, fluxo = experiencia / "tarefas.md", experiencia / "fluxo.md"
     lista_de_tarefas = []

@@ -159,7 +159,8 @@ def alvo_de_mensagem(alvo: str) -> str:
 def quadro_declarado_da_tarefa(tarefa: str, raiz: Path | None) -> str:
     """Contrato explícito para o alvo legível de uma chamada cujo message pode vir cifrado.
     `quadro_camada_2__retomada` declara o token `camada_2`; só um diretório real permitido pode corresponder.
-    Nomes legados sem esse prefixo não declaram nada. Nunca deduz o quadro de um nome livre nem fabrica mensagem."""
+    Nomes legados sem esse prefixo não declaram nada. Nunca deduz o quadro de um nome livre nem fabrica mensagem.
+    Única pasta que ainda pode não existir: a da reaberta, em `quadro_camada_<N>_r<n>__reabertura`."""
     if not tarefa.startswith("quadro_"):
         return ""
     formato = re.fullmatch(r"quadro_([a-z0-9]+(?:_[a-z0-9]+)*)__([a-z0-9]+(?:_[a-z0-9]+)*)", tarefa)
@@ -174,6 +175,10 @@ def quadro_declarado_da_tarefa(tarefa: str, raiz: Path | None) -> str:
     encontrados = [p.name for p in base.iterdir() if re.fullmatch(r"[A-Za-z0-9-]+", p.name)
                    and p.name.lower().replace("-", "_") == formato.group(1)
                    and not p.is_symlink() and p.is_dir() and p.resolve().parent == base]
+    if not encontrados and formato.group(2) == "reabertura" and re.fullmatch(r"camada_[1-6](?:_[1-6])?_r[1-9][0-9]*", formato.group(1)):
+        # A partida de uma reaberta: a pasta nasce com o CRONOS dela, depois desta chamada (issues #2 e #4). O nome só declara o
+        # destino; quem autoriza é a decisão registrada na origem, que a trava confere (trava.origem_da_reabertura_nova).
+        return formato.group(1).replace("_", "-")
     if len(encontrados) != 1:
         raise PedidoInvalido("o token do quadro no task_name precisa corresponder a exatamente um diretório real permitido em `.delta-11/quadro`.")
     if encontrados[0] != encontrados[0].lower():

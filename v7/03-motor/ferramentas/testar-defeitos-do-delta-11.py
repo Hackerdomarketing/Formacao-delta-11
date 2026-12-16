@@ -285,7 +285,7 @@ def main() -> int:
              all(t in corpo for t in ("motor", "3 entregas seguidas", "57 entregas, 47 recusadas", "v7/03-motor/ganchos/trava.py", "v7 abc1234",
                                       defeitos.nome_do_sistema())), corpo)
         caso("marca enviado com o endereço que o gh devolveu", e.situacao(d_sim) == f"enviado https://github.com/{defeitos.REPOSITORIO_OFICIAL}/issues/101", e.situacao(d_sim))
-        caso("a busca de pedido igual usou o título e só os abertos", any(c[:2] == ["issue", "list"] and "--state" in c and "open" in c
+        caso("a busca de pedido igual usou o título, nos abertos e nos fechados", any(c[:2] == ["issue", "list"] and "--state" in c and "all" in c
                                                                           and any("in:title" in x for x in c) for c in chamadas), str(chamadas))
         caso("nenhum navegador foi aberto e nada sobrou pendente", "Pendentes: 0" in e.rodar("pendentes")[1])
 
@@ -313,6 +313,45 @@ def main() -> int:
              and "Aconteceu de novo: versão v7 abc1234" in comentarios[0][comentarios[0].index("--body") + 1]
              and f"sistema {defeitos.nome_do_sistema()}" in comentarios[0][comentarios[0].index("--body") + 1]
              and r.situacao(d_rep) == f"enviado https://github.com/{defeitos.REPOSITORIO_OFICIAL}/issues/7", f"{chamadas} {r.situacao(d_rep)!r}")
+
+        # --- pedido igual já fechado (issue #3): a anotação de até o dia em que ele fechou é prova antiga e vira comentário nele
+        fc = Ambiente(base, "fechado-antes")
+        fc.versao()
+        d_fc = fc.defeito("um", "A esteira foi cortada")
+        lista_fechada = json.dumps([{"number": 1, "title": "[Delta-11 v7 0000000] A esteira foi cortada", "state": "CLOSED", "closedAt": f"{HOJE}T09:24:16Z"}])
+        fc.rodar("perguntado")
+        _, saida_fc, _ = fc.rodar("resposta", "sim", GH_LISTA=lista_fechada)
+        chamadas = fc.chamadas()
+        comentarios = [c for c in chamadas if c[:2] == ["issue", "comment"]]
+        caso("pedido igual fechado depois da anotação: comenta no fechado, não cria outro e diz ao ATLAS que já foi corrigido",
+             len(comentarios) == 1 and comentarios[0][2] == "1" and not any(c[:2] == ["issue", "create"] for c in chamadas)
+             and f"anotado em {HOJE}" in comentarios[0][comentarios[0].index("--body") + 1] and "Já corrigido" in saida_fc
+             and fc.situacao(d_fc) == f"enviado https://github.com/{defeitos.REPOSITORIO_OFICIAL}/issues/1", f"{chamadas} {saida_fc!r}")
+
+        # --- pedido igual fechado antes da anotação: o defeito voltou, e o pedido novo aponta o antigo
+        vt = Ambiente(base, "voltou")
+        vt.versao()
+        vt.defeito("um", "A esteira foi cortada")
+        lista_antiga = json.dumps([{"number": 1, "title": "[Delta-11 v7 0000000] A esteira foi cortada", "state": "CLOSED", "closedAt": "2026-12-10T09:24:16Z"},
+                                   {"number": 9, "title": "A esteira foi cortada de outro jeito", "state": "OPEN", "closedAt": None}])
+        vt.rodar("perguntado")
+        vt.rodar("resposta", "sim", GH_LISTA=lista_antiga)
+        criacoes = [c for c in vt.chamadas() if c[:2] == ["issue", "create"]]
+        caso("pedido igual fechado antes da anotação: cria um novo que diz que voltou e aponta o #1; o título só parecido não conta",
+             len(criacoes) == 1 and not any(c[:2] == ["issue", "comment"] for c in vt.chamadas())
+             and "Voltou depois da correção:** igual ao #1, fechado em 2026-12-10" in criacoes[0][criacoes[0].index("--body") + 1], str(vt.chamadas()))
+
+        # --- o pedido diz quando o defeito foi anotado, se não foi hoje (a versão é a do envio)
+        an = Ambiente(base, "data-velha")
+        an.versao()
+        an.pasta.mkdir(parents=True)
+        (an.pasta / "2026-12-10-velho.md").write_text("Título: Defeito anotado antes\nParte: motor\nO que aconteceu: caiu\nO que prova: 1 de 1\n", encoding="utf-8")
+        an.rodar("perguntado")
+        an.rodar("resposta", "sim")
+        criacoes = [c for c in an.chamadas() if c[:2] == ["issue", "create"]]
+        caso("o corpo traz o dia em que o defeito foi anotado, quando não é hoje",
+             len(criacoes) == 1 and "**Anotado em:** 2026-12-10" in criacoes[0][criacoes[0].index("--body") + 1], str(criacoes))
+        caso("o defeito anotado hoje não repete a data", "Anotado em" not in corpo, corpo)
 
         # --- a limpeza do que sai
         l = Ambiente(base, NOME_DO_PRODUTO)

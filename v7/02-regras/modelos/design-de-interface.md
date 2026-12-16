@@ -4,6 +4,12 @@ A base principal do olho de designer do PIXEL: lida antes de desenhar qualquer t
 ## O lema
 A beleza é o produto. Cada tela tem de parecer desenhada por um designer sênior obcecado por detalhe: o alinhamento de um pixel, o par de fontes, o respiro entre os grupos, o canto de cada caixa. Toda decisão visual tem uma razão de uso; o que não tem razão sai. Bonito e confuso também falha: o juiz final é a pessoa usando.
 
+## Ver antes de desenhar
+Toda direção e toda tela nova começam olhando como os produtos mais usados resolvem a mesma tarefa para o mesmo tipo de pessoa: o que milhões já usam resolveu erros que uma tela desenhada de cabeça repete.
+- Pesquise na internet o produto de referência e mais dois ou três famosos por resolver bem essa tarefa. Baixe imagens reais das telas deles (do site do produto, da documentação, de artigos) numa pasta do temporário e ponha essa pasta em `referencias/` da direção com `python3 -I -B .claude/hooks/delta-11/caixa-do-produto.py amostra <direção> <pasta do temporário> referencias/`, com o endereço de onde veio cada uma num `fontes.md`, e abra cada imagem.
+- Em `fontes.md`, uma linha por imagem: o que ela resolve (onde fica a ação, o que fica à vista, quantos itens, como mostra cada situação) e o que você tira dela.
+- Referência lembrada de cabeça, sem imagem aberta, não conta.
+
 ## Produto que já existe: a cara é intocável
 A cara do produto é dele e já foi aprovada pelo dono: logomarca, fontes, cores (as de situação também), cantos, sombras, ícones e os temas claro e escuro. Numa direção, numa tela nova ou num ajuste, muda só o arranjo das informações, a hierarquia e o caminho; a cara continua a mesma, carregada do mesmo jeito.
 - Um produto de referência empresta a disposição e o comportamento, nunca a fonte, a paleta ou o estilo dele.
