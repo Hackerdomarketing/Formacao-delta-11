@@ -26,6 +26,20 @@ PASTA = Path(__file__).resolve().parent / "vivos"
 SONO = PASTA / "sono" / "historico.json"  # fora de vivos/*.json, que são os registros de CRONOS
 ARQUITETOS = PASTA / "arquitetos"
 QUADRO_NA_MENSAGEM = re.compile(r"\.delta-11/quadro/([A-Za-z0-9-]+)/")
+QUADRO_CONDUZIDO = re.compile(r"\bconduz\w*\s*:?\s*[`'\"]?\.delta-11/quadro/([A-Za-z0-9-]+)/", re.IGNORECASE)
+
+
+def quadro_conduzido(texto: str):
+    """A pasta que o CRONOS conduz: a que vem depois de "Conduza"; sem ela, a única citada.
+    Devolve "" quando a mensagem não cita pasta e None quando cita mais de uma sem dizer qual conduz
+    (a issue #9: o recado que citava o estado da camada anterior registrava o CRONOS nela)."""
+    conduzidos = {q.lower() for q in QUADRO_CONDUZIDO.findall(texto or "")}
+    if conduzidos:
+        return conduzidos.pop() if len(conduzidos) == 1 else None
+    citados = {q.lower() for q in QUADRO_NA_MENSAGEM.findall(texto or "")}
+    if not citados:
+        return ""
+    return citados.pop() if len(citados) == 1 else None
 
 
 def mapa() -> dict:
@@ -194,6 +208,16 @@ def roda(pid: int, programa: str = "", sessao: str = "") -> bool:
     return motor.processo_vivo(pid, programa, sessao)
 
 
+def conversa_roda(registro: dict) -> bool:
+    """A conta única de "a conversa deste CRONOS ainda roda" (o vigia de fora, o painel, a trava e o relógio). No Codex, o arquivo da conversa do
+    ATLAS fica parado enquanto ele espera o CRONOS: com o processo do Codex vivo, o sinal recente do próprio agente também prova a conversa
+    (a issue #19: o painel dizia "a conversa fechou" com o CRONOS respondendo depois de retomado)."""
+    pid, programa, sessao = registro.get("pid", 0), registro.get("motor", ""), registro.get("sessao", "")
+    if roda(pid, programa, sessao):
+        return True
+    return programa == "codex" and roda(pid, programa, "") and ativo(registro)
+
+
 def registros() -> list[dict]:
     if not PASTA.is_dir():
         return []
@@ -311,8 +335,7 @@ def registrar_resultado_codex(pedido: dict) -> None:
                 (isinstance(tarefa, str) and re.fullmatch(r"/root(?:/[A-Za-z0-9_-]+)+", tarefa))):
             return
         declarado = dados.get("quadro_declarado") if dados.get("quadro_declarado_origem") == "task_name" else ""
-        no_texto = QUADRO_NA_MENSAGEM.search(dados.get("prompt") or "")
-        quadro = declarado or (no_texto.group(1).lower() if no_texto else "")
+        quadro = declarado or quadro_conduzido(dados.get("prompt") or "") or ""
         if not quadro:
             return
         curta = dados.get("task_name") or (tarefa.rsplit("/", 1)[-1] if tarefa else "")
@@ -348,8 +371,15 @@ def registrar_resultado_codex(pedido: dict) -> None:
             reabre = not antes["alvo_trabalhava"] and r.get("mudou", 0) == antes["mudou_do_alvo"]
         else:
             reabre = r.get("mudou", 0) <= antes["quando"]
-        if not r.get("trabalhando") and reabre:
-            r.update(trabalhando=True, inicio_da_vez=time.time(), mudou=time.time(), ultimo_sinal=time.time())
+        if reabre or r.get("trabalhando"):
+            # A retomada traz o processo de agora (a conversa pode ter sido aberta de novo) e o arquivo da conversa do agente (a issue #19).
+            r["pid"] = processo_da_conversa() or r.get("pid", 0)
+            arquivo = motor.tradutor_de("codex").arquivo_da_conversa(r.get("agente", "")) if not r.get("conversa_do_agente") else None
+            if arquivo:
+                r["conversa_do_agente"] = str(arquivo)
+            r["ultimo_sinal"] = time.time()
+            if not r.get("trabalhando"):
+                r.update(trabalhando=True, inicio_da_vez=time.time(), mudou=time.time())
             gravar(nome_do_registro(r["agente"]), r)
 
 
@@ -368,7 +398,7 @@ def registro_do_agente_codex(agente: str, sessao: str = "", conversa: str = "") 
 def trabalhando_em(quadro: str) -> list[dict]:
     """CRONOS desse quadro que estão trabalhando agora, numa conversa que ainda roda."""
     return [r for r in registros() if (r.get("quadro") == quadro or quadro in r.get("quadros", [])) and r.get("trabalhando")
-            and roda(r.get("pid", 0), r.get("motor", ""), r.get("sessao", "")) and ativo(r)]
+            and conversa_roda(r) and ativo(r)]
 
 
 def velho(registro: dict) -> bool:
@@ -466,7 +496,7 @@ def trabalho(quadro: str) -> int:
     except (OSError, ValueError):
         feito = 0.0
     em_curso = sum(vez_acordada(r) for r in registros()
-                   if r.get("quadro") == quadro and r.get("trabalhando") and r.get("inicio_da_vez") and roda(r.get("pid", 0), r.get("motor", ""), r.get("sessao", "")))
+                   if r.get("quadro") == quadro and r.get("trabalhando") and r.get("inicio_da_vez") and conversa_roda(r))
     return int(feito + em_curso)
 
 
@@ -548,7 +578,10 @@ def substituida(linha: Path) -> bool:
     except OSError:
         return False
     cita = re.compile(r"(?<![\w-])" + re.escape(linha.stem) + r"(?:\.md)?(?![\w-])", re.IGNORECASE)
-    return any(cita.search(l) and re.search(r"substitu[ií]d", l, re.IGNORECASE) for l in texto.splitlines())
+    # O nome logo depois de "substituído por" é o substituto, que segue trabalhando: ele não conta (antes, `front-3 substituído por
+    # front-4` tirava dos alarmes também o front-4).
+    substituto = re.compile(r"substitu[ií]\w*\s+(?:por|pel[oa])\s+\S+", re.IGNORECASE)
+    return any(re.search(r"substitu[ií]", l, re.IGNORECASE) and cita.search(substituto.sub(" ", l)) for l in texto.splitlines())
 
 
 def roda_por_ela(linha: Path, rodando: list[tuple[list[str], list[str]]]) -> bool:
@@ -701,7 +734,7 @@ def arquitetos_trabalhando() -> list[dict]:
             continue
         conversa = Path(dado.get("conversa") or "")
         mudou = conversa.stat().st_mtime if conversa.is_file() else dado.get("inicio", 0)
-        if roda(dado.get("pid", 0), dado.get("motor", ""), dado.get("sessao", "")) and acordado_desde(mudou) < limite:
+        if conversa_roda(dado) and acordado_desde(mudou) < limite:
             vivos.append(dado)
         else:
             arquivo.unlink(missing_ok=True)

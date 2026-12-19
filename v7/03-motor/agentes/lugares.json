@@ -660,6 +660,34 @@
    }
   },
   {
+   "lugar": "`.env.example`",
+   "regex": "^\\.env\\.example$",
+   "fixo": ".env.example",
+   "escreve": [
+    "construtores",
+    "scout"
+   ],
+   "le": {
+    "todos": true,
+    "menos": []
+   }
+  },
+  {
+   "lugar": "`.env.<X>`",
+   "regex": "^\\.env\\.[^/]+$",
+   "fixo": ".env.",
+   "escreve": [
+    "back"
+   ],
+   "le": {
+    "todos": false,
+    "so": [
+     "back",
+     "atlas"
+    ]
+   }
+  },
+  {
    "lugar": "`.gitignore`",
    "regex": "^\\.gitignore$",
    "fixo": ".gitignore",
@@ -783,6 +811,19 @@
    "quem": "cronos",
    "chama": [
     "atlas"
+   ],
+   "jeito": "mensagem"
+  },
+  {
+   "quem": "cronos",
+   "chama": [
+    "vault",
+    "engine",
+    "front",
+    "pixel",
+    "form",
+    "back",
+    "shield"
    ],
    "jeito": "mensagem"
   },

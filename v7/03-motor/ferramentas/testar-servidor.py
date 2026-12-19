@@ -13,6 +13,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
+import re
 import shutil
 import stat
 import subprocess
@@ -290,7 +291,8 @@ def main() -> int:
 
             # ---------- o relógio ----------
             erro, texto = servidor.chamar("relogio", {}, papel="front")
-            conferir("o relógio responde ao FRONT sem erro", not erro, texto)
+            conferir("o relógio responde ao FRONT sem erro, e com a hora (a issue #13: quem tem terminal também recebe a hora pelo relógio)",
+                     not erro and re.search(r"Hora agora \(motor do Delta-11\): \d{4}-\d\d-\d\d \d\d:\d\d", texto) is not None, texto)
         finally:
             servidor.encerrar()
 
@@ -374,6 +376,31 @@ def main() -> int:
             certo = "só existe no Mac" in str(recusa)
         conferir("fora do Mac a função da tela do app recusa com a frase \"só existe no Mac\" (nada roda)", certo)
 
+        # A issue #7 (18/12): no Windows, a caixa do produto roda os programas do motor que só leem ou preparam (`olhar conferencia`, `olhar fruto`...),
+        # fora do cercado e pelo Python deste servidor; o produto (um comando qualquer) continua recusado, com a frase do que fazer.
+        servidor_do_windows = carregar("servidor_do_pulso_no_windows", GANCHOS / "servidor-mcp.py")
+        servidor_do_windows.SISTEMAS.qual = lambda *a, **k: "windows"
+        no_windows = servidor_do_windows.Servidor(p, "revisor", False)
+        caixa_do_mapa = "python3 -I -B .claude/hooks/delta-11/caixa-do-produto.py"
+        no_windows.mapa = lambda: {"agentes": {"revisor": {"terminal": "vigiado"}}, "caixa_do_produto": caixa_do_mapa}
+        no_windows.conferir = lambda *a, **k: None  # a trava do PowerShell só confere no Windows; aqui se prova o que o servidor faz depois dela
+        no_windows.conferir_o_sistema = lambda *a, **k: None
+        rodados = []
+        no_windows.executar = lambda argv, pasta, ambiente, tempo: rodados.append(argv) or "rodou"
+        for pedido in (["olhar", "conferencia", "camada-2"], ["olhar", "fruto", "3"], ["olhar", "conferencia", "--rascunho-do-estado", "camada-2"], ["olhar", "--raiz", "x", "fruto", "2"]):
+            resposta = no_windows.rodar_no_windows("revisor", caixa_do_mapa + " " + " ".join(pedido), p, 60)
+            conferir(f"(3W, #7) no Windows, `caixa-do-produto.py {' '.join(pedido)}` roda fora do cercado, pelo Python do servidor",
+                     resposta == "rodou" and rodados[-1] == [sys.executable, "-I", "-B", ".claude/hooks/delta-11/caixa-do-produto.py", *pedido], repr(rodados[-1:]))
+        try:
+            no_windows.rodar_no_windows("revisor", caixa_do_mapa + " npm test", p, 60)
+            certo, frase = False, ""
+        except servidor_do_windows.Recusado as recusa:
+            certo, frase = "roda direto no terminal" in str(recusa) and "conferencia" in str(recusa), str(recusa)
+        conferir("(3W, #7) no Windows, um comando do produto pela caixa (`npm test`) segue recusado, com a frase do que fazer (rodar no terminal, o cercado)", certo, frase)
+        fonte_da_caixa = (GANCHOS / "caixa-do-produto.py").read_text(encoding="utf-8")
+        conferir("(3W, #7) e a própria caixa, chamada direto no Windows com um comando do produto, recusa (sem caixa, ele rodaria solto)",
+                 'SISTEMAS.qual() == "windows" and not automacao_no_github()' in fonte_da_caixa)
+
         # ---------- Cópias pela esteira (Codex): o CRONOS pede a cópia pelo servidor, e a cópia nova tem a proteção das cópias do Claude Code ----------
         # Um produto à parte, com um git de verdade e a esteira de verdade (a esteira do `p` acima é a de mentira, que só diz "entrou").
         q = raiz / "da-esteira" / "produto"  # a pasta de cima é só dele (o `preparar` põe um processo falso ao lado do produto)
@@ -385,6 +412,7 @@ def main() -> int:
         chave_da_esteira = CARIMBO.ler_chave(id_da_esteira)
         (q / ".delta-11" / "motor" / "VERSAO").write_text(json.dumps({"id": id_da_esteira, "motor": TRAVA_DO_PULSO.PROGRAMA, "sistema": SISTEMAS.qual()}) + "\n", encoding="utf-8")
         shutil.copy2(MOTOR / "esteira" / "esteira.py", q / ".claude" / "hooks" / "delta-11" / "esteira.py")
+        shutil.copy2(MOTOR / "ganchos" / "segredos.py", q / ".claude" / "hooks" / "delta-11" / "segredos.py")  # a procura de segredos (19/12)
         shutil.copy2(MOTOR / "esteira" / "esteira", q / "esteira")
         for argumentos_do_git in (("config", "user.name", "pulso"), ("config", "user.email", "pulso@exemplo.invalid"), ("config", "core.hooksPath", "/dev/null"),
                                   ("checkout", "-q", "-b", "main"), ("add", "-A"), ("commit", "-q", "-m", "Delta-11: instalado")):
@@ -436,6 +464,7 @@ def main() -> int:
         ganchos_e = e / ".claude" / "hooks" / "delta-11"
         ganchos_e.mkdir(parents=True)
         shutil.copy2(MOTOR / "esteira" / "esteira.py", ganchos_e / "esteira.py")
+        shutil.copy2(MOTOR / "ganchos" / "segredos.py", ganchos_e / "segredos.py")  # a procura de segredos (19/12)
         shutil.copytree(MOTOR / "sistemas", ganchos_e / "sistemas", ignore=shutil.ignore_patterns("__pycache__"))
         for args in (("init", "-q", "-b", "main"), ("config", "user.name", "pulso"), ("config", "user.email", "p@x"), ("add", "-A"), ("commit", "-q", "-m", "esteira")):
             subprocess.run(["git", "-C", str(e), *args], capture_output=True, env=sem_git, check=True)

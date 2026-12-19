@@ -9,6 +9,7 @@ Uso: python3 testar-instalador.py   (sai com 1 se algo não sair como deve)
 from __future__ import annotations
 
 import hashlib
+import inspect
 import json
 import atexit
 import os
@@ -170,7 +171,7 @@ def conferir_tudo() -> int:
         conferir("o .env fica fora do git", ".env" in (novo / ".gitignore").read_text(encoding="utf-8").splitlines())
         trava = novo / ".claude" / "hooks" / "delta-11"
         conferir("arquivos da trava instalados", all((trava / a).is_file() for a in
-                 ("trava.py", "registro_de_cronos.py", "situacao.py", "relogio.py", "cronos-vivo.py", "guardar-registro.py", "caixa-do-produto.py",
+                 ("trava.py", "registro_de_cronos.py", "situacao.py", "relogio.py", "cronos-vivo.py", "guardar-registro.py", "segredos.py", "caixa-do-produto.py",
                   "tela-do-app.py", "lugares.json")) and any("tela-do-app.py" in c for c in FORA_DA_CAIXA))
         conferir("tabela de territórios e contrato da esteira nos modelos", (novo / ".delta-11/motor/modelos/territorios.md").is_file()
                  and (novo / ".delta-11/motor/modelos/esteira.md").is_file())
@@ -294,7 +295,7 @@ def conferir_tudo() -> int:
         velho = tmp / "gitignore-antigo"
         velho.mkdir()
         subprocess.run(["git", "init", "-q", str(velho)], env=AMBIENTE)
-        (velho / ".gitignore").write_text(".claude/\n.claude/settings.local.json\n.delta-11/cofre/\nsub/\n", encoding="utf-8")
+        (velho / ".gitignore").write_text(".claude/\n.claude/settings.local.json\n.delta-11/cofre/\nsub/\n!.env.example\n", encoding="utf-8")
         (velho / "sub" / "dep").mkdir(parents=True)
         subprocess.run(["git", "init", "-q", str(velho / "sub" / "dep")], env=AMBIENTE)  # um repositório dentro do produto (submódulo, dependência)
         subprocess.run(["git", "-C", str(velho), "add", ".gitignore"], env=AMBIENTE)
@@ -303,6 +304,9 @@ def conferir_tudo() -> int:
         ignora = lambda c: subprocess.run(["git", "-C", str(velho), "check-ignore", "-q", c], env=AMBIENTE).returncode == 0
         conferir("instala num produto com .gitignore antigo e repositório dentro: o cofre e a configuração local seguem fora do git",
                  feito.returncode == 0 and ignora(".delta-11/cofre/x") and ignora(".claude/settings.local.json") and not ignora(".claude/agents/atlas.md"))
+        conferir("19/12: todo `.env.*` e a chave em arquivo (`*.pem`, `*.key`, `credentials.json`) ficam fora do git; o `.env.example` entra (a exceção vem depois do `.env.*`)",
+                 ignora(".env.producao") and ignora("src/certificados/chave.pem") and ignora("api/servidor.key") and ignora("credentials.json")
+                 and not ignora(".env.example"))
         metade = tmp / "com-trabalho-pela-metade"
         subprocess.run(["git", "init", "-q", str(metade)], env=AMBIENTE)
         (metade / "app.js").write_text("pela metade\n", encoding="utf-8")
@@ -736,6 +740,32 @@ def conferir_tudo() -> int:
                  instalador.versao_do_texto("v22.11.0") < instalador.NODE_MINIMO_DO_CERCADO <= instalador.versao_do_texto("v22.12.0")
                  and instalador.versao_do_texto("2.1.309 (Claude Code)") < instalador.CLAUDE_CODE_MINIMO_NO_WINDOWS <= instalador.versao_do_texto("2.1.310 (Claude Code)")
                  and instalador.versao_do_texto("sem número") == ())
+        # A issue #20 (18/12): sem teclado, a pergunta do instalador saía com `EOFError`; agora sai a frase do que fazer, e nada se instala.
+        class GavetaSemCercado:
+            VERSAO_DO_CERCADO = "0.0.83"
+            programa_do_cercado = staticmethod(lambda: None)
+
+        def sem_teclado(_pergunta):
+            raise EOFError
+        dito = io.StringIO()
+        with mock.patch.object(instalador, "gaveta_do_windows", return_value=GavetaSemCercado()), mock.patch.object(instalador.shutil, "which", side_effect=lambda nome: f"C:\\bin\\{nome}.exe"), \
+                contextlib.redirect_stdout(dito):
+            try:
+                instalador.conferir_o_windows(perguntar=sem_teclado, rodar_programa=lambda argv, tempo=120: subprocess.CompletedProcess(argv, 0, "v24.15.0 2.1.400", ""))
+                parou = False
+            except SystemExit:
+                parou = True
+        conferir("(3W, #20) sem teclado, a pergunta do instalador no Windows não sai com `EOFError`: ele para, diz para abrir o PowerShell e responder, e nada se instala",
+                 parou and "PowerShell" in dito.getvalue() and "Nada foi instalado" in dito.getvalue(), dito.getvalue()[-300:])
+        fonte_do_teste = inspect.getsource(gavetas["windows"].teste_de_verdade_do_cercado)
+        conferir("(3W, #20) no teste de verdade do cercado, o segredo de mentira mora numa pasta só dele, fora da árvore do produto (o `srt-win` marca a pasta de CIMA de cada "
+                 "proibido; marcada, a pasta de cima do produto perdia a leitura dos atributos e o Node caía com `EPERM: lstat`), e a pasta dele também se apaga no fim",
+                 'mkdtemp(prefix="delta11-segredo-")' in fonte_do_teste and 'cofre / "segredo"' in fonte_do_teste and 'base / "segredo"' not in fonte_do_teste
+                 and "shutil.rmtree(cofre, ignore_errors=True)" in fonte_do_teste)
+        erro_do_node = "Error: EPERM: operation not permitted, lstat 'C:\\\\Users\\\\dono\\\\Temp\\\\x'\n  errno: -4048,\n  code: 'EPERM',\n  syscall: 'lstat',\n  path: 'C:\\\\Users\\\\dono\\\\Temp\\\\x'\n"
+        conferir("(3W, #20) quando um programa cai com `EPERM` dentro do cercado, o resultado traz as permissões do caminho recusado (o `icacls` dele); sem `EPERM`, nada a mais",
+                 "C:\\Users\\dono\\Temp\\x" in gavetas["windows"].permissoes_do_caminho_recusado(erro_do_node) and gavetas["windows"].permissoes_do_caminho_recusado("NODE-OK") == "",
+                 gavetas["windows"].permissoes_do_caminho_recusado(erro_do_node))
         usuarios = tmp / "Users"
         for quem, tem in (("dono", True), ("outra-pessoa", True), ("visita", False), ("Public", True)):
             (usuarios / quem / "AppData" / "Roaming" / "npm" / "node_modules" / "@anthropic-ai").mkdir(parents=True)

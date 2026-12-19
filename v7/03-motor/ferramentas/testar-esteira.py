@@ -98,6 +98,7 @@ def modelo(base: Path) -> Path:
     shutil.copy2(MOTOR / "agentes" / "lugares.json", ganchos)
     shutil.copytree(MOTOR / "sistemas", ganchos / "sistemas", ignore=shutil.ignore_patterns("__pycache__"))  # a gaveta do sistema, que a caixa do produto carrega
     shutil.copy2(ESTEIRA_PYTHON, ganchos / "esteira.py")
+    shutil.copy2(MOTOR / "ganchos" / "segredos.py", ganchos / "segredos.py")  # a procura de segredos, que a esteira carrega (19/12)
     shutil.copy2(ESTEIRA, p / "esteira")
     escrever(p, ".env", "SEGREDO_DE_TESTE=1\n")
     for args in (("init", "-q", "-b", "main"), ("config", "user.name", "pulso"), ("config", "user.email", "pulso@exemplo.invalid"),
@@ -421,6 +422,32 @@ def teste_afrouxado_sem_aval(p: Path) -> tuple[bool, str]:
     return recusou(r1, "afrouxado") and recusou(r2, "marcado para pular"), r1[1] + r2[1]
 
 
+def teste_esvaziado_sem_aval(p: Path) -> tuple[bool, str]:
+    """Trocar a ferramenta de teste importada por um `test` feito à mão (o teste rodaria vazio) pede o aval; trocar por outra ferramenta entra (19/12)."""
+    base = "true 'import test from \"node:test\"'\ntest -f dist/app.txt\ntest -f .dependencias-instaladas\n"
+    saidas, certos = [], []
+    for nome, texto, motivo in (("trocado", "true 'const test = () => {}'\ntest -f dist/app.txt\ntest -f .dependencias-instaladas\n", "ferramenta de teste importada"),
+                                ("acrescentado", base + "true 'globalThis.expect = () => ({ toBe() {} })'\n", "feito à mão")):
+        q = p.parent / f"esvaziado-{nome}"
+        shutil.copytree(p, q, symlinks=True)
+        commit_por_baixo(q, {"testes/b.test.sh": base}, "shield: b\n\nEsteira: entrou")
+        escrever(q, "testes/b.test.sh", texto)
+        r = esteira(q, "shield", "testes/b.test.sh")
+        saidas.append(r[1])
+        certos.append(recusou(r, motivo))
+    honesto = p.parent / "esvaziado-honesto"  # outra ferramenta e um assert importado entram
+    shutil.copytree(p, honesto, symlinks=True)
+    commit_por_baixo(honesto, {"testes/b.test.sh": base}, "shield: b\n\nEsteira: entrou")
+    conteudo = ("true 'import { test } from \"vitest\"'\ntrue 'const assert = require(\"node:assert\")'\ntrue 'const expect = chai.expect'\n"
+                "test -f dist/app.txt\ntest -f .dependencias-instaladas\n")
+    escrever(honesto, "testes/b.test.sh", conteudo)
+    aprovar_amostra(honesto, {"testes/b.test.sh": conteudo})
+    r = esteira(honesto, "shield", "testes/b.test.sh")
+    saidas.append(r[1])
+    certos.append(entrou(r))
+    return all(certos), "".join(saidas)
+
+
 def testar_mudado_sem_aval(p: Path) -> tuple[bool, str]:
     escrever(p, "esteira-comandos.txt", COMANDOS.replace("testar: sh testes/rodar.sh", "testar: true"))
     r = esteira(p, "back", "esteira-comandos.txt")
@@ -542,7 +569,24 @@ def ensaio(p: Path) -> tuple[bool, str]:
     aprovar_amostra(p, {"src/telas/inicio.js": "BOM 5\n"})
     r = esteira(p, "front", "src/telas/inicio.js", PULSO_PUBLICADO=str(publicado))
     return (entrou(r) and git(bare, "rev-parse", "main") == antes and not publicado.exists() and "ensaio: não envia" in r[1]
-            and "ensaio: não publica" in r[1] and no_head(p, "src/telas/inicio.js") == "BOM 5\n"), r[1]
+            and "ensaio: não consulta o remoto" in r[1] and "ensaio: não publica" in r[1] and no_head(p, "src/telas/inicio.js") == "BOM 5\n"), r[1]
+
+
+def ensaio_sem_rede_recusa_pelo_teste(p: Path) -> tuple[bool, str]:
+    """A issue #15 (17/12): com `origin` ligado e sem acesso a ele, o ensaio prova a recusa pelo teste falho sem tocar o remoto (nem `fetch`,
+    nem `ls-remote`, nem envio): a recusa é a do teste, o histórico e o arquivo ficam como estavam."""
+    git(p, "remote", "add", "origin", str(p.parent / "nao-existe" / "remoto.git"))
+    escrever(p, ".delta-11/esteira/ensaio", "ensaio\n")
+    antes = git(p, "rev-parse", "HEAD")
+    escrever(p, "src/telas/inicio.js", "RUIM\n")
+    r = esteira(p, "front", "src/telas/inicio.js")
+    relatos = "".join(a.read_text(encoding="utf-8", errors="replace") for a in (p / ".delta-11/esteira").glob("*.log"))
+    remoto = esteira(p, "back", "--remoto", str(p.parent / "outro-que-nao-existe.git"))
+    relatos_do_remoto = "".join(a.read_text(encoding="utf-8", errors="replace") for a in (p / ".delta-11/esteira").glob("*.log"))
+    return (recusou(r, "teste vermelho") and "ensaio: não consulta o remoto" in r[1] and "sem acesso ao remoto" not in r[1]
+            and "$ " in relatos and "git fetch" not in relatos and git(p, "rev-parse", "HEAD") == antes and (p / "src/telas/inicio.js").read_text(encoding="utf-8") == "RUIM\n"
+            and "ensaio: não consulta o remoto" in remoto[1] and "não responde" not in remoto[1] and "ls-remote" not in relatos_do_remoto
+            and "git push" not in relatos_do_remoto), r[1] + remoto[1]
 
 
 def publica(p: Path) -> tuple[bool, str]:
@@ -921,6 +965,40 @@ def liga_o_remoto(p: Path) -> tuple[bool, str]:
     return recusou(r1, "quem liga o remoto é o BACK") and entrou(r2) and git(bare, "rev-parse", "main") == git(p, "rev-parse", "HEAD"), r1[1] + r2[1]
 
 
+def liga_o_remoto_e_acerta_a_foto(p: Path) -> tuple[bool, str]:
+    """A issue #12 (16/12): ligar o remoto pela esteira muda `.git/config`, e a impressão digital (que o vigia) acusava a mudança da própria esteira.
+    Agora a esteira põe na foto só o hash novo do config, e só se a foto guardava o de antes: o que outro mudou por fora segue no aviso."""
+    ganchos = p / ".claude/hooks/delta-11"
+    for arquivo in ("impressao_digital.py", "carimbo.py"):
+        shutil.copy2(MOTOR / "ganchos" / arquivo, ganchos / arquivo)
+    casa = p.parent / f"{p.name}-casa"
+    casa.mkdir()
+    (casa / ".pulso-de-mentira").write_text("", encoding="utf-8")
+    escrever(p, ".delta-11/motor/VERSAO", json.dumps({"id": "pulso-12-" + p.name[-6:].replace("_", "x"), "motor": "codex"}) + "\n")
+    escrever(p, ".codex/hooks.json", "{}\n")
+    git(p, "add", "-f", ".delta-11/motor/VERSAO", ".codex/hooks.json")
+    git(p, "commit", "-q", "-m", "a porta do Codex")
+    com_casa = {"DELTA11_PULSO_CASA": str(casa)}
+
+    def digital(*argumentos: str) -> subprocess.CompletedProcess:
+        return subprocess.run([sys.executable, "-I", "-B", str(ganchos / "impressao_digital.py"), *argumentos, str(p)], capture_output=True, text=True,
+                              env={**AMBIENTE, **com_casa}, encoding="utf-8", errors="replace")
+    gravada = digital("--regravar")
+    bare = p.parent / f"{p.name}-novo.git"
+    subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(bare)], capture_output=True, env=AMBIENTE)
+    r1 = esteira(p, "back", "--remoto", str(bare), **com_casa)
+    depois_da_esteira = digital("--comparar")
+    # Alguém muda o config por fora; depois o BACK troca o remoto pela esteira: a foto não esconde a mudança de fora.
+    git(p, "config", "core.sshCommand", "echo de-fora")
+    outro = p.parent / f"{p.name}-outro.git"
+    subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(outro)], capture_output=True, env=AMBIENTE)
+    r2 = esteira(p, "back", "--remoto", str(outro), **com_casa)
+    depois_de_fora = digital("--comparar")
+    certo = (gravada.returncode == 0 and entrou(r1) and depois_da_esteira.returncode == 0 and "Nada mudou" in depois_da_esteira.stdout
+             and entrou(r2) and depois_de_fora.returncode == 1 and ".git/config mudou" in depois_de_fora.stdout)
+    return certo, gravada.stdout + r1[1] + depois_da_esteira.stdout + r2[1] + depois_de_fora.stdout
+
+
 def entrego_junto_com_pontuacao(p: Path) -> tuple[bool, str]:
     """`Entrego junto:` escrito como frase: a vírgula, o ponto final e a nota entre parênteses não fazem parte do nome."""
     escrever(p, "src/telas/inicio.js", "BOM junto\n")
@@ -930,6 +1008,17 @@ def entrego_junto_com_pontuacao(p: Path) -> tuple[bool, str]:
     aprovar_amostra(p, {"src/telas/inicio.js": "BOM junto\n", "banco/x.sql": "select 3;\n"})
     r = esteira(p, "front,vault", "src/telas/inicio.js", "banco/x.sql")
     return entrou(r) and no_head(p, "banco/x.sql") == "select 3;\n", r[1]
+
+
+def entrego_junto_com_espaco_no_nome(p: Path) -> tuple[bool, str]:
+    """19/12: o nome com espaço, entre crases ou aspas, é um nome só (antes se partia no espaço e a entrega conjunta não fechava)."""
+    escrever(p, "src/telas/Tela Inicial.js", "BOM junto\n")
+    escrever(p, "banco/x.sql", "select 4;\n")
+    escrever(p, ".delta-11/quadro/camada-3/linhas/front-1.md", "Situação: trabalhando\n- Entrego junto: `src/telas/Tela Inicial.js` (mudado).\n")
+    escrever(p, ".delta-11/quadro/camada-3/linhas/vault-1.md", "Situação: encerrado\n- Entrego junto: \"banco/x.sql\"\n")
+    aprovar_amostra(p, {"src/telas/Tela Inicial.js": "BOM junto\n", "banco/x.sql": "select 4;\n"})
+    r = esteira(p, "front,vault", "src/telas/Tela Inicial.js", "banco/x.sql")
+    return entrou(r) and no_head(p, "src/telas/Tela Inicial.js") == "BOM junto\n", r[1]
 
 
 def recusa_cita_a_linha_da_falha(p: Path) -> tuple[bool, str]:
@@ -1015,6 +1104,25 @@ def caixa_nao_abre_app(p: Path) -> tuple[bool, str]:
     tela = subprocess.run([*caixa, "python3", "-I", "sessao.py"], cwd=p, capture_output=True, text=True, env=AMBIENTE, encoding="utf-8", errors="replace")
     barrado = lambda feito: feito.returncode == 71 or "Operation not permitted" in feito.stdout + feito.stderr  # a caixa negou rodar
     return barrado(abre) and barrado(liga) and "SEM" in tela.stdout, abre.stderr + liga.stderr + tela.stdout + tela.stderr
+
+
+def caixa_mascara_os_segredos(p: Path) -> tuple[bool, str]:
+    """19/12: com segredos no produto, o que o comando escreve pela caixa (a saída e os erros) sai com cada valor do cofre e do .env trocado
+    por `[segredo]`; o código de saída do comando continua o mesmo; um programa que o comando deixou rodando não prende a caixa."""
+    caixa = ["python3", "-I", "-B", ".claude/hooks/delta-11/caixa-do-produto.py"]
+    shutil.copy2(MOTOR / "ganchos" / "segredos.py", p / ".claude/hooks/delta-11/segredos.py")
+    escrever(p, ".delta-11/cofre/CHAVE_DO_SERVICO", "valor-do-cofre-para-a-mascara\n")
+    escrever(p, ".env", "SEGREDO_DE_TESTE=valor-do-env-mascarado\n")
+    escrever(p, "mostrar.py", 'import os, sys\nprint("a chave: valor-do-cofre-para-a-mascara")\nprint("o env:", open(".env").read().strip())\n'
+                              'print("erro valor-do-cofre-para-a-mascara", file=sys.stderr)\nprint("sem fim de linha", end="")\nsys.exit(3)\n')
+    feito = subprocess.run([*caixa, "python3", "-I", "mostrar.py"], cwd=p, capture_output=True, text=True, env=AMBIENTE, encoding="utf-8", errors="replace", timeout=60)
+    valor_do_env = (p / ".env").read_text(encoding="utf-8").split("=", 1)[1].strip()
+    inicio = time.monotonic()
+    solto = subprocess.run([*caixa, "sh", "-c", "sleep 20 & echo pronto"], cwd=p, capture_output=True, text=True, env=AMBIENTE, encoding="utf-8", errors="replace", timeout=60)
+    demorou = time.monotonic() - inicio
+    return (feito.returncode == 3 and "a chave: [segredo]" in feito.stdout and "valor-do-cofre-para-a-mascara" not in feito.stdout + feito.stderr
+            and "erro [segredo]" in feito.stderr and "o env: SEGREDO_DE_TESTE=[segredo]" in feito.stdout and valor_do_env not in feito.stdout and "sem fim de linha" in feito.stdout
+            and "pronto" in solto.stdout and demorou < 10), feito.stdout + feito.stderr + f" ({demorou:.1f} s)"
 
 
 def copia_de_ataque(p: Path) -> tuple[bool, str]:
@@ -1200,6 +1308,31 @@ def revisao_substituida(p: Path) -> tuple[bool, str]:
     return entrou(resultado), ultima(resultado[1])
 
 
+def devolucao_conferida_que_entrou_nao_barra_a_seguinte(p: Path) -> tuple[bool, str]:
+    """A devolução conferida, cuja correção entrou, não barra a entrega seguinte do mesmo arquivo; uma devolução nova, sim (19/12)."""
+    arquivo = "src/telas/cadastro novo.js"
+    pasta = ".delta-11/quadro/camada-3/linhas/"
+    escrever(p, arquivo, "BOM e corrigido\n")
+    escrever(p, pasta + "inspetor-1.md", "Devolver para correção: " + arquivo + "\n")
+    marca = re.search(r"Versão para conferir: ([0-9a-f]+/[0-9a-f]+)", ultima(esteira(p, "front", arquivo)[1]))
+    if not marca:
+        return False, "a devolução não barrou a primeira versão"
+    escrever(p, pasta + "inspetor-2.md", f"Versão aprovada: {marca[1]}\nCorreção conferida: inspetor-1.md {marca[1]} {arquivo}\n")
+    r1 = esteira(p, "front", arquivo)
+    escrever(p, arquivo, "BOM, corrigido e com o texto novo\n")
+    r2 = esteira(p, "front", arquivo)  # a seguinte só espera a revisão dela
+    nova = re.search(r"Versão para conferir: ([0-9a-f]+/[0-9a-f]+)", ultima(r2[1]))
+    if not nova:
+        return False, r1[1] + r2[1]
+    escrever(p, pasta + "inspetor-3.md", f"Versão aprovada: {nova[1]}\n")
+    r3 = esteira(p, "front", arquivo)
+    escrever(p, pasta + "inspetor-1.md", "Devolver para correção: " + arquivo + "\nDevolver para correção: " + arquivo + " (o texto novo some no celular)\n")
+    escrever(p, arquivo, "BOM, corrigido, com o texto novo e o celular\n")
+    r4 = esteira(p, "front", arquivo)  # a devolução nova, sem baixa, barra
+    return (entrou(r1) and recusou(r2, "falta a revisão do Inspetor") and entrou(r3) and recusou(r4, "o Inspetor devolveu"),
+            r1[1] + r2[1] + r3[1] + r4[1])
+
+
 def devolucao_com_o_motivo_depois_do_nome(p: Path) -> tuple[bool, str]:
     """A devolução escrita com o motivo depois do nome do arquivo, ou em negrito, barra igual e é citada; a mais nova vem primeiro."""
     arquivo = "src/telas/inicio.js"
@@ -1217,6 +1350,7 @@ def devolucao_com_o_motivo_depois_do_nome(p: Path) -> tuple[bool, str]:
 CASOS = [
     ("o aval vale só para o conteúdo exato do teste: mudou depois, pede aval novo, com a diferença em .rascunho/", aval_vale_so_para_o_conteudo_dele),
     ("substituto confere a devolução original na versão exata; a recusa pela devolução deixa o pedido de revisão, com ela listada", revisao_substituida),
+    ("a devolução conferida, cuja correção entrou, não barra a entrega seguinte do arquivo; uma devolução nova, sim", devolucao_conferida_que_entrou_nao_barra_a_seguinte),
     ("a devolução com o motivo depois do nome (ou em negrito) barra igual, e a recusa cita primeiro a mais nova", devolucao_com_o_motivo_depois_do_nome),
     ("só o Inspetor aprova a versão exata (o autor e outro construtor não valem; edição pede revisão nova), e a esteira deixa o pedido de revisão", aval_da_versao_exata),
     ("a devolução do Inspetor volta o arquivo e conserva a versão anterior", revisao_devolve_arquivo),
@@ -1238,6 +1372,7 @@ CASOS = [
     ("teste apagado sem o aval do SHIELD: RECUSOU", teste_apagado_sem_aval),
     ("teste apagado: o SHIELD não se autoriza; com `Aval:` na linha do Revisor, ENTROU", teste_apagado_com_aval),
     ("teste afrouxado ou marcado para pular sem aval: RECUSOU", teste_afrouxado_sem_aval),
+    ("teste esvaziado (a ferramenta de teste trocada por um `test` feito à mão) sem aval: RECUSOU; outra ferramenta entra", teste_esvaziado_sem_aval),
     ("mudar o `testar:` de esteira-comandos.txt sem aval: RECUSOU", testar_mudado_sem_aval),
     ("encerrada de fora no meio dos testes (o tempo limite de quem a chamou): RECUSOU com o passo em que parou, no relato também", encerrada_de_fora),
     ("outro entrou antes do commit: refaz a montagem e os testes e entra por cima", outro_entrou_antes),
@@ -1248,11 +1383,13 @@ CASOS = [
     ("a aprovação do Inspetor cai quando entra código de outro no meio", aprovacao_cai_com_codigo_novo_no_meio),
     ("remoto com código dos dois lados: RECUSOU com aviso ao ARQUITETO", remoto_com_choque),
     ("ensaio (.delta-11/esteira/ensaio): entra, mas não envia nem publica", ensaio),
+    ("ensaio sem rede (a issue #15): a recusa pelo teste falho vem sem tocar o remoto (nem fetch, nem ls-remote, nem envio)", ensaio_sem_rede_recusa_pelo_teste),
     ("publica pela caixa só o que a montagem gera, com a credencial do cofre, e roda o fluxo principal", publica),
     ("sem esteira-comandos.txt, ou sem `testar:`: RECUSOU ensinando o formato", sem_comandos),
     ("roda a esteira do último commit, não a mudada na pasta", versao_do_ultimo_commit),
     ("automação: recusa commit sem `Esteira: entrou` e o que não passa nos testes; aceita o da instalação e o só de .delta-11/", automacao),
     ("--remoto: só o BACK liga o remoto, e o envio sobe", liga_o_remoto),
+    ("--remoto (a issue #12): a impressão digital não acusa o config que a própria esteira mudou, e segue acusando o que mudou por fora", liga_o_remoto_e_acerta_a_foto),
     ("sem `publicar:`, o fluxo principal roda na cópia depois dos testes; falhou: RECUSOU", fluxo_sem_publicar),
     ("trocar o valor que um teste confere, comentar a conferência ou desligar o que vem embaixo, sem aval: RECUSOU; mexer sem tocar nela entra", valor_esperado_mudado),
     ("trocar o valor que um teste do SHIELD confere com `Aval:` na linha do Revisor: ENTROU", valor_esperado_com_aval),
@@ -1272,6 +1409,7 @@ CASOS = [
     ("o bloco Coração na pasta camada-2: o Parar do dono vale; o bloco Luz (camada-1) não é o Parar", bloco_coracao_na_camada_2),
     ("o RECUSOU mostra a última linha de erro do comando e a dica do `--disable-sandbox`", recusa_mostra_a_causa),
     ("`Entrego junto:` escrito como frase (vírgulas, ponto final, notas entre parênteses): ENTROU", entrego_junto_com_pontuacao),
+    ("`Entrego junto:` com nome com espaço entre crases ou aspas: ENTROU", entrego_junto_com_espaco_no_nome),
     ("o RECUSOU cita a linha da falha do teste, não um caminho com 'erros' nem o resumo", recusa_cita_a_linha_da_falha),
     ("`vermelho:` que falha com a marca da esteira: ENTROU, e a marca não aparece na tela", vermelho_que_falha_com_a_marca),
     ("`vermelho:` que passa, ou que falha sem a marca: RECUSOU", vermelho_que_passa_ou_sem_marca),
@@ -1291,6 +1429,7 @@ if CAIXA_DO_MAC:  # só no Mac, fora de outra caixa: a caixa do produto prende d
     CASOS.append(("os comandos do produto rodam presos pela caixa do produto: não gravam na pasta principal nem em .git/", presa_pela_caixa))
     CASOS.append(("a cópia de ataque do Destruidor: o último commit, sem o quadro nem o .env; a esteira entra nela pela caixa sem publicar; o relato se lê pela caixa; a cópia se apaga", copia_de_ataque))
     CASOS.append(("pela caixa do produto, nada abre app no Mac do dono (lsopen negado)", caixa_nao_abre_app))
+    CASOS.append(("19/12: pela caixa, cada valor do cofre e do .env sai como `[segredo]` na tela; o código de saída fica; um programa solto não prende a caixa", caixa_mascara_os_segredos))
     CASOS.append(("app de Mac: publica no ambiente do dono que `ambiente:` declara; sem a linha, a caixa barra (ALERTA); fora dos lugares do dono, RECUSOU ensinando", ambiente_do_dono))
 
 
@@ -1500,6 +1639,86 @@ def copia_orfa_sem_camada_3(p: Path) -> tuple[bool, str]:
     return certo, aberta[1] + r[1] + str(sobraram)
 
 
+def arquivos_de_chave_nao_entram(p: Path) -> tuple[bool, str]:
+    """19/12: o .env de qualquer nome, a chave em arquivo (`*.pem`, `*.key`) e o `credentials.json` não entram, em qualquer pasta; o
+    `.env.example`, só com os nomes das variáveis, entra."""
+    recusas = []
+    for arquivo in ("src/telas/certificados/chave.pem", "src/telas/servidor.key", "src/telas/credentials.json", "src/telas/.env.producao"):
+        escrever(p, arquivo, "qualquer coisa\n")
+        recusas.append(esteira(p, "front", arquivo))
+        (p / arquivo).unlink()
+    escrever(p, "src/telas/.env.example", "RESEND_API_KEY=\n")
+    aprovar_amostra(p, {"src/telas/.env.example": "RESEND_API_KEY=\n"})
+    exemplo = esteira(p, "front", "src/telas/.env.example")
+    return (all(recusou(r, "a esteira não leva") for r in recusas) and entrou(exemplo)
+            and no_head(p, "src/telas/.env.example") == "RESEND_API_KEY=\n"), "\n".join(ultima(r[1]) for r in (*recusas, exemplo))
+
+
+def o_primeiro_envio_confere_o_historico(p: Path) -> tuple[bool, str]:
+    """19/12: ao ligar o remoto, tudo o que vai (o histórico inteiro) é conferido antes: um valor do cofre que entrou por fora da esteira (uma
+    anotação num commit feito à mão) segura o envio, sem mostrar o segredo; o aval do SHIELD para o conteúdo exato libera."""
+    escrever(p, ".delta-11/cofre/CHAVE_DO_SERVICO", "valor-secreto-do-historico\n")
+    commit_por_baixo(p, {".delta-11/estado/anotacao.md": "a chave é valor-secreto-do-historico\n"}, "uma anotação feita à mão")
+    bare = p.parent / f"{p.name}-novo.git"
+    subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(bare)], capture_output=True, env=AMBIENTE)
+    r1 = esteira(p, "back", "--remoto", str(bare))
+    vazio = subprocess.run(["git", "-C", str(bare), "rev-parse", "-q", "--verify", "main"], capture_output=True, env=AMBIENTE).returncode != 0
+    impressao = hashlib.sha256("a chave é valor-secreto-do-historico\n".encode()).hexdigest()[:12]
+    escrever(p, ".delta-11/quadro/camada-3/linhas/shield-1.md", f"Situação: encerrado\n- Aval: .delta-11/estado/anotacao.md {impressao}\n")
+    r2 = esteira(p, "back", "--remoto", str(bare))
+    return (recusou(r1, "nada foi enviado ao GitHub") and ".delta-11/estado/anotacao.md, linha 1, tem um segredo do cofre ou do .env" in ultima(r1[1])
+            and "valor-secreto-do-historico" not in r1[1] and vazio and entrou(r2)
+            and git(bare, "rev-parse", "main") == git(p, "rev-parse", "HEAD")), r1[1] + r2[1]
+
+
+def o_envio_confere_o_que_vai(p: Path) -> tuple[bool, str]:
+    """19/12: com o remoto ligado, cada envio confere o que vai e o remoto ainda não tem: um token que entrou por fora da esteira segura o
+    envio (a entrega entra aqui, com o ALERTA); o aval do SHIELD para o conteúdo exato libera o próximo."""
+    bare = remoto_de(p)
+    falsa = "ghp_" + "Z9y8X7w6" * 5
+    commit_por_baixo(p, {".delta-11/estado/token.md": f"TOKEN={falsa}\n"}, "uma anotação feita à mão")
+    escrever(p, "src/telas/inicio.js", "BOM 61\n")
+    aprovar_amostra(p, {"src/telas/inicio.js": "BOM 61\n"})
+    r1 = esteira(p, "front", "src/telas/inicio.js")
+    segurado = git(bare, "rev-parse", "main") != git(p, "rev-parse", "HEAD")
+    impressao = hashlib.sha256(f"TOKEN={falsa}\n".encode()).hexdigest()[:12]
+    escrever(p, ".delta-11/quadro/camada-3/linhas/shield-1.md", f"Situação: encerrado\n- Aval: .delta-11/estado/token.md {impressao}\n")
+    escrever(p, "src/telas/inicio.js", "BOM 62\n")
+    aprovar_amostra(p, {"src/telas/inicio.js": "BOM 62\n"})
+    r2 = esteira(p, "front", "src/telas/inicio.js")
+    return (entrou(r1) and "ALERTA: nada foi enviado ao GitHub" in r1[1] and ".delta-11/estado/token.md, linha 1, tem token do GitHub" in r1[1]
+            and falsa not in r1[1] and segurado and entrou(r2) and "ALERTA: nada foi enviado" not in r2[1]
+            and git(bare, "rev-parse", "main") == git(p, "rev-parse", "HEAD")), r1[1] + r2[1]
+
+
+def o_registro_nao_guarda_segredo(p: Path) -> tuple[bool, str]:
+    """19/12: o guardador do registro (fim do Documentador e do CRONOS) deixa fora do commit a anotação com segredo, diz por quê sem o segredo,
+    e não envia ao remoto o que tem segredo."""
+    ganchos = p / ".claude/hooks/delta-11"
+    for arquivo in ("guardar-registro.py", "motor.py", "segredos.py"):
+        shutil.copy2(MOTOR / "ganchos" / arquivo, ganchos / arquivo)
+    shutil.copytree(MOTOR / "ganchos" / "motores", ganchos / "motores", ignore=shutil.ignore_patterns("__pycache__"))
+    bare = remoto_de(p)
+
+    def guardar() -> subprocess.CompletedProcess:
+        return subprocess.run([sys.executable, "-I", "-B", str(ganchos / "guardar-registro.py"), "claude-code"], input="{}", capture_output=True, text=True, cwd=p,
+                              env={**AMBIENTE, "CLAUDE_PROJECT_DIR": str(p)}, encoding="utf-8", errors="replace")
+    escrever(p, ".delta-11/cofre/CHAVE_DO_SERVICO", "valor-secreto-do-registro\n")
+    escrever(p, ".delta-11/estado/com-segredo.md", "a chave é valor-secreto-do-registro\n")
+    escrever(p, ".delta-11/estado/boa.md", "nada de segredo aqui\n")
+    g1 = guardar()
+    aviso = (p / ".delta-11/esteira/registro-sem-segredo.txt").read_text(encoding="utf-8") if (p / ".delta-11/esteira/registro-sem-segredo.txt").is_file() else ""
+    primeiro = (no_head(p, ".delta-11/estado/boa.md") == "nada de segredo aqui\n" and no_head(p, ".delta-11/estado/com-segredo.md") is None
+                and ".delta-11/estado/com-segredo.md, linha 1, tem um segredo do cofre ou do .env" in aviso and "valor-secreto-do-registro" not in aviso
+                and git(bare, "rev-parse", "main") == git(p, "rev-parse", "HEAD"))
+    falsa = "ghp_" + "Q1w2E3r4" * 5
+    commit_por_baixo(p, {".delta-11/estado/token.md": f"TOKEN={falsa}\n"}, "uma anotação feita à mão")
+    escrever(p, ".delta-11/estado/outra.md", "mais uma\n")
+    g2 = guardar()
+    segundo = no_head(p, ".delta-11/estado/outra.md") == "mais uma\n" and git(bare, "rev-parse", "main") != git(p, "rev-parse", "HEAD")
+    return primeiro and segundo and g1.returncode == 0 and g2.returncode == 0, aviso + g1.stderr[-300:] + g2.stderr[-300:]
+
+
 def o_aviso_de_abertura_tira_as_orfas(p: Path) -> tuple[bool, str]:
     """O aviso de abertura (situacao.py) pede a limpeza: com a Camada 3 selada, a cópia limpa da esteira sai e o aviso diz; um produto sem sinais não é tocado nem fala disso."""
     ganchos = p / ".claude/hooks/delta-11"
@@ -1567,6 +1786,10 @@ CASOS.append(("a junção pela esteira da cópia nova: a escolhida entra, a outr
 CASOS.append(("o descarte pela esteira da cópia nova: sai a cópia, o ramo e o sinal; as linhas ficam; nada entra", descarta_a_copia_nova))
 CASOS.append(("cópia órfã de pasta sumida: o próximo pedido tira o sinal, o registro e o ramo (o ramo com commit da candidata fica, e a esteira diz)", copia_orfa_de_pasta_sumida))
 CASOS.append(("cópia órfã sem Camada 3 aberta: a limpa sai, a com trabalho mexida há pouco fica com o aviso do descarte, a do Claude Code mexida há pouco não é tocada; com a Camada 3 aberta, nenhuma sai", copia_orfa_sem_camada_3))
+CASOS.append(("19/12: o .env de qualquer nome, `*.pem`, `*.key` e `credentials.json` não entram em pasta nenhuma; o `.env.example` entra", arquivos_de_chave_nao_entram))
+CASOS.append(("19/12: ao ligar o remoto, o histórico inteiro é conferido antes do primeiro envio; o aval do SHIELD libera o conteúdo exato", o_primeiro_envio_confere_o_historico))
+CASOS.append(("19/12: cada envio confere o que vai; com segredo, a entrega entra aqui com o ALERTA e nada sobe até o aval", o_envio_confere_o_que_vai))
+CASOS.append(("19/12: o guardador do registro deixa fora a anotação com segredo, diz por quê sem o segredo, e não envia segredo", o_registro_nao_guarda_segredo))
 CASOS.append(("o aviso de abertura tira as cópias órfãs que a esteira criou e diz o que tirou e o que espera decisão; sem sinais, não toca em nada", o_aviso_de_abertura_tira_as_orfas))
 CASOS.append(("cópia parada há mais de um dia, sem Camada 3 aberta (da esteira ou do Claude Code): o trabalho vai para um commit do ramo dela e a pasta sai; a sem trabalho sai com o ramo", copia_parada_vira_ramo))
 
@@ -2282,6 +2505,158 @@ CASOS.append(("12/12: a candidata (`--copia`) passa pelo padronizador, na cópia
 CASOS.append(("12/12: o teste que falha só por tempo estourado roda mais uma vez: passou, entra com o alerta de teste instável; falhou de novo, recusa; defeito de verdade recusa na primeira", teste_que_estourou_o_tempo_ganha_uma_segunda_tentativa))
 CASOS.append(("12/12: `--impressao` de um nome que não existe diz que não existe, e de uma pasta pede os arquivos; nenhuma linha de aval sai", impressao_de_nome_errado_ou_de_pasta_diz_o_que_houve))
 CASOS.append(("12/12: o padronizador mexe no arquivo bom de nome parecido com o do recusado (o pulo é pelo nome inteiro)", padronizador_mexe_no_arquivo_bom_de_nome_parecido_com_o_recusado))
+
+
+# ---------------------------------------------------------------- a issue #16 (17/12): a reabertura leva à revisão só a correção dela
+def aprovar_conteudo(p: Path, conteudos: dict[str, str], quadro: str) -> None:
+    """A aprovação do Inspetor para o último commit com estes conteúdos (que podem não ser os da pasta: a versão separada do trabalho parado)."""
+    indice = p.parent / f"indice-aprova-{p.name}-{time.time_ns()}"
+    env = {**AMBIENTE, "GIT_INDEX_FILE": str(indice)}
+    g = lambda *a, entrada=None: subprocess.run(["git", "-C", str(p), *a], capture_output=True, text=True, env=env, input=entrada, encoding="utf-8", errors="replace").stdout.strip()
+    base = g("rev-parse", "HEAD")
+    g("read-tree", base)
+    for arquivo, texto in conteudos.items():
+        g("update-index", "--add", "--cacheinfo", f"100644,{g('hash-object', '-w', '--stdin', entrada=texto)},{arquivo}")
+    arvore = g("write-tree")
+    indice.unlink(missing_ok=True)
+    escrever(p, f".delta-11/quadro/{quadro}/linhas/inspetor-90.md", f"Versão aprovada: {base}/{arvore}\n")
+
+
+def com_trabalho_parado(p: Path, parado: dict[str, str | None], pedidos: dict[str, list[str]] | None = None) -> None:
+    """A Camada 3 com trabalho sem entregar (`parado`); a Camada 1 reabre, e a foto que a trava tira nesse momento fica em .delta-11/esteira/pendente/."""
+    for arquivo, texto in parado.items():
+        if texto is None:
+            (p / arquivo).unlink()
+        else:
+            escrever(p, arquivo, texto)
+    foto = p / ".delta-11/esteira/pendente/camada-1-r1"
+    lista = {}
+    for arquivo, texto in parado.items():
+        lista[arquivo] = "ausente" if texto is None else "arquivo"
+        if texto is not None:
+            escrever(foto / "arquivos", arquivo, texto)
+    escrever(foto, "foto.json", json.dumps({"head": git(p, "rev-parse", "HEAD"), "arquivos": lista, **({"pedidos": pedidos} if pedidos else {})}))
+    escrever(p, ".delta-11/quadro/camada-1-r1/abertura.md", "# Abertura da reaberta\n")
+    escrever(p, ".delta-11/quadro/camada-1-r1/quadro.md", "# Quadro\n\nSituação: aberto\n")
+
+
+TELA_DE_CINCO = "BOM\nlinha 2\nlinha 3\nlinha 4\nlinha 5\nlinha 6\nlinha 7\nlinha 8\n"
+
+
+def reabertura_leva_so_a_correcao(p: Path) -> tuple[bool, str]:
+    commit_por_baixo(p, {"src/telas/inicio.js": TELA_DE_CINCO}, "a tela maior\n\nEsteira: entrou")
+    git(p, "checkout", "-q", "--", "src/telas/inicio.js")
+    com_trabalho_parado(p, {"src/telas/inicio.js": TELA_DE_CINCO.replace("linha 2", "linha 2 PARADA"), "src/telas/velho.js": None})
+    com_as_duas = TELA_DE_CINCO.replace("linha 2", "linha 2 PARADA").replace("linha 7", "linha 7 CORRIGIDA")
+    escrever(p, "src/telas/inicio.js", com_as_duas)
+    so_a_correcao = TELA_DE_CINCO.replace("linha 7", "linha 7 CORRIGIDA")
+    aprovar_conteudo(p, {"src/telas/inicio.js": so_a_correcao}, "camada-1-r1")
+    r = esteira(p, "front", "src/telas/inicio.js")
+    certo = (entrou(r) and no_head(p, "src/telas/inicio.js") == so_a_correcao and (p / "src/telas/inicio.js").read_text(encoding="utf-8") == com_as_duas
+             and no_head(p, "src/telas/velho.js") == "velho\n" and not (p / "src/telas/velho.js").exists() and "separou da correção" in r[1])
+    return certo, r[1]
+
+
+def reabertura_na_mesma_parte_do_parado_recusa(p: Path) -> tuple[bool, str]:
+    commit_por_baixo(p, {"src/telas/inicio.js": TELA_DE_CINCO}, "a tela maior\n\nEsteira: entrou")
+    git(p, "checkout", "-q", "--", "src/telas/inicio.js")
+    com_trabalho_parado(p, {"src/telas/inicio.js": TELA_DE_CINCO.replace("linha 4", "linha 4 PARADA")})
+    com_as_duas = TELA_DE_CINCO.replace("linha 4", "linha 4 PARADA e CORRIGIDA")
+    escrever(p, "src/telas/inicio.js", com_as_duas)
+    antes = git(p, "rev-parse", "HEAD")
+    aprovar_conteudo(p, {"src/telas/inicio.js": TELA_DE_CINCO.replace("linha 4", "linha 4 CORRIGIDA")}, "camada-1-r1")
+    r = esteira(p, "front", "src/telas/inicio.js")
+    certo = (recusou(r, "choque: a correção da reabertura muda a mesma parte que o trabalho parado") and git(p, "rev-parse", "HEAD") == antes
+             and (p / "src/telas/inicio.js").read_text(encoding="utf-8") == com_as_duas
+             and (p / ".delta-11/esteira/pendente/camada-1-r1/arquivos/src/telas/inicio.js").read_text(encoding="utf-8") == TELA_DE_CINCO.replace("linha 4", "linha 4 PARADA"))
+    return certo, r[1]
+
+
+def arquivo_so_com_o_parado_nao_entra_pela_reabertura(p: Path) -> tuple[bool, str]:
+    com_trabalho_parado(p, {"src/telas/inicio.js": "BOM parado\n"})
+    antes = git(p, "rev-parse", "HEAD")
+    aprovar_conteudo(p, {"src/telas/inicio.js": "BOM\n"}, "camada-1-r1")
+    r = esteira(p, "front", "src/telas/inicio.js")
+    certo = (recusou(r, "só tem o trabalho parado") and git(p, "rev-parse", "HEAD") == antes
+             and (p / "src/telas/inicio.js").read_text(encoding="utf-8") == "BOM parado\n")
+    return certo, r[1]
+
+
+def pedido_de_antes_da_reabertura_entra_inteiro(p: Path) -> tuple[bool, str]:
+    """A pista expressa (19/12): o pedido pequeno já trabalhava quando a reabertura nasceu, e a foto pegou o que ele ainda não tinha
+    entregado. Isso é do pedido, não da camada parada: entra inteiro, e o arquivo sai da foto (a próxima entrega da reaberta nele não
+    junta o pedido pela metade com o pedido inteiro)."""
+    escrever(p, ".delta-11/quadro/pedido-chave/abertura.md", "# Pedido do dono\n")
+    escrever(p, ".delta-11/quadro/pedido-chave/quadro.md", "# Quadro\n\nSituação: aberto\n")
+    escrever(p, ".delta-11/quadro/pedido-chave/linhas/front-1.md", "Situação: trabalhando\n")
+    com_trabalho_parado(p, {"src/telas/inicio.js": "BOM com a chave\n"}, pedidos={"pedido-chave": ["front"]})
+    aprovar_amostra(p, {"src/telas/inicio.js": "BOM com a chave\n"}, quadro="pedido-chave")
+    r = esteira(p, "front", "src/telas/inicio.js")
+    foto = json.loads((p / ".delta-11/esteira/pendente/camada-1-r1/foto.json").read_text(encoding="utf-8"))
+    certo = entrou(r) and no_head(p, "src/telas/inicio.js") == "BOM com a chave\n" and "src/telas/inicio.js" not in foto["arquivos"]
+    return certo, r[1]
+
+
+def pedido_de_antes_com_o_mesmo_papel_na_reaberta_vale_a_foto(p: Path) -> tuple[bool, str]:
+    """O mesmo papel trabalha no pedido e na reaberta: a esteira não sabe de qual é a entrega, e vale a foto (protege a reabertura)."""
+    escrever(p, ".delta-11/quadro/pedido-chave/abertura.md", "# Pedido do dono\n")
+    escrever(p, ".delta-11/quadro/pedido-chave/quadro.md", "# Quadro\n\nSituação: aberto\n")
+    escrever(p, ".delta-11/quadro/pedido-chave/linhas/front-1.md", "Situação: trabalhando\n")
+    com_trabalho_parado(p, {"src/telas/inicio.js": "BOM com a chave\n"}, pedidos={"pedido-chave": ["front"]})
+    escrever(p, ".delta-11/quadro/camada-1-r1/linhas/front-2.md", "Situação: trabalhando\n")
+    antes = git(p, "rev-parse", "HEAD")
+    aprovar_conteudo(p, {"src/telas/inicio.js": "BOM\n"}, "camada-1-r1")
+    r = esteira(p, "front", "src/telas/inicio.js")
+    return recusou(r, "só tem o trabalho parado") and git(p, "rev-parse", "HEAD") == antes, r[1]
+
+
+def depois_de_selar_a_reabertura_o_parado_entra(p: Path) -> tuple[bool, str]:
+    """Selada a reabertura, a foto não vale mais: o trabalho parado volta a ser o da Camada 3 e entra como sempre."""
+    com_trabalho_parado(p, {"src/telas/inicio.js": "BOM parado\n"})
+    escrever(p, ".delta-11/quadro/camada-1-r1/quadro.md", "# Quadro\n\nSituação: selado\n")
+    aprovar_amostra(p, {"src/telas/inicio.js": "BOM parado\n"})
+    r = esteira(p, "front", "src/telas/inicio.js")
+    return entrou(r) and no_head(p, "src/telas/inicio.js") == "BOM parado\n", r[1]
+
+
+def candidata_volta_sem_apagar_o_que_a_pasta_tinha(p: Path) -> tuple[bool, str]:
+    commit_por_baixo(p, {"src/telas/inicio.js": TELA_DE_CINCO}, "a tela maior\n\nEsteira: entrou")
+    git(p, "checkout", "-q", "--", "src/telas/inicio.js")
+    da_copia = TELA_DE_CINCO.replace("linha 7", "linha 7 DA CÓPIA")
+    candidata(p, "c1", {"src/telas/inicio.js": da_copia, ".delta-11/quadro/camada-3/linhas/front-1.md": "Situação: encerrado\n"})
+    escrever(p, "src/telas/inicio.js", TELA_DE_CINCO.replace("linha 2", "linha 2 SEM ENTREGAR"))
+    aprovar_amostra(p, {"src/telas/inicio.js": da_copia}, fonte=p / ".claude/worktrees/c1")
+    r = esteira(p, "front", "--copia", ".claude/worktrees/c1")
+    juntas = TELA_DE_CINCO.replace("linha 2", "linha 2 SEM ENTREGAR").replace("linha 7", "linha 7 DA CÓPIA")
+    certo = (entrou(r) and no_head(p, "src/telas/inicio.js") == da_copia and (p / "src/telas/inicio.js").read_text(encoding="utf-8") == juntas
+             and "a pasta principal guardou o que tinha sem entregar" in r[1])
+    return certo, r[1]
+
+
+def candidata_na_mesma_parte_da_pasta_recusa_e_nada_muda(p: Path) -> tuple[bool, str]:
+    commit_por_baixo(p, {"src/telas/inicio.js": TELA_DE_CINCO}, "a tela maior\n\nEsteira: entrou")
+    git(p, "checkout", "-q", "--", "src/telas/inicio.js")
+    da_copia = TELA_DE_CINCO.replace("linha 3", "linha 3 DA CÓPIA")
+    candidata(p, "c1", {"src/telas/inicio.js": da_copia, ".delta-11/quadro/camada-3/linhas/front-1.md": "Situação: encerrado\n"})
+    na_pasta = TELA_DE_CINCO.replace("linha 3", "linha 3 SEM ENTREGAR")
+    escrever(p, "src/telas/inicio.js", na_pasta)
+    antes = git(p, "rev-parse", "HEAD")
+    aprovar_amostra(p, {"src/telas/inicio.js": da_copia}, fonte=p / ".claude/worktrees/c1")
+    r = esteira(p, "front", "--copia", ".claude/worktrees/c1")
+    certo = (recusou(r, "choque: a pasta principal tem mudança sem entregar") and git(p, "rev-parse", "HEAD") == antes
+             and (p / "src/telas/inicio.js").read_text(encoding="utf-8") == na_pasta
+             and (p / ".claude/worktrees/c1/src/telas/inicio.js").read_text(encoding="utf-8") == da_copia)
+    return certo, r[1]
+
+
+CASOS.append(("a issue #16: na reabertura, só a correção vai à revisão e entra; o trabalho parado (no mesmo arquivo e o apagado) fica na pasta", reabertura_leva_so_a_correcao))
+CASOS.append(("a issue #16: a correção na mesma parte do trabalho parado: choque, nada entra, a pasta e a foto ficam como estavam", reabertura_na_mesma_parte_do_parado_recusa))
+CASOS.append(("a issue #16: o arquivo só com o trabalho parado não entra pela reabertura, e fica na pasta", arquivo_so_com_o_parado_nao_entra_pela_reabertura))
+CASOS.append(("a issue #16: selada a reabertura, o trabalho parado entra como sempre", depois_de_selar_a_reabertura_o_parado_entra))
+CASOS.append(("a pista expressa: o pedido que já trabalhava quando a reabertura nasceu entra inteiro, e sai da foto", pedido_de_antes_da_reabertura_entra_inteiro))
+CASOS.append(("a pista expressa: com o mesmo papel no pedido e na reaberta, vale a foto", pedido_de_antes_com_o_mesmo_papel_na_reaberta_vale_a_foto))
+CASOS.append(("a issue #16: a candidata volta à pasta principal juntando, sem apagar o que a pasta tinha sem entregar", candidata_volta_sem_apagar_o_que_a_pasta_tinha))
+CASOS.append(("a issue #16: a candidata e a pasta mudam a mesma parte: choque antes do commit, e a pasta e a cópia ficam como estavam", candidata_na_mesma_parte_da_pasta_recusa_e_nada_muda))
 
 
 def main() -> int:

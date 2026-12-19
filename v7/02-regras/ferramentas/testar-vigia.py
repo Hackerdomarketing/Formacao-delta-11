@@ -156,8 +156,8 @@ QUEBRAS_NAS_FONTES.update({
     "jeito de adiar: fica de lado até a reabertura": acrescentar("fontes/papeis/VAULT.md", "Isso fica de lado até a reabertura."),
     "marca TODO numa página de papel": acrescentar("fontes/papeis/FRONT.md", "TODO: revisar."),
     # 12/12, a lei "Pulso": a lei que roda sem dizer o teste que a provoca, o caso que saiu do teste e o teste que a gravação deixou de rodar.
-    "lei que roda sem o teste que a provoca": trocar("fontes/leis-do-processo.md", " `testar-trava.py` — `Paralelo: o CRONOS chama o quarto agente da camada` |", " |"),
-    "lei cujo caso saiu do teste": trocar("../03-motor/ferramentas/testar-trava.py", '"Paralelo: o CRONOS chama o quarto agente da camada"', '"o CRONOS chama mais um"'),
+    "lei que roda sem o teste que a provoca": trocar("fontes/leis-do-processo.md", " `testar-trava.py` — `Paralelo: as vagas somam a camada e o pedido pequeno` |", " |"),
+    "lei cujo caso saiu do teste": trocar("../03-motor/ferramentas/testar-trava.py", '"Paralelo: as vagas somam a camada e o pedido pequeno"', '"as vagas somam"'),
     "lei cujo teste a gravação não roda": trocar("ferramentas/rodar-pulsos.py", '    Pulso("testar-vigia-de-fora"', '    # Pulso("testar-vigia-de-fora"'),
     # 13/12: o gancho de commit que deixou de chamar quem roda os pulsos (nenhum teste rodaria na gravação).
     "gancho de commit que não chama os pulsos": criar("ferramentas/ganchos/pre-commit", "#!/bin/sh\nexit 0\n"),
@@ -284,6 +284,9 @@ def testar_segredo_no_commit(pasta: Path, ambiente: dict[str, str]) -> bool | No
     shutil.copytree(RAIZ / "ferramentas", regras / "ferramentas", ignore=shutil.ignore_patterns("__pycache__"))
     (pasta / "v7" / "03-motor" / "esteira").mkdir(parents=True)
     shutil.copy2(esteira, pasta / "v7" / "03-motor" / "esteira" / "esteira.py")
+    if (esteira.parents[1] / "ganchos" / "segredos.py").is_file():  # desde 19/12 a lista mora no segredos.py; a esteira só aponta para ela
+        (pasta / "v7" / "03-motor" / "ganchos").mkdir(parents=True)
+        shutil.copy2(esteira.parents[1] / "ganchos" / "segredos.py", pasta / "v7" / "03-motor" / "ganchos" / "segredos.py")
     chave_falsa = "AK" + "IA" + "Q7" * 8  # em pedaços: inteira, a varredura deste mesmo repositório a tomaria por chave de verdade
     (pasta / "config.py").write_text(f"ACESSO = {chave_falsa!r}\n", encoding="utf-8")
     git = lambda *a: subprocess.run(["git", "-C", str(pasta), *a], capture_output=True, text=True, env=ambiente, encoding="utf-8", errors="replace")

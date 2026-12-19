@@ -31,6 +31,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 AQUI = Path(__file__).resolve().parent
@@ -165,7 +166,7 @@ def ferramentas_do_servidor(com_carimbo: bool, no_mac: bool) -> list[dict]:
          "inputSchema": esquema({"argumentos": {"type": "array", "items": {"type": "string"}}, "pasta": PASTA, "tempo_limite": {"type": "integer"}}, ["argumentos"])},
         {"name": "caixa_do_produto", "description": "Roda o produto (testes, navegador de teste, servidor, banco) pela caixa do produto: `caixa-do-produto.py <argumentos>`. Quem tem o terminal vigiado começa por `olhar`.",
          "annotations": muda, "inputSchema": esquema({"argumentos": {"type": "array", "items": {"type": "string"}}, "pasta": PASTA, "tempo_limite": {"type": "integer"}}, ["argumentos"])},
-        {"name": "relogio", "description": "Diz o que o relógio do motor diria a este papel: a hora, e (ao ATLAS e ao CRONOS) o trabalho do time e o estado dos CRONOS.", "annotations": so_le,
+        {"name": "relogio", "description": "A hora agora, a qualquer papel (a da linha Atualizado), e o que o relógio do motor diria a este papel: (ao ATLAS e ao CRONOS) o trabalho do time e o estado dos CRONOS.", "annotations": so_le,
          "inputSchema": esquema({"pasta": PASTA}, [])},
     ]
     if no_mac:
@@ -482,10 +483,12 @@ class Servidor:
         ambiente = {**os.environ, "CLAUDE_PROJECT_DIR": str(self.raiz)}
         feito = subprocess.run([sys.executable, "-I", "-B", str(AQUI / "relogio.py"), PROGRAMA_COMUM], input=json.dumps(evento), capture_output=True,
                                text=True, encoding="utf-8", env=ambiente, timeout=60)
+        # A hora vai a qualquer papel, antes do aviso (a issue #13: quem tem terminal ficava sem hora quando a trava recusava o `date` no Windows).
+        hora = "Hora agora (motor do Delta-11): " + time.strftime("%Y-%m-%d %H:%M")
         try:
-            return json.loads(feito.stdout)["hookSpecificOutput"]["additionalContext"]
+            return hora + "\n\n" + json.loads(feito.stdout)["hookSpecificOutput"]["additionalContext"]
         except (ValueError, KeyError, TypeError):
-            return "O relógio não tem aviso para este papel agora (quem tem terminal tira a hora dele)."
+            return hora
 
     def mapa(self) -> dict:
         return json.loads((AQUI / "lugares.json").read_text(encoding="utf-8"))
@@ -531,8 +534,9 @@ class Servidor:
     def rodar_no_windows(self, papel: str, comando: str, pasta: Path, tempo: int) -> str:
         """O terminal do Windows (Etapa 3W): a trava confere o comando como PowerShell (o leitor oficial dele); o comando roda no PowerShell
         dentro do cercado (`srt`), com a tranca do `#840` gravada nas pastas protegidas e o temporário e os caches numa pasta liberada do
-        produto, fora do git. A esteira roda fora do cercado (como o Claude Code a põe fora da caixa de areia); a caixa do produto e a tela
-        do app são do Mac. Sem o cercado, o terminal não roda (falha fechada)."""
+        produto, fora do git. A esteira roda fora do cercado (como o Claude Code a põe fora da caixa de areia); da caixa do produto, só os
+        programas do motor (`CAIXA_NO_WINDOWS`: a conferência, o fruto...), também fora dele; a tela do app é do Mac. Sem o cercado, o
+        terminal não roda (falha fechada)."""
         self.conferir(papel, "PowerShell", {"command": comando}, [], pasta)
         terminal = self.mapa()["agentes"][papel]["terminal"]
         nova_copia = bool(trava.NOVA_COPIA.fullmatch(comando.strip()))  # Cópias pela esteira (Codex): quem pede cópias (o CRONOS) tem o terminal vigiado, que não chama a esteira; a trava acabou de conferir este pedido
@@ -552,8 +556,22 @@ class Servidor:
             return self.executar(argv, pasta, ambiente_da_esteira, tempo)
         if trava.CHAMA_AS_PORTAS.search(cru):  # as portas do ATLAS rodam fora do cercado, como a esteira (a trava já conferiu)
             return self.executar([sys.executable, *shlex.split(comando.strip())[1:]], pasta, ambiente, tempo)
-        if trava.CHAMA_A_CAIXA.search(cru) or trava.CHAMA_A_TELA.search(cru):
-            raise recusar("a caixa do produto e a tela do app são do Mac: no Windows o terminal já roda dentro do cercado.")
+        if trava.CHAMA_A_CAIXA.search(cru):
+            # A issue #7: as páginas mandam rodar `caixa-do-produto.py olhar conferencia <X>`, `olhar fruto <N>`... No Windows, os programas do motor
+            # que só leem ou preparam (os mesmos que no Mac rodam antes da caixa, sem ela) rodam fora do cercado, como a esteira; o produto não: ele roda no terminal, que já é o cercado.
+            if not re.fullmatch(re.escape(self.mapa()["caixa_do_produto"]) + r"(?: " + trava.ARGUMENTO + r")+", comando.strip()):
+                raise recusar("rode a caixa do produto sozinha na linha.")
+            partes = shlex.split(comando.strip())
+            pedido = partes[len(shlex.split(self.mapa()["caixa_do_produto"])):]
+            pedido = pedido[1:] if pedido[:1] == ["olhar"] else pedido
+            while pedido[:1] == ["--raiz"]:
+                pedido = pedido[2:]
+            if pedido[:1] and pedido[0] in CAIXA_NO_WINDOWS:
+                return self.executar([sys.executable, *partes[1:]], pasta, ambiente, tempo)
+            raise recusar("no Windows a caixa do produto roda só os programas do motor (" + ", ".join(sorted(CAIXA_NO_WINDOWS)) + "): o produto "
+                          "(testes, servidor, montagem) roda direto no terminal, que já é o cercado (por exemplo, `npm test`).")
+        if trava.CHAMA_A_TELA.search(cru):
+            raise recusar("a tela do app é do Mac: no Windows o terminal já roda dentro do cercado.")
         win = SISTEMAS.carregar("windows")
         mapa = self.mapa()
         temporario = base / win.PASTA_TEMPORARIA
@@ -685,6 +703,11 @@ class Servidor:
         if processo.returncode != 0:
             raise Recusado(texto + f"\n[saiu com código {processo.returncode}]")
         return texto
+
+
+# Da caixa do produto, o que roda no Windows (a issue #7): os programas do motor que só leem ou preparam, e que no Mac também rodam sem a caixa
+# (antes dela, em `caixa-do-produto.py`). A cópia de ataque fica fora: rodar nela pede a caixa, que o Windows não tem.
+CAIXA_NO_WINDOWS = frozenset({"conferencia", "fruto", "pecas", "sorteio", "amostra", "relato-da-copia"})
 
 
 def trava_caixa() -> str:

@@ -195,13 +195,20 @@ def onde_quebrou(saida: Path) -> str:
 
 
 def formatos_de_segredo(raiz: Path) -> list[tuple[str, str]]:
-    """Os formatos de segredo da esteira (um lugar só para eles), lidos sem rodar a esteira."""
-    esteira = raiz / "v7" / "03-motor" / "esteira" / "esteira.py"
-    if not esteira.is_file():
-        return []
-    for no in ast.parse(esteira.read_text(encoding="utf-8")).body:
-        if isinstance(no, ast.Assign) and any(getattr(alvo, "id", "") == "FORMATOS_DE_SEGREDO" for alvo in no.targets):
-            return ast.literal_eval(no.value)
+    """Os formatos de segredo (um lugar só para eles: o segredos.py desde 19/12; antes, a esteira), lidos sem rodar nada.
+    Na esteira de hoje a linha só aponta para o segredos.py: não é a lista, e a leitura passa ao próximo."""
+    motor = raiz / "v7" / "03-motor"
+    for candidato in (motor / "ganchos" / "segredos.py", motor / "esteira" / "esteira.py"):
+        try:
+            arvore = ast.parse(candidato.read_text(encoding="utf-8"))
+        except (OSError, SyntaxError):
+            continue
+        for no in arvore.body:
+            if isinstance(no, ast.Assign) and any(getattr(alvo, "id", "") == "FORMATOS_DE_SEGREDO" for alvo in no.targets):
+                try:
+                    return list(ast.literal_eval(no.value))
+                except ValueError:
+                    break
     return []
 
 

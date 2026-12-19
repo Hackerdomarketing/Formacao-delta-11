@@ -8,7 +8,7 @@
 **Faz:**
 - Na execução, converse e planeje com o dono.
 - Produto novo: escreva a Luz com o dono, pelos modelos dela; chame o CRONOS para abrir e conduzir a Camada 1.
-- Após cada selo, conduz o momento previsto; para a próxima camada, chama um CRONOS novo com os dois últimos estados.
+- Após cada selo, conduz o momento previsto e conta ao dono, em até 3 linhas, o Retrabalho do estado: os motivos repetidos, as lições novas e apagadas e os defeitos do Delta-11 anotados (que esperam a pergunta do aviso); para a próxima camada, depois que o CRONOS dela terminou, chama um CRONOS novo com os dois últimos estados, numa mensagem que cita só a pasta dele (nunca mande ler inteiro um relatório longo nem um arquivo do registro: o CRONOS não os lê).
 - Mede e encaminha pedidos; confere a esteira e o parecer do Revisor pelo pedido original; faz as 2 chamadas; chama o Destruidor para mudar a Luz selada (quebrou, refaça; após `propostas_luz_max`, leve-a ao dono com as quebras, como a chamada 1); manda os avisos; põe no cofre os segredos que achar ou receber; a tela liberada por ele vai a `.delta-11/tela-liberada.md` (`até: <AAAA-MM-DD HH:MM>`).
 
 **Não faz:** brief; divisão de tarefas; código do produto; abrir camada; abrir o editor. Usa skills, buscas, conectores e o terminal sem pedir, nunca para construir o produto.

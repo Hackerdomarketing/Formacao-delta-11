@@ -82,7 +82,7 @@ def main() -> int:
         os.environ["DELTA11_PULSO_CASA"] = str(casa)
         SERVIDOR_DO_PULSO.montar_o_produto(p)
         ganchos = p / ".claude" / "hooks" / "delta-11"
-        for programa in ("relogio.py", "guardar-registro.py"):
+        for programa in ("relogio.py", "guardar-registro.py", "segredos.py"):
             (ganchos / programa).write_bytes((GANCHOS / programa).read_bytes())
         SERVIDOR_DO_PULSO.CARIMBO.criar_chave(ID_DO_PRODUTO)
         caminho_da_chave = CARIMBO.caminho_da_chave(ID_DO_PRODUTO)
@@ -666,13 +666,21 @@ def main() -> int:
                  codex.sinais_do_agente({"agente": id_c, "quando": quando, "conversa_do_agente": str(pasta_do_dia / "nao-existe.jsonl")}, incluir_proprio=False) == [])
         comprimida.unlink()
         de_outro.unlink()
-        # A atividade do pai não prova a do filho: o CRONOS também precisa do próprio sinal recente.
+        # A conversa fechada de verdade: a do ATLAS e a do próprio CRONOS paradas além de silencio_max.
         registro = {"agente": "a51codex", "quadro": "camada-51", "sessao": "conv-parada", "pid": vivo.pid, "motor": "codex", "trabalhando": True,
-                    "conversa_do_agente": str(conversa("a51codex", 60))}
+                    "conversa_do_agente": str(conversa("a51codex", 3 * 3600))}
         (ganchos / "vivos" / "a51codex.json").write_text(json.dumps(registro), encoding="utf-8")
         mensagem = {"task_name": "cronos_c51", "agent_type": "cronos", "message": "Conduza .delta-11/quadro/camada-51/ agora"}
         morta = vigia("", "spawn_agent", mensagem)
-        conferir("(f) uma conversa do Codex parada há três horas deixa de segurar a camada dela: o ATLAS liga outro CRONOS", morta.returncode == 0, morta.stderr)
+        conferir("(f) uma conversa do Codex parada há três horas (a do ATLAS e a do CRONOS) deixa de segurar a camada dela: o ATLAS liga outro CRONOS", morta.returncode == 0, morta.stderr)
+        for pedido_anotado in (ganchos / "vivos").glob("pedido-*camada-51*.json"):
+            pedido_anotado.unlink()
+        # A issue #19: o ATLAS esperando o CRONOS não mexe na conversa dele; a do CRONOS, mexida há pouco, prova que a conversa não fechou.
+        registro = {**registro, "conversa_do_agente": str(conversa("a51codex", 60))}
+        (ganchos / "vivos" / "a51codex.json").write_text(json.dumps(registro), encoding="utf-8")
+        esperando = vigia("", "spawn_agent", mensagem)
+        conferir("(f) a conversa do ATLAS parada enquanto espera, com a do CRONOS mexida há pouco, continua segurando a camada: o segundo CRONOS barra (a issue #19)",
+                 esperando.returncode == 2 and "trabalha em outra conversa" in esperando.stderr, esperando.stderr)
         for pedido_anotado in (ganchos / "vivos").glob("pedido-*camada-51*.json"):
             pedido_anotado.unlink()
         (ganchos / "vivos" / "a51codex.json").write_text(json.dumps({**registro, "sessao": "conv-recente"}), encoding="utf-8")

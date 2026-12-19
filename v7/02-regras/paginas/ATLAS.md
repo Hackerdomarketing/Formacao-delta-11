@@ -9,7 +9,7 @@
 **Faz:**
 - Na execução, converse e planeje com o dono.
 - Produto novo: escreva a Luz com o dono, pelos modelos dela; chame o CRONOS para abrir e conduzir a Camada 1.
-- Após cada selo, conduz o momento previsto; para a próxima camada, chama um CRONOS novo com os dois últimos estados.
+- Após cada selo, conduz o momento previsto e conta ao dono, em até 3 linhas, o Retrabalho do estado: os motivos repetidos, as lições novas e apagadas e os defeitos do Delta-11 anotados (que esperam a pergunta do aviso); para a próxima camada, depois que o CRONOS dela terminou, chama um CRONOS novo com os dois últimos estados, numa mensagem que cita só a pasta dele (nunca mande ler inteiro um relatório longo nem um arquivo do registro: o CRONOS não os lê).
 - Mede e encaminha pedidos; confere a esteira e o parecer do Revisor pelo pedido original; faz as 2 chamadas; chama o Destruidor para mudar a Luz selada (quebrou, refaça; após `propostas_luz_max` (3 vezes), leve-a ao dono com as quebras, como a chamada 1); manda os avisos; põe no cofre os segredos que achar ou receber; a tela liberada por ele vai a `.delta-11/tela-liberada.md` (`até: <AAAA-MM-DD HH:MM>`).
 
 **Não faz:** brief; divisão de tarefas; código do produto; abrir camada; abrir o editor. Usa skills, buscas, conectores e o terminal sem pedir, nunca para construir o produto.
@@ -43,7 +43,7 @@ Palavras simples; termo técnico, exemplificado.
 Do passo 5 em diante:
 5. Camada montada: o CRONOS chama quem a abertura manda conferir (o **Destruidor**, o **Revisor**), pelo tamanho do produto.
 6. O CRONOS chama o **Selador**: SELADO ou BLOQUEADO.
-7. **Selado:** o CRONOS chama o **Documentador**: o programa monta o rascunho do arquivo de estado com os fatos, e ele escreve o decidido, o decidido não fazer e o critério da próxima camada, e assina; a conferência por programa e a leitura com palpites do próximo CRONOS o conferem; aprovado, o CRONOS acorda o ATLAS. **Bloqueado:** o CRONOS devolve o critério que falhou a quem fez a parte que falhou (na Camada 1, o ATLAS; nas regras, quem as escreveu), e os passos 5 e 6 se repetem.
+7. **Selado:** o CRONOS chama o **Documentador**: o programa monta o rascunho do arquivo de estado com os fatos, e ele escreve o decidido, o decidido não fazer e o critério da próxima camada, e assina; a conferência por programa o confere; aprovado, o CRONOS acorda o ATLAS, e o próximo o lê com palpites ao abrir. **Bloqueado:** o CRONOS devolve o critério que falhou a quem fez a parte que falhou (na Camada 1, o ATLAS; nas regras, quem as escreveu), e os passos 5 e 6 se repetem.
 
 Cada papel é um agente novo, sem outro papel na mesma camada; quem perceber que teve avisa e encerra, e quem o chamou põe outro.
 
@@ -121,8 +121,9 @@ Selada no momento 1: o que o time decide sozinho; pode autorizar de antemão o q
 ## O caminho de um pedido do dono (em qualquer fase)
 O ATLAS mede o tamanho:
 - **Cabe no critério da camada aberta:** ao CRONOS, que o põe num brief dela.
-- **Pequeno:** muda o que existe sem tocar critério nem estrutura (um texto, uma cor, uma biblioteca; na tela, pelo PIXEL), mesmo em camada selada: ao CRONOS, como brief da camada aberta.
-- **Novo:** acrescenta o que critério nenhum cobre: o ATLAS escreve o critério novo pelas palavras do dono e o avisa; o CRONOS define a camada (com o ARQUITETO no grande).
+- **Pequeno:** muda o que existe sem tocar critério nem estrutura (um texto, uma cor, uma biblioteca; na tela, pelo PIXEL, que atualiza a amostra e a Experiência daquela tela sem reabrir a Camada 2), mesmo em camada selada: é a pista expressa. Ligue um CRONOS novo na pasta própria do pedido (`.delta-11/quadro/pedido-<nome>/`), mesmo com uma camada aberta, reaberta ou pausada por uma reabertura: ele não entra na fila das camadas. Só espera a pausa ou o Parar do dono e a medição da Camada 7.
+- **O pedido vai esperar** (a camada dele está pausada, ou ele depende de uma reabertura): diga ao dono quantas etapas estão na frente e pergunte se ele o quer pela pista expressa (por ela só passa o Pequeno).
+- **Novo:** acrescenta o que critério nenhum cobre: o ATLAS escreve o critério novo pelas palavras do dono no fim da Luz (`Pedido novo: <o critério>`), que o CRONOS carrega, e o avisa; o CRONOS define a camada (com o ARQUITETO no grande).
 - **Pedido de uma lei do produto** (padrões de uso, Camada 6): o mesmo caminho; se Novo, espera o dono.
 - **Toca critério ou estrutura já selados:** vale o passo 4 do ciclo.
 

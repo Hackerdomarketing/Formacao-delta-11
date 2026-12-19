@@ -378,6 +378,23 @@ class CicloCodex(unittest.TestCase):
             decisao.rename(decisao.with_name("arquiteto-8.md"))
             self.assertIn("ainda não existe", self.conferir_na_trava(self.declaracao(tarefa="quadro_camada_1_r2__reabertura")))
 
+    def test_pedido_pequeno_parte_sem_a_pasta_como_no_claude_code(self):
+        # A pista expressa (19/12): o pedido pequeno tem pasta e CRONOS próprios e nasce com ele, também com uma camada trabalhando.
+        self.criar_quadro("camada-3", "trabalhando")
+        antes = self.declaracao(tarefa="quadro_pedido_cor_do_botao__pedido")
+        self.assertEqual(antes["dados"]["quadro_declarado"], "pedido-cor-do-botao")
+        self.assertIsNone(self.conferir_na_trava(antes))
+        self.assertFalse((self.raiz / ".delta-11/quadro/pedido-cor-do-botao").exists())  # quem cria a pasta é o CRONOS dela
+        self.assertIn("um por vez", self.conferir_na_trava(self.declaracao(tarefa="quadro_pedido_cor_do_botao__pedido")))
+        codex.liberar(antes, self.raiz)
+        reg.registrar_resultado_codex(self.declaracao(tarefa="quadro_pedido_cor_do_botao__pedido", depois=True,
+                                                      resposta='{"task_name":"/root/quadro_pedido_cor_do_botao__pedido"}'))
+        self.assertEqual([r["quadro"] for r in reg.registros()], ["pedido-cor-do-botao"])
+        # Um nome que não é de pedido continua exigindo a pasta.
+        for tarefa in ("quadro_pedidos_x__pedido", "quadro_pedido__x", "quadro_camada_9__pedido"):
+            with self.subTest(tarefa=tarefa), self.assertRaises(codex.PedidoInvalido):
+                self.declaracao(tarefa=tarefa)
+
     def test_declaracao_nao_libera_camada_7_durante_medicao(self):
         self.criar_quadro("camada-7", "esperando o tempo até 2999-12-31 23:59")
         pedido = self.declaracao(tarefa="quadro_camada_7__retomada")
@@ -484,6 +501,29 @@ class CicloCodex(unittest.TestCase):
             resposta="", tool_use_id="retomar-1"))
         self.assertTrue(reg.registros()[0]["trabalhando"])
         self.assertEqual(reg.registros()[0]["agente"], r["agente"])
+
+    def test_retomada_regrava_processo_e_sinal_recente_prova_a_conversa(self):
+        """A issue #19: depois da retomada, o vigia dizia que a conversa fechou com o CRONOS respondendo."""
+        self.iniciar()
+        args = {"target": "/root/cronos_c2"}
+        codex.liberar(evento("collaboration.interrupt_agent", args, tool_use_id="parar-2"), self.raiz)
+        reg.registrar_resultado_codex(evento("collaboration.interrupt_agent", args, depois=True,
+            resposta={"previous_status": "running"}, tool_use_id="parar-2"))
+        args = {"target": "/root/cronos_c2", "message": "continue"}
+        with patch.object(reg, "processo_da_conversa", lambda: 456):
+            codex.liberar(evento("collaboration.followup_task", args, tool_use_id="retomar-2"), self.raiz)
+            reg.registrar_resultado_codex(evento("collaboration.followup_task", args, depois=True,
+                resposta="", tool_use_id="retomar-2"))
+        r = reg.registros()[0]
+        self.assertTrue(r["trabalhando"])
+        self.assertEqual(r["pid"], 456)
+        # O processo do Codex vivo, a conversa do ATLAS parada (ele espera o CRONOS) e o agente com sinal recente: a conversa roda.
+        with patch.object(reg, "roda", lambda pid, programa="", sessao="": not sessao), patch.object(reg, "ativo", lambda registro: True):
+            self.assertTrue(reg.conversa_roda(r))
+        with patch.object(reg, "roda", lambda pid, programa="", sessao="": not sessao), patch.object(reg, "ativo", lambda registro: False):
+            self.assertFalse(reg.conversa_roda(r))
+        with patch.object(reg, "roda", lambda *a: False), patch.object(reg, "ativo", lambda registro: True):
+            self.assertFalse(reg.conversa_roda(r))  # o processo do Codex fechou: caiu de verdade
 
     def test_falha_e_post_de_outra_sessao_nao_param_agente(self):
         self.iniciar()

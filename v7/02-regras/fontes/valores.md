@@ -9,6 +9,7 @@
 - `leitura_max`: 8 páginas — o que um Construtor recebe ao começar: a página, o que o motor acrescenta e o brief.
 - `luz_max`: 4 páginas — a Luz do produto.
 - `regras_produto_max`: 4 páginas — as regras do produto.
+- `licoes_max`: 600 palavras — o arquivo de lições do produto (o CRONOS e o ARQUITETO o carregam inteiro).
 - `bloqueios_max`: 3 vezes — a mesma camada bloqueada seguidamente, por um critério ou por vários.
 - `propostas_luz_max`: 3 vezes — propostas de mudança da Luz que o Destruidor quebra seguidamente.
 - `rotas_min`: 7 rotas — caminhos diferentes que o ATLAS tenta, ao bater num não, antes de chamar o dono.
@@ -32,10 +33,12 @@
 - `sinais_medio_max`: 2 sinais — do modelo do tamanho, num produto médio.
 - `luz_teste_situacoes`: 3 situações — o teste da Luz.
 - `palavras_por_pagina`: 500 palavras — uma página.
-- `pagina_papel_max`: 4 páginas — a página montada de um papel (o ATLAS não tem teto).
+- `pagina_papel_max`: 4 páginas — a página montada de um papel (o ATLAS não tem teto; o CRONOS tem o dele).
+- `pagina_cronos_max`: 2100 palavras — a página montada do CRONOS (o dono subiu o teto dele em 19/12, para a regra nova caber sem cortar outra).
 - `motor_max`: 2 páginas — o que o motor acrescenta à página de um papel no agente dele (endereços e rotas; não é regra).
+- `motor_cronos_max`: 1100 palavras — a parte do motor no agente do CRONOS (subiu junto, em 19/12).
 - `frase_repetida_palavras`: 7 palavras — trecho igual que o vigia trava.
-- `paralelo_max`: 3 vagas — agentes chamados trabalhando ao mesmo tempo numa camada (o CRONOS não conta).
+- `paralelo_max`: 3 vagas — agentes chamados trabalhando ao mesmo tempo, somando a camada e os pedidos pequenos (o CRONOS não conta).
 - `coracao_candidatas_min`: 3 candidatas — versões do componente mais crítico do coração, no mínimo.
 - `coracao_candidatas_max`: 7 candidatas — o teto dessas versões.
 - `primeira_versao_max`: 72 horas — até a primeira candidata do coração funcionar.

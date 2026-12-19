@@ -1,5 +1,65 @@
 # CHANGELOG — Formação Δ-11
 
+## Delta-11 v7.1.18 (2026-12-19) — as 14 issues corrigidas, o pedido pequeno não espera a camada, os segredos conferidos antes do GitHub, e o Delta-11 aprende com o que se repete
+
+### Por que existe
+
+- Os alunos abriram 14 issues (#7 a #20). Cada uma foi conferida no código, e as 14 eram verdadeiras.
+- Em telas menores ou com zoom, a torre do painel encolhia demais. Num notebook de 1119 px, ela ficava em 41% do tamanho.
+- Um pedido pequeno do dono esperava a camada inteira acabar, mesmo quando não tinha nada a ver com ela.
+- Uma pesquisa no trabalho do CRONOS achou 31 pontos: regras que faltavam, recusas da trava que não diziam o caminho certo e casos que a esteira deixava passar.
+- O Delta-11 conferia segredos só pelos formatos da esteira. O registro, a saída do produto e o `.env.<nome>` ficavam fora.
+- As mesmas recusas se repetiam de uma camada para a outra, e ninguém juntava o que elas ensinavam.
+
+### O que mudou
+
+- **As issues #7 a #20:**
+  - no Windows, os papéis rodam a conferência por programa (#7);
+  - o `Get-Date` é aceito como comando que só lê, e o motor informa a hora (#11 e #13);
+  - o teste do cercado não reprova mais o Node no Windows 11 (#20);
+  - a conferência das direções acha as páginas que estão numa subpasta (#8);
+  - o CRONOS ligado para se preparar fica no quadro certo, e o ATLAS e a trava não se contradizem mais (#9 e #10);
+  - a impressão digital não acusa o que a própria esteira fez (#12);
+  - a Camada 2 reaberta pode chamar o FRONT (#14);
+  - a consulta ao remoto tem limite de tempo (#15);
+  - a reabertura separa as mudanças de camadas diferentes no mesmo arquivo (#16);
+  - a conferência visual ignora as páginas de história (#17) e conta os controles criados por função (#18);
+  - o painel não diz mais que o CRONOS caiu quando ele foi retomado (#19).
+- **O painel:** a torre do meio é medida pelo desenho de verdade. A 1119 px, ela passa de 41% para 76% do tamanho; a 1280 px, para 94%. No celular, passa de 40% para 64%. Nada corta e não aparece rolagem para o lado.
+- **A pista expressa do pedido pequeno:**
+  - o pedido pequeno ganha um CRONOS novo, numa pasta própria (`.delta-11/quadro/pedido-<nome>/`), mesmo com uma camada aberta, reaberta ou pausada;
+  - numa tela, o PIXEL ajusta a amostra antes de o FRONT mexer no código;
+  - as vagas de `paralelo_max` somam a camada e os pedidos pequenos;
+  - vale também no Codex.
+- **Os 31 achados do CRONOS:**
+  - o CRONOS busca numa pasta, nunca na raiz;
+  - fala com os construtores pelo nome que a chamada devolveu;
+  - confere pelo relógio antes de pôr outro agente no lugar;
+  - escreve o quadro na língua do dono e carrega as lições;
+  - a trava diz o caminho que serve quando recusa;
+  - a esteira entende nomes com espaço;
+  - a esteira não barra de novo uma devolução do Inspetor já corrigida;
+  - a esteira pede o aval quando um teste ficaria vazio;
+  - o `.\.env` do Windows conta como `.env`.
+
+  O teto da página do CRONOS subiu para 2.100 palavras.
+- **Os segredos antes do GitHub:**
+  - uma procura própria do Delta-11 (`ganchos/segredos.py`) reconhece 32 formatos de chave, inclusive os novos da Vercel;
+  - ela confere a entrega, o envio e o registro;
+  - a saída do produto mostra `[segredo]` no lugar do valor;
+  - o `.env.producao` e os outros `.env.<nome>` ficam fechados como o `.env`; o `.env.example` continua aberto a todos.
+- **O Delta-11 aprende com o que se repete:**
+  - no fim de cada camada, a conferência junta os motivos de recusa que apareceram duas vezes ou mais (esteira, Inspetor e Selador), no máximo 5;
+  - o Documentador separa cada um em lição do produto ou defeito do Delta-11 e mantém o caderno de lições em até 600 palavras (`licoes_max`);
+  - depois do selo, o ATLAS conta ao dono, em até 3 linhas, o que se repetiu e o que mudou nas lições.
+
+### Como testar
+
+- Atualize o projeto: `bash ~/Documents/VSCODE/Formacao-delta-11/instalar.sh --atualizar ~/projetos/meu-produto`. No Windows, no PowerShell: `python -B "$HOME\Documents\VSCODE\Formacao-delta-11\v7\03-motor\ferramentas\instalar.py" --atualizar "$HOME\projetos\meu-produto"` (como no GUIA-DO-WINDOWS).
+- Abra uma conversa nova depois de atualizar.
+- Com uma camada em andamento, peça ao ATLAS uma mudança pequena: ela sai pela pista expressa, sem esperar a camada.
+- O painel fica em `.delta-11/painel/painel.html`. Abra-o no navegador e diminua a janela: a torre continua grande.
+
 ## Delta-11 v7.1.17 (2026-12-16) — o Windows 11 de uso diário funciona do começo ao fim, e o painel ganha a tela nova que se atualiza sozinha
 
 ### Por que existe

@@ -386,7 +386,7 @@ def sinais(raiz: Path, reg, fazendo: list[dict]) -> dict:
             if papel in ativos:
                 anotar(papel, mudou_em(meta.with_name(meta.name[: -len(".meta.json")] + ".jsonl")), "conversa do agente")
     for r in reg.registros():
-        if r.get("trabalhando") and reg.roda(r.get("pid", 0), r.get("motor", ""), r.get("sessao", "")):
+        if r.get("trabalhando") and reg.conversa_roda(r):
             quando = max(float(r.get("ultimo_sinal") or 0), float(r.get("mudou") or 0), mudou_em(Path(r.get("conversa_do_agente") or "")))
             anotar("CRONOS", quando, f"conduz {r.get('quadro') or '?'}")
     return {"atualizado_em": iso(time.time()), "agentes": {p: {k: v for k, v in d.items() if not k.startswith("_")} for p, d in agentes.items()}}

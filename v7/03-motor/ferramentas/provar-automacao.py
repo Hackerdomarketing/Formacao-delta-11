@@ -80,6 +80,7 @@ def produto(base: Path, sistema_gravado: str) -> Path:
     shutil.copy2(MOTOR / "agentes" / "lugares.json", ganchos)
     shutil.copytree(MOTOR / "sistemas", ganchos / "sistemas", ignore=shutil.ignore_patterns("__pycache__"))
     shutil.copy2(MOTOR / "esteira" / "esteira.py", ganchos / "esteira.py")
+    shutil.copy2(MOTOR / "ganchos" / "segredos.py", ganchos / "segredos.py")  # a procura de segredos, que a esteira carrega (19/12)
     shutil.copy2(MOTOR / "esteira" / "esteira", p / "esteira")
     escrever(p, ".gitignore", ".delta-11/esteira/\n")
     escrever(p, ".delta-11/motor/VERSAO", json.dumps({"delta11": "v7", "sistema": sistema_gravado}, indent=1) + "\n")

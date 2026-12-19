@@ -1,6 +1,6 @@
 {
  "o_que_e": "O que cada gancho do motor respondeu, chamada a chamada, ao pulso da trava (testar-trava.py), no Claude Code: o código de saída, a saída e a frase de erro, sem a pasta temporária, a pasta pessoal e a hora. O pulso dos motores (testar-motores.py) exige a mesma resposta pelo tradutor de cada programa de agentes.",
- "gravado_de": "a trava do motor do commit e16b3f4, pelo tradutor do Claude Code",
+ "gravado_de": "a trava do motor do commit 5887fde, pelo tradutor do Claude Code",
  "chamadas": [
   {
    "gancho": "trava.py",
@@ -369,6 +369,34 @@
   {
    "gancho": "trava.py",
    "pedido": "{\"tool_name\": \"Read\", \"tool_input\": {\"file_path\": \"<TEMPORARIO>/produto/.env.local\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"back\"}",
+   "codigo": 0,
+   "saida": "",
+   "erro": ""
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Read\", \"tool_input\": {\"file_path\": \"<TEMPORARIO>/produto/.env.producao\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"back\"}",
+   "codigo": 0,
+   "saida": "",
+   "erro": ""
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Read\", \"tool_input\": {\"file_path\": \"<TEMPORARIO>/produto/.env.producao\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"front\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: o papel front não lê `.env.<X>`. Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Read\", \"tool_input\": {\"file_path\": \"<TEMPORARIO>/produto/.env\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"front\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: o papel front não lê `.env`. Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Read\", \"tool_input\": {\"file_path\": \"<TEMPORARIO>/produto/.env.example\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"front\"}",
    "codigo": 0,
    "saida": "",
    "erro": ""
@@ -823,10 +851,171 @@
   },
   {
    "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"cat .env.producao\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"cronos\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: o cronos não lê .env.<X> (os segredos do produto), nem pelo terminal. Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"grep KEY ./.env.test.local\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"cronos\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: o cronos não lê .env.<X> (os segredos do produto), nem pelo terminal. Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"type .\\\\.env.producao\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"cronos\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: o cronos não lê .env.<X> (os segredos do produto), nem pelo terminal. Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"type .\\\\.env.example\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"cronos\"}",
+   "codigo": 0,
+   "saida": "",
+   "erro": ""
+  },
+  {
+   "gancho": "trava.py",
    "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"cat .env\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"selador\"}",
    "codigo": 2,
    "saida": "",
    "erro": "TRAVA DO DELTA-11: o selador não lê .env (os segredos do produto), nem pelo terminal. Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"grep -rn '\\\\.env' src/\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"cronos\"}",
+   "codigo": 0,
+   "saida": "",
+   "erro": ""
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"grep -rn \\\".env\\\" src/\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"cronos\"}",
+   "codigo": 0,
+   "saida": "",
+   "erro": ""
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"grep -Ein '\\\\.env' src/ && grep -rn -e .env src/\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"cronos\"}",
+   "codigo": 0,
+   "saida": "",
+   "erro": ""
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"rg '\\\\.env' src && git grep -n '.env' -- src\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"cronos\"}",
+   "codigo": 0,
+   "saida": "",
+   "erro": ""
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"grep -n KEY .env\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"cronos\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: o cronos não lê .env (os segredos do produto), nem pelo terminal. Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"grep -e KEY .env\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"cronos\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: o cronos não lê .env (os segredos do produto), nem pelo terminal. Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"cat \\\\.env\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"cronos\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: o cronos não lê .env (os segredos do produto), nem pelo terminal. Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"grep -rn KEY .\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"cronos\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: o cronos não busca em tudo pelo terminal: a busca passaria pelos segredos do produto (`.env`). Busque com o caminho de uma pasta do código (ex.: grep -rn texto src/) ou em `.delta-11/quadro/`. Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"grep -rn KEY\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"inspetor\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: o inspetor não busca em tudo pelo terminal: a busca passaria pelos segredos do produto (`.env`). Busque com o caminho de uma pasta do código (ex.: grep -rn texto src/) ou em `.delta-11/quadro/`. Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"rg API_KEY\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"selador\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: o selador não busca em tudo pelo terminal: a busca passaria pelos segredos do produto (`.env`). Busque com o caminho de uma pasta do código (ex.: grep -rn texto src/) ou em `.delta-11/quadro/`. Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"find . -name '*.md' -not -path './node_modules/*'\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"cronos\"}",
+   "codigo": 0,
+   "saida": "",
+   "erro": ""
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"head -50 .delta-11/registro/x.md\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"cronos\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: o cronos não lê `.delta-11/registro/` (o que cada agente registrou é do ATLAS e do Documentador), nem pelo terminal: o que você precisa saber vem no seu brief ou na linha do quadro. Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"cat .delta-11/registro/x.md\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"inspetor\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: o inspetor não lê `.delta-11/registro/` (o que cada agente registrou é do ATLAS e do Documentador), nem pelo terminal: o que você precisa saber vem no seu brief ou na linha do quadro. Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"ls .delta-11/registro/impressao-aprovada/\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"cronos\"}",
+   "codigo": 0,
+   "saida": "",
+   "erro": ""
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"grep -rn '.delta-11/registro' src/\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"cronos\"}",
+   "codigo": 0,
+   "saida": "",
+   "erro": ""
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"cat .env\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"back\"}",
+   "codigo": 0,
+   "saida": "",
+   "erro": ""
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"cat .delta-11/registro/x.md\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"front\"}",
+   "codigo": 0,
+   "saida": "",
+   "erro": ""
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"sh -c 'cd . && python3 -I -B .claude/hooks/delta-11/caixa-do-produto.py olhar fruto 1'\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"cronos\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: rode a caixa do produto sozinha na linha, exatamente `python3 -I -B .claude/hooks/delta-11/caixa-do-produto.py <comando>` (sem `&&`, `;`, `|`, `cd`, redirecionamento nem `$(...)`; para encadear, passe o `sh -c` à caixa, `python3 -I -B .claude/hooks/delta-11/caixa-do-produto.py olhar sh -c '<comandos>'` (quem tem o terminal livre, sem o `olhar`), nunca a caixa dentro de um `sh -c`; caminho com parênteses ou $ vai entre aspas simples): só assim ela roda fora da caixa de areia, onde o navegador e o banco funcionam. Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Read\", \"tool_input\": {\"file_path\": \"~/.claude/projects/qualquer/abc/tool-results/toolu_1.txt\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"cronos\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: a saída longa de um comando fica guardada nas conversas gravadas do Claude Code, que ninguém lê (guardam o que cada agente viu, inclusive segredos): rode o comando de novo com a saída curta, filtrada por `head`, `tail` ou `grep` (pela caixa do produto, com o filtro dentro do `sh -c`). Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
   },
   {
    "gancho": "trava.py",
@@ -911,6 +1100,20 @@
    "codigo": 0,
    "saida": "",
    "erro": ""
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Agent\", \"tool_input\": {\"subagent_type\": \"cronos\", \"prompt\": \"Leia o que .delta-11/quadro/camada-3/ deixou no estado. Conduza .delta-11/quadro/camada-31/: abra a camada.\", \"run_in_background\": true}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"atlas\"}",
+   "codigo": 0,
+   "saida": "",
+   "erro": ""
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Agent\", \"tool_input\": {\"subagent_type\": \"cronos\", \"prompt\": \"Leia .delta-11/quadro/camada-3/ e abra .delta-11/quadro/camada-32/.\", \"run_in_background\": true}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"atlas\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: a mensagem que liga o CRONOS cita mais de uma pasta do quadro e não diz qual ele conduz: escreva 'Conduza .delta-11/quadro/<X>/' só para a que ele conduz (o estado da camada anterior ele lê em .delta-11/estado/). Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
   },
   {
    "gancho": "trava.py",
@@ -1064,7 +1267,14 @@
    "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"sh esteira front x\"}, \"cwd\": \"<TEMPORARIO>/produto/src/telas\", \"session_id\": \"esta-conversa\", \"agent_type\": \"front\"}",
    "codigo": 2,
    "saida": "",
-   "erro": "TRAVA DO DELTA-11: a esteira só roda na raiz da pasta do produto (numa cópia de candidata, a escolhida entra por um agente novo da pasta principal). Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+   "erro": "TRAVA DO DELTA-11: a esteira só roda na raiz da pasta do produto, e o terminal está em `<TEMPORARIO>/produto/src/telas`: rode antes, sozinho na linha, `cd '<TEMPORARIO>/produto'`, e depois a esteira, como sempre. Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"sh esteira front x\"}, \"cwd\": \"<TEMPORARIO>/produto/src/telas\", \"session_id\": \"esta-conversa\", \"agent_type\": \"front\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: a esteira só roda na raiz da pasta do produto, e o terminal está em `<TEMPORARIO>/produto/src/telas`: rode antes, sozinho na linha, `cd '<TEMPORARIO>/produto'`, e depois a esteira, como sempre. Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
   },
   {
    "gancho": "trava.py",
@@ -1398,9 +1608,16 @@
   {
    "gancho": "trava.py",
    "pedido": "{\"tool_name\": \"Agent\", \"tool_input\": {\"subagent_type\": \"cronos\", \"prompt\": \"Conduza .delta-11/quadro/pedido-30/.\", \"run_in_background\": true}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"atlas\"}",
-   "codigo": 2,
+   "codigo": 0,
    "saida": "",
-   "erro": "TRAVA DO DELTA-11: há uma camada aberta (camada-3): o pedido vai ao CRONOS dela, como brief (mensagem); sem CRONOS vivo, ligue um CRONOS novo dela com o pedido. Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+   "erro": ""
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Agent\", \"tool_input\": {\"subagent_type\": \"cronos\", \"prompt\": \"Conduza .delta-11/quadro/pedido-31/.\", \"run_in_background\": true}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"atlas\"}",
+   "codigo": 0,
+   "saida": "",
+   "erro": ""
   },
   {
    "gancho": "trava.py",
@@ -1680,21 +1897,21 @@
    "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"npm ci && python3 -I -B .claude/hooks/delta-11/caixa-do-produto.py npm test\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"front\"}",
    "codigo": 2,
    "saida": "",
-   "erro": "TRAVA DO DELTA-11: rode a caixa do produto sozinha na linha, exatamente `python3 -I -B .claude/hooks/delta-11/caixa-do-produto.py <comando>` (sem `&&`, `;`, `|`, `cd`, redirecionamento nem `$(...)`; para encadear, o comando é `sh -c '<comandos>'`; caminho com parênteses ou $ vai entre aspas simples): só assim ela roda fora da caixa de areia, onde o navegador e o banco funcionam. Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+   "erro": "TRAVA DO DELTA-11: rode a caixa do produto sozinha na linha, exatamente `python3 -I -B .claude/hooks/delta-11/caixa-do-produto.py <comando>` (sem `&&`, `;`, `|`, `cd`, redirecionamento nem `$(...)`; para encadear, passe o `sh -c` à caixa, `python3 -I -B .claude/hooks/delta-11/caixa-do-produto.py olhar sh -c '<comandos>'` (quem tem o terminal livre, sem o `olhar`), nunca a caixa dentro de um `sh -c`; caminho com parênteses ou $ vai entre aspas simples): só assim ela roda fora da caixa de areia, onde o navegador e o banco funcionam. Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
   },
   {
    "gancho": "trava.py",
    "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"python3 -I -B .claude/hooks/delta-11/caixa-do-produto.py npm test > saida.txt\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"front\"}",
    "codigo": 2,
    "saida": "",
-   "erro": "TRAVA DO DELTA-11: rode a caixa do produto sozinha na linha, exatamente `python3 -I -B .claude/hooks/delta-11/caixa-do-produto.py <comando>` (sem `&&`, `;`, `|`, `cd`, redirecionamento nem `$(...)`; para encadear, o comando é `sh -c '<comandos>'`; caminho com parênteses ou $ vai entre aspas simples): só assim ela roda fora da caixa de areia, onde o navegador e o banco funcionam. Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+   "erro": "TRAVA DO DELTA-11: rode a caixa do produto sozinha na linha, exatamente `python3 -I -B .claude/hooks/delta-11/caixa-do-produto.py <comando>` (sem `&&`, `;`, `|`, `cd`, redirecionamento nem `$(...)`; para encadear, passe o `sh -c` à caixa, `python3 -I -B .claude/hooks/delta-11/caixa-do-produto.py olhar sh -c '<comandos>'` (quem tem o terminal livre, sem o `olhar`), nunca a caixa dentro de um `sh -c`; caminho com parênteses ou $ vai entre aspas simples): só assim ela roda fora da caixa de areia, onde o navegador e o banco funcionam. Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
   },
   {
    "gancho": "trava.py",
    "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"python3 -I -B ../../.claude/hooks/delta-11/caixa-do-produto.py npm test\"}, \"cwd\": \"<TEMPORARIO>/produto/src/telas\", \"session_id\": \"esta-conversa\", \"agent_type\": \"front\"}",
    "codigo": 2,
    "saida": "",
-   "erro": "TRAVA DO DELTA-11: rode a caixa do produto sozinha na linha, exatamente `python3 -I -B .claude/hooks/delta-11/caixa-do-produto.py <comando>` (sem `&&`, `;`, `|`, `cd`, redirecionamento nem `$(...)`; para encadear, o comando é `sh -c '<comandos>'`; caminho com parênteses ou $ vai entre aspas simples): só assim ela roda fora da caixa de areia, onde o navegador e o banco funcionam. Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+   "erro": "TRAVA DO DELTA-11: rode a caixa do produto sozinha na linha, exatamente `python3 -I -B .claude/hooks/delta-11/caixa-do-produto.py <comando>` (sem `&&`, `;`, `|`, `cd`, redirecionamento nem `$(...)`; para encadear, passe o `sh -c` à caixa, `python3 -I -B .claude/hooks/delta-11/caixa-do-produto.py olhar sh -c '<comandos>'` (quem tem o terminal livre, sem o `olhar`), nunca a caixa dentro de um `sh -c`; caminho com parênteses ou $ vai entre aspas simples): só assim ela roda fora da caixa de areia, onde o navegador e o banco funcionam. Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
   },
   {
    "gancho": "trava.py",
@@ -2898,7 +3115,7 @@
    "pedido": "{\"tool_name\": \"Agent\", \"tool_input\": {\"subagent_type\": \"front\", \"prompt\": \"x\", \"run_in_background\": false}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"cronos\"}",
    "codigo": 2,
    "saida": "",
-   "erro": "TRAVA DO DELTA-11: Paralelo: 3 agentes já trabalham na camada-3 (o limite, `paralelo_max`, é 3); espere um terminar e chame depois. Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+   "erro": "TRAVA DO DELTA-11: Paralelo: 3 agentes já trabalham (camada-3; o limite, `paralelo_max`, é 3, somando as camadas e os pedidos); espere um terminar e chame depois. Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
   },
   {
    "gancho": "trava.py",
@@ -2906,6 +3123,20 @@
    "codigo": 0,
    "saida": "",
    "erro": ""
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Agent\", \"tool_input\": {\"subagent_type\": \"front\", \"prompt\": \"x\", \"run_in_background\": false}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"cronos\"}",
+   "codigo": 0,
+   "saida": "",
+   "erro": ""
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Agent\", \"tool_input\": {\"subagent_type\": \"front\", \"prompt\": \"x\", \"run_in_background\": false}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"cronos\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: Paralelo: 3 agentes já trabalham (camada-3, pedido-botao; o limite, `paralelo_max`, é 3, somando as camadas e os pedidos); espere um terminar e chame depois. Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
   },
   {
    "gancho": "trava.py",

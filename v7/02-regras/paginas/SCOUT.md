@@ -37,7 +37,7 @@
 Do passo 5 em diante:
 5. Camada montada: o CRONOS chama quem a abertura manda conferir (o **Destruidor**, o **Revisor**), pelo tamanho do produto.
 6. O CRONOS chama o **Selador**: SELADO ou BLOQUEADO.
-7. **Selado:** o CRONOS chama o **Documentador**: o programa monta o rascunho do arquivo de estado com os fatos, e ele escreve o decidido, o decidido não fazer e o critério da próxima camada, e assina; a conferência por programa e a leitura com palpites do próximo CRONOS o conferem; aprovado, o CRONOS acorda o ATLAS. **Bloqueado:** o CRONOS devolve o critério que falhou a quem fez a parte que falhou (na Camada 1, o ATLAS; nas regras, quem as escreveu), e os passos 5 e 6 se repetem.
+7. **Selado:** o CRONOS chama o **Documentador**: o programa monta o rascunho do arquivo de estado com os fatos, e ele escreve o decidido, o decidido não fazer e o critério da próxima camada, e assina; a conferência por programa o confere; aprovado, o CRONOS acorda o ATLAS, e o próximo o lê com palpites ao abrir. **Bloqueado:** o CRONOS devolve o critério que falhou a quem fez a parte que falhou (na Camada 1, o ATLAS; nas regras, quem as escreveu), e os passos 5 e 6 se repetem.
 
 Cada papel é um agente novo, sem outro papel na mesma camada; quem perceber que teve avisa e encerra, e quem o chamou põe outro.
 

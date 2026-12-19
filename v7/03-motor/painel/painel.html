@@ -342,7 +342,7 @@ html,body{overflow-x:hidden}
 .chip.vivo .ring-dot{border:0;background:#ff2020;animation:vivoS 1.6s ease-out infinite}
 
 /* --- área do meio: cartões em grade, a torre atrás, ninguém cobre ninguém --- */
-.area{height:auto;display:grid;grid-template-columns:360px minmax(0,1fr) 360px;column-gap:24px;align-items:start;padding:24px 40px;min-height:var(--altura-area,600px);box-sizing:border-box}
+.area{height:auto;display:grid;grid-template-columns:clamp(290px,25vw,360px) minmax(0,1fr) clamp(290px,25vw,360px);column-gap:24px;align-items:start;padding:24px 40px;min-height:var(--altura-area,600px);box-sizing:border-box}
 .hud{position:relative;top:auto;left:auto;right:auto;width:auto;gap:14px}
 .hud-l{grid-column:1;grid-row:1}
 .hud-r{grid-column:3;grid-row:1}
@@ -368,6 +368,8 @@ html,body{overflow-x:hidden}
 .ag-papel{display:block;font-size:12px;color:#958f8a;margin-top:1px}
 .vazio{margin:12px 0 0;font-size:14px;line-height:1.45;color:#958f8a}
 .mais{margin:10px 0 0;font-size:13px;color:#958f8a}
+.ag-h{flex-wrap:wrap}
+.ag-h .lbl{white-space:nowrap}
 
 /* --- trilha das 7 camadas --- */
 .trail{margin:8px 40px 20px;gap:10px}
@@ -422,10 +424,10 @@ html,body{overflow-x:hidden}
 .demo button[aria-pressed="true"]{color:#0a0a0a;background:#e8e2df}
 .demo p{margin:0;padding:4px 12px 10px;font-size:10px;line-height:1.5;color:#7d7773;letter-spacing:.04em}
 
-/* ---------- telas médias: a torre encolhe pelo espaço do meio (o renderizador mede) ---------- */
+/* ---------- telas médias: os cartões dos lados afinam (até 290 px) para a torre do meio não encolher ---------- */
 @container (max-width: 1360px){
-  .area{grid-template-columns:320px minmax(0,1fr) 320px}
   .time-g{grid-template-columns:repeat(6,minmax(0,1fr))}
+  .ag-h .lbl{letter-spacing:.1em}
   .trail .tag{white-space:normal;letter-spacing:.06em;line-height:1.25}
   .tag .ic{flex:none}
 }
@@ -1210,7 +1212,9 @@ html,body{overflow-x:hidden}
       world.style.animation = 'none';
       world.style.transform = 'rotateX(-22deg) rotateY(' + angles[0] + 'deg)';
       boards.forEach(function (b) { b.style.animation = 'none'; b.style.transform = 'rotateY(' + angles[1] + 'deg) rotateX(22deg)'; });
-      sceneEl.querySelectorAll('.w4 .f:not(.fl4):not(.bk):not(.fg4), .w4 .co4, .w4 .dtag').forEach(function (el) {
+      // O anel do chão é medido pelos arcos desenhados (raio 218), não pelo quadrado de 640 px que os contém: antes, a sobra
+      // invisível desse quadrado fazia a torre encolher à toa em telas menores e com zoom (19/12).
+      sceneEl.querySelectorAll('.w4 .f:not(.fl4):not(.bk):not(.fg4):not(.an4), .w4 .an4 path, .w4 .co4, .w4 .dtag').forEach(function (el) {
         if (el.closest('.refl')) return;
         const r = el.getBoundingClientRect();
         if (!r.width || !r.height) return;

@@ -28,6 +28,9 @@ Numa cópia de ataque, a caixa deixa gravar a cópia inteira (o .git e o .delta-
 ela é descartável, e a pasta principal continua proibida; o ambiente do dono (o app instalado, os dados dele, o que liga
 com o Mac) fica fechado, e a esteira dali nunca publica (a cópia nasce com `.delta-11/esteira/ensaio`). O relato da
 esteira na cópia se lê com `relato-da-copia <nome>` (só o da cópia, nunca o do produto).
+A máscara (19/12, no Mac e no Linux): quando o produto tem segredos (o cofre, o .env), o que o comando escreve na tela passa por
+aqui, e cada valor deles sai como `[segredo]` (a mesma procura da esteira, segredos.py); sem segredos, o comando escreve direto. No
+Windows não há caixa do produto, nem a máscara: lá o produto roda direto no terminal.
 """
 from __future__ import annotations
 
@@ -35,10 +38,12 @@ import importlib.util
 import json
 import re
 import os
+import select
 import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 AQUI = Path(__file__).resolve().parent
@@ -68,9 +73,79 @@ def carregar_sistemas():
 
 SISTEMAS = carregar_sistemas()
 # A caixa do produto é a do Mac (o sandbox-exec) e, desde 05/12, a do Linux (o bubblewrap); cada gaveta guarda a dela e a conferência
-# "já estou preso numa caixa". No Windows não há caixa do produto: a esteira roda o comando no PowerShell, e o terminal é o cercado.
+# "já estou preso numa caixa". No Windows não há caixa do produto: a esteira roda o comando no PowerShell, e o terminal é o cercado; daqui,
+# no Windows, rodam só os programas do motor (a conferência, o fruto, as peças, o sorteio, a amostra, o relato da cópia: a issue #7), e um
+# comando do produto é recusado (sem caixa, ele rodaria solto no computador do dono).
 MAC = SISTEMAS.carregar("mac")
 LINUX = SISTEMAS.carregar("linux") if SISTEMAS.qual() == "linux" else None
+
+
+def valores_a_mascarar(principal: Path) -> set[str]:
+    """Os valores do cofre e do .env do produto (segredos.py, ao lado deste programa); sem o segredos.py, nenhum (a máscara é uma rede a
+    mais: a cerca é a caixa não deixar ler o cofre, e a esteira não deixar um segredo entrar nem subir)."""
+    arquivo = AQUI / "segredos.py"
+    if not arquivo.is_file():
+        return set()
+    especificacao = importlib.util.spec_from_file_location("segredos_da_caixa", arquivo)
+    modulo = importlib.util.module_from_spec(especificacao)
+    especificacao.loader.exec_module(modulo)
+    global MASCARAR
+    MASCARAR = modulo.mascarar
+    return modulo.valores_do_produto(principal)
+
+
+MASCARAR = None
+CORTE = 65536  # sem fim de linha, um pedaço deste tamanho sai assim mesmo (uma barra de progresso, um arquivo sem linhas)
+
+
+def rodar(comando: list[str], cwd, env: dict, valores: set[str]) -> int:
+    """Roda o comando. Com segredos, a saída e os erros dele passam por aqui, linha a linha, com cada valor trocado por `[segredo]`; o que
+    ficou sem fim de linha sai depois de 0,2 s parado (uma pergunta na tela). Quando o comando termina, a caixa espera no máximo 2 s pelo
+    que ainda está no cano (um programa que ele deixou rodando e segura a saída não prende a caixa)."""
+    if not valores or MASCARAR is None:
+        return subprocess.run(comando, cwd=cwd, env=env).returncode
+    processo = subprocess.Popen(comando, cwd=cwd, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    destinos = {processo.stdout.fileno(): sys.stdout.buffer, processo.stderr.fileno(): sys.stderr.buffer}
+    resto = {fd: b"" for fd in destinos}
+    abertos = set(destinos)
+
+    def escrever(fd: int, dados: bytes) -> None:
+        if dados:
+            try:
+                destinos[fd].write(MASCARAR(dados, valores))
+                destinos[fd].flush()
+            except (BrokenPipeError, OSError):
+                pass
+    terminou = None
+    try:
+        while abertos:
+            prontos = select.select(list(abertos), [], [], 0.2)[0]
+            for fd in prontos:
+                pedaco = os.read(fd, CORTE)
+                if not pedaco:
+                    abertos.discard(fd)
+                    escrever(fd, resto[fd])
+                    resto[fd] = b""
+                    continue
+                dados = resto[fd] + pedaco
+                corte = max(dados.rfind(b"\n"), dados.rfind(b"\r")) + 1
+                if not corte and len(dados) >= CORTE:
+                    corte = len(dados)
+                escrever(fd, dados[:corte])
+                resto[fd] = dados[corte:]
+            if not prontos:
+                for fd in resto:
+                    escrever(fd, resto[fd])
+                    resto[fd] = b""
+            if processo.poll() is not None:
+                terminou = terminou or time.monotonic()
+                if time.monotonic() - terminou > 2:
+                    break
+    except KeyboardInterrupt:
+        pass
+    for fd in resto:
+        escrever(fd, resto[fd])
+    return processo.wait()
 
 
 def automacao_no_github() -> bool:
@@ -132,6 +207,9 @@ def copia_de_ataque(principal: Path, nome: str) -> None:
     for fora in FORA_DA_COPIA_DE_ATAQUE:
         alvo = destino / fora
         shutil.rmtree(alvo, ignore_errors=True) if alvo.is_dir() else alvo.unlink(missing_ok=True)
+    for ambiente in destino.glob(".env.*"):  # 19/12: todo arquivo de ambiente, menos o exemplo (só com os nomes das variáveis)
+        if ambiente.name.lower() != ".env.example" and not ambiente.is_dir():
+            ambiente.unlink(missing_ok=True)
     camada = destino / ".delta-11" / "quadro" / "ataque"
     (camada / "linhas").mkdir(parents=True)
     (camada / "abertura.md").write_text("# Abertura da cópia de ataque\n", encoding="utf-8")
@@ -316,6 +394,9 @@ def main() -> None:
             shutil.rmtree(copia, ignore_errors=True)
         print(f"cópia de ataque {nome} apagada.")
         return
+    if SISTEMAS.qual() == "windows" and not automacao_no_github():
+        sair("no Windows a caixa do produto roda só os programas do motor (conferencia, fruto, pecas, sorteio, amostra, relato-da-copia): "
+             "o produto (testes, servidor, montagem) roda direto no terminal, que já é o cercado.")
     if raiz_pedida:
         no_temporario = any(t in raiz_pedida.parents for t in temporarios())
         if not (no_temporario or (raiz_pedida.parent == copias and raiz_pedida.is_dir())):
@@ -336,8 +417,9 @@ def main() -> None:
         mapa = json.loads((principal / ".claude" / "hooks" / "delta-11" / "lugares.json").read_text(encoding="utf-8"))
         caixa = LINUX.comando_da_caixa(raiz, principal, git, olhar, [], mapa=mapa, caches=caches_liberados(principal), temporarios=temporarios(),
                                        ataque=e_copia_de_ataque(raiz))
+        valores = valores_a_mascarar(principal)
         with SinalDeVida(principal):
-            codigo = subprocess.run([*caixa, *args], cwd=raiz if raiz_pedida else os.getcwd(), env={**os.environ, DENTRO: "1"}).returncode
+            codigo = rodar([*caixa, *args], raiz if raiz_pedida else os.getcwd(), {**os.environ, DENTRO: "1"}, valores)
         sys.exit(codigo)
     if not MAC.tem_sandbox_exec():
         # A máquina do teste do GitHub (a automação do repositório): descartável, não guarda cofre nem conversas.
@@ -347,12 +429,12 @@ def main() -> None:
     if preso:
         sair(PRESO)
     regras_da_caixa = perfil(raiz, principal, git, olhar, sem_ambiente)
+    valores = valores_a_mascarar(principal)
     with tempfile.NamedTemporaryFile("w", suffix=".sb", prefix="caixa-do-produto-", delete=False, encoding="utf-8") as arquivo:
         arquivo.write(regras_da_caixa)
     try:
         with SinalDeVida(principal):
-            codigo = subprocess.run(["sandbox-exec", "-f", arquivo.name, *args], cwd=raiz if raiz_pedida else os.getcwd(),
-                                    env={**os.environ, DENTRO: "1"}).returncode
+            codigo = rodar(["sandbox-exec", "-f", arquivo.name, *args], raiz if raiz_pedida else os.getcwd(), {**os.environ, DENTRO: "1"}, valores)
         sys.exit(codigo)
     finally:
         os.remove(arquivo.name)

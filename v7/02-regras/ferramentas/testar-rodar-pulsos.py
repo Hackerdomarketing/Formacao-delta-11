@@ -143,6 +143,9 @@ def main() -> int:
             com_esteira = montar_raiz(tmp / "com-esteira")
             (com_esteira / "v7" / "03-motor" / "esteira").mkdir(parents=True)
             shutil.copy2(ESTEIRA, com_esteira / "v7" / "03-motor" / "esteira" / "esteira.py")
+            if (ESTEIRA.parents[1] / "ganchos" / "segredos.py").is_file():  # desde 19/12 a lista mora no segredos.py; a esteira só aponta
+                (com_esteira / "v7" / "03-motor" / "ganchos").mkdir(parents=True)
+                shutil.copy2(ESTEIRA.parents[1] / "ganchos" / "segredos.py", com_esteira / "v7" / "03-motor" / "ganchos" / "segredos.py")
             segredo = rodar(com_esteira, ambiente, "--sem-memoria", "--saidas", str(tmp / "saidas"), "--linhas-novas", str(diferenca))
             saida = segredo.stdout + segredo.stderr
             conferir("a linha nova com o formato de um segredo é recusada, com o arquivo e a linha, sem mostrar o segredo",

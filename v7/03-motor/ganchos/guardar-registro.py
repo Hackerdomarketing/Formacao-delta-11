@@ -3,6 +3,9 @@
 
 Junta só .delta-11/, nunca o código (que só entra pela esteira). O cofre, o teste guardado e o que o leitor leu ficam
 fora: o .gitignore já os deixa de fora, e, se algum tiver entrado por engano, ele sai do commit aqui.
+19/12: uma anotação com um segredo dentro (um valor do cofre ou do .env, ou uma chave num formato conhecido) também fica fora do
+commit (a versão de antes fica), e o motivo vai para .delta-11/esteira/registro-sem-segredo.txt, sem o segredo; antes de enviar,
+o que iria ao remoto é conferido pela mesma procura da esteira (segredos.py): com segredo, ou sem a procura, nada é enviado.
 Com repositório remoto, antes de enviar traz o que entrou lá (alarmes, correções do SCOUT pela automação), para os dois
 não se separarem: se os commits só daqui mexem só em .delta-11/, o remoto entra e o registro é juntado por cima, sem
 tocar no trabalho pela metade de nenhum agente. Código daqui ainda não enviado, um choque, ou um arquivo que o remoto
@@ -10,6 +13,7 @@ mudou e que está mudado na pasta: não junta (a próxima entrega pela esteira c
 """
 from __future__ import annotations
 
+import importlib.util
 import os
 import subprocess
 import sys
@@ -17,6 +21,22 @@ import tempfile
 from pathlib import Path
 
 FORA = [".delta-11/cofre", ".delta-11/teste-guardado", ".delta-11/leitor"]
+AQUI = Path(__file__).resolve().parent
+SEM_SEGREDO = ".delta-11/esteira/registro-sem-segredo.txt"
+
+
+def carregar_segredos():
+    """A procura de segredos da esteira (segredos.py, ao lado deste programa); sem ela, None."""
+    arquivo = AQUI / "segredos.py"
+    if not arquivo.is_file():
+        return None
+    try:
+        especificacao = importlib.util.spec_from_file_location("segredos_do_registro", arquivo)
+        modulo = importlib.util.module_from_spec(especificacao)
+        especificacao.loader.exec_module(modulo)
+        return modulo
+    except Exception:
+        return None
 
 
 def git(*args: str) -> subprocess.CompletedProcess:
@@ -55,6 +75,34 @@ def juntar_o_remoto() -> bool:
     return True
 
 
+def tirar_os_segredos(aqui, antes: str, segredos) -> None:
+    """Cada anotação mudada com um segredo dentro volta, no índice à parte, para a versão do último commit (ou sai, se é nova)."""
+    if segredos is None:
+        return
+    valores = segredos.valores_do_produto(Path.cwd())
+    procurados = segredos.pedacos(valores)
+    liberadas = segredos.avais_de_todos_os_quadros(Path.cwd())
+    mudados = [a for a in aqui("diff-index", "--cached", "--name-only", "--no-renames", "-z", antes, "--", ".delta-11").stdout.split("\0") if a]
+    achados = []
+    for arquivo in mudados:
+        bruto = subprocess.run(["git", "show", ":" + arquivo], capture_output=True, timeout=60, env=aqui.ambiente)
+        dados = bruto.stdout
+        if bruto.returncode != 0 or len(dados) > segredos.TAMANHO_MAX or b"\0" in dados[:8000] or segredos.impressao(dados) in liberadas:
+            continue
+        for linha, tipo in segredos.achar(dados.decode("utf-8", "replace"), procurados=procurados)[:1]:
+            achados.append("%s, linha %d, tem %s: ficou fora do registro (a versão de antes ficou); tire o segredo da anotação (o ATLAS o põe "
+                           "no cofre)" % (arquivo, linha, tipo))
+            if aqui("cat-file", "-e", "%s:%s" % (antes, arquivo)).returncode == 0:
+                aqui("reset", "-q", antes, "--", arquivo)
+            else:
+                aqui("rm", "-q", "--cached", "--", arquivo)
+    if achados:
+        caminho = Path(SEM_SEGREDO)
+        caminho.parent.mkdir(parents=True, exist_ok=True)
+        with caminho.open("a", encoding="utf-8") as saida:
+            saida.write("".join(linha + "\n" for linha in achados))
+
+
 def guardar() -> None:
     """O commit de .delta-11/ é montado num índice à parte, a partir do último commit: o que estiver no índice de verdade
     (código de uma esteira interrompida no meio, por exemplo) não vai junto nem é desfeito."""
@@ -63,11 +111,13 @@ def guardar() -> None:
         return
     with tempfile.TemporaryDirectory() as pasta:
         ambiente = {**os.environ, "GIT_INDEX_FILE": str(Path(pasta) / "indice")}
-        aqui = lambda *a: subprocess.run(["git", *a], capture_output=True, text=True, encoding="utf-8", timeout=60, env=ambiente)
+        aqui = lambda *a: subprocess.run(["git", *a], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60, env=ambiente)
+        aqui.ambiente = ambiente
         aqui("read-tree", antes)
         if aqui("add", "-A", "--", ".delta-11").returncode != 0:
             return
         aqui("rm", "-r", "-q", "--cached", "--ignore-unmatch", "--", *FORA)  # se um segredo tinha entrado no git por engano, ele sai
+        tirar_os_segredos(aqui, antes, carregar_segredos())
         arvore = aqui("write-tree").stdout.strip()
         if not arvore or arvore == git("rev-parse", antes + "^{tree}").stdout.strip():
             return
@@ -81,8 +131,21 @@ def main() -> None:
     import motor
     os.chdir(motor.raiz())  # a pasta do produto, pelo tradutor do programa dito no comando (sem ela, não guarda nada)
     guardar()
-    if git("rev-parse", "--abbrev-ref", "@{u}").returncode == 0 and juntar_o_remoto():
+    if git("rev-parse", "--abbrev-ref", "@{u}").returncode == 0 and juntar_o_remoto() and sem_segredo_no_envio():
         git("push", "-q")
+
+
+def sem_segredo_no_envio() -> bool:
+    """O que iria ao remoto, pela mesma procura da esteira. Com segredo, ou sem a procura, não envia: a próxima entrega pela esteira
+    confere de novo e diz ao ATLAS o arquivo e a linha."""
+    segredos = carregar_segredos()
+    if segredos is None:
+        return False
+    try:
+        raiz = Path.cwd()
+        return not segredos.no_envio(raiz, "HEAD", segredos.valores_do_produto(raiz), segredos.avais_de_todos_os_quadros(raiz), contra="--remotes")
+    except Exception:
+        return False
 
 
 if __name__ == "__main__":

@@ -261,9 +261,9 @@ def gravar_escolha(raiz: Path, **mudancas: str) -> None:
 # ---------------------------------------------------------------- limpeza do texto que sai
 
 def formatos_de_segredo() -> list[tuple[str, str]]:
-    """Os formatos de chave da esteira (um lugar só: FORMATOS_DE_SEGREDO), lidos como texto, sem rodar a esteira (ela roda ao ser
-    importada). No produto a esteira está ao lado deste programa; na oficina, em ../esteira/."""
-    for candidato in (AQUI / "esteira.py", AQUI.parent / "esteira" / "esteira.py"):
+    """Os formatos de chave (um lugar só: FORMATOS_DE_SEGREDO, no segredos.py ao lado deste programa desde 19/12), lidos como texto, sem
+    rodar nada. Um produto ainda não atualizado tem a lista na esteira (ao lado; na oficina, em ../esteira/)."""
+    for candidato in (AQUI / "segredos.py", AQUI / "esteira.py", AQUI.parent / "esteira" / "esteira.py"):
         try:
             arvore = ast.parse(candidato.read_text(encoding="utf-8"))
             for no in arvore.body:

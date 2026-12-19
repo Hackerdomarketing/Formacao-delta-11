@@ -227,9 +227,11 @@ def trecho_do_motor(agente: dict, lugares: list[dict], rotas: list[dict]) -> str
                       "O commit fica com a esteira; o código do produto é do time. Para rodar o produto: `" + CAIXA_DO_PRODUTO + " <comando>`."
                       + f" Fora da caixa, sozinho na linha, na raiz: `{PORTAS_DO_ATLAS}` `disco`, `liberar-disco <sobra>` (após o \"pode\" do dono), `repositorio <conta>/<nome>`.")
     elif nome in SO_OLHAM:  # o CRONOS: o terminal vigiado só para conferir, sem rodar o produto (as linhas longas da caixa não são para ele)
-        linhas.append("Terminal vigiado, só para olhar (a trava barra gravar, apagar e o git; no Mac, busque com `grep -rn`).")
+        linhas.append("Terminal vigiado, só para olhar (a trava barra gravar, apagar e o git). A caixa do produto roda sozinha na linha, na raiz. "
+                      "Busque numa pasta do código ou em `.delta-11/quadro/` (`grep -rn <texto> <pasta>`; no PowerShell, `Get-ChildItem <pasta> -Recurse | Select-String <texto>`), nunca na raiz: passaria pelos segredos.")
     elif agente["terminal"] in ("vigiado", "livre"):
-        linhas.append("A hora da sua linha (Atualizado), tire-a do terminal (`date '+%Y-%m-%d %H:%M'`); nunca a escreva de cabeça.")
+        linhas.append("A hora da sua linha (Atualizado), tire-a da ferramenta `relogio` ou do terminal (no Mac e no Linux, `date '+%Y-%m-%d %H:%M'`; no Windows, "
+                      "`Get-Date -Format 'yyyy-MM-dd HH:mm'`); nunca a escreva de cabeça.")
         linhas.append("No Mac, quem tem terminal não tem as ferramentas Grep e Glob: busque pelo terminal, com o caminho de uma pasta do código (`grep -rn texto src/`).")
     if nome in SO_OLHAM or nome == "atlas":
         pass
@@ -359,7 +361,7 @@ CODEX_ADENDO = (
     "- Read, Grep, Glob, Write, Edit: `ler`, `buscar`, `listar`, `escrever`, `editar` do servidor `delta11` (`caminho`, `padrao`...). Para mudar arquivos de texto existentes, `apply_patch` também vale, na mesma regra de lugar.\n"
     "- Bash: `terminal` (`comando`). `sh esteira <papel> <arquivos>`: `esteira` com `argumentos` (a lista, um por item). A caixa do produto e a tela do app: `caixa_do_produto` e `tela_do_app`, também com `argumentos`.\n"
     "- Agent (chamar um papel): `spawn_agent` com `agent_type` (o nome do papel, como `cronos`), `task_name` (um nome curto sem espaço), `message` (a ordem inteira: o agente não vê esta conversa) e `fork_turns: \"none\"` (sem ele, a trava barra). Guarde o identificador devolvido. Esperar: `wait_agent`; ver os que existem: `list_agents`. SendMessage: `send_message`; para acordar agente encerrado, `followup_task` (V2); `target` é o identificador ou nome completo devolvido (a conversa principal é `/root`). Parar: `stop_agent` (V3), `interrupt_agent` (V2) ou `close_agent` (V1). Use os nomes e argumentos expostos pela ferramenta deste Codex.\n"
-    "- Ao chamar CRONOS, declare o quadro no `task_name`: `quadro_<pasta_com_sublinhados>__<identificador>`, por exemplo `quadro_camada_2__retomada` para `.delta-11/quadro/camada-2/`. A pasta precisa existir (só a reaberta ainda não existe: com a decisão registrada na origem, como diz o modelo de abertura, o nome é `quadro_<destino_com_sublinhados>__reabertura`); troque cada hífen por sublinhado e use letras minúsculas/números no identificador. Mantenha também a pasta na mensagem. O Codex pode cifrar a mensagem antes do vigia: este nome explícito permite conferir e acompanhar o alvo. Texto legível divergente recusa; todas as permissões continuam valendo. Na medição da Camada 7, o CRONOS da reaberta segue a decisão registrada conforme o modelo de abertura. Para a partida cifrada, use `quadro_<destino_com_sublinhados>__reabertura`. Em mensagem legível, envie só o caminho da decisão ou um link para ele. Uma retomada cifrada sem finalidade verificável aguarda.\n"
+    "- Ao chamar CRONOS, declare o quadro no `task_name`: `quadro_<pasta_com_sublinhados>__<identificador>`, por exemplo `quadro_camada_2__retomada` para `.delta-11/quadro/camada-2/`. A pasta precisa existir (menos duas: a reaberta, com a decisão registrada na origem, como diz o modelo de abertura, e o nome `quadro_<destino_com_sublinhados>__reabertura`; e o pedido pequeno, `quadro_pedido_<nome>__pedido`); troque cada hífen por sublinhado e use letras minúsculas/números no identificador. Mantenha também a pasta na mensagem. O Codex pode cifrar a mensagem antes do vigia: este nome explícito permite conferir e acompanhar o alvo. Texto legível divergente recusa; todas as permissões continuam valendo. Na medição da Camada 7, o CRONOS da reaberta segue a decisão registrada conforme o modelo de abertura. Para a partida cifrada, use `quadro_<destino_com_sublinhados>__reabertura`. Em mensagem legível, envie só o caminho da decisão ou um link para ele. Uma retomada cifrada sem finalidade verificável aguarda.\n"
     "- O relógio: o `relogio` do servidor dá a hora do motor, e cada ferramenta depois dela também a traz. A trava barra o que o papel não pode, com a frase do motivo: não tente outro caminho.\n"
 )
 # Só nos agentes chamados (13/12): o Codex junta a toda conversa o `AGENTS.md` da casa dele, sem chave para tirar; no Claude Code, o agente chamado nasce sem
@@ -527,10 +529,13 @@ def main() -> int:
         esperados.add(nome)
         texto, palavras_pagina, palavras_motor = montar(a, lugares, rotas)
         sem_teto = a["nome"] in SEM_TETO_DE_PALAVRAS
-        if palavras_pagina > limite_pagina and not sem_teto:
-            problemas.append(f"{nome}: a página tem {palavras_pagina} palavras (limite {limite_pagina})")
-        if palavras_motor > limite_motor and not sem_teto:
-            problemas.append(f"{nome}: o motor acrescenta {palavras_motor} palavras (limite motor_max, {limite_motor})")
+        # O CRONOS tem os tetos dele, em palavras (decisão do dono, 19/12: subir o teto em vez de cortar uma regra para outra caber).
+        da_pagina = v.get(f"pagina_{a['nome']}_max", (limite_pagina, ""))[0]
+        do_motor = v.get(f"motor_{a['nome']}_max", (limite_motor, ""))[0]
+        if palavras_pagina > da_pagina and not sem_teto:
+            problemas.append(f"{nome}: a página tem {palavras_pagina} palavras (limite {da_pagina})")
+        if palavras_motor > do_motor and not sem_teto:
+            problemas.append(f"{nome}: o motor acrescenta {palavras_motor} palavras (limite motor_max, {do_motor})")
         if a["nome"] in CONSTRUTORES and palavras_pagina + palavras_motor + brief > leitura:
             problemas.append(f"{nome}: página + motor + brief_max passam de leitura_max ({leitura} palavras)")
         alvo = SAIDA / nome

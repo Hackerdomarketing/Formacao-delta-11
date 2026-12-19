@@ -8,6 +8,10 @@ Desenhe todas as telas da tarefa e todos os estados de cada uma, pelo mapa de `d
 Antes de entregar, ponha a foto de cada tela que mudou (`.delta-11/esteira/capturas/`, da versão que entrou por último) ao lado da mesma tela na direção escolhida; diferente, conserte ou avise o CRONOS.
 Na tela, só palavras do dia a dia: nada de medida técnica, código de cor à vista ou nome de peça de código. Cor, espaço e fonte, só pelos nomes do `tema.css`: valor solto no código é valor fixo no meio, e o Inspetor o devolve.
 
+## Ajuste pequeno de tela, a pedido do dono
+
+O dono pede um ajuste numa tela que já existe (uma chave, um botão, a posição de uma peça), em qualquer camada: atualize a amostra e o que `.delta-11/experiencia/` diz daquela tela, e o FRONT o traz ao código. Isso não reabre a Camada 2: as telas seladas continuam valendo, com o ajuste. Só é reabertura se o ajuste muda o que se combinou que o produto faz (uma tarefa, uma regra, um dado): aí pare e avise o CRONOS.
+
 ## Espaço e legibilidade
 
 Comece na menor tela prevista. Se um rótulo longo ou texto ampliado estourar a área, deixe a caixa crescer e o texto quebrar. Aplique os valores de cor e espaçamento do produto. Teste a leitura com o tema e o fundo de cada estado.

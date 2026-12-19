@@ -65,10 +65,12 @@ def tem_a_trava(texto_json: str) -> bool:
 
 VAI_PARA_AS_COPIAS = [".env", ".env.local", ".delta-11/pecas/"]  # as peças preparadas (lista e manuais) ficam fora do git e vão para as cópias das candidatas
 # Fora do git: as cópias das candidatas, a configuração de quem usa o computador, o registro de CRONOS, os segredos
-# (os lugares que o terminal não lê, do mapa da trava) e o .env.
+# (os lugares que o terminal não lê, do mapa da trava), o .env e os arquivos de chave. 19/12: todo `.env.*` fica fora, menos o
+# `.env.example` (os nomes das variáveis, sem valor), e a chave em arquivo (`*.pem`, `*.key`, `credentials.json`) também.
 IGNORAR_NO_GIT = [".claude/worktrees/", ".codex/", ".claude/settings.local.json", ".claude/settings.json.antes-do-delta-11", ".claude/hooks/delta-11/vivos/",
                   *(l + "/" for l in json.loads((MOTOR / "agentes" / "lugares.json").read_text(encoding="utf-8"))["lugares_que_o_terminal_nao_le"]
-                    if not l.startswith("~")), ".delta-11/esteira/", ".delta-11/painel/", ".rascunho/", "test-results/", "playwright-report/", "coverage/", *VAI_PARA_AS_COPIAS]
+                    if not l.startswith("~")), ".delta-11/esteira/", ".delta-11/painel/", ".rascunho/", "test-results/", "playwright-report/", "coverage/", *VAI_PARA_AS_COPIAS,
+                  ".env.*", "!.env.example", "*.pem", "*.key", "credentials.json"]
 # Chaves que, na configuração local (que vale mais que a do projeto), desligariam a trava, a caixa de areia ou o ATLAS.
 LOCAL_QUE_DESLIGA = ["disableAllHooks", "agent", "outputStyle", "worktree"]
 PASTAS_PESSOAIS = {"documents", "desktop", "downloads", "pictures", "movies", "music", "library", "public", "applications",
@@ -1355,6 +1357,8 @@ def preparar_git(destino: Path) -> None:
     # Depois de uma exceção (`!.delta-11/**`), o bloco do Delta-11 vem de novo inteiro: no .gitignore vale a última linha que bate.
     depois_da_excecao = atuais[max(i for i, l in enumerate(atuais) if l.startswith("!.delta-11")) + 1:] if any(l.startswith("!.delta-11") for l in atuais) else atuais
     faltam = [l for l in IGNORAR_NO_GIT if l not in depois_da_excecao]
+    if ".env.*" in faltam and "!.env.example" not in faltam:
+        faltam.append("!.env.example")  # no .gitignore vale a última linha que bate: a exceção vem sempre depois do `.env.*`
     if faltam:
         with ignorar.open("a", encoding="utf-8") as f:
             f.write(("\n" if atuais and atuais[-1] else "") + "# Delta-11 v7: fora do git\n" + "\n".join(faltam) + "\n")
@@ -1489,6 +1493,15 @@ def conferir_o_windows(perguntar=input, rodar_programa=None) -> None:
     uma frase simples, e faz o teste de verdade (gravar em `.git` e ler um lugar proibido de dentro do cercado têm de falhar). Recusa antes de
     mexer na pasta se algo não passar."""
     win = gaveta_do_windows()
+    perguntar_de_fato = perguntar
+
+    def perguntar(pergunta: str) -> str:
+        # Sem teclado (o instalador chamado pelo Claude Code ou por outro programa), `input` levanta `EOFError` (a issue #20): o dono recebe a frase do que fazer.
+        try:
+            return perguntar_de_fato(pergunta)
+        except (EOFError, OSError):
+            erro("o instalador precisa de uma resposta sua e esta janela não tem teclado (ele foi chamado por outro programa). Abra o PowerShell, rode o "
+                 "mesmo comando ali e responda à pergunta: \"" + pergunta.strip() + "\"")
     rodar_programa = rodar_programa or (lambda argv, tempo=120: subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=tempo))
     node = shutil.which("node")
     if not node:

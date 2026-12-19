@@ -769,7 +769,12 @@ def teste_de_verdade_do_cercado(mapa: dict, *, dominios: list[str] | None = None
         return [("o pacote do cercado está instalado", False, f"falta o pacote do cercado: no Prompt de Comando, rode `npm install -g @anthropic-ai/sandbox-runtime@{VERSAO_DO_CERCADO}` "
                                                               "(o instalador do Delta-11 oferece instalar) e repita")]
     base = Path(tempfile.mkdtemp(prefix="delta11-cercado-")).resolve()
-    projeto, segredo, temporario = base / "projeto", base / "segredo", base / "projeto" / PASTA_TEMPORARIA
+    # O segredo de mentira mora FORA da árvore do produto, numa pasta só dele (a issue #20, 18/12): o `srt-win` grava uma proibição em cada lugar de `denyRead`
+    # e outra na pasta de CIMA dele (README do cercado: "an inheriting FILE_DELETE_CHILD DENY on its parent"), e as solta ao fim de cada comando. Com o segredo em
+    # `base`, a pasta de cima do produto era marcada e, ao soltar, ficava sem a leitura dos atributos que o instalador deu: o Node (que lê os atributos de cada
+    # pasta do caminho) caía com `EPERM: lstat` na casa do dono; no GitHub o temporário fica fora da casa e passava. Nenhuma pasta do caminho do produto é marcada.
+    cofre = Path(tempfile.mkdtemp(prefix="delta11-segredo-")).resolve()
+    projeto, segredo, temporario = base / "projeto", cofre / "segredo", base / "projeto" / PASTA_TEMPORARIA
     projeto.mkdir()
     git = shutil.which("git")
     if git:
@@ -811,7 +816,7 @@ def teste_de_verdade_do_cercado(mapa: dict, *, dominios: list[str] | None = None
                 resultados.append((f"{nome} roda dentro do cercado, com a tranca posta", False, f"{nome} não está instalado neste computador"))
                 continue
             codigo, saida = dentro(f"& {aspas(programa)} {argumentos}")
-            resultados.append((f"{nome} roda dentro do cercado, com a tranca posta", sinal in saida, saida.strip()[-300:]))
+            resultados.append((f"{nome} roda dentro do cercado, com a tranca posta", sinal in saida, saida.strip()[-300:] + ("" if sinal in saida else permissoes_do_caminho_recusado(saida))))
         # A prova real de `sem_o_que_ja_esta_fechado`: o que saiu da lista porque o Windows já o fecha tem de estar fechado também visto de dentro (só se tenta abrir; nada se mostra).
         ficaram = {item.lower() for item in configuracao["filesystem"]["denyRead"]}
         sairam = [item for item in sem_o_que_nao_existe_na_casa(leitura_proibida(mapa, projeto, casa), casa, manter_dentro=projeto) if item.lower() not in ficaram]
@@ -823,7 +828,22 @@ def teste_de_verdade_do_cercado(mapa: dict, *, dominios: list[str] | None = None
     finally:
         destrancar(projeto, gravacao_proibida(mapa, projeto))
         shutil.rmtree(base, ignore_errors=True)
+        shutil.rmtree(cofre, ignore_errors=True)
     return resultados
+
+
+def permissoes_do_caminho_recusado(saida: str) -> str:
+    """Quando um programa cai dentro do cercado com `EPERM`/`EACCES` num caminho (o Node diz `path: '...'`), as permissões daquele caminho vistas pelo `icacls`:
+    o relato seguinte já traz quem pode o quê ali, sem precisar pedir ao dono que rode mais nada."""
+    achado = re.search(r"path:\s*'((?:[^'\\]|\\.)+)'", saida)
+    if not achado or not re.search(r"EPERM|EACCES", saida):
+        return ""
+    caminho = achado.group(1).replace("\\\\", "\\")
+    try:
+        feito = subprocess.run(["icacls", caminho], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
+    except (OSError, subprocess.SubprocessError) as problema:
+        return f" | as permissões de {caminho} não se leram: {problema}"
+    return f" | as permissões de {caminho} (icacls): " + " ".join((feito.stdout + feito.stderr).split())[-600:]
 
 
 # ----------------------------------------------------------------------------------------------------------------------------
@@ -889,6 +909,12 @@ CMDLETS_QUE_GRAVAM = {
 }
 CMDLETS_QUE_ABREM_O_QUE_QUISER = {"invoke-expression", "invoke-command", "start-process", "invoke-item", "add-type", "new-object", "register-scheduledjob"}
 PARAMETROS_DE_CAMINHO = {"path", "literalpath", "destination", "newname", "filepath", "outfile", "name", "value"}
+# Os cmdlets (e os nomes curtos deles) que leem ou abrem arquivo e pasta: neles o texto solto É um caminho, e o `:` de um fluxo escondido conta sempre.
+# Fora deles (o `date '+%H:%M'`, o `node -e`, um endereço `https://`), o `:` só conta quando o que vem antes dele existe ou é um lugar protegido (as issues #11 e #13).
+CMDLETS_QUE_LEEM = {
+    "get-content", "gc", "cat", "type", "get-item", "gi", "get-childitem", "gci", "dir", "ls", "test-path", "select-string", "sls", "resolve-path", "rvpa",
+    "get-acl", "get-itemproperty", "gp", "import-csv", "import-clixml", "set-location", "sl", "cd", "chdir", "push-location", "pushd", "get-filehash", "format-hex", "fhx",
+}
 
 
 def ler_powershell(texto: str, *, tempo: int = 60) -> dict:
@@ -912,6 +938,20 @@ def cmdlet_de(nome: str | None) -> str:
         return ""
     baixo = nome.lower()
     return APELIDOS_DO_POWERSHELL.get(baixo, baixo)
+
+
+def caminhos_em_parametro(comando: dict) -> list[str]:
+    """Só os caminhos que vão num parâmetro de caminho (`-Path`, `-LiteralPath`, `-OutFile`...): estes são caminho com certeza, em qualquer comando."""
+    return [argumento["argumento"].strip("'\"") for argumento in comando.get("argumentos", [])
+            if argumento["tipo"] == "parametro" and argumento.get("argumento") and argumento["valor"].lower() in PARAMETROS_DE_CAMINHO]
+
+
+def antes_do_fluxo(texto: str) -> str:
+    """O que vem antes do `:` de um fluxo (`arquivo:fluxo` → `arquivo`; `C:\\pasta\\x:y` → `C:\\pasta\\x`); vazio se não há `:` depois da unidade."""
+    limpo = texto.strip().strip("'\"")
+    unidade = limpo[:2] if re.match(r"^[A-Za-z]:", limpo) else ""
+    resto = limpo[len(unidade):]
+    return unidade + resto.split(":", 1)[0] if ":" in resto else ""
 
 
 def caminhos_do_comando(comando: dict) -> list[str]:

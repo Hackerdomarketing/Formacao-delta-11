@@ -404,12 +404,12 @@ def main() -> int:
 
         @contextlib.contextmanager
         def com_cronos_vivo(registros_falsos: list):
-            guardado = reg.registros, reg.roda, reg.ativo
-            reg.registros, reg.roda, reg.ativo = (lambda: registros_falsos), (lambda *a: True), (lambda r: True)
+            guardado = reg.registros, reg.roda, reg.ativo, reg.conversa_roda
+            reg.registros, reg.roda, reg.ativo, reg.conversa_roda = (lambda: registros_falsos), (lambda *a: True), (lambda r: True), (lambda r: True)
             try:
                 yield
             finally:
-                reg.registros, reg.roda, reg.ativo = guardado
+                reg.registros, reg.roda, reg.ativo, reg.conversa_roda = guardado
 
         def observar_queda(nome: str, texto: str, linhas: dict) -> dict:
             """O que cada lugar diz de um quadro com linhas "trabalhando" paradas: o detector de travados, o de trabalho parado, o vigia
@@ -450,6 +450,9 @@ def main() -> int:
         na_tabela = observar_queda("pedido-93", so_na_tabela, {"front-3.md": TRES_HORAS})
         caso("anotado só na tabela dos briefs devolvidos e agentes substituídos (o nome da linha e a palavra na mesma linha): o mesmo, nenhum alarme",
              sem_alarme(na_tabela) and "front-3" not in na_tabela["fazendo"], repr(na_tabela))
+        com_substituto = observar_queda("pedido-95", so_na_tabela, {"front-3.md": TRES_HORAS, "front-4.md": 0})
+        caso("a issue #19: 'front-3 substituído por front-4' fecha só o front-3; o substituto front-4 segue contado como trabalhando",
+             com_substituto["substituidas"] == ["front-3"], repr(com_substituto["substituidas"]))
         dois_do_mesmo_papel = observar_queda("pedido-94", "# Quadro\n\nSituação: aberto\n", {"front-3.md": TRES_HORAS, "front-4.md": 0})
         caso("dois agentes do mesmo papel, o front-3 parado e o front-4 escrito agora, sem nada no quadro: o front-3 segue caído (a hora da linha mais nova não o esconde)",
              dois_do_mesmo_papel["travados"] == ["pedido-94/linhas/front-3.md"] and len(dois_do_mesmo_papel["parados"]) == 1
@@ -532,8 +535,9 @@ console.log(JSON.stringify({ caiu: so(cartao([caiu])), preso: so(cartao([preso])
         caixa = carregar(ganchos, "caixa_do_produto", "caixa-do-produto.py")
         caso("a caixa do produto tem o sinal de vida (SinalDeVida)", hasattr(caixa, "SinalDeVida"))
         fonte_da_caixa = (ganchos / "caixa-do-produto.py").read_text(encoding="utf-8")
+        # Desde 19/12 os dois jeitos passam por `rodar`, que mascara os segredos na saída dos testes.
         caso("a caixa deixa o sinal nos dois jeitos de rodar um comando (a caixa do Linux e a do Mac)",
-             len(re.findall(r"with SinalDeVida\(principal\):\n\s+codigo = subprocess\.run", fonte_da_caixa)) == 2)
+             len(re.findall(r"with SinalDeVida\(principal\):\n\s+codigo = rodar\(", fonte_da_caixa)) == 2)
 
         def produto_da_caixa(nome: str, quadros: dict) -> Path:
             """Um produto de mentira só com quadros (nome -> texto do quadro.md; None = a pasta vazia, como as `camada-N` que o instalador cria)."""

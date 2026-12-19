@@ -262,8 +262,10 @@ def conferir_paginas(valores: dict[str, tuple[int, str]], falhas: list[str]) -> 
     brief, leitura = valores.get("brief_max", (0, ""))[0], valores.get("leitura_max", (0, ""))[0]
     for nome, texto in esperadas.items():
         palavras = len(texto.split())
-        if palavras > limite and nome != "ATLAS.md":  # o ATLAS não tem teto de palavras (decisão do dono, 12/12)
-            falhas.append(f"página {nome} com {palavras} palavras (limite {limite})")
+        # O ATLAS não tem teto de palavras (decisão do dono, 12/12); o CRONOS tem o dele, em palavras (decisão do dono, 19/12).
+        limite_dela = valores.get("pagina_cronos_max", (limite, ""))[0] if nome == "CRONOS.md" else limite
+        if palavras > limite_dela and nome != "ATLAS.md":
+            falhas.append(f"página {nome} com {palavras} palavras (limite {limite_dela})")
         papel = (FONTES / "papeis" / nome).read_text(encoding="utf-8")
         incluidas = {"nucleo.md", "valores.md", *gerar.inclusoes(papel)}
         if "construtor.md" in incluidas and palavras / por_pagina + brief > leitura:

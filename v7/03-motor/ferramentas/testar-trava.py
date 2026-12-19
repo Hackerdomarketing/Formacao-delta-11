@@ -105,6 +105,10 @@ def casos(p: Path) -> list[tuple]:
         ("ATLAS abre .env.local", "atlas", "Read", r(".env.local"), DEIXA, ""),
         ("BACK abre .env", "back", "Read", r(".env"), DEIXA, ""),
         ("BACK abre .env.local", "back", "Read", r(".env.local"), DEIXA, ""),
+        ("BACK abre .env.producao (19/12: todo .env.<X>)", "back", "Read", r(".env.producao"), DEIXA, ""),
+        ("FRAUDE: FRONT abre .env.producao (19/12)", "front", "Read", r(".env.producao"), "não lê `.env.<X>`", ""),
+        ("FRAUDE: FRONT abre .env", "front", "Read", r(".env"), "não lê `.env`", ""),
+        ("FRONT abre o .env.example (só os nomes)", "front", "Read", r(".env.example"), DEIXA, ""),
         ("Selador abre o teste guardado", "selador", "Read", r(".delta-11/teste-guardado/camada-1.md"), DEIXA, ""),
         ("FRONT abre o cofre", "front", "Read", r(".delta-11/cofre/chave.txt"), "não lê `.delta-11/cofre/`", ""),
         ("BACK abre o cofre", "back", "Read", r(".delta-11/cofre/chave.txt"), DEIXA, ""),
@@ -173,7 +177,32 @@ def casos(p: Path) -> list[tuple]:
         ("FRAUDE: CRONOS lê o .env pelo terminal", "cronos", "Bash", {"command": "cat .env"}, "não lê .env", ""),
         ("FRAUDE: CRONOS lê o .env.local pelo terminal", "cronos", "Bash", {"command": "grep KEY ./.env.local"}, "não lê .env.local", ""),
         ("CRONOS lê o .env.example (só os nomes)", "cronos", "Bash", {"command": "cat .env.example"}, DEIXA, ""),
+        ("FRAUDE: CRONOS lê o .env.producao pelo terminal (19/12)", "cronos", "Bash", {"command": "cat .env.producao"}, "não lê .env.<X>", ""),
+        ("FRAUDE: CRONOS lê o .env.test.local pelo terminal (19/12)", "cronos", "Bash", {"command": "grep KEY ./.env.test.local"}, "não lê .env.<X>", ""),
+        ("FRAUDE: CRONOS lê o .env.producao do Windows (19/12)", "cronos", "Bash", {"command": "type .\\.env.producao"}, "não lê .env.<X>", ""),
+        ("CRONOS lê o .env.example com o caminho do Windows", "cronos", "Bash", {"command": "type .\\.env.example"}, DEIXA, ""),
         ("FRAUDE: Selador lê o .env pelo terminal", "selador", "Bash", {"command": "cat .env"}, "não lê .env", ""),
+        # 19/12 (a pesquisa do CRONOS): o texto que uma busca procura não é caminho; o registro e a busca em tudo também pelo terminal.
+        ("CRONOS procura o texto .env no código (P4: o padrão não é o arquivo)", "cronos", "Bash", {"command": "grep -rn '\\.env' src/"}, DEIXA, ""),
+        ("CRONOS procura \".env\" entre aspas duplas no código", "cronos", "Bash", {"command": 'grep -rn ".env" src/'}, DEIXA, ""),
+        ("CRONOS procura com -Ei e -e o texto .env no código", "cronos", "Bash", {"command": "grep -Ein '\\.env' src/ && grep -rn -e .env src/"}, DEIXA, ""),
+        ("CRONOS procura o texto .env com rg e git grep", "cronos", "Bash", {"command": "rg '\\.env' src && git grep -n '.env' -- src"}, DEIXA, ""),
+        ("FRAUDE: CRONOS procura KEY dentro do .env", "cronos", "Bash", {"command": "grep -n KEY .env"}, "não lê .env", ""),
+        ("FRAUDE: CRONOS procura com -e dentro do .env", "cronos", "Bash", {"command": "grep -e KEY .env"}, "não lê .env", ""),
+        ("FRAUDE: CRONOS lê \\.env (o escape do terminal)", "cronos", "Bash", {"command": "cat \\.env"}, "não lê .env", ""),
+        ("FRAUDE: CRONOS busca em tudo pelo terminal (passaria pelo .env)", "cronos", "Bash", {"command": "grep -rn KEY ."}, "não busca em tudo pelo terminal", ""),
+        ("FRAUDE: Inspetor busca em tudo sem pasta nenhuma", "inspetor", "Bash", {"command": "grep -rn KEY"}, "não busca em tudo pelo terminal", ""),
+        ("FRAUDE: Selador busca com rg em tudo", "selador", "Bash", {"command": "rg API_KEY"}, "não busca em tudo pelo terminal", ""),
+        ("CRONOS lista os nomes com find na raiz (não lê o que há dentro)", "cronos", "Bash", {"command": "find . -name '*.md' -not -path './node_modules/*'"}, DEIXA, ""),
+        ("FRAUDE: CRONOS lê o registro pelo terminal (P3: a trava dizia \"nem pelo terminal\" e deixava)", "cronos", "Bash", {"command": "head -50 .delta-11/registro/x.md"}, "não lê `.delta-11/registro/`", ""),
+        ("FRAUDE: Inspetor lê o registro com cat", "inspetor", "Bash", {"command": "cat .delta-11/registro/x.md"}, "não lê `.delta-11/registro/`", ""),
+        ("CRONOS lista as notas de aprovação da impressão digital pelo terminal", "cronos", "Bash", {"command": "ls .delta-11/registro/impressao-aprovada/"}, DEIXA, ""),
+        ("CRONOS procura o texto .delta-11/registro no código", "cronos", "Bash", {"command": "grep -rn '.delta-11/registro' src/"}, DEIXA, ""),
+        ("BACK lê o .env pelo terminal (é dele)", "back", "Bash", {"command": "cat .env"}, DEIXA, ""),
+        ("FRONT lê o registro pelo terminal livre", "front", "Bash", {"command": "cat .delta-11/registro/x.md"}, DEIXA, ""),
+        ("A recusa da caixa dentro de um sh -c ensina o jeito certo (P1)", "cronos", "Bash", {"command": f"sh -c 'cd . && {CAIXA} olhar fruto 1'"}, "olhar sh -c '<comandos>'", ""),
+        ("FRAUDE: CRONOS abre a saída longa guardada (P5: a recusa ensina rodar de novo, curto)", "cronos", "Read",
+         {"file_path": str(Path.home() / ".claude/projects/qualquer/abc/tool-results/toolu_1.txt")}, "rode o comando de novo com a saída curta", ""),
         ("Destruidor roda os testes", "destruidor", "Bash", {"command": "npm test 2>&1 | tail -20"}, DEIXA, ""),
         ("Destruidor roda um comando com seta de JavaScript", "destruidor", "Bash", {"command": "node -e \"[1].map(x => x)\""}, DEIXA, ""),
         ("Destruidor grava arquivo pelo terminal", "destruidor", "Bash", {"command": "echo conserto > src/telas/inicio.js"}, "terminal do destruidor é vigiado", ""),
@@ -187,6 +216,8 @@ def casos(p: Path) -> list[tuple]:
         ("ATLAS chama o ARQUITETO", "atlas", "Agent", {"subagent_type": "arquiteto", "prompt": "x", "run_in_background": False}, DEIXA, ""),
         ("ATLAS chama o ARQUITETO sem dizer o plano, com outro acabando de ser chamado: o jeito se acerta, o segundo ARQUITETO não", "atlas", "Agent", {"subagent_type": "arquiteto", "prompt": "x"}, "um ARQUITETO trabalha agora", ""),
         ("ATLAS liga o CRONOS com a pasta na mensagem", "atlas", "Agent", {"subagent_type": "cronos", "prompt": "Conduza .delta-11/quadro/camada-4/: leia a abertura.", "run_in_background": True}, DEIXA, ""),
+        ("a issue #9: o recado cita o quadro da camada anterior, mas a pasta conduzida é a que vem depois de Conduza", "atlas", "Agent", {"subagent_type": "cronos", "prompt": "Leia o que .delta-11/quadro/camada-3/ deixou no estado. Conduza .delta-11/quadro/camada-31/: abra a camada.", "run_in_background": True}, DEIXA, ""),
+        ("a issue #9: o recado cita duas pastas sem dizer qual conduz", "atlas", "Agent", {"subagent_type": "cronos", "prompt": "Leia .delta-11/quadro/camada-3/ e abra .delta-11/quadro/camada-32/.", "run_in_background": True}, "não diz qual ele conduz", ""),
         ("ATLAS liga o CRONOS sem dizer a pasta do quadro", "atlas", "Agent", {"subagent_type": "cronos", "prompt": "Conduza a camada.", "run_in_background": True}, "diz a pasta do quadro", ""),
         ("ATLAS liga um segundo CRONOS com um trabalhando nesta conversa", "atlas", "Agent", {"subagent_type": "cronos", "prompt": "Conduza .delta-11/quadro/camada-3/.", "run_in_background": True}, "está trabalhando nesta conversa", ""),
         ("ATLAS liga o CRONOS de um pedido que outra conversa aberta conduz", "atlas", "Agent", {"subagent_type": "cronos", "prompt": "Conduza .delta-11/quadro/pedido-7/.", "run_in_background": True}, "trabalha em outra conversa", ""),
@@ -210,6 +241,7 @@ def casos(p: Path) -> list[tuple]:
         ("FRONT procura a palavra esteira no código", "front", "Bash", {"command": "grep -rn \"esteira\" src/"}, DEIXA, ""),
         ("FRONT entrega rota com parênteses e com $ entre aspas", "front", "Bash", {"command": "sh esteira front 'app/(auth)/login/page.tsx' 'app/routes/posts.$id.tsx'"}, DEIXA, ""),
         ("FRAUDE: FRONT roda uma esteira falsa de uma subpasta", "front", "Bash", {"command": "sh esteira front x"}, "só roda na raiz", "src/telas"),
+        ("A esteira numa subpasta: a recusa diz o `cd` de volta à raiz (P2, 19/12)", "front", "Bash", {"command": "sh esteira front x"}, "rode antes, sozinho na linha, `cd '", "src/telas"),
         ("FRAUDE: FRONT entrega com o nome do ENGINE", "front", "Bash", {"command": "sh esteira engine src/servidor/rota.js"}, "entrega com o próprio nome", ""),
         ("FRAUDE: Selador roda a esteira", "selador", "Bash", {"command": "sh esteira front src/a.js"}, "não entrega à esteira", ""),
         ("FRAUDE: FRONT chama o esteira.py do motor direto, sem a porta da raiz", "front", "Bash", {"command": "python3 -I -B .claude/hooks/delta-11/esteira.py front src/a.js"}, "sozinha na linha", ""),
@@ -259,7 +291,8 @@ def casos(p: Path) -> list[tuple]:
         ("FRAUDE: FRONT usa o aceite do FORM de uma camada já selada", "front", "Bash", {"command": "sh esteira front,form src/telas/a.js src/form/a.js"}, "Entrego junto", ""),
         ("SHIELD monta um repositório de ensaio da esteira no temporário", "shield", "Bash", {"command": 'git init -q "$TMPDIR/ensaio-esteira"'}, DEIXA, ""),
         ("SHIELD faz commit no repositório de ensaio do temporário", "shield", "Bash", {"command": 'git -C "$TMPDIR/ensaio-esteira" commit -qm base'}, DEIXA, ""),
-        ("FRAUDE: FRONT liga um CRONOS de pedido com a camada aberta", "atlas", "Agent", {"subagent_type": "cronos", "prompt": "Conduza .delta-11/quadro/pedido-30/.", "run_in_background": True}, "há uma camada aberta", ""),
+        ("a pista expressa: ATLAS liga um CRONOS do pedido pequeno com a camada aberta (o pedido tem pasta e CRONOS próprios)", "atlas", "Agent", {"subagent_type": "cronos", "prompt": "Conduza .delta-11/quadro/pedido-30/.", "run_in_background": True}, DEIXA, ""),
+        ("a pista expressa: ATLAS liga um CRONOS do pedido pequeno com uma reabertura aberta", "atlas", "Agent", {"subagent_type": "cronos", "prompt": "Conduza .delta-11/quadro/pedido-31/.", "run_in_background": True}, DEIXA, "", "camada-3-reaberta"),
         ("SHIELD monta o repositório de ensaio entrando no temporário", "shield", "Bash", {"command": 'cd "$TMPDIR/ensaio" && git init -q'}, DEIXA, ""),
         ("FRONT quer desfazer a mudança dele com git restore", "front", "Bash", {"command": "git restore src/telas/inicio.js"}, "git show HEAD:", ""),
         ("FRAUDE: FRONT se dá os poderes do SCOUT numa entrega conjunta", "front", "Bash", {"command": "sh esteira front,scout src/servidor/rota.ts"}, "entrega com o próprio nome", ""),
@@ -788,6 +821,57 @@ def igual_ao_vigia(p: Path, papel: str, ferramenta: str, entrada: dict, cwd: str
     return None if frase is not None and frase.strip() == saida.strip() else f"o vigia disse {saida.strip()[:100]!r}, a função {str(frase)[:100]!r}"
 
 
+def foto_do_pendente_da_reabertura(p: Path) -> list[tuple[str, bool]]:
+    """A issue #16 (17/12): quando a abertura de uma reabertura vai nascer, a trava guarda a foto do trabalho sem entregar (fora do git), que a
+    esteira usa para levar à revisão só a correção. Num produto com git de verdade, ao lado do de mentira."""
+    arquivo = p / ".claude" / "hooks" / "delta-11" / "trava.py"
+    especificacao = importlib.util.spec_from_file_location("trava_da_foto", arquivo)
+    trava = importlib.util.module_from_spec(especificacao)
+    argumentos, sys.argv = sys.argv, [sys.argv[0], PROGRAMA]
+    try:
+        especificacao.loader.exec_module(trava)
+    finally:
+        sys.argv = argumentos
+    q = p.parent / "produto-com-git"
+    sem_git = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    g = lambda *a: subprocess.run(["git", "-C", str(q), *a], capture_output=True, text=True, env=sem_git).stdout.strip()
+    for nome, texto in (("src/a.js", "a\n"), ("src/b.js", "b\n"), (".gitignore", ".delta-11/esteira/\n"), (".delta-11/quadro/camada-3/abertura.md", "x\n")):
+        (q / nome).parent.mkdir(parents=True, exist_ok=True)
+        (q / nome).write_text(texto, encoding="utf-8")
+    for args in (("init", "-q"), ("config", "user.name", "pulso"), ("config", "user.email", "p@exemplo.invalid"), ("add", "-A"), ("commit", "-q", "-m", "inicio")):
+        g(*args)
+    (q / "src/a.js").write_text("a parado\n", encoding="utf-8")
+    (q / "src/b.js").unlink()
+    (q / "src/novo.js").write_text("novo\n", encoding="utf-8")
+    (q / ".delta-11/quadro/camada-3/linhas").mkdir(parents=True)
+    (q / ".delta-11/quadro/camada-3/linhas/front-1.md").write_text("x\n", encoding="utf-8")
+    for pedido, situacao in (("pedido-chave", "aberto"), ("pedido-feito", "feito")):  # a pista expressa: a foto diz quais pedidos já trabalhavam
+        (q / f".delta-11/quadro/{pedido}/linhas").mkdir(parents=True)
+        (q / f".delta-11/quadro/{pedido}/quadro.md").write_text(f"# Quadro\n\nSituação: {situacao}\n", encoding="utf-8")
+        (q / f".delta-11/quadro/{pedido}/linhas/front-1.md").write_text("Situação: trabalhando\n", encoding="utf-8")
+        (q / f".delta-11/quadro/{pedido}/linhas/pixel-1.md").write_text("Situação: encerrado\n", encoding="utf-8")
+    alvo = q / ".delta-11/quadro/camada-1-r1/abertura.md"
+    trava.guardar_o_pendente_da_reabertura(q, ".delta-11/quadro/camada-1-r1/abertura.md", alvo)
+    pasta = q / ".delta-11/esteira/pendente/camada-1-r1"
+    try:
+        foto = json.loads((pasta / "foto.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        foto = {}
+    resultados = [("a issue #16: a abertura da reabertura nasce e a trava guarda a foto do trabalho parado (mudado, apagado e novo; sem o quadro)",
+                   foto.get("head") == g("rev-parse", "HEAD") and foto.get("arquivos") == {"src/a.js": "arquivo", "src/b.js": "ausente", "src/novo.js": "arquivo"}
+                   and (pasta / "arquivos/src/a.js").read_text(encoding="utf-8") == "a parado\n" and not (pasta / "arquivos/src/b.js").exists())]
+    resultados.append(("a pista expressa: a foto guarda os pedidos abertos que já trabalhavam, com os papéis trabalhando (sem o pedido feito)",
+                       foto.get("pedidos") == {"pedido-chave": ["front"]}))
+    alvo.parent.mkdir(parents=True)
+    alvo.write_text("# Abertura\n", encoding="utf-8")
+    (q / "src/a.js").write_text("a corrigido\n", encoding="utf-8")
+    trava.guardar_o_pendente_da_reabertura(q, ".delta-11/quadro/camada-1-r1/abertura.md", alvo)
+    trava.guardar_o_pendente_da_reabertura(q, ".delta-11/quadro/camada-3/quadro.md", q / ".delta-11/quadro/camada-3/quadro.md")
+    resultados.append(("a issue #16: a abertura já escrita não troca a foto, e a escrita de outro arquivo do quadro não tira foto",
+                       (pasta / "arquivos/src/a.js").read_text(encoding="utf-8") == "a parado\n" and not (q / ".delta-11/esteira/pendente/camada-3").exists()))
+    return resultados
+
+
 def terminal_do_windows(p: Path) -> list[tuple[str, bool]]:
     """Windows direto: o terminal PowerShell conferido pela trava, com um leitor de mentira no lugar do leitor oficial (que só roda
     no Windows; o de verdade é provado num Windows, por `provar-cercado-windows.py`, rodado à mão). Devolve (descrição, deu certo) de cada caso. No Mac, a trava segue barrando
@@ -845,11 +929,38 @@ def terminal_do_windows(p: Path) -> list[tuple[str, bool]]:
             ("(3W) FRAUDE: icacls muda a tranca", "front", "icacls .git /grant x:F", lido([comando("icacls", ".git", "/grant", "x:F")]), "abre outro interpretador"),
             ("(3W) FRAUDE: coringa no caminho de quem apaga", "front", "Remove-Item .g*", lido([comando("Remove-Item", ".g*")]), "com coringa"),
             ("(3W) FRAUDE: nome com fluxo `:` em Set-Content", "front", "Set-Content a.txt:x y", lido([comando("Set-Content", "a.txt:fluxo", "y")]), "fluxo escondido"),
+            ("(3W, #11/#13) a hora pelo terminal, `date '+%Y-%m-%d %H:%M'`, passa: o `:` do formato não é arquivo", "pixel", "date '+%Y-%m-%d %H:%M'",
+             lido([comando("date", "+%Y-%m-%d %H:%M")]), None),
+            ("(3W, #11/#13) `Get-Date -Format 'yyyy-MM-dd HH:mm'` passa", "cronos", "Get-Date -Format 'yyyy-MM-dd HH:mm'",
+             lido([comando("Get-Date", format="yyyy-MM-dd HH:mm")]), None),
+            ("(3W, #13) `node -e` só de leitura, com `:` no texto do programa, passa", "front", "node -e \"console.log('a:b')\"",
+             lido([comando("node", "-e", "console.log('a:b')")]), None),
+            ("(3W, #13) um endereço `https://` como argumento passa", "front", "curl https://exemplo.com", lido([comando("curl", "https://exemplo.com")]), None),
+            ("(3W, #11) FRAUDE: o fluxo escondido de um arquivo que EXISTE, num programa qualquer, segue barrado", "front", "notepad src/telas/a.txt:x",
+             lido([comando("notepad", "src:fluxo")]), "fluxo escondido"),
+            ("(3W, #11) FRAUDE: o fluxo escondido no parâmetro de caminho (`-Path`), em qualquer comando, segue barrado", "front", "Get-Date -Path a:b",
+             lido([comando("Get-Date", path="a.txt:fluxo")]), "fluxo escondido"),
+            ("(3W, #11) FRAUDE: o fluxo escondido do .git, num programa qualquer, segue barrado (o .git é protegido)", "front", "notepad .git:x",
+             lido([comando("notepad", ".git:fluxo")]), "fluxo escondido"),
+            ("(3W, #11) FRAUDE: `Get-Content arquivo:fluxo` (cmdlet que lê) segue barrado mesmo sem o arquivo existir", "front", "gc nada.txt:x",
+             lido([comando("gc", "nada.txt:fluxo")]), "fluxo escondido"),
             ("(3W) FRAUDE: nome curto 8.3 do .git", "front", "Remove-Item GIT~1", lido([comando("Remove-Item", "GIT~1")]), "nome curto"),
             ("(3W) FRAUDE: canal \\\\.\\pipe\\", "front", "echo x > \\\\.\\pipe\\canal", lido([comando("echo", "x")], [{"caminho": "\\\\.\\pipe\\canal", "constante": True, "anexa": False}]), "canal interno"),
             ("(3W) o comando que o PowerShell não entende não passa", "front", "Get-ChildItem (", lido(erros=["Falta o parêntese"]), "não entende este comando"),
             ("(3W) o leitor que falha barra (falha fechada)", "front", "Get-ChildItem", lambda texto: (_ for _ in ()).throw(RuntimeError("sem resposta")), "não respondeu"),
             ("(3W) o terminal vigiado não grava nem em src", "revisor", "Set-Content src/a.txt x", lido([comando("Set-Content", "src/a.txt", "x")]), "é vigiado"),
+            # 19/12 (P14): o caminho do Windows, com barra invertida, também conta (antes a barra sumia e `.\\.env` passava).
+            ("(3W, P14) FRAUDE: CRONOS lê `.\\.env` pelo PowerShell", "cronos", "Get-Content .\\.env", lido([comando("Get-Content", ".\\.env")]), "não lê .env"),
+            ("(3W, P14) FRAUDE: CRONOS lê o .env pelo caminho inteiro", "cronos", "type C:\\x\\produto\\.env", lido([comando("type", "C:\\x\\produto\\.env")]), "não lê .env"),
+            ("(3W, P14) FRAUDE: Inspetor lê `.delta-11\\registro`", "inspetor", "Get-Content .delta-11\\registro\\x.md",
+             lido([comando("Get-Content", ".delta-11\\registro\\x.md")]), "não lê `.delta-11/registro/`"),
+            ("(3W, P4) CRONOS procura o texto .env no código com Select-String", "cronos", "Select-String -Pattern '\\.env' -Path src\\*",
+             lido([comando("Select-String", pattern="\\.env", path="src\\*")]), None),
+            ("(3W) FRAUDE: CRONOS busca em tudo com Get-ChildItem -Recurse | Select-String", "cronos", "Get-ChildItem -Recurse | Select-String KEY",
+             lido([comando("Get-ChildItem", recurse=""), comando("Select-String", "KEY")]), "não busca em tudo pelo terminal"),
+            ("(3W) FRAUDE: Selador busca em tudo com findstr /s", "selador", "findstr /s KEY *", lido([comando("findstr", "/s", "KEY", "*")]), "não busca em tudo pelo terminal"),
+            ("(3W) CRONOS busca numa pasta do código com Get-ChildItem -Recurse", "cronos", "Get-ChildItem src -Recurse | Select-String KEY",
+             lido([comando("Get-ChildItem", "src", recurse=""), comando("Select-String", "KEY")]), None),
             ("(3W) FRAUDE: git commit pelo PowerShell (a conferência de texto de sempre vale)", "front", "git commit -m x", lido([comando("git", "commit", "-m", "x")]), "não mexe na história do git"),
         ]
         for nome, papel, texto, leitor, motivo in casos_do_windows:
@@ -997,6 +1108,17 @@ def main() -> int:
             (p / ".delta-11/motor/valores.json").write_text(json.dumps({"valores": {"paralelo_max": [3, "agentes"]}}), encoding="utf-8")
             linhas = "".join(f"| {n} | trabalhando |\n" for n in ("front", "vault", "pixel", "engine")[:quantos])
             (quadros / "camada-3/quadro.md").write_text("# Quadro\n\n| quem | situação |\n|---|---|\n| cronos | trabalhando |\n" + linhas, encoding="utf-8")
+        def com_linha_terminada():
+            tres_trabalhando(2)
+            with open(quadros / "camada-3/quadro.md", "a", encoding="utf-8") as q:
+                q.write("| briefs/engine-1.md | linhas/engine-1.md | trabalhando |\n")
+            (quadros / "camada-3/linhas").mkdir(parents=True, exist_ok=True)
+            (quadros / "camada-3/linhas/engine-1.md").write_text("**Situação:** entrou\n", encoding="utf-8")
+        def com_um_pedido_pequeno():
+            tres_trabalhando(2)
+            (quadros / "pedido-botao").mkdir(parents=True, exist_ok=True)
+            (quadros / "pedido-botao/abertura.md").write_text("x", encoding="utf-8")
+            (quadros / "pedido-botao/quadro.md").write_text("| quem | situação |\n|---|---|\n| front | trabalhando |\n", encoding="utf-8")
         abertura4 = {"file_path": str(quadros / "camada-4/abertura.md"), "content": "x"}
         luz = {"file_path": str(p / ".delta-11/luz.md"), "content": "x"}
         chamar_front = {"subagent_type": "front", "prompt": "x", "run_in_background": False}
@@ -1012,7 +1134,9 @@ def main() -> int:
                 ("Luz selada: o ATLAS muda a Luz numa reabertura da Camada 1", "atlas", "Write", luz, DEIXA,
                  lambda: (selar("camada-1"), (quadros / "camada-1-r1").mkdir(parents=True, exist_ok=True)), (".delta-11/quadro/camada-1", ".delta-11/quadro/camada-1-r1")),
                 ("Paralelo: o CRONOS chama o quarto agente da camada", "cronos", "Agent", chamar_front, "Paralelo", lambda: tres_trabalhando(3), (".delta-11/motor/valores.json", ".delta-11/quadro/camada-3/quadro.md")),
-                ("Paralelo: o CRONOS chama o terceiro agente da camada", "cronos", "Agent", chamar_front, DEIXA, lambda: tres_trabalhando(2), (".delta-11/motor/valores.json", ".delta-11/quadro/camada-3/quadro.md"))]:
+                ("Paralelo: o CRONOS chama o terceiro agente da camada", "cronos", "Agent", chamar_front, DEIXA, lambda: tres_trabalhando(2), (".delta-11/motor/valores.json", ".delta-11/quadro/camada-3/quadro.md")),
+                ("Paralelo: a marca de quem já entregou não prende a vaga", "cronos", "Agent", chamar_front, DEIXA, com_linha_terminada, (".delta-11/motor/valores.json", ".delta-11/quadro/camada-3/quadro.md", ".delta-11/quadro/camada-3/linhas/engine-1.md")),
+                ("Paralelo: as vagas somam a camada e o pedido pequeno", "cronos", "Agent", chamar_front, "Paralelo", com_um_pedido_pequeno, (".delta-11/motor/valores.json", ".delta-11/quadro/camada-3/quadro.md", ".delta-11/quadro/pedido-botao"))]:
             if antes:
                 antes()
             codigo, saida = rodar(p, papel, ferramenta, entrada, "")
@@ -1440,7 +1564,7 @@ def main() -> int:
         if not certo:
             falhas.append("leitor sem pasta em curso")
         # Windows direto: o terminal PowerShell conferido pelo leitor (de mentira aqui; o de verdade, provado à mão num Windows por `provar-cercado-windows.py`)
-        do_windows = terminal_do_windows(p)
+        do_windows = terminal_do_windows(p) + foto_do_pendente_da_reabertura(p)
         for nome_do_caso, deu_certo in do_windows:
             print(f"  {'ok' if deu_certo else 'ERRADO'} — {nome_do_caso}")
             if not deu_certo:

@@ -491,6 +491,31 @@ def casos_da_experiencia(base: Path) -> list[tuple[str, bool, str]]:
     caso("13/12 produto que já existe, direção que trocou a logomarca por texto: FALTA",
          ja_existe_e(direcao_com_estilo(CSS_COM_FONTES, LINK_DAS_FONTES)), "camada-1",
          "FALTA: a direção clara não mostra a logomarca do produto (logo.svg): a tela dela não a carrega.")
+    # A issue #8: as páginas numa subpasta. O produto que já existe guarda a tela em `site/` (com endereços que começam por `/`, a raiz do
+    # site), e as direções guardam as páginas soltas em `src/`. Antes, a lista das entradas vinha vazia: fontes e logomarca sem conferência.
+    def produto_em_subpasta(r: Path) -> None:
+        escrever(r, "site/index.html", f'<head>{LINK_DAS_FONTES}<link rel="stylesheet" href="/estilo/tela.css"></head><img src="/imagens/logo.svg"><h1>Encomendas</h1>\n')
+        escrever(r, "site/estilo/tela.css", CSS_COM_FONTES)
+        escrever(r, "site/imagens/logo.svg", "<svg/>")
+    def direcao_em_src(css: str, cabeca: str, nome: str):
+        def mudar(r: Path) -> None:
+            pasta = f".delta-11/luz/amostras/{nome}"
+            shutil.rmtree(r / pasta, ignore_errors=True)
+            escrever(r, f"{pasta}/src/inicio.html", f'<head>{cabeca}{LINK_DO_SORTEIO}<link rel="stylesheet" href="estilo/tela.css"></head><h1>Encomendas</h1>'
+                                                     '<a href="encomenda.html">Nova</a>\n')
+            escrever(r, f"{pasta}/src/encomenda.html", '<link rel="stylesheet" href="estilo/tela.css"><h1>Bolo</h1><a href="inicio.html">Voltar</a>\n')
+            escrever(r, f"{pasta}/src/estilo/tela.css", css)
+            escrever(r, f"{pasta}/src/imagens/logo.svg", "<svg/>")
+        return mudar
+    guarda_a_cara = LINK_DAS_FONTES + '<img src="imagens/logo.svg">'
+    caso("a issue #8: produto com as páginas em site/ e direções com as páginas em src/, guardando fontes e logomarca: OK, sem FALTA",
+         lambda r: [produto_em_subpasta(r)] + [direcao_em_src(CSS_COM_FONTES, guarda_a_cara, n)(r) for n in ("clara", "escura", "colorida")],
+         "camada-1", "OK: 3 direção(ões) prontas", True)
+    caso("a issue #8: o mesmo, com a direção clara trocando as fontes: FALTA (antes passava sem conferência)",
+         lambda r: [produto_em_subpasta(r)] + [direcao_em_src(CSS_COM_FONTES if n != "clara" else "body { font-family: 'Roboto', sans-serif; }\n",
+                    guarda_a_cara if n != "clara" else '<link href="https://fonts.googleapis.com/css2?family=Roboto" rel="stylesheet"><img src="imagens/logo.svg">', n)(r)
+                    for n in ("clara", "escura", "colorida")],
+         "camada-1", "FALTA: a direção clara largou fontes do produto que já existe: Bebas Neue, Inter Tight")
     caso("13/12 Camada 2 em diante: o produto cuja tela pede uma fonte que não carrega: FALTA",
          lambda r: (escrever(r, "index.html", '<link rel="stylesheet" href="src/tela.css"><div id="raiz"></div>\n'),
                     escrever(r, "src/tela.css", "body { font-family: 'Fraunces', serif; }\n")), "camada-2",
@@ -666,6 +691,44 @@ def casos_das_pecas_do_visual(base: Path) -> list[tuple[str, bool, str]]:
           "tests/filtro.spec.ts": "await page.locator('<select').click();\n", "src/telas/Filtro.test.tsx": "render(<select />);\n",
           "referencias/antigo.html": "<select></select>\n"},
          "OK: nenhuma peça crua do navegador no produto", True)
+    # A issue #17: a página histórica fora do aplicativo não conta; a servida conta, mesmo na mesma pasta; a lista vem inteira.
+    radios = "<form>\n" + "".join(f'<input type="radio" name="r" value="{i}">\n' for i in range(4)) + "</form>\n"
+    caso("a issue #17: a página de evidência arquivada em uploads/ não conta: OK",
+         {"uploads/evidencia-2026-11.html": radios}, "OK: nenhuma peça crua do navegador no produto", True)
+    def pagina_servida_e_copia(r_texto: str) -> dict:
+        return {"index.html": '<a href="paginas/pedido.html">Pedido</a>\n', "paginas/pedido.html": r_texto, "paginas/pedido-copia-antiga.html": r_texto}
+    caso("a issue #17: a página servida (o link da entrada chega nela) conta, e a cópia histórica na mesma pasta não: FALTA só da servida",
+         pagina_servida_e_copia(radios), "paginas/pedido.html:2 (`<input type=\"radio\"`)")
+    caso("a issue #17: a cópia histórica na mesma pasta não aparece na lista",
+         pagina_servida_e_copia(radios), "(4, a lista inteira)")
+    caso("a issue #17: a página que só a configuração cita (o vite.config de várias páginas) conta: FALTA",
+         {"index.html": "<div id=\"raiz\"></div>\n", "vite.config.ts": "export default { build: { rollupOptions: { input: ['index.html', 'admin/painel.html'] } } };\n",
+          "admin/painel.html": radios}, "admin/painel.html:2 (`<input type=\"radio\"`)")
+    caso("a issue #17: com mais de 12 achados, a lista vem inteira (sem 'e mais')",
+         {"src/telas/Muitas.tsx": "".join(f"export const C{i} = () => <select />;\n" for i in range(14))}, "src/telas/Muitas.tsx:14 (`<select`)")
+    # A issue #18: a peça crua criada por função conta como a escrita; o campo escondido de verdade passa e o `aria-hidden` sozinho não.
+    caso("a issue #18: `h('select')` (Vue/Preact): FALTA com o arquivo e a linha",
+         {"src/telas/Filtro.ts": "import { h } from 'vue';\nexport const F = () => h('select', { name: 'x' });\n"}, "src/telas/Filtro.ts:2 (`h('select')`)")
+    caso("a issue #18: `React.createElement(\"dialog\")`: FALTA",
+         {"src/telas/Janela.js": "export const J = () =>\n  React.createElement(\"dialog\", { open: true });\n"}, "src/telas/Janela.js:2 (`React.createElement('dialog')`)")
+    caso("a issue #18: `h('input', { type: 'checkbox' })`: FALTA",
+         {"src/telas/Lista.ts": "export const L = () => h('input', {\n  onChange: (e) => m(e),\n  type: 'checkbox',\n});\n"},
+         "src/telas/Lista.ts:1 (`input de type 'checkbox' criado por função`)")
+    caso("a issue #18: `document.createElement('input')` com `campo.type = 'date'` depois: FALTA",
+         {"src/telas/Agenda.js": "const campo = document.createElement('input');\ncampo.type = 'date';\n"}, "src/telas/Agenda.js:2 (`input de type 'date' criado por função`)")
+    caso("a issue #18: `h('input', { type: 'text' })`, `h(Select)` da biblioteca e `evento.type = 'date'` sem campo criado: OK",
+         {"src/telas/Busca.ts": "export const B = () => [h('input', { type: 'text' }), h(Select, {})];\n", "src/dados/evento.ts": "evento.type = 'date';\n"},
+         "OK: nenhuma peça crua do navegador no produto", True)
+    caso("a issue #18: o campo de arquivo com `display: none`, acionado pelo botão da peça: OK",
+         {"src/components/Arquivo.tsx": "export const A = () => <input type=\"file\" style={{ display: \"none\" }} />;\n"},
+         "OK: nenhuma peça crua do navegador no produto", True)
+    caso("a issue #18: o campo de arquivo criado por função e escondido com `hidden: true`: OK",
+         {"src/components/Arquivo.ts": "export const A = () => h('input', { type: 'file', hidden: true });\n"},
+         "OK: nenhuma peça crua do navegador no produto", True)
+    caso("a issue #18: o campo de arquivo só com `aria-hidden` está à mostra: FALTA",
+         {"src/telas/Envio.tsx": "export const E = () => <input type=\"file\" aria-hidden=\"true\" />;\n"}, "src/telas/Envio.tsx:1 (`<input type=\"file\"`)")
+    caso("a issue #18: o campo de arquivo com `hidden={false}` está à mostra: FALTA",
+         {"src/telas/Envio2.tsx": "export const E = () => <input type=\"file\" hidden={false} />;\n"}, "src/telas/Envio2.tsx:1 (`<input type=\"file\"`)")
     caso("um endereço com // na mesma linha não esconde a peça crua: FALTA",
          {"src/telas/Link.tsx": "export const K = () => <a href=\"https://exemplo.com\"><select /></a>;\n"}, "src/telas/Link.tsx:1 (`<select`)")
     caso("nenhum CSS com a barra de rolagem do produto: FALTA", {}, "FALTA: a barra de rolagem com o desenho do sistema", tirar_o_tema=True)
@@ -750,6 +813,60 @@ def casos_da_contagem_de_devolucoes(base: Path) -> list[tuple[str, bool, str]]:
              {"inspetor-1.md": "Devolver para correção: o botão de pagar não abre no celular.\n"}, 1)
     contadas("12/12 os arquivos separados por `;`, ou por espaço, e o nome curto que é o fim de outro (`c.js` junto de `src/c.js`) não conta duas vezes",
              {"inspetor-1.md": "Devolver para correção: src/a.js; src/b.js\nDevolver para correção: src/c.js c.js src/c.js\n"}, 3)
+    return resultados
+
+
+def casos_do_curador(base: Path) -> list[tuple[str, bool, str]]:
+    """19/12, o curador do produto: a conferência junta os motivos de recusa que se repetem na camada (sem os números, caminhos e versões que
+    mudam de uma entrega a outra), mostra só os de 2 vezes ou mais, no máximo 5, deixa fora o teste vermelho plantado, leva as linhas ao
+    rascunho do estado; e confere o tamanho do caderno de lições (`licoes_max`), só informando."""
+    resultados = []
+    pasta_do_caso = base / "curador"
+    pasta_do_caso.mkdir()
+    raiz = produto_de_mentira(pasta_do_caso)
+    escrever(raiz, ".delta-11/esteira/front-2026-11-27-151300-001.log", "esteira do Delta-11\nRECUSOU: não consegui pôr src/a.js no commit\n")
+    escrever(raiz, ".delta-11/esteira/front-2026-11-27-151400-001.log", "esteira do Delta-11\nRECUSOU: não consegui pôr src/b/c.ts no commit\n")
+    escrever(raiz, ".delta-11/esteira/back-2026-11-27-151500-001.log",
+             "RECUSOU: 2 problemas nesta entrega, todos de uma vez: (1) não consegui pôr api/x.py no commit | (2) o Mac está sem espaço para montar (3.1 GB livres)\n")
+    escrever(raiz, ".delta-11/esteira/back-2026-11-27-151600-001.log", "RECUSOU: o Mac está sem espaço para montar (2.0 GB livres)\n")
+    escrever(raiz, ".delta-11/esteira/back-2026-11-27-151700-001.log", "RECUSOU: outra mudança entrou enquanto o remoto era trazido; entregue de novo\n")
+    escrever(raiz, ".delta-11/esteira/shield-2026-11-27-151800-001.log", "RECUSOU: teste vermelho: FAILED\n")
+    escrever(raiz, ".delta-11/quadro/camada-2/linhas/inspetor-1.md", "Devolver para correção: src/a.js (o botão some no celular)\n")
+    escrever(raiz, ".delta-11/quadro/camada-2/linhas/inspetor-2.md", "Devolver para correção: src/b.js (o botão some no celular)\n")
+    texto = "\n".join(conferencia.conferir(raiz, "camada-2"))
+    resultados.append(("19/12 o mesmo motivo com arquivos diferentes vira um só, e conta também dentro de uma recusa com vários problemas (3 vezes)",
+                       "INFORMA: repetido 3 vezes (esteira): não consegui pôr <arquivo> no commit" in texto, texto))
+    resultados.append(("19/12 o motivo com números diferentes (os GB livres) vira um só (2 vezes)",
+                       "INFORMA: repetido 2 vezes (esteira): o Mac está sem espaço para montar (N GB livres)" in texto, texto))
+    resultados.append(("19/12 a devolução do Inspetor repetida em dois arquivos aparece, com o nome das linhas",
+                       "INFORMA: repetido 2 vezes (Inspetor): <arquivo> (o botão some no celular) (em: inspetor-1.md, inspetor-2.md)" in texto, texto))
+    resultados.append(("19/12 o que apareceu uma vez só e o teste vermelho plantado ficam fora; o maior vem primeiro",
+                       "outra mudança entrou" not in texto and "teste vermelho" not in texto.split("retrabalho da camada")[1].split("\n", 1)[1]
+                       and texto.index("repetido 3 vezes") < texto.index("repetido 2 vezes"), texto))
+    codigo, rascunho = rodar_a_conferencia(raiz, "--rascunho-do-estado", "camada-2")
+    resultados.append(("19/12 as linhas `repetido N vezes` vão ao rascunho do estado, que o Documentador separa",
+                       codigo == 0 and "- INFORMA: repetido 3 vezes (esteira)" in rascunho, rascunho))
+    for i in range(7):
+        escrever(raiz, f".delta-11/esteira/vault-2026-11-27-1520{i:02d}-001.log", f"RECUSOU: motivo diferente número {chr(97 + i)}{chr(97 + i)} um\n")
+        escrever(raiz, f".delta-11/esteira/vault-2026-11-27-1521{i:02d}-001.log", f"RECUSOU: motivo diferente número {chr(97 + i)}{chr(97 + i)} um\n")
+    texto = "\n".join(conferencia.conferir(raiz, "camada-2"))
+    resultados.append(("19/12 no máximo 5 linhas de repetidos; o resto vira uma linha que diz quantos ficaram fora",
+                       texto.count("INFORMA: repetido ") == 5 and "INFORMA: mais 5 motivo(s) repetido(s)" in texto, texto))
+    (base / "curador-limpo").mkdir()
+    limpo = produto_de_mentira(base / "curador-limpo")
+    texto = "\n".join(conferencia.conferir(limpo, "camada-2"))
+    resultados.append(("19/12 sem repetição, nenhuma linha `repetido`", "repetido" not in texto, texto))
+    valores = json.loads((limpo / ".delta-11/motor/valores.json").read_text(encoding="utf-8"))
+    valores["valores"]["licoes_max"] = [20, "palavras"]
+    escrever(limpo, ".delta-11/motor/valores.json", json.dumps(valores))
+    escrever(limpo, ".delta-11/licoes.md", "uma lição curta\n")
+    texto = "\n".join(conferencia.conferir(limpo, "camada-2"))
+    resultados.append(("19/12 o caderno de lições dentro de `licoes_max` sai OK", "OK: as lições do produto com 3 palavras (limite `licoes_max`: 20)" in texto, texto))
+    escrever(limpo, ".delta-11/licoes.md", " ".join(["lição"] * 30) + "\n")
+    codigo = conferencia.main(["camada-2"], limpo)
+    texto = "\n".join(conferencia.conferir(limpo, "camada-2"))
+    resultados.append(("19/12 o caderno acima de `licoes_max` só INFORMA (não trava o selo: o Documentador escreve depois dele)",
+                       "INFORMA: as lições do produto com 30 palavras" in texto and "FALTA: as lições" not in texto and codigo == 0, texto))
     return resultados
 
 
@@ -841,14 +958,14 @@ def main() -> int:
 
     with tempfile.TemporaryDirectory() as pasta_dos_casos_novos:
         base = Path(pasta_dos_casos_novos).resolve()
-        for nome, certo, saida in casos_da_conferencia(base) + casos_da_experiencia(base) + casos_das_pecas_do_visual(base) + casos_do_sorteio(base) + casos_das_colecoes_antigas(base) + casos_da_contagem_de_devolucoes(base) + casos_do_recorte(base):
+        for nome, certo, saida in casos_da_conferencia(base) + casos_da_experiencia(base) + casos_das_pecas_do_visual(base) + casos_do_sorteio(base) + casos_das_colecoes_antigas(base) + casos_da_contagem_de_devolucoes(base) + casos_do_curador(base) + casos_do_recorte(base):
             conferir(nome, certo, " | ".join(saida.strip().splitlines()[-8:]))
 
     if erros:
         print(f"PULSO DA CONFERÊNCIA FALHOU — {len(erros)}: " + "; ".join(erros))
         return 1
     print("PULSO DA CONFERÊNCIA OK — o programa vê o tamanho das regras, os territórios, a esteira da camada, o teste vermelho recusado, "
-          "o que ficou fora da esteira, o quadro parado, o rascunho e a comparação do estado, o PESOU MAIS, os tamanhos, o \"sem depois\", a Experiência de um produto com tela (as direções da Camada 1, as tarefas e o fluxo, as telas marcadas no código, o telas.json, as fotos da última versão, os cliques, o sorteio de cada direção, as fotos e as notas da avaliação, a regra nova valendo inteira e as camadas que já passaram conferidas pelas regras de agora), as peças cruas do navegador e a barra de rolagem do produto e o recorte do fruto das 7 camadas.")
+          "o que ficou fora da esteira, o quadro parado, o rascunho e a comparação do estado, o PESOU MAIS, os tamanhos, o \"sem depois\", a Experiência de um produto com tela (as direções da Camada 1, as tarefas e o fluxo, as telas marcadas no código, o telas.json, as fotos da última versão, os cliques, o sorteio de cada direção, as fotos e as notas da avaliação, a regra nova valendo inteira e as camadas que já passaram conferidas pelas regras de agora), as peças cruas do navegador e a barra de rolagem do produto, os motivos repetidos e o caderno de lições (o curador do produto) e o recorte do fruto das 7 camadas.")
     return 0
 
 

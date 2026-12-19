@@ -29,7 +29,7 @@ Definidas as bibliotecas, principalmente as de design, todas as partes do produt
 - **Formulário:** `Campo` (texto), `Selecao` (escolher numa lista), `CaixaDeMarcar` (sim ou não), `EscolhaUnica` (uma entre poucas, à vista), `Data` (calendário), `Arquivo` (enviar arquivo, com arrastar e soltar).
 - **Estados e espaço:** `Carga`, `Esqueleto`, `Vazio`, `AreaDeRolagem`. A barra de rolagem da página inteira já sai nas cores do tema (`src/aparencia/tema.css`).
 
-Nunca a peça crua do navegador: `<select>`, `<input type="checkbox|radio|date|time|range|color">`, `<dialog>`, `<datalist>`, o campo de arquivo à vista, nem `alert`, `confirm` e `prompt`. Elas aparecem com o desenho do sistema e destoam da tela. A conferência de cada camada as acha e aponta o arquivo e a linha. Peça que falta: o FRONT a monta com a biblioteca escolhida, em `src/components/`, no estilo do produto.
+Nunca a peça crua do navegador: `<select>`, `<input type="checkbox|radio|date|time|range|color">`, `<dialog>`, `<datalist>`, o campo de arquivo à vista, nem `alert`, `confirm` e `prompt`; escritas na marcação ou criadas por função (`h('select')`, `createElement('input')` com o `type` depois). O campo de arquivo que a peça aciona fica escondido com `hidden`, `sr-only` ou `display: none` (o `aria-hidden` não o esconde). Elas aparecem com o desenho do sistema e destoam da tela. A conferência de cada camada as acha e aponta o arquivo e a linha. Peça que falta: o FRONT a monta com a biblioteca escolhida, em `src/components/`, no estilo do produto.
 Estrutura: React com Vite, organizada como um projeto profissional.
 O padronizador é o Biome (`biome.json`); ele passou no teste de 28/11 (arruma o código sem mudar o que ele faz e não briga com o TypeScript).
 

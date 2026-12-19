@@ -82,6 +82,16 @@ PULAR = re.compile(r"\b(?:it|test|describe|context|suite|bench|specify|QUnit)(?:
 # O que faz um teste existir e rodar (a classe base, a marca, o nome): tirar ou mudar uma linha assim pede o aval.
 ESTRUTURA_DE_TESTE = re.compile(r"XCTestCase|\bTestCase\b|@Test\b|@Suite\b|\bdescribe\s*\(|\b(?:it|test)\s*\(|\bdef\s+test|\bfunc\s+test|\bfn\s+test"
                                 r"|#\[test\]|@Test\b|\bTest[A-Z]\w*\s*\(\s*t\s+\*testing")
+# A ferramenta que roda os testes, importada (19/12): trocá-la por outra entra; tirá-la, ou pôr no lugar um `test`, `it` ou `expect`
+# feito à mão (`const test = () => {}`), faz o teste rodar vazio e pede o aval.
+FERRAMENTA_DE_TESTE = re.compile(r"\bfrom\s+[\"'](?:node:test|bun:test|vitest|@jest/globals|mocha|chai|uvu|ava|tap|@playwright/test"
+                                 r"|jsr:@std/(?:assert|testing)\S*|@std/(?:assert|testing)\S*|[^\"']*deno\.land/std[^\"']*/(?:assert|testing)[^\"']*)[\"']"
+                                 r"|\brequire\s*\(\s*[\"'](?:node:test|vitest|@jest/globals|mocha|chai|uvu|ava|tap|@playwright/test|assert|node:assert)[\"']"
+                                 r"|\bimport\s+(?:pytest|unittest|XCTest|Testing)\b|@testable\s+import\b|\bfrom\s+(?:pytest|unittest)\s+import\b"
+                                 r"|(?:^|\s)\"testing\"\s*$")
+TESTE_FEITO_A_MAO = re.compile(r"(?:^|[\s'\"(;{])(?:(?:const|let|var)\s+|(?:globalThis|global|window)\.)?(?:test|it|describe|expect|assert|suite)\s*=\s*"
+                               r"(?:async\s*)?(?:\([^)]*\)\s*=>|\w+\s*=>|function\b|\{|\(\s*\)|null\b|undefined\b|false\b|true\b|0\b)"
+                               r"|(?:^|[\s'\"(;{])(?:async\s+)?function\*?\s+(?:test|it|describe|expect|assert|suite)\s*\(")
 SEM_GIT = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
 SEM_GIT["GIT_TERMINAL_PROMPT"] = "0"
 
@@ -110,9 +120,28 @@ def carregar_sistemas():
 
 
 SISTEMA = carregar_sistemas()
+
+
+def carregar_segredos():
+    """A procura de segredos (segredos.py, ao lado da trava): um lugar só para a esteira, o guardador do registro e a caixa (19/12). Sem ela,
+    nada entra nem sai: um segredo passaria sem ninguém olhar."""
+    arquivo = os.path.join(RAIZ, ".claude/hooks/delta-11/segredos.py")
+    if not os.path.isfile(arquivo):
+        print("RECUSOU: falta a procura de segredos (.claude/hooks/delta-11/segredos.py): o motor do Delta-11 não está instalado por inteiro "
+              "(quem mantém o Delta-11 roda `instalar.py --atualizar <pasta do produto>`)", flush=True)
+        sys.exit(1)
+    especificacao = importlib.util.spec_from_file_location("segredos_do_delta11", arquivo)
+    modulo = importlib.util.module_from_spec(especificacao)
+    especificacao.loader.exec_module(modulo)
+    return modulo
+
+
+SEGREDOS = carregar_segredos()
 # A cópia de ataque do Destruidor (no temporário, `delta11-ataque-<nome>`) é sempre ensaio: nunca envia nem publica.
 COPIA_DE_ATAQUE = os.path.basename(RAIZ).startswith("delta11-ataque-") and RAIZ.startswith(os.path.realpath(tempfile.gettempdir()) + os.sep)
 ENSAIO = COPIA_DE_ATAQUE or os.path.exists(os.path.join(RAIZ, ".delta-11/esteira/ensaio"))
+TEMPO_DO_REMOTO = 120  # segundos: consultar ou trazer o remoto (sem rede, o git pode ficar parado esperando; a issue #15)
+TEMPO_DO_ENVIO = 600  # segundos: enviar ao remoto (um envio grande demora mais que uma consulta)
 TEMPORARIO = os.path.realpath(tempfile.gettempdir())
 
 
@@ -224,14 +253,17 @@ def dizer(texto):
     R.dizer(texto)
 
 
-def rodar(comando, cwd=None, env=None, entrada=None, ver=None):
-    """Roda e guarda no relato o comando e a saída inteira. Devolve (código, saída)."""
+def rodar(comando, cwd=None, env=None, entrada=None, ver=None, tempo=None):
+    """Roda e guarda no relato o comando e a saída inteira. Devolve (código, saída). Com `tempo` (segundos), o que passa dele para e devolve 124."""
     global PASSO
     PASSO = ver or " ".join(comando)
     R.escrever("$ " + PASSO)
     try:
         feito = subprocess.run(comando, cwd=cwd or RAIZ, env=env if env is not None else SEM_GIT, input=entrada,
-                               capture_output=True, text=True, encoding="utf-8", errors="replace")
+                               capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=tempo)
+    except subprocess.TimeoutExpired:
+        R.escrever("parou: passou de %d segundos" % tempo)
+        return 124, "passou de %d segundos" % tempo
     except OSError as erro:
         R.escrever("não rodou: %s" % erro)
         return 127, str(erro)
@@ -451,7 +483,14 @@ def listados(nome, marca, caminho_inteiro=False):
                     if caminho_inteiro:
                         achados.add(achado.group(1).strip().strip("`"))
                         continue
-                    texto = re.sub(r"\([^)]*\)", " ", achado.group(1).replace("`", "").replace("'", "").replace('"', ""))
+                    # 19/12: o nome entre crases ou aspas é um nome só, mesmo com espaço (`src/telas/Tela Inicial.tsx`); o resto se parte por espaço.
+                    texto = achado.group(1)
+                    for citado in re.findall(r"`([^`]+)`|\"([^\"]+)\"|(?<![\w])'([^']+)'(?![\w])", texto):
+                        parte = next(x for x in citado if x).strip().rstrip(".:;,!?")
+                        if parte and not parte.startswith("<"):
+                            achados.add(posixpath.normpath(parte))
+                    texto = re.sub(r"`[^`]+`|\"[^\"]+\"|(?<![\w])'[^']+'(?![\w])", " ", texto)
+                    texto = re.sub(r"\([^)]*\)", " ", texto.replace("`", "").replace("'", "").replace('"', ""))
                     for parte in re.split(r"[\s,;]+", texto):  # a nota entre parênteses e a pontuação do fim não são do nome
                         parte = parte.rstrip(".:;,!?")
                         if parte and not parte.startswith("<"):
@@ -494,13 +533,24 @@ def arquivos_devolvidos(resto, arquivos):
     return citados
 
 
+def versoes_que_entraram():
+    """As versões (`<base>/<árvore>`) que viraram commit neste ramo: o commit da esteira tem a árvore da versão e a base como pai."""
+    entraram = set()
+    for linha in git("log", "--format=%P %T", "-n", "5000")[1].splitlines():
+        partes = linha.split()
+        if len(partes) == 2:
+            entraram.add(partes[0] + "/" + partes[1])
+    return entraram
+
+
 def devolucoes_de_pe(arquivos, versao):
-    """As devoluções do Inspetor sobre estes arquivos que ninguém conferiu nesta versão: (linha de origem, arquivo), da mais nova para a
-    mais antiga (a recusa cita primeiro a de quem devolveu por último)."""
-    abertas = []
+    """As devoluções do Inspetor sobre estes arquivos que ninguém conferiu: (linha de origem, arquivo), da mais nova para a mais antiga (a
+    recusa cita primeiro a de quem devolveu por último). Fecha a devolução a baixa desta versão, ou uma baixa de uma versão anterior que
+    entrou, uma por devolução (19/12: a devolução já conferida, cuja correção entrou, barrava de novo cada entrega seguinte do arquivo)."""
+    abertas, entraram = [], None
     for camada in camadas_abertas():
         pasta = Path(RAIZ, ".delta-11/quadro", camada, "linhas")
-        devolucoes, conferidas = [], set()
+        devolucoes, agora, antes = [], set(), {}
         for ficha in sorted(pasta.glob(REVISOR_DO_CODIGO + "-*.md"), key=lambda f: f.stat().st_mtime, reverse=True):
             if not re.fullmatch(re.escape(REVISOR_DO_CODIGO) + r"-\d+\.md", ficha.name):
                 continue
@@ -509,11 +559,20 @@ def devolucoes_de_pe(arquivos, versao):
                 marca = MARCA_DE_DEVOLUCAO.match(linha.strip())
                 for arquivo in arquivos_devolvidos(marca[1], arquivos) if marca else []:
                     devolucoes.append((ficha.name, arquivo))
-            if re.search(r"^\W*versão aprovada:[ \t]*" + re.escape(versao) + r"[ \t]*$", texto, re.I | re.M):
-                # 12/12: com um texto depois do nome (`... src/a.ts (era o achado 2)`), a devolução nunca fechava; o nome pode ter espaço
-                for linha, resto in re.findall(r"^\W*Corre[cç][aã]o conferida:\s*(\S+)\s+" + re.escape(versao) + r"\s+(.+?)\s*$", texto, re.M | re.I):
-                    conferidas.update((linha.strip("`"), arquivo) for arquivo in arquivos_devolvidos(resto, arquivos))
-        abertas += [d for d in devolucoes if d not in conferidas and d not in abertas]
+            aprovadas = {v.strip("`") for v in re.findall(r"^\W*versão aprovada:[ \t]*(\S+)[ \t]*$", texto, re.I | re.M)}
+            # 12/12: com um texto depois do nome (`... src/a.ts (era o achado 2)`), a devolução nunca fechava; o nome pode ter espaço
+            for linha, dela, resto in re.findall(r"^\W*Corre[cç][aã]o conferida:\s*(\S+)\s+(\S+)\s+(.+?)\s*$", texto, re.M | re.I):
+                dela = dela.strip("`")
+                if dela not in aprovadas:
+                    continue
+                if dela != versao:
+                    entraram = versoes_que_entraram() if entraram is None else entraram
+                    if dela not in entraram:
+                        continue
+                for arquivo in arquivos_devolvidos(resto, arquivos):
+                    chave = (linha.strip("`"), arquivo)
+                    agora.add(chave) if dela == versao else antes.setdefault(chave, set()).add(dela)
+        abertas += [d for d in devolucoes if d not in agora and len(antes.get(d, ())) < devolucoes.count(d) and d not in abertas]
     return abertas
 
 
@@ -556,9 +615,19 @@ def caminho_limpo(caminho):
     # As partes do caminho (sem `.`, `//` nem `/` no fim), não o texto: igual em qualquer sistema, sem depender de os.path.normpath.
     a = "/".join(dado.parts)
     baixo = a.lower()
-    if not dado.parts or dado.parts[0].lower() == ".git" or baixo == ".env" or baixo.startswith(".env.") or baixo.startswith(".delta-11/cofre"):
-        recusar("a esteira não leva %s (o histórico do git, o .env e o cofre ficam fora do git)" % a)
+    if not dado.parts or dado.parts[0].lower() == ".git" or baixo.startswith(".delta-11/cofre"):
+        recusar("a esteira não leva %s (o histórico do git e o cofre ficam fora do git)" % a)
+    if arquivo_de_segredo(dado.parts[-1]):
+        recusar("a esteira não leva %s: o .env e os arquivos de chave (`.env.*`, `*.pem`, `*.key`, `credentials.json`) ficam fora do git, em "
+                "qualquer pasta (o `.env.example`, só com os nomes das variáveis, entra)" % a)
     return a
+
+
+def arquivo_de_segredo(nome):
+    """19/12: pelo nome do arquivo, em qualquer pasta: o `.env` e os `.env.*` (menos o `.env.example`, que só tem os nomes), a chave em
+    arquivo (`*.pem`, `*.key`) e as credenciais de um serviço (`credentials.json`). Antes, só o `.env` da raiz, e o `.env.example` era barrado."""
+    baixo = nome.lower()
+    return ((baixo == ".env" or baixo.startswith(".env.")) and baixo != ".env.example") or baixo.endswith((".pem", ".key")) or baixo == "credentials.json"
 
 
 def expandir(arquivos, fonte):
@@ -657,8 +726,8 @@ def conferir_donos(nomes, arquivos, fonte, parar, dependencias=()):
             lista = listados(n, "entrego junto")
             faltam = [a for a in por_dono.get(n, []) if a not in lista]
             if faltam or not lista & entregues:
-                anotar("entrega conjunta: falta, na linha de %s numa camada aberta, `Entrego junto:` com %s"
-                       % (n, ", ".join(faltam) if faltam else "os arquivos dele nesta entrega"))
+                anotar("entrega conjunta: falta, na linha de %s numa camada aberta, `Entrego junto:` com %s (o nome com espaço vai "
+                       "entre crases: `Entrego junto: `src/Tela Inicial.tsx``)" % (n, ", ".join(faltam) if faltam else "os arquivos dele nesta entrega"))
 
 
 def embrulha_em_documentacao(postas, linhas_novas):
@@ -773,7 +842,8 @@ def diferenca_para_o_aval(arquivo, velho, novo):
 def conferir_testes(nomes, arquivos, fonte, head, parar):
     """4 do contrato: nenhum teste some nem afrouxa sem `Aval: <teste>` na linha do SHIELD (sem enderecos.txt, do Revisor). Some: o
     arquivo de teste é apagado. Afrouxa: a mudança num arquivo de teste tira mais palavras do que põe, acrescenta uma marca de pular,
-    muda ou tira uma linha que confere, comenta uma conferência ou abre um bloco que desliga o que vem embaixo. Mudar o `testar:`,
+    muda ou tira uma linha que confere, comenta uma conferência ou abre um bloco que desliga o que vem embaixo, tira a ferramenta de teste
+    importada ou põe um `test`, `it` ou `expect` feito à mão. Mudar o `testar:`,
     o `montar:`, o `instalar:` ou o `fluxo-principal:`, ou tirar um padrão do `testes:` de esteira-comandos.txt, também pede o
     aval (de esteira-comandos.txt)."""
     if parar and "back" in nomes:
@@ -830,8 +900,11 @@ def conferir_testes(nomes, arquivos, fonte, head, parar):
                 motivo = "marcado para pular"
             elif any(CONFERE.search(l) for l in tiradas):
                 motivo = "muda ou tira uma linha que confere"
-            elif sum(len(ESTRUTURA_DE_TESTE.findall(l)) for l in tiradas) > sum(len(ESTRUTURA_DE_TESTE.findall(l)) for l in postas):
-                motivo = "muda o que faz o teste existir e rodar (a classe base, a marca, o nome)"
+            elif sum(len(ESTRUTURA_DE_TESTE.findall(l)) + len(FERRAMENTA_DE_TESTE.findall(l)) for l in tiradas) > \
+                    sum(len(ESTRUTURA_DE_TESTE.findall(l)) + len(FERRAMENTA_DE_TESTE.findall(l)) for l in postas):
+                motivo = "muda o que faz o teste existir e rodar (a classe base, a marca, o nome, a ferramenta de teste importada)"
+            elif any(TESTE_FEITO_A_MAO.search(l) and not comentada(l) for l in postas):
+                motivo = "põe um `test`, `it` ou `expect` feito à mão no lugar da ferramenta de teste: o teste rodaria vazio"
             elif any(DESLIGA_O_QUE_VEM.search(l) or comentada(l) for l in postas) or embrulha_em_documentacao(postas, linhas_novas):
                 motivo = "comenta uma conferência ou desliga o que vem embaixo"
             else:
@@ -849,27 +922,8 @@ def conferir_testes(nomes, arquivos, fonte, head, parar):
 
 # ---------------------------------------------------------------- a cópia limpa, a montagem e os testes
 def cofre():
-    """Os segredos do cofre: um arquivo por nome (o valor inteiro, também de várias linhas, como uma chave PEM), ou linhas NOME=valor.
-    08/12: um segredo de várias linhas num arquivo com o nome dele era lido linha a linha, como NOME=valor, e se perdia."""
-    valores = {}
-    pasta = os.path.join(RAIZ, ".delta-11/cofre")
-    for nome in sorted(os.listdir(pasta)) if os.path.isdir(pasta) else []:
-        caminho = os.path.join(pasta, nome)
-        if nome.startswith(".") or not os.path.isfile(caminho):
-            continue
-        bruto = open(caminho, encoding="utf-8", errors="replace").read()
-        linhas = [l.strip() for l in bruto.splitlines() if l.strip() and not l.strip().startswith("#")]
-        de_nomes = [l for l in linhas if re.match(r"[A-Za-z_][A-Za-z0-9_]*\s*=", l)]
-        if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", nome) and len(linhas) == 1 and "=" not in linhas[0]:
-            valores[nome] = linhas[0]
-        elif re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", nome) and linhas and not de_nomes:
-            valores[nome] = bruto.strip()  # várias linhas, nenhuma NOME=valor: o valor é o arquivo inteiro
-        else:
-            for l in linhas:
-                if "=" in l:
-                    chave, valor = l.split("=", 1)
-                    valores[chave.strip()] = valor.strip().strip('"').strip("'")
-    return valores
+    """Os segredos do cofre (a leitura é do segredos.py: um arquivo por nome, também de várias linhas, ou linhas NOME=valor)."""
+    return SEGREDOS.cofre(RAIZ)
 
 
 def montar_copia(arvore, destino):
@@ -881,9 +935,8 @@ def montar_copia(arvore, destino):
             subprocess.run(["git", "checkout-index", "-a", "-f", "--prefix=" + destino.rstrip("/") + "/"], cwd=RAIZ, env=env, capture_output=True).returncode != 0:
         recusar("não consegui montar a cópia limpa do último commit")
     os.remove(env["GIT_INDEX_FILE"])
-    for segredo in (".env", ".env.local"):
-        if os.path.isfile(os.path.join(RAIZ, segredo)):
-            shutil.copy2(os.path.join(RAIZ, segredo), os.path.join(destino, segredo))
+    for segredo in SEGREDOS.arquivos_de_ambiente(RAIZ):  # o .env e todo .env.* (19/12: antes, só o .env e o .env.local)
+        shutil.copy2(str(segredo), os.path.join(destino, segredo.name))
     return destino
 
 
@@ -990,9 +1043,10 @@ def chave_dos_testes(arvore, copia):
     programas da esteira e da caixa. Igual, os testes já passaram para ela (12/12: a entrega que volta da revisão do Inspetor rodava tudo de
     novo, 15 a 20 minutos a mais; e uma anotação do time gravada no meio da conferência a fazia recomeçar do zero)."""
     partes = [versao_do_codigo(arvore).encode(), hashlib.sha256(PROGRAMA_DESTA_ESTEIRA).hexdigest().encode()]
-    for nome in (".env", ".env.local"):
-        caminho = os.path.join(copia, nome)
-        partes.append(hashlib.sha256(open(caminho, "rb").read()).hexdigest().encode() if os.path.isfile(caminho) else b"-")
+    ambientes = SEGREDOS.arquivos_de_ambiente(copia)  # o .env e todo .env.* da cópia (19/12: antes, só o .env e o .env.local)
+    for caminho in ambientes:
+        partes.append(caminho.name.encode() + b" " + hashlib.sha256(caminho.read_bytes()).hexdigest().encode())
+    partes.append(b"-" if not ambientes else b"")
     caixa = os.path.join(RAIZ, CAIXA)
     partes.append(hashlib.sha256(open(caixa, "rb").read()).hexdigest().encode() if os.path.isfile(caixa) else b"-")
     return hashlib.sha256(b"\n".join(partes)).hexdigest()[:24] if partes[0] else ""
@@ -1378,24 +1432,7 @@ def comando_publicar_depois(commit):
 # Antes de gravar, a esteira lê o conteúdo de cada arquivo entregue (a lista do .gitignore barra só pelo nome): um segredo, ou um comentário
 # que fala da conversa e não do código, faz a entrega ser recusada, e nada sobe. Por programa, nunca por uma IA achando. A recusa diz o
 # arquivo e a linha, nunca o segredo. O SHIELD libera um arquivo de propósito (um teste com chave falsa) com `Aval: <arquivo> <impressão>`.
-FORMATOS_DE_SEGREDO = [
-    ("chave da Anthropic", r"sk-ant-[A-Za-z0-9_-]{20,}"),
-    ("chave da OpenAI", r"\bsk-(?:proj-|svcacct-)?[A-Za-z0-9_-]{32,}"),
-    ("token do GitHub", r"\b(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{40,})"),
-    ("chave da AWS", r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b"),
-    ("chave do Google", r"\bAIza[0-9A-Za-z_-]{35}\b"),
-    ("chave do Stripe", r"\b[sr]k_live_[0-9A-Za-z]{20,}"),
-    ("token do Slack", r"\bxox[abposr]-[0-9A-Za-z-]{10,}"),
-    ("chave privada", r"-----BEGIN [A-Z ]*PRIVATE KEY-----"),
-    ("chave da Resend", r"\bre_[A-Za-z0-9]{8,}_[A-Za-z0-9_]{12,}"),
-    ("chave da SendGrid", r"\bSG\.[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{16,}"),
-    ("chave do Mercado Pago", r"\b(?:APP_USR|TEST)-\d{8,}-\d{6}-[0-9a-f]{32}-\d{6,}"),
-    # 08/12: uma chave de um serviço fora desta lista, escrita direto no código, passou por tudo e só o Inspetor viu. Um valor escrito
-    # numa variável com nome de segredo (`RESEND_API_KEY = "re_..."`) também barra; ler do ambiente (`process.env.X`) não é valor escrito.
-    ("valor escrito numa variável de segredo", r"\b[A-Za-z0-9_]*(?i:api_?key|secret|token|password|senha|chave)[A-Za-z0-9_]*[\"']?\s*[:=]\s*[\"']"
-                                              r"(?=[^\"']*\d)(?=[^\"']*[A-Z])(?=[^\"']*[a-z])[A-Za-z0-9_\-./+=]{20,}[\"']"),  # com dígito, maiúscula e minúscula: cara de chave
-    ("senha dentro de um endereço", r"\b[a-z][a-z0-9+.-]*://[^/\s:@'\"]+:[^/\s@'\"]{3,}@(?!localhost\b|127\.0\.0\.1\b|0\.0\.0\.0\b|example\.)[^\s/'\"]+"),
-]
+FORMATOS_DE_SEGREDO = SEGREDOS.FORMATOS_DE_SEGREDO  # a lista mora no segredos.py (19/12): um lugar só
 # Só frases que falam da conversa com a IA, nunca do produto (um app de conversa diz "na conversa" no próprio código).
 FRASES_DE_CONVERSA = ("o dono pediu", "a dona pediu", "conforme combinado", "como combinado", "conforme conversado", "como conversamos",
                       "como você pediu", "como voce pediu", "conforme você pediu", "nesta conversa", "as requested", "as discussed",
@@ -1408,34 +1445,13 @@ REPOSITORIO_PUBLICO = ".delta-11/esteira/repositorio-publico.md"
 
 
 def segredos_do_produto():
-    """Os valores do cofre e do .env (8 caracteres ou mais): um deles escrito num arquivo é um segredo de verdade, sem adivinhar."""
-    valores = set(v for v in cofre().values() if len(v) >= 8)
-    for nome in (".env", ".env.local"):
-        caminho = os.path.join(RAIZ, nome)
-        if os.path.isfile(caminho):
-            for linha in open(caminho, encoding="utf-8", errors="replace").read().splitlines():
-                if "=" in linha and not linha.lstrip().startswith("#"):
-                    valor = linha.split("=", 1)[1].strip().strip('"').strip("'")
-                    if len(valor) >= 8:
-                        valores.add(valor)
-    return valores
+    """Os valores do cofre, do .env e de todo .env.* (8 caracteres ou mais): um deles escrito num arquivo é um segredo de verdade."""
+    return SEGREDOS.valores_do_produto(RAIZ)
 
 
 def achar_segredos(texto, valores=()):
     """[(linha, o tipo)] dos segredos no texto: os valores do produto e os formatos conhecidos. Nunca devolve o segredo."""
-    achados = []
-    # Um valor de várias linhas (uma chave PEM) se procura por linha: cada pedaço dele é segredo (as marcas BEGIN e END, não).
-    pedacos = {p.strip() for v in valores for p in str(v).splitlines() if len(p.strip()) >= 16 and not p.strip().startswith("-----")} | {
-        v for v in valores if "\n" not in str(v)}
-    for n, linha in enumerate(texto.splitlines(), 1):
-        if any(v and v in linha for v in pedacos):
-            achados.append((n, "um segredo do cofre ou do .env"))
-            continue
-        for tipo, formato in FORMATOS_DE_SEGREDO:
-            if re.search(formato, linha):
-                achados.append((n, tipo))
-                break
-    return achados
+    return SEGREDOS.achar(texto, valores)
 
 
 def conferir_o_que_sobe(nomes, arquivos, fonte, head, valores):
@@ -1513,7 +1529,10 @@ def trazer_remoto():
     código dos dois lados, choque, ou arquivo do remoto pela metade na pasta: RECUSOU, com aviso ao ARQUITETO."""
     if not remoto():
         return
-    if rodar(["git", "fetch", "-q", "origin"], env=com_credencial())[0] != 0:
+    if ENSAIO:  # a issue #15 (17/12): o ensaio é só daqui; ele não envia nem publica, e também não consulta o remoto (sem rede, ou sem querer tocá-lo)
+        dizer("ensaio: não consulta o remoto (só o que está aqui)")
+        return
+    if rodar(["git", "fetch", "-q", "origin"], env=com_credencial(), tempo=TEMPO_DO_REMOTO)[0] != 0:
         dizer("sem acesso ao remoto agora; sigo sem trazê-lo")
         return
     r = ramo()
@@ -1564,16 +1583,31 @@ def acertar_pasta(commit, arquivos):
 TENTATIVAS_DE_ENVIO = (0, 5, 15)  # segundos antes de cada tentativa: como as equipes profissionais, o envio que falha é tentado de novo
 
 
+def segredos_no_envio():
+    """O que vai ao remoto e ele ainda não tem (no primeiro envio, o histórico inteiro), com um segredo dentro (19/12: até aqui só cada
+    entrega era olhada; o que entrou no histórico por outro caminho subia sem ninguém olhar). Devolve a frase da recusa, ou ""."""
+    try:
+        achados = SEGREDOS.no_envio(RAIZ, ramo(), segredos_do_produto(), SEGREDOS.avais_de_todos_os_quadros(RAIZ), env=SEM_GIT)
+    except (OSError, ValueError, subprocess.SubprocessError) as erro:
+        return "nada foi enviado ao GitHub: não consegui conferir o que iria (%s)" % erro
+    return SEGREDOS.frase_do_envio(achados) if achados else ""
+
+
 def enviar():
-    """Envia ao remoto. Devolve True (enviado), False (falhou em todas as tentativas) ou None (sem remoto, ou ensaio)."""
+    """Envia ao remoto. Devolve True (enviado), False (falhou em todas as tentativas, ou o que iria tem segredo) ou None (sem remoto, ou
+    ensaio)."""
     if not remoto():
         return None
     if ENSAIO:
         dizer("ensaio: não envia ao remoto")
         return None
+    segredo = segredos_no_envio()
+    if segredo:
+        dizer("ALERTA: " + segredo + " (a mudança já entrou aqui)")
+        return False
     for espera in TENTATIVAS_DE_ENVIO:
         time.sleep(espera)
-        if rodar(["git", "push", "-q", "origin", ramo()], env=com_credencial())[0] == 0:
+        if rodar(["git", "push", "-q", "origin", ramo()], env=com_credencial(), tempo=TEMPO_DO_ENVIO)[0] == 0:
             return True
     dizer("ALERTA: o envio ao remoto falhou %d vezes (sem internet ou sem acesso); a mudança já entrou aqui e vai no próximo envio" % len(TENTATIVAS_DE_ENVIO))
     return False
@@ -1657,12 +1691,14 @@ class TravaDoCommit:
             raise Encerrada(SINAL_ADIADO)
 
 
-def commitar(head, arvore, nomes, arquivos, fonte):
-    """5 do contrato: commit com a marca; avança o ramo só se ninguém entrou antes; põe na pasta e acerta o índice. None: outro entrou."""
+def commitar(head, arvore, nomes, arquivos, fonte, copia=None):
+    """5 do contrato: commit com a marca; avança o ramo só se ninguém entrou antes; põe na pasta e acerta o índice. None: outro entrou.
+    `copia`: a entrega veio de uma cópia isolada, e o que entrou volta à pasta principal pela junção de três vias (a issue #16)."""
     resumo = ", ".join(arquivos[:3]) + (" e mais %d" % (len(arquivos) - 3) if len(arquivos) > 3 else "")
     with TravaDoCommit():
         if head_atual() != head:
             return None
+        volta = plano_da_volta(head, arquivos, fonte, copia) if copia else {}
         versao = head + "/" + arvore
         aprovada = versao_aprovada_que_vale(versao)
         conferir_devolucoes(nomes, arquivos, aprovada or versao, versao)
@@ -1677,14 +1713,20 @@ def commitar(head, arvore, nomes, arquivos, fonte):
             return None
         global ENTREGUE
         ENTREGUE = novo
-        if os.path.realpath(fonte) != RAIZ:
-            for a in arquivos:
-                origem, alvo = os.path.join(fonte, a), os.path.join(RAIZ, a)
+        for a, acao in volta.items():
+            origem, alvo = os.path.join(fonte, a), os.path.join(RAIZ, a)
+            if acao == "copiar":
                 if os.path.lexists(alvo) and not os.path.isdir(alvo):
                     os.remove(alvo)
                 if os.path.lexists(origem):
                     os.makedirs(os.path.dirname(alvo) or RAIZ, exist_ok=True)
                     shutil.copy2(origem, alvo, follow_symlinks=False)
+            elif acao != "manter":  # a junção: o que entrou mais o que a pasta tinha sem entregar (o arquivo segue o mesmo, com as permissões dele)
+                with open(alvo, "wb") as arquivo:
+                    arquivo.write(acao)
+        juntados = sorted(a for a, acao in volta.items() if acao != "copiar")
+        if juntados:
+            dizer("a pasta principal guardou o que tinha sem entregar em %s (junção de três vias com o que entrou)" % ", ".join(juntados))
         git("reset", "-q", "--", *arquivos)
     dizer("commit %s (%s)" % (novo[:10], MARCA))
     return novo
@@ -1747,29 +1789,204 @@ def mesclar_candidata(copia, arquivos, head, base):
         na_base, no_head = conteudo_no(base, a), conteudo_no(head, a)
         origem = os.path.join(copia, a)
         dela = open(origem, "rb").read() if os.path.isfile(origem) else None
-        if dela == na_base:
-            resultado = no_head
-        elif dela == no_head or no_head == na_base:
-            resultado = dela
-        elif dela is None or no_head is None or na_base is None:
-            recusar("choque: a candidata mexe em %s, que mudou depois de a cópia nascer; nenhuma cópia foi apagada" % a)
-        else:
-            caminhos = []
-            for rotulo, dados in (("nosso", no_head), ("base", na_base), ("dela", dela)):
-                caminhos.append(os.path.join(destino, ".mescla-" + rotulo))
-                open(caminhos[-1], "wb").write(dados)
-            feito = subprocess.run(["git", "merge-file", "-p", *caminhos], capture_output=True, env=SEM_GIT)
-            if feito.returncode != 0:
-                recusar("choque: a candidata muda a mesma parte de %s que outra entrega mudou depois; nenhuma cópia foi apagada" % a)
-            resultado = feito.stdout
+        resultado = juntar_tres(no_head, na_base, dela)
+        if resultado is CHOQUE:
+            if dela is None or no_head is None or na_base is None:
+                recusar("choque: a candidata mexe em %s, que mudou depois de a cópia nascer; nenhuma cópia foi apagada" % a)
+            recusar("choque: a candidata muda a mesma parte de %s que outra entrega mudou depois; nenhuma cópia foi apagada" % a)
         if resultado is not None:
             alvo = os.path.join(destino, a)
             os.makedirs(os.path.dirname(alvo), exist_ok=True)
             open(alvo, "wb").write(resultado)
             if os.access(origem, os.X_OK):
                 os.chmod(alvo, 0o755)
-    for sobra in [n for n in os.listdir(destino) if n.startswith(".mescla-")]:
-        os.remove(os.path.join(destino, sobra))
+    return destino
+
+
+CHOQUE = object()  # a junção de três vias achou a mesma parte mudada dos dois lados
+
+
+def ler_do_disco(caminho):
+    """O conteúdo como a junção o compara: os bytes do arquivo, o destino do atalho (como o git o guarda) ou None (não existe)."""
+    if os.path.islink(caminho):
+        return os.readlink(caminho).encode("utf-8", "surrogateescape")
+    if os.path.isfile(caminho):
+        with open(caminho, "rb") as arquivo:
+            return arquivo.read()
+    return None
+
+
+def juntar_tres(nosso, base, dela):
+    """A junção de três vias de um arquivo (o `git merge-file`): `nosso` e `dela` mudaram a partir de `base`; None é arquivo ausente.
+    Devolve o conteúdo junto, ou CHOQUE quando os dois lados mudaram a mesma parte (ou um apagou e o outro mudou)."""
+    if dela == base or nosso == dela:
+        return nosso
+    if nosso == base:
+        return dela
+    if nosso is None or base is None or dela is None:
+        return CHOQUE
+    pasta = tempfile.mkdtemp(prefix="mescla-", dir=RODADA)
+    caminhos = []
+    for rotulo, dados in (("nosso", nosso), ("base", base), ("dela", dela)):
+        caminhos.append(os.path.join(pasta, rotulo))
+        with open(caminhos[-1], "wb") as arquivo:
+            arquivo.write(dados)
+    feito = subprocess.run(["git", "merge-file", "-p", *caminhos], capture_output=True, env=SEM_GIT)
+    shutil.rmtree(pasta, ignore_errors=True)
+    return feito.stdout if feito.returncode == 0 else CHOQUE
+
+
+def plano_da_volta(head, arquivos, fonte, copia):
+    """A issue #16 (17/12): o que entrou de uma cópia isolada volta à pasta principal sem apagar o que ela tinha sem entregar (antes, o arquivo
+    inteiro da cópia substituía o da pasta). Por arquivo: "copiar" (a pasta não mudou desde o último commit), "manter" (a pasta já tem o que
+    entrou) ou o conteúdo da junção de três vias. A mesma parte mudada dos dois lados recusa ANTES do commit: nada entra e as duas versões ficam."""
+    plano, choques = {}, []
+    for a in arquivos:
+        origem, alvo = os.path.join(fonte, a), os.path.join(RAIZ, a)
+        if os.path.isdir(alvo) and not os.path.islink(alvo):
+            choques.append(a)
+            continue
+        base, nosso, dela = conteudo_no(head, a), ler_do_disco(alvo), ler_do_disco(origem)
+        if nosso == base:
+            plano[a] = "copiar"
+        elif dela == base or nosso == dela:
+            plano[a] = "manter"
+        elif os.path.islink(alvo) or os.path.islink(origem):
+            choques.append(a)
+        else:
+            resultado = juntar_tres(nosso, base, dela)
+            if resultado is CHOQUE:
+                choques.append(a)
+            else:
+                plano[a] = resultado
+    if choques:
+        recusar("choque: a pasta principal tem mudança sem entregar em %s na mesma parte que esta entrega muda; nada entrou e nada mudou: a pasta "
+                "ficou como estava e a entrega continua na cópia %s (nenhuma cópia foi apagada). O CRONOS decide com o dono do arquivo como juntar "
+                "as duas, e a entrega vem de novo" % (", ".join(choques), os.path.relpath(copia, RAIZ)))
+    return plano
+
+
+PENDENTE_DAS_REABERTURAS = ".delta-11/esteira/pendente"  # a foto do trabalho parado, que a trava tira quando a abertura de uma reabertura nasce
+
+
+def linha_trabalhando(caminho):
+    try:
+        texto = open(caminho, encoding="utf-8", errors="replace").read()
+    except OSError:
+        return False
+    achado = re.search(r"situa[cç][aã]o\W*:\W*([^\n|]+)", texto, re.IGNORECASE)
+    return bool(achado and achado.group(1).strip().strip("*_ ").lower().startswith("trabalhando"))
+
+
+def papeis_trabalhando(quadro):
+    pasta = os.path.join(RAIZ, ".delta-11/quadro", quadro, "linhas")
+    nomes = sorted(os.listdir(pasta)) if os.path.isdir(pasta) else []
+    return {re.sub(r"-\d+\.md$", "", n).lower() for n in nomes if re.fullmatch(r"[\w]+-\d+\.md", n) and linha_trabalhando(os.path.join(pasta, n))}
+
+
+def do_pedido_de_antes(nomes, camada, pedidos):
+    """A pista expressa (19/12): quem entrega é só de um pedido pequeno que já trabalhava quando a reabertura nasceu (a foto guarda quais) e
+    segue trabalhando nele; nenhum desses papéis trabalha na reaberta. O que ele ainda não tinha entregado na hora da foto é do pedido, não
+    da camada parada: a foto não vale para esta entrega. Com o mesmo papel trabalhando nos dois, vale a foto (protege a reabertura)."""
+    do_pedido = set()
+    for quadro, papeis in pedidos.items():
+        if camada_aberta(quadro):
+            do_pedido |= set(papeis) & papeis_trabalhando(quadro)
+    return bool(nomes) and set(nomes) <= do_pedido and not set(nomes) & papeis_trabalhando(camada)
+
+
+def fotos_do_pendente(nomes=None):
+    """As fotos das reaberturas ainda abertas: [(reaberta, o commit da foto, {arquivo: "arquivo" | "ausente"})]. Com `nomes`, só as que
+    valem para quem entrega (sem a de uma reabertura que nasceu com o pedido dele já trabalhando)."""
+    fotos = []
+    for camada in camadas_abertas():
+        if not re.fullmatch(r"camada-[1-7]-r\d+", camada):
+            continue
+        try:
+            with open(os.path.join(RAIZ, PENDENTE_DAS_REABERTURAS, camada, "foto.json"), encoding="utf-8") as arquivo:
+                dado = json.load(arquivo)
+        except (OSError, ValueError):
+            continue
+        if isinstance(dado, dict) and isinstance(dado.get("head"), str) and isinstance(dado.get("arquivos"), dict):
+            pedidos = dado.get("pedidos") if isinstance(dado.get("pedidos"), dict) else {}
+            pedidos = {q: [p for p in v if isinstance(p, str)] for q, v in pedidos.items() if isinstance(q, str) and isinstance(v, list)}
+            if nomes is not None and do_pedido_de_antes(nomes, camada, pedidos):
+                continue
+            fotos.append((camada, dado["head"], dado["arquivos"]))
+    return fotos
+
+
+def arquivos_na_foto(arquivos, nomes=None):
+    return {a for _, _, lista in fotos_do_pendente(nomes) for a in arquivos if a in lista}
+
+
+def tirar_da_foto_o_entregue(arquivos, nomes):
+    """O pedido pequeno de antes da reabertura entregou: os arquivos dele deixam de ser pendentes. Sem isso, a próxima entrega da reaberta
+    nesses arquivos juntaria o pedido pela metade (o da foto) com o pedido inteiro (o do commit), num choque falso."""
+    validas = {camada for camada, _, _ in fotos_do_pendente(nomes)}
+    for camada, _, _ in fotos_do_pendente():
+        if camada in validas:
+            continue
+        caminho = os.path.join(RAIZ, PENDENTE_DAS_REABERTURAS, camada, "foto.json")
+        try:
+            with open(caminho, encoding="utf-8") as arquivo:
+                dado = json.load(arquivo)
+            tirar = [a for a in arquivos if a in dado["arquivos"]]
+            if not tirar:
+                continue
+            for a in tirar:
+                del dado["arquivos"][a]
+            with open(caminho, "w", encoding="utf-8") as arquivo:
+                json.dump(dado, arquivo, ensure_ascii=False, indent=1)
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+
+
+def separar_do_pendente(arquivos, head, nomes=None):
+    """A issue #16 (17/12): uma reabertura nasce com o trabalho sem entregar da camada que ela parou ainda na pasta (a diferença A), às vezes
+    no mesmo arquivo da correção dela (a B). A entrega leva só B: por arquivo da foto, a junção de três vias do último commit com a pasta,
+    tendo por base o trabalho parado (levado para cima do que entrou depois da foto). A fica na pasta, intacta, no sucesso, na recusa e no choque.
+    Devolve a pasta com o que entra (só com os arquivos entregues)."""
+    tocados = {}
+    for camada, cabeca, lista in fotos_do_pendente(nomes):
+        for a in arquivos:
+            if a in lista and a not in tocados:
+                tocados[a] = (camada, cabeca, lista[a])
+    destino = tempfile.mkdtemp(prefix="sem-o-pendente-", dir=RODADA)
+    so_parado, choques = [], []
+    for a in arquivos:
+        origem = os.path.join(RAIZ, a)
+        if a in tocados and not os.path.islink(origem):
+            camada, cabeca, estado = tocados[a]
+            parado = ler_do_disco(os.path.join(RAIZ, PENDENTE_DAS_REABERTURAS, camada, "arquivos", a)) if estado == "arquivo" else None
+            no_head = conteudo_no(head, a)
+            parado_agora = juntar_tres(no_head, conteudo_no(cabeca, a), parado)  # o trabalho parado por cima do que entrou depois da foto
+            resultado = CHOQUE if parado_agora is CHOQUE else juntar_tres(no_head, parado_agora, ler_do_disco(origem))
+            if resultado is CHOQUE:
+                choques.append("%s (a %s parou o trabalho dele: a foto está em %s/%s/arquivos/)" % (a, camada, PENDENTE_DAS_REABERTURAS, camada))
+                continue
+            if resultado == no_head:
+                so_parado.append(a)
+                continue
+            if resultado is not None:
+                alvo = os.path.join(destino, a)
+                os.makedirs(os.path.dirname(alvo), exist_ok=True)
+                with open(alvo, "wb") as arquivo:
+                    arquivo.write(resultado)
+                if os.access(origem, os.X_OK):
+                    os.chmod(alvo, 0o755)
+        elif os.path.lexists(origem):
+            alvo = os.path.join(destino, a)
+            os.makedirs(os.path.dirname(alvo), exist_ok=True)
+            shutil.copy2(origem, alvo, follow_symlinks=False)
+    if choques:
+        recusar("choque: a correção da reabertura muda a mesma parte que o trabalho parado (sem entregar) em %s; nada entrou e nada na pasta mudou. "
+                "As duas versões estão guardadas: a da pasta, com as duas mudanças, e a do trabalho parado, na foto. O CRONOS decide com o dono do "
+                "arquivo como separar a correção, e a entrega vem de novo" % "; ".join(choques))
+    if so_parado:
+        recusar("%s só tem o trabalho parado (sem entregar) da camada que a reabertura parou: ele não entra pela reabertura (ele volta quando ela "
+                "selar e a camada parada retomar). Entregue só os arquivos da correção; nada entrou" % ", ".join(so_parado))
+    dizer("separou da correção o trabalho parado pela reabertura em %s: só a correção vai à revisão; o resto fica na pasta" % ", ".join(sorted(tocados)))
     return destino
 
 
@@ -2177,11 +2394,16 @@ def entregar(nomes, arquivos, fonte, apagar=(), candidata=None, base=None, depen
         recusar("nenhum arquivo entregue: sh esteira <nome> <arquivos>")
     arquivos = [caminho_limpo(a) for a in arquivos]
     parar = parar_do_dono()
+    # a issue #16: na reabertura, só a correção dela entra; o trabalho que ela parou fica na pasta (o padronizador não mexe nesses arquivos, que
+    # têm as duas mudanças: formatar a parte parada a misturaria na correção)
+    na_foto = arquivos_na_foto(arquivos, nomes) if candidata is None and not parar else set()
+    pedido_de_antes = candidata is None and not parar and arquivos_na_foto(arquivos) != na_foto
     problemas = juntar(lambda: conferir_arquivos(arquivos, fonte, head), lambda: conferir_donos(nomes, arquivos, fonte, parar, dependencias),
                        lambda: conferir_pecas(arquivos, fonte, head))
     so_apaga = parar and "back" in nomes and not any(os.path.lexists(os.path.join(fonte, a)) for a in arquivos)
     if not so_apaga:  # 12/12: a candidata também (antes, ela entrava sem passar pelo padronizador); nunca o arquivo que a entrega recusou acima
-        padronizar(fonte, [a for a in arquivos if not any(re.search(r"(?<![\w./-])" + re.escape(a) + r"(?![\w/-]|\.\w)", motivo) for motivo in problemas)])
+        padronizar(fonte, [a for a in arquivos if a not in na_foto
+                           and not any(re.search(r"(?<![\w./-])" + re.escape(a) + r"(?![\w/-]|\.\w)", motivo) for motivo in problemas)])
     if problemas:
         if candidata is None:  # a conferência dos testes e do que sobe também diz o que achou, para o autor corrigir tudo de uma vez
             problemas += [m for m in juntar(lambda: conferir_testes(nomes, arquivos, fonte, head, parar),
@@ -2200,6 +2422,8 @@ def entregar(nomes, arquivos, fonte, apagar=(), candidata=None, base=None, depen
                     recusar("choque: %s mudou no que entrou enquanto esta entrega era conferida; junte as duas mudanças e entregue de novo" % ", ".join(mudou))
         if candidata:
             fonte = mesclar_candidata(candidata, arquivos, head, base)
+        elif na_foto:
+            fonte = separar_do_pendente(arquivos, head, nomes)
         problemas = juntar(lambda: conferir_testes(nomes, arquivos, fonte, head, parar),
                            lambda: conferir_o_que_sobe(nomes, arquivos, fonte, head, segredos_do_produto()))
         if problemas:
@@ -2221,9 +2445,11 @@ def entregar(nomes, arquivos, fonte, apagar=(), candidata=None, base=None, depen
             else:
                 montar_e_testar(copia, comandos)
                 guardar_os_testes_que_passaram(chave, copia)
-        novo = commitar(head, arvore, nomes, arquivos, fonte)
+        novo = commitar(head, arvore, nomes, arquivos, fonte, copia=candidata)
         if novo is None:
             continue
+        if pedido_de_antes:
+            tirar_da_foto_o_entregue(arquivos, nomes)
         if copia and comandos.get("capturas"):
             guardar_as_capturas(copia, arvore)
         if apagar:
@@ -2313,17 +2539,49 @@ def comando_remoto(nomes, endereco):
         recusar("quem liga o remoto é o BACK: sh esteira back --remoto <endereço>")
     if not endereco or endereco.startswith("-"):
         recusar("falta o endereço: sh esteira back --remoto <endereço>")
+    # A issue #12 (16/12): ligar o remoto muda `.git/config` (o remoto e, no envio, o ramo que o segue), que a impressão digital vigia como peça
+    # das travas. A mudança é da própria esteira, pelo caminho oficial: ao fim (mesmo se recusar no meio), só o hash do config entra na foto,
+    # e só se a foto guardava o config de antes (o que outro mudou por fora continua no aviso ao dono).
+    digital = impressao_digital()
+    antes = digital.hash_do_config_do_git(Path(RAIZ)) if digital else ""
+    try:
+        ligar_o_remoto(endereco)
+    finally:
+        if digital:
+            try:
+                digital.regravar_so_o_config_do_git(Path(RAIZ), antes)
+            except (OSError, TimeoutError, ValueError):
+                pass  # sem a foto regravada, o aviso aparece e o dono aprova: o lado seguro
+
+
+def impressao_digital():
+    """A impressão digital (ao lado da trava), pelo caminho; sem ela (Claude Code sem a porta do Codex), não há foto a acertar."""
+    programa = os.path.join(RAIZ, ".claude/hooks/delta-11/impressao_digital.py")
+    if not os.path.isfile(programa):
+        return None
+    especificacao = importlib.util.spec_from_file_location("impressao_digital_da_esteira", programa)
+    modulo = importlib.util.module_from_spec(especificacao)
+    especificacao.loader.exec_module(modulo)
+    return modulo
+
+
+def ligar_o_remoto(endereco):
     git("remote", "set-url" if remoto() else "add", "origin", endereco)
-    if rodar(["git", "ls-remote", "origin"], env=com_credencial())[0] != 0:
+    if ENSAIO:  # a issue #15: no ensaio só o endereço fica gravado; nada consulta, cria nem envia ao remoto
+        dizer("ensaio: não consulta o remoto (o endereço ficou gravado; ele é conferido fora do ensaio)")
+    elif rodar(["git", "ls-remote", "origin"], env=com_credencial(), tempo=TEMPO_DO_REMOTO)[0] != 0:
         achado = re.search(r"github\.com[:/]([^/\s]+)/([^/\s]+?)(?:\.git)?/?$", endereco)
-        if achado and shutil.which("gh") and not ENSAIO:
-            rodar(["gh", "repo", "create", "%s/%s" % achado.groups(), "--private"])
-        if rodar(["git", "ls-remote", "origin"], env=com_credencial())[0] != 0:
+        if achado and shutil.which("gh"):
+            rodar(["gh", "repo", "create", "%s/%s" % achado.groups(), "--private"], tempo=TEMPO_DO_REMOTO)
+        if rodar(["git", "ls-remote", "origin"], env=com_credencial(), tempo=TEMPO_DO_REMOTO)[0] != 0:
             recusar("o remoto não responde: falta o repositório ou o login do gh neste computador (`gh auth login`)")
     trazer_remoto()
+    segredo = "" if ENSAIO else segredos_no_envio()
+    if segredo:
+        recusar(segredo + " (o remoto ficou ligado; o envio espera)")
     if ENSAIO:
         dizer("ensaio: não envia ao remoto")
-    elif rodar(["git", "push", "-q", "-u", "origin", ramo()], env=com_credencial())[0] != 0:
+    elif rodar(["git", "push", "-q", "-u", "origin", ramo()], env=com_credencial(), tempo=TEMPO_DO_ENVIO)[0] != 0:
         recusar("não consegui enviar ao remoto")
     dizer("remoto ligado: %s. Para a automação do repositório, o BACK copia .delta-11/motor/modelos/esteira-automacao.yml "
           "para .github/workflows/esteira.yml (com as ferramentas do produto) e o entrega; ela roda numa máquina do GitHub de cada sistema "

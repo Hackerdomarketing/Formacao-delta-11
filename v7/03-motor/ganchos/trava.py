@@ -19,6 +19,7 @@ import subprocess
 import re
 import tempfile
 import shlex
+import shutil
 import sys
 from pathlib import Path
 
@@ -54,7 +55,38 @@ COPIA_PARA_A_AMOSTRA = re.compile(r"caixa-do-produto\.py\s+(?:(?:olhar|--raiz\s+
 CHAMA_A_TELA = re.compile(COMECO_DE_COMANDO + r"(?:python3?(?:\.\d+)?\s+(?:-\w+\s+)*)?\S*tela-do-app\.py(?=\s|$)")
 CHAMA_AS_PORTAS = re.compile(COMECO_DE_COMANDO + r"(?:python3?(?:\.\d+)?\s+(?:-\w+\s+)*)?\S*portas-do-atlas\.py(?=\s|$)")
 BUSCA = re.compile(r"\b(grep|egrep|rg|ag|ack|find|ls)\b([^|;&]*)")
-CAMINHO_AMPLO = {".", "./", "/", "~", "~/", "..", "../", "*", "./*", "**"}
+CAMINHO_AMPLO = {".", "./", "/", "~", "~/", "..", "../", "*", "./*", "**", ".*", "./.*"}
+# A busca em tudo no PowerShell (19/12): `Get-ChildItem -Recurse | Select-String`, `Select-String -Path *` e `findstr /s` também passam
+# pelo `.env` (no Windows o nome com ponto não fica escondido).
+LE_DO_QUE_SE_LISTOU = re.compile(r"(?i)\|\s*(?:select-string|sls|get-content|gc|cat|type)\b")
+TODOS_OS_ARQUIVOS_NO_WINDOWS = re.compile(r"(?i)\b(?:select-string|sls|get-content|gc)\b[^|;&]*?(?:-path\s+|-literalpath\s+|\s)['\"]?(?:\.[\\/])?\*(?:\.\*)?['\"]?(?=\s|$|[|;&])")
+FINDSTR_EM_TUDO = re.compile(r"(?i)\bfindstr\b(?=[^|;&]*\s/s\b)")
+
+
+def busca_ampla_no_windows(comando: str) -> bool:
+    """A busca do PowerShell que passa por todos os arquivos da raiz (e por isso pelos segredos)."""
+    lista_em_tudo = False
+    for trecho in re.split(r"[|;&]", comando):
+        palavras = trecho.split()
+        if not palavras or palavras[0].lower() not in ("get-childitem", "gci", "dir", "ls"):
+            continue
+        opcoes = [x.lower() for x in palavras[1:] if x.startswith("-")]
+        if not any(o in ("-r", "-recurse") for o in opcoes):
+            continue
+        pastas, valor_de = [], ""
+        for x in palavras[1:]:
+            if valor_de:  # o valor da opção anterior: pasta só se a opção era o -Path
+                if valor_de in ("-path", "-literalpath"):
+                    pastas.append(x.strip("'\""))
+                valor_de = ""
+            elif x.lower() in ("-path", "-literalpath", "-filter", "-include", "-exclude", "-depth", "-attributes"):
+                valor_de = x.lower()
+            elif not x.startswith("-"):
+                pastas.append(x.strip("'\""))
+        if not pastas or any(x.replace("\\", "/").rstrip("/") in {".", "", "~", "*", "./*", ".."} for x in pastas):
+            lista_em_tudo = True
+    return bool((lista_em_tudo and LE_DO_QUE_SE_LISTOU.search(comando))
+                or TODOS_OS_ARQUIVOS_NO_WINDOWS.search(comando) or FINDSTR_EM_TUDO.search(comando))
 
 
 def busca_ampla(comando: str, raiz: Path | None = None) -> bool:
@@ -98,6 +130,97 @@ def sem_aspas(comando: str) -> str:
         dentro_das_aspas = m.group(0)[1:-1]
         return dentro_das_aspas if re.match(r"(\$\{?TMPDIR|/tmp/|/dev/null)", dentro_das_aspas) else " "
     return re.sub(r"'[^']*'|\"(?:[^\"\\]|\\.)*\"", trocar, comando)
+
+
+# Os programas de busca: o texto que se procura (o padrão) não é caminho. `grep -rn "\.env" src/` lê o código, não os segredos (19/12).
+BUSCADORES = {"grep", "egrep", "fgrep", "rg", "ag", "ack", "select-string", "sls", "findstr"}
+OPCOES_COM_VALOR_DA_BUSCA = set("ABCDdmfgjMtT") | {"max-count", "context", "after-context", "before-context", "glob", "type", "include",
+                                                    "exclude", "exclude-dir", "file", "path", "literalpath", "encoding"}
+
+
+def sem_o_padrao_da_busca(comando: str) -> str:
+    """O comando sem o texto que cada programa de busca procura (o primeiro argumento solto, ou o valor de -e, --regexp e -Pattern;
+    no findstr, o /c:texto). O resto fica, para a trava conferir onde a busca lê. Comando que não se lê (aspas abertas) volta inteiro."""
+    try:  # a barra invertida fica como está (no Windows ela separa as pastas: `.\\.env`), guardada num marcador enquanto se lê
+        lexico = shlex.shlex(comando.replace("\\", "\0"), posix=True, punctuation_chars=True)
+        lexico.whitespace_split = True
+        palavras = [palavra.replace("\0", "\\") for palavra in lexico]
+    except ValueError:
+        return comando
+    ficam, i, comeco = [], 0, True
+    while i < len(palavras):
+        palavra = palavras[i]
+        if palavra in ("|", "||", "&&", ";", "&", "(", ")"):
+            ficam.append(palavra)
+            comeco, i = True, i + 1
+            continue
+        programa = re.split(r"[\\/]", palavra)[-1].lower().removesuffix(".exe")
+        de_git = comeco and programa == "git" and i + 1 < len(palavras) and palavras[i + 1] == "grep"
+        if not comeco or (programa not in BUSCADORES and not de_git):
+            ficam.append(palavra)
+            comeco, i = False, i + 1
+            continue
+        ficam.append(palavra)
+        i += 2 if de_git else 1
+        if de_git:
+            ficam.append("grep")
+        padrao_dito, so_soltos = False, False
+        while i < len(palavras) and palavras[i] not in ("|", "||", "&&", ";", "&", "(", ")"):
+            argumento = palavras[i]
+            minusculo_ = argumento.lower()
+            if not so_soltos and argumento == "--":
+                so_soltos, i = True, i + 1
+                continue
+            if not so_soltos and minusculo_ in ("-e", "--regexp", "-pattern", "-simplematch"):
+                padrao_dito, i = True, i + 2  # o valor de -e (ou de -Pattern) é o texto procurado
+                continue
+            if not so_soltos and (re.match(r"--regexp=|-e.+", argumento) or minusculo_.startswith("/c:")):
+                padrao_dito, i = True, i + 1
+                continue
+            if not so_soltos and argumento.startswith("-") and len(argumento) > 1:
+                ficam.append(argumento)
+                curta = len(argumento) == 2 and argumento[1] in OPCOES_COM_VALOR_DA_BUSCA  # `-A 3`, `-f padroes.txt`
+                if curta or (len(argumento) > 2 and minusculo_.lstrip("-") in OPCOES_COM_VALOR_DA_BUSCA):
+                    if i + 1 < len(palavras):
+                        ficam.append(palavras[i + 1])  # o valor da opção (a pasta, o arquivo de padrões) é conferido
+                    i += 1
+                if re.match(r"-[a-zA-Z]*f$", argumento) or minusculo_ == "--file":
+                    padrao_dito = True  # os padrões vêm de um arquivo (conferido acima)
+                i += 1
+                continue
+            if programa == "findstr" and argumento.startswith("/"):
+                ficam.append(argumento)
+                i += 1
+                continue
+            if not padrao_dito:
+                padrao_dito, i = True, i + 1  # o primeiro argumento solto é o texto procurado
+                continue
+            ficam.append(argumento)
+            i += 1
+        comeco = False
+    return " ".join(ficam)
+
+
+SEGREDOS_DO_PRODUTO = (".env", ".env.local", ".env.")  # `.env.` é o `.env.<X>` de lugares.md (19/12)
+
+
+def nome_do_lugar(lugar: dict) -> str:
+    return lugar["lugar"].strip("`") if lugar["fixo"].endswith(".") else lugar["fixo"]
+
+
+def cita_o_lugar(fixo: str, comando: str, exceto: str = "") -> bool:
+    """O comando cita o lugar (`.env`, `.delta-11/registro`) como caminho, fora do texto que uma busca procura: lido de dois jeitos, sem
+    as marcas de aspas e de escape (o `\\.env` do terminal do Mac vira `.env`) e com a barra invertida como separador de pasta (o
+    `.\\.env` e o `.delta-11\\registro` do Windows: 19/12, antes a barra sumia e o caminho do Windows passava). `exceto`: a pasta de dentro
+    que todos leem (`impressao-aprovada`, no registro)."""
+    lido = sem_o_padrao_da_busca(comando)
+    cabeca, _, resto = fixo.rstrip("/").partition("/")
+    caminho = re.escape(cabeca) + ("[\\\\/]+" + re.escape(resto) if resto else "")
+    if fixo.endswith("."):  # `.env.<X>` (19/12): todo `.env.` com nome (`.env.producao`), menos o `.env.example`, que só tem os nomes
+        caminho += r"(?!example(?![\w.-]))[\w-][\w.-]*"
+    fim = r"(?![\w.-])" + (r"(?![\\/]+" + re.escape(exceto) + r"(?![\w.-]))" if exceto else "")
+    return any(re.search(r"(?<![\w.-])" + caminho + fim, texto, re.IGNORECASE)
+               for texto in (sem_marcas_de_aspas(lido), re.sub(r"[\"']", "", lido).replace("\\", "/")))
 
 
 class Recusa(Exception):
@@ -242,6 +365,64 @@ def conferir_ordem_das_camadas(base: Path, rel: str, alvo: Path) -> None:
         barrar(f"Ordem das camadas: a Camada {anterior + 1} só abre com a Camada {anterior} selada (o selo dela ainda não diz SELADO).")
 
 
+PENDENTE_DAS_REABERTURAS = ".delta-11/esteira/pendente"
+
+
+def pedidos_trabalhando(base: Path) -> dict:
+    """A pista expressa (19/12): os pedidos pequenos que já trabalhavam quando a reabertura nasceu, {pasta do pedido: [papéis com a linha
+    trabalhando]}. O que eles ainda não entregaram é deles, não da camada parada: a esteira não o separa como trabalho parado."""
+    pedidos = {}
+    for pasta in sorted((base / ".delta-11" / "quadro").glob("pedido-*")):
+        if pasta.is_dir() and reg.quadro_aberto(base, pasta.name):
+            papeis = sorted({reg.papel_da_linha(l) for l in (pasta / "linhas").glob("*-*.md") if reg.trabalhando_na_linha(l)})
+            if papeis:
+                pedidos[pasta.name] = papeis
+    return pedidos
+
+
+def guardar_o_pendente_da_reabertura(base: Path, rel: str, alvo: Path) -> None:
+    """A issue #16 (17/12): a reabertura nasce com o trabalho sem entregar da camada que ela parou ainda na pasta, às vezes no mesmo arquivo
+    que ela vai corrigir. Logo antes de a abertura dela nascer, a trava guarda a foto desse trabalho (`.delta-11/esteira/pendente/<reaberta>/`,
+    fora do git); a esteira a usa para levar à revisão só a correção da reabertura. Não barra nada: sem a foto, a esteira segue como antes."""
+    achado = re.fullmatch(r"\.delta-11/quadro/(camada-[1-7]-r\d+)/abertura\.md", rel.lower())
+    if not achado or alvo.exists():
+        return
+    sem_git = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    try:
+        head = subprocess.run(["git", "-C", str(base), "rev-parse", "-q", "--verify", "HEAD"], capture_output=True, text=True, timeout=15, env=sem_git)
+        estado = subprocess.run(["git", "-C", str(base), "status", "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames"],
+                                capture_output=True, timeout=30, env=sem_git)
+    except (OSError, subprocess.SubprocessError):
+        return
+    if head.returncode != 0 or estado.returncode != 0:
+        return
+    pasta = base / PENDENTE_DAS_REABERTURAS / achado.group(1)
+    arquivos = {}
+    try:
+        if pasta.is_dir() and not pasta.is_symlink():
+            shutil.rmtree(pasta)  # a foto anterior desta reabertura (de uma escrita da abertura que não chegou a acontecer) dá lugar à de agora
+        for item in estado.stdout.decode("utf-8", "surrogateescape").split("\0"):
+            nome = item[3:]
+            partes = nome.lower().split("/")
+            if len(item) < 4 or partes[0] in (".delta-11", ".claude") or ".claude" in partes or partes[-1] in ("claude.md", "agents.md", ".mcp.json"):
+                continue
+            origem = base / nome
+            if origem.is_symlink() or (origem.exists() and not origem.is_file()):
+                continue
+            if origem.is_file():
+                copia = pasta / "arquivos" / nome
+                copia.parent.mkdir(parents=True, exist_ok=True)
+                copia.write_bytes(origem.read_bytes())
+                arquivos[nome] = "arquivo"
+            else:
+                arquivos[nome] = "ausente"  # apagado no trabalho parado
+        pasta.mkdir(parents=True, exist_ok=True)
+        (pasta / "foto.json").write_text(json.dumps({"head": head.stdout.strip(), "arquivos": arquivos, "pedidos": pedidos_trabalhando(base)},
+                                                    ensure_ascii=False, indent=1), encoding="utf-8")
+    except (OSError, ValueError):
+        return
+
+
 def conferir_escrita(mapa: dict, papel: str, base: Path, alvo: Path, raiz: Path, recem_criados: frozenset = frozenset()) -> None:
     if alvo.exists() and alvo.is_file() and os.stat(alvo).st_nlink > 1:
         barrar(f"o arquivo {alvo} tem mais de um nome (link): escrita barrada.")
@@ -253,6 +434,7 @@ def conferir_escrita(mapa: dict, papel: str, base: Path, alvo: Path, raiz: Path,
     if rel.lower() == ".git":  # Cópias pela esteira (Codex): na cópia de uma candidata o `.git` é um ARQUIVO (o elo dela com o histórico); o lugar `.git/` só pegava a pasta
         barrar(f"o papel {papel} não escreve em `.git/` ({rel}).")
     conferir_ordem_das_camadas(base, rel, alvo)
+    guardar_o_pendente_da_reabertura(base, rel, alvo)
     conferir_luz_selada(base, rel)
     lugar = lugar_de(mapa, rel)
     quem = lugar["escreve"]
@@ -302,6 +484,12 @@ def conferir_leitura(mapa: dict, papel: str, raiz: Path, alvo: Path, pasta: bool
         if not dentro(alvo, raiz / so_le_em / nome):
             barrar(f"o {papel} só lê dentro de {so_le_em}{nome}/.")
         return
+    if any(dentro(alvo, privada) for privada in motor.pastas_privadas()) and "tool-results" in minusculo(alvo).split("/"):
+        # 19/12: a saída longa de um comando o Claude Code guarda ali, e o agente tentava abri-la. Ela fica fechada (a pasta é das
+        # conversas gravadas, com o que outros agentes viram), mas a recusa diz o caminho que serve.
+        barrar("a saída longa de um comando fica guardada nas conversas gravadas do Claude Code, que ninguém lê (guardam o que cada agente viu, "
+               "inclusive segredos): rode o comando de novo com a saída curta, filtrada por `head`, `tail` ou `grep` (pela caixa do produto, "
+               "com o filtro dentro do `sh -c`).")
     if any(dentro(alvo, privada) for privada in motor.pastas_privadas()):
         barrar("as conversas gravadas do Claude Code guardam o que cada agente viu (inclusive segredos e testes): ninguém as lê.")
     for pessoal in (Path(l).expanduser() for l in mapa["lugares_que_o_terminal_nao_le"] if l.startswith("~")):
@@ -350,7 +538,11 @@ def conferir_esteira(mapa: dict, papel: str, comando: str, cwd: Path, raiz: Path
     if mapa["agentes"][papel]["terminal"] != "livre" or papel not in set(mapa["construtores"]) | {"scout"}:  # o ATLAS tem o terminal livre e não constrói
         barrar(f"o {papel} não entrega à esteira: quem entrega é quem constrói.")
     if minusculo(cwd) != minusculo(raiz):
-        barrar("a esteira só roda na raiz da pasta do produto (numa cópia de candidata, a escolhida entra por um agente novo da pasta principal).")
+        if dentro(cwd, raiz / ".claude" / "worktrees"):
+            barrar("a esteira só roda na raiz da pasta do produto (numa cópia de candidata, a escolhida entra por um agente novo da pasta principal).")
+        # 19/12: o agente que tinha entrado numa subpasta (`cd src`) não sabia voltar; a recusa diz o caminho e o comando.
+        barrar(f"a esteira só roda na raiz da pasta do produto, e o terminal está em `{cwd}`: rode antes, sozinho na linha, "
+               f"`cd '{raiz}'`, e depois a esteira, como sempre.")
     nome = comando.split()[2].strip("'\"").lower()
     nomes = nome.split(",")
     if papel not in nomes or not set(nomes) <= set(mapa["construtores"]) | {"scout"} or (len(nomes) > 1 and "scout" in nomes):
@@ -399,7 +591,8 @@ def conferir_caixa(mapa: dict, comando: str, cwd: Path, base: Path) -> None:
     principal; numa cópia de candidata, igual a ela)."""
     if not re.fullmatch(re.escape(mapa["caixa_do_produto"]) + r"(?: " + ARGUMENTO + r")+", comando):
         barrar(f"rode a caixa do produto sozinha na linha, exatamente `{mapa['caixa_do_produto']} <comando>` (sem `&&`, `;`, `|`, `cd`, "
-               "redirecionamento nem `$(...)`; para encadear, o comando é `sh -c '<comandos>'`; caminho com parênteses ou $ vai entre aspas simples): "
+               f"redirecionamento nem `$(...)`; para encadear, passe o `sh -c` à caixa, `{mapa['caixa_do_produto']} olhar sh -c '<comandos>'` (quem tem o "
+               "terminal livre, sem o `olhar`), nunca a caixa dentro de um `sh -c`; caminho com parênteses ou $ vai entre aspas simples): "
                "só assim ela roda fora da caixa de areia, onde o navegador e o banco funcionam.")
     if "$(" in comando or "`" in comando:
         barrar("com `$(...)` ou crase, mesmo entre aspas, o Claude Code deixa a caixa do produto dentro da caixa de areia, onde ela não abre: "
@@ -542,9 +735,9 @@ def conferir_terminal(mapa: dict, papel: str, comando: str, cwd: Path, raiz: Pat
     no_temporario = re.search(r"\bgit\b\s+(?:-C\s+|init\s+(?:-\w+\s+)*)[\"']?(?:/tmp/|/private/tmp/|/private/var/folders/|\$\{?TMPDIR)", cru) \
         or re.match(r"\s*cd\s+[\"']?(?:/tmp/|/private/tmp/|/private/var/folders/|\$\{?TMPDIR)[^;&|]*&&\s*git\b", cru)  # repositório de ensaio no temporário
     if papel == "atlas":  # o ATLAS livre (2026-11-28; tudo, 2026-11-29): só o teste guardado continua fechado também pelo terminal
-        fechados = [l["fixo"] for l in mapa["lugares"] if l["fixo"] in (".env", ".env.local") and not pode_ler(papel, l)]
+        fechados = [l["fixo"] for l in mapa["lugares"] if l["fixo"] in SEGREDOS_DO_PRODUTO and not pode_ler(papel, l)]
         for lugar in fechados + [".delta-11/teste-guardado"]:
-            if re.search(r"(?<![\w.-])" + re.escape(lugar) + r"(?![\w.-])", cru, re.IGNORECASE):
+            if cita_o_lugar(lugar, comando):
                 barrar(f"o {papel} não lê {lugar}, nem pelo terminal.")
     if terminal == "livre":
         if mudanca and not no_temporario:  # um repositório de ensaio no temporário é do agente
@@ -561,9 +754,23 @@ def conferir_terminal(mapa: dict, papel: str, comando: str, cwd: Path, raiz: Pat
         barrar(f"o terminal do {papel} é vigiado: não grava arquivo, não copia, não apaga e não mexe no git.")
     # Os segredos do produto (`.env`, `.env.local`): a caixa de areia deixa o terminal lê-los (os testes precisam), então quem tem o terminal vigiado e não os lê
     # pela tabela (o CRONOS, o Selador...) também não os lê pelo terminal.
-    for segredo in (l for l in mapa["lugares"] if l["fixo"] in (".env", ".env.local") and not pode_ler(papel, l)):
-        if re.search(r"(?<![\w.-])" + re.escape(segredo["fixo"]) + r"(?![\w.-])", cru, re.IGNORECASE):
-            barrar(f"o {papel} não lê {segredo['fixo']} (os segredos do produto), nem pelo terminal.")
+    # O texto que uma busca procura não conta (`grep -rn ".env" src/` lê o código), e o caminho do Windows (`.\\.env`) conta (19/12).
+    segredos = [l for l in mapa["lugares"] if l["fixo"] in SEGREDOS_DO_PRODUTO and not pode_ler(papel, l)]
+    for segredo in segredos:
+        if cita_o_lugar(segredo["fixo"], comando):
+            barrar(f"o {papel} não lê {nome_do_lugar(segredo)} (os segredos do produto), nem pelo terminal.")
+    # O registro (19/12): a trava já o barrava na leitura direta e dizia "nem pelo terminal", mas o terminal deixava. A pasta de dentro
+    # que todos leem (`impressao-aprovada/`) continua aberta.
+    for registro in (l for l in mapa["lugares"] if l["fixo"] == ".delta-11/registro/" and not pode_ler(papel, l)):
+        if cita_o_lugar(registro["fixo"], comando, exceto="impressao-aprovada"):
+            barrar(f"o {papel} não lê {registro['lugar']} (o que cada agente registrou é do ATLAS e do Documentador), nem pelo terminal: "
+                   "o que você precisa saber vem no seu brief ou na linha do quadro.")
+    # A busca em tudo pelo terminal (`grep -rn texto .`) lê também os segredos, que o git ignora mas o grep não: busque numa pasta do código.
+    sem_os_textos = re.sub(r"'[^']*'|\"(?:[^\"\\]|\\.)*\"", " TEXTO ", comando)
+    if segredos and papel not in ("revisor", "destruidor") and (busca_ampla(re.sub(r"\b(find|ls)\b[^|;&]*", " ", sem_os_textos), raiz)
+                                                               or busca_ampla_no_windows(comando)):
+        barrar(f"o {papel} não busca em tudo pelo terminal: a busca passaria pelos segredos do produto (`.env`). Busque com o caminho de uma "
+               "pasta do código (ex.: grep -rn texto src/) ou em `.delta-11/quadro/`.")
     if papel in ("revisor", "destruidor"):
         aspas_neutras = re.sub(r"'[^']*'|\"(?:[^\"\\]|\\.)*\"", " TEXTO ", comando)  # o que se procura não esconde a pasta
         sem_o_que_e_dele = re.sub(r"\b[a-z][a-z0-9+.-]*://\S+", " ", cru, flags=re.IGNORECASE)  # endereço na rede: o site publicado, não a pasta
@@ -624,22 +831,39 @@ def conferir_chamada(mapa: dict, papel: str, dados: dict, pedido: dict, raiz: Pa
 
 
 def conferir_paralelo(raiz: Path) -> None:
-    """Lei "Paralelo": numa camada, no máximo `paralelo_max` agentes chamados trabalhando ao mesmo tempo (o CRONOS não
-    conta). Conta as linhas do quadro de cada camada aberta que dizem `trabalhando`; o limite vem de `.delta-11/motor/valores.json`."""
+    """Lei "Paralelo": no máximo `paralelo_max` agentes chamados trabalhando ao mesmo tempo, somando todos os quadros abertos
+    (camadas e pedidos pequenos; o CRONOS não conta). Conta as linhas de cada quadro aberto que dizem `trabalhando`; o limite vem
+    de `.delta-11/motor/valores.json`. A linha do quadro que aponta a linha de um agente que já terminou, foi substituído ou está
+    calada há mais de `silencio_max` (o vigia a dá como parada no meio) não ocupa vaga: antes, a marca de quem caiu prendia a vaga
+    para sempre."""
     try:
         limite = json.loads((raiz / ".delta-11" / "motor" / "valores.json").read_text(encoding="utf-8"))["valores"]["paralelo_max"][0]
     except (OSError, ValueError, KeyError, IndexError, TypeError):
         return
+    try:
+        silencio = int(reg.mapa()["silencio_max_minutos"]) * 60
+    except (OSError, ValueError, KeyError, TypeError):
+        silencio = 0
+    def parada(pasta: Path, linha_do_quadro: str) -> bool:
+        citada = re.search(r"linhas[\\/]([\w.-]+?\.md)", linha_do_quadro)
+        arquivo = pasta / "linhas" / citada.group(1) if citada else None
+        if not arquivo or not arquivo.is_file():
+            return False
+        return (not reg.trabalhando_na_linha(arquivo) or reg.substituida(arquivo)
+                or bool(silencio and reg.acordado_desde(arquivo.stat().st_mtime) > silencio))
     quadros = raiz / ".delta-11" / "quadro"
-    for pasta in (q for q in quadros.iterdir() if q.is_dir()) if quadros.is_dir() else []:
+    trabalhando: list[str] = []
+    for pasta in sorted(q for q in quadros.iterdir() if q.is_dir()) if quadros.is_dir() else []:
         tabela = pasta / "quadro.md"
         if not tabela.is_file() or not camada_aberta(raiz, pasta.name):
             continue
-        trabalhando = [l for l in tabela.read_text(encoding="utf-8", errors="replace").splitlines()
-                       if l.startswith("|") and re.search(r"\|\s*trabalhando\s*\|?\s*$", l) and "cronos" not in l.lower()]
-        if len(trabalhando) >= limite:
-            barrar(f"Paralelo: {len(trabalhando)} agentes já trabalham na {pasta.name} (o limite, `paralelo_max`, é {limite}); "
-                   "espere um terminar e chame depois.")
+        trabalhando += [pasta.name for l in tabela.read_text(encoding="utf-8", errors="replace").splitlines()
+                        if l.startswith("|") and re.search(r"\|\s*trabalhando\s*\|?\s*$", l) and "cronos" not in l.lower()
+                        and not parada(pasta, l)]
+    if len(trabalhando) >= limite:
+        onde = ", ".join(dict.fromkeys(trabalhando))
+        barrar(f"Paralelo: {len(trabalhando)} agentes já trabalham ({onde}; o limite, `paralelo_max`, é {limite}, somando as camadas e "
+               "os pedidos); espere um terminar e chame depois.")
 
 
 def camada_aberta(raiz: Path, quadro: str) -> bool:
@@ -770,23 +994,27 @@ def barrar_na_medicao(raiz: Path, quadro: str, mensagem: str, tarefa: str = "") 
 
 def conferir_um_cronos(dados: dict, pedido: dict) -> None:
     """Um CRONOS por camada: com um trabalhando agora, o recado vai por mensagem (nesta conversa) ou espera (noutra)."""
-    quadros_no_texto = reg.QUADRO_NA_MENSAGEM.findall(dados.get("prompt") or "")
+    conduzido = reg.quadro_conduzido(dados.get("prompt") or "")
     declarado = dados.get("quadro_declarado") or ""
     if declarado:
         # O tradutor resolve o nome explícito contra uma única pasta real. A mensagem V2
         # chega cifrada ao gancho: não inventar texto nem inferir a camada mais recente.
         if pedido.get("motor") != "codex" or dados.get("quadro_declarado_origem") != "task_name":
             barrar("a declaração do quadro precisa vir do nome de tarefa conferido pelo Codex.")
-        if any(q.lower() != declarado.lower() for q in quadros_no_texto):
-            barrar("o quadro declarado em task_name diverge da pasta na mensagem do CRONOS.")
+        if any(q.lower() != declarado.lower() for q in reg.QUADRO_NA_MENSAGEM.findall(dados.get("prompt") or "")):
+            barrar("o quadro declarado em task_name diverge da pasta na mensagem do CRONOS: cite só a pasta que ele conduz (o estado da camada anterior ele lê em .delta-11/estado/).")
         quadro = declarado
         pasta_declarada = motor.raiz().resolve() / ".delta-11" / "quadro" / quadro
-        if not pasta_declarada.is_dir() and not origem_da_reabertura_nova(motor.raiz().resolve(), quadro):
+        pedido_pequeno = re.fullmatch(r"pedido-[a-z0-9]+(?:-[a-z0-9]+)*", quadro)  # a pista expressa (19/12): nasce com o CRONOS dele, como no Claude Code
+        if not pasta_declarada.is_dir() and not pedido_pequeno and not origem_da_reabertura_nova(motor.raiz().resolve(), quadro):
             barrar(f"a {quadro} ainda não existe e nasce só de uma reabertura decidida: quem decide (o CRONOS no pequeno e no médio, o "
                    f"ARQUITETO no grande) registra na linha dele, no quadro da origem ainda aberto, `Reabertura: <origem> -> {quadro}`, e o "
                    "destino é a próxima revisão livre de uma camada selada. Leve isso a quem decide; não crie a pasta à mão.")
-    elif quadros_no_texto:
-        quadro = quadros_no_texto[0].lower()
+    elif conduzido:
+        quadro = conduzido
+    elif conduzido is None:
+        barrar("a mensagem que liga o CRONOS cita mais de uma pasta do quadro e não diz qual ele conduz: escreva 'Conduza .delta-11/quadro/<X>/' "
+               "só para a que ele conduz (o estado da camada anterior ele lê em .delta-11/estado/).")
     else:
         complemento = " No Codex com mensagem cifrada, declare também task_name='quadro_<pasta_com_sublinhados>__<identificador>'." if pedido.get("motor") == "codex" else ""
         barrar("a mensagem que liga o CRONOS diz a pasta do quadro: 'Conduza .delta-11/quadro/<X>/'." + complemento)
@@ -798,10 +1026,8 @@ def conferir_um_cronos(dados: dict, pedido: dict) -> None:
     raiz = motor.raiz().resolve()
     tarefa = dados.get("task_name", "") if declarado and pedido.get("motor") == "codex" else ""
     barrar_na_medicao(raiz, quadro, dados.get("prompt") or "", tarefa)
-    if quadro.startswith("pedido"):
-        abertas = [p.name for p in (raiz / ".delta-11" / "quadro").glob("camada-*") if p.is_dir() and camada_aberta(raiz, p.name)]
-        if abertas:
-            barrar(f"há uma camada aberta ({', '.join(sorted(abertas))}): o pedido vai ao CRONOS dela, como brief (mensagem); sem CRONOS vivo, ligue um CRONOS novo dela com o pedido.")
+    # A pista expressa (19/12): o pedido pequeno tem pasta e CRONOS próprios e roda mesmo com uma camada aberta, reaberta ou pausada por uma
+    # reabertura. Antes, esta trava o mandava como brief da camada aberta; com uma reabertura que não mexe em código, ele esperava dias.
     if reg.pedidos_recentes(sessao):
         barrar("um CRONOS acabou de ser ligado nesta conversa e ainda não começou: ligue um por vez.")
     if not pedido.get("so_revisao"):  # a chamada que o Codex só revê não roda: nada a anotar
@@ -943,14 +1169,26 @@ def conferir_powershell(mapa: dict, papel: str, comando: str, cwd: Path, raiz: P
         alvo = resolver(caminho)
         return any(dentro(alvo, p) or dentro(p, alvo) for p in protegidos)
 
+    def existe_ou_protegido(caminho: str) -> bool:
+        if not caminho.strip():
+            return False
+        try:
+            return resolver(caminho).exists() or toca_o_protegido(caminho)
+        except (OSError, ValueError, RuntimeError):
+            return True  # na dúvida, o `:` conta
+
     for comando_lido in lido["comandos"]:
         nome = win.cmdlet_de(comando_lido["nome"])
         programa = Path(nome).name.lower().removesuffix(".exe")
         if programa in OUTROS_INTERPRETADORES or nome in win.CMDLETS_QUE_ABREM_O_QUE_QUISER:
             barrar(f"`{comando_lido['nome']}` abre outro interpretador de comandos ou roda texto montado na hora, e por ele se passaria por cima da trava: escreva o comando direto, um programa por vez.")
         caminhos = win.caminhos_do_comando(comando_lido)
+        de_arquivo = nome in win.CMDLETS_QUE_GRAVAM or nome in win.CMDLETS_QUE_LEEM
+        em_parametro = win.caminhos_em_parametro(comando_lido)
         for caminho in caminhos:
-            motivo = win.nome_alternativo(caminho)
+            # O `:` de um fluxo escondido conta no cmdlet que lê ou grava arquivo, no parâmetro de caminho e quando o que vem antes do `:` existe ou é protegido.
+            # No resto (o formato da hora, `+%Y-%m-%d %H:%M`; o texto de um `node -e`; um endereço `https://`) o `:` não é arquivo: as issues #11 e #13.
+            motivo = win.nome_alternativo(caminho, fluxo=de_arquivo or caminho in em_parametro or existe_ou_protegido(win.antes_do_fluxo(caminho)))
             if motivo:
                 barrar(f"o caminho {caminho} é {motivo}. Use o caminho comum, com o nome inteiro.")
         if nome in win.CMDLETS_QUE_GRAVAM:
@@ -1059,7 +1297,7 @@ def decidir(pedido: dict, raiz: Path, recem_criados: frozenset = frozenset()) ->
                      and a_que_se_refere(r, str(dados.get("task_id") or ""))), None)
         if pedido.get("motor") == "codex" and not alvo:
             barrar("o ATLAS só para um CRONOS desta conversa, pelo identificador confirmado da chamada.")
-        if alvo and alvo.get("trabalhando") and reg.roda(alvo.get("pid", 0), alvo.get("motor", ""), alvo.get("sessao", "")) and reg.equipe_tem_sinal(alvo, raiz):
+        if alvo and alvo.get("trabalhando") and reg.conversa_roda(alvo) and reg.equipe_tem_sinal(alvo, raiz):
             barrar("este CRONOS tem agentes trabalhando (há atividade recente da equipe): pará-lo para todos eles. Mande-lhe mensagem para trocar só o "
                    "agente parado; se tudo parar, o próximo vigia o dá como caído.")
         if not pedido.get("confirmar_depois") and not pedido.get("so_revisao"):

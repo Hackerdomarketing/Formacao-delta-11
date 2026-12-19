@@ -139,7 +139,7 @@ def main() -> None:
     # O registro de um CRONOS cuja conversa fechou fica: ele diz quem conduziu cada quadro por último (a trava não deixa
     # acordar um CRONOS de quadro velho). Quem trabalha agora é conferido pela conversa viva.
     quadro = raiz / ".delta-11" / "quadro"
-    desta = [r for r in reg.registros() if r.get("sessao") == sessao and r.get("trabalhando") and reg.roda(r.get("pid", 0), r.get("motor", ""), r.get("sessao", "")) and reg.ativo(r)]
+    desta = [r for r in reg.registros() if r.get("sessao") == sessao and r.get("trabalhando") and reg.conversa_roda(r) and reg.ativo(r)]
     if origem in ("clear", "compact"):
         cabeca = "Situação do produto, contada pelo motor do Delta-11 depois de a conversa ser limpa ou resumida:"
     elif origem == "resume":

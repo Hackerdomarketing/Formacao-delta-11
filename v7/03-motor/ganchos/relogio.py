@@ -88,7 +88,7 @@ try:
                     return f"trabalhando, com sinal. Linha antiga ({', '.join(parados)}): confira a atividade do agente antes de decidir se precisa de substituição"
                 return "trabalhando, com sinal"
             estados = [f"{r.get('quadro')} (agentId {r.get('agente')}): " + estado(r)
-                       for r in reg.registros() if r.get("sessao") == sessao and r.get("agente") and r.get("trabalhando") and reg.roda(r.get("pid", 0), r.get("motor", ""), r.get("sessao", ""))]
+                       for r in reg.registros() if r.get("sessao") == sessao and r.get("agente") and r.get("trabalhando") and reg.conversa_roda(r)]
             if estados:
                 texto += ". CRONOS desta conversa, pelo motor: " + "; ".join(estados) + "."
             abertos = [q for q in reg.quadros_com_trabalho() if reg.quadro_aberto(raiz, q)]

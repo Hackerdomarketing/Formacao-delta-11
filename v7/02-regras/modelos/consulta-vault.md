@@ -18,3 +18,7 @@ Se a consulta filtra ou ordena repetidamente, veja o plano de execução com dad
 - As senhas, geradas ao acaso, só no `.env` (que nunca vai ao GitHub); o `.env.example` traz só os nomes.
 - Com pagamento: só as chaves e os cartões de teste do serviço de pagamento, nunca um cartão real.
 - Só quando o produto vai para uma loja (Apple, Google Play, loja de extensões) e tem login: a conta do revisor, criada por programa no ambiente publicado, com senha longa, sem verificação em duas etapas, sem expirar e com dados de exemplo em todas as funções. Os dados dela vão no formulário da loja, e alguém entra com ela na mesma versão antes de enviar.
+
+## Chaves do banco
+
+O acesso por registro protege o banco quando o app usa a chave publicável (a `anon`). A chave de serviço (no Supabase, a service_role) ignora essas regras: só no servidor, lida do ambiente, nunca num arquivo do git nem no código do navegador. A esteira recusa uma chave de serviço escrita em qualquer arquivo.

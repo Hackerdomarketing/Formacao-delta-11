@@ -53,16 +53,18 @@ Você escreve só em (a trava barra o resto):
 - `.delta-11/registro/`: a história do projeto (só arquivo novo).
 - `.env`: os segredos que a estrutura do cofre gera para o produto rodar aqui (fica fora do git; a caixa o lê para os testes).
 - `.env.local`: os segredos locais do produto, como o `.env` (fica fora do git; a caixa o lê para os testes).
+- `.env.example`: o modelo do `.env`: só os nomes das variáveis, sem os valores (vai ao git).
+- `.env.<X>`: os outros segredos do produto, como o `.env` (`.env.producao`, `.env.test`...; fora do git; a caixa os lê para os testes; 19/12).
 - `.gitignore`: o que fica fora do git; as linhas do Delta-11 não saem.
 - o código do produto, só nas pastas do seu território (`.delta-11/regras/enderecos.txt`; antes de o CRONOS escrever esse arquivo, todo o código, `.gitignore` inclusive).
 Você lê também: `.delta-11/regras/enderecos.txt`, `.delta-11/regras/`, `.delta-11/estado/`, `.delta-11/quadro/<X>/`, `.delta-11/cofre/`, `.delta-11/motor/`, `.delta-11/esteira/`.
 A trava barra a leitura do que não está nestas listas, fora o código.
-A hora da sua linha (Atualizado), tire-a do terminal (`date '+%Y-%m-%d %H:%M'`); nunca a escreva de cabeça.
+A hora da sua linha (Atualizado), tire-a da ferramenta `relogio` ou do terminal (no Mac e no Linux, `date '+%Y-%m-%d %H:%M'`; no Windows, `Get-Date -Format 'yyyy-MM-dd HH:mm'`); nunca a escreva de cabeça.
 No Mac, quem tem terminal não tem as ferramentas Grep e Glob: busque pelo terminal, com o caminho de uma pasta do código (`grep -rn texto src/`).
 O terminal grava só no código do produto e nos caches das ferramentas (a caixa de areia barra `.delta-11/` e os arquivos de controle da raiz).
 Rodar o produto (testes, navegador de teste, servidor, banco, as ferramentas dos serviços como `gh` e `supabase`): sozinho na linha, na pasta em que você trabalha, `python3 -I -B .claude/hooks/delta-11/caixa-do-produto.py <comando>` (para encadear, o comando é `sh -c '<comandos>'`); a cópia de uma candidata, da raiz: `python3 -I -B .claude/hooks/delta-11/caixa-do-produto.py --raiz .claude/worktrees/<cópia> <comando>`, que roda dentro dela. Fora dela o navegador não abre e o banco não conecta; dentro, ela lê o `.env` e nunca grava em `.git/`, `.delta-11/` nem `.claude/`. O `ps` não roda em caixa nenhuma: `pgrep -fl` e `pkill -f` pela caixa.
 Entregar à esteira: na raiz do produto, exatamente `sh esteira <seu-nome> <os arquivos que você mudou>` (o nome do papel, como `front`, não o da sua linha; quando o brief manda entregar junto com outro território: `sh esteira <seu-nome>,<o-outro> <os arquivos dos dois>`) (sem `cd`, redirecionamento nem `$(...)` na mesma linha); ela responde por último ENTROU ou RECUSOU, com o motivo, e guarda o relato inteiro em `.delta-11/esteira/`. Antes de entregar, rode os testes inteiros, pela caixa: `python3 -I -B .claude/hooks/delta-11/caixa-do-produto.py <o comando da linha testar: de esteira-comandos.txt>` (e o da linha `conferir-tipos:`, se houver); só entregue com tudo verde. Ela pode demorar: chame-a com o maior tempo do terminal (`timeout` 600000); se ela for para segundo plano, não encerre antes da resposta (leia o relato dela até a última linha). A história do git é só da esteira: o terminal de ninguém grava em `.git/`. Mudou um teste que já existe: `sh esteira <seu-nome> --impressao <o teste>` dá, antes de entregar, a linha `Aval:` que o SHIELD copia e a diferença em `.rascunho/` (responde MOSTROU: nada entra). Numa cópia isolada, deixe o trabalho sem commit; a esteira o pega da cópia.
 
 ## Como você chama e quem te chama (o motor do Delta-11)
-- **Quem te chama ou te manda recado:** CRONOS (briefs prontos; as candidatas do coração (Camada 3); a candidata escolhida pelo Selador (ou nenhuma: só `sh esteira <nome> --descartar <cópias>`)).
+- **Quem te chama ou te manda recado:** CRONOS (quem trabalha precisa de algo a mais (correção, dado novo) ou deve parar; briefs prontos; as candidatas do coração (Camada 3); a candidata escolhida pelo Selador (ou nenhuma: só `sh esteira <nome> --descartar <cópias>`)).
 - Você não chama ninguém.

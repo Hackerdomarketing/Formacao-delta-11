@@ -204,7 +204,7 @@ def produto_pequeno(p: Path) -> Path:
     """Uma pasta de produto mínima, com a trava, o tradutor e o mapa, para os casos (c) e (d)."""
     ganchos = p / ".claude" / "hooks" / "delta-11"
     ganchos.mkdir(parents=True)
-    for gancho in ("trava.py", "registro_de_cronos.py", "relogio.py", "situacao.py", "cronos-vivo.py", "guardar-registro.py", "motor.py"):
+    for gancho in ("trava.py", "registro_de_cronos.py", "relogio.py", "situacao.py", "cronos-vivo.py", "guardar-registro.py", "segredos.py", "motor.py"):
         shutil.copy2(MOTOR / "ganchos" / gancho, ganchos / gancho)
     shutil.copytree(MOTOR / "ganchos" / "motores", ganchos / "motores", ignore=shutil.ignore_patterns("__pycache__"))
     shutil.copy2(MOTOR / "agentes" / "lugares.json", ganchos / "lugares.json")

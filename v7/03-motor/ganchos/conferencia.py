@@ -133,6 +133,54 @@ def gargalo_e_retrabalho(pasta: Path, relatos: list[Path]) -> list[str]:
                and not re.search(r"RECUSOU: (teste vermelho|falta a revisão do Inspetor)", r.read_text(encoding="utf-8", errors="replace"))]
     saida.append(f"INFORMA: retrabalho da camada: {len(recusas)} recusa(s) da esteira (sem contar o teste vermelho plantado e o pedido de "
                  f"revisão), {devolucoes} devolução(ões) do Inspetor, {bloqueios} bloqueio(s) do Selador.")
+    saida.extend(repetidos_da_camada(pasta, recusas))
+    return saida
+
+
+REPETIDOS_MAX = 5  # as linhas `repetido N vezes` que a conferência mostra (as maiores); o Documentador lê cada uma
+
+
+def molde_do_motivo(motivo: str) -> str:
+    """O motivo sem o que muda de uma vez para outra (caminhos, números, versões, o que vem entre crases ou aspas), para juntar os iguais.
+    Corta em 120 letras: o começo diz o tipo da recusa; o fim costuma trazer o detalhe de cada entrega."""
+    texto = re.sub(r"`[^`]*`|'[^']*'|\"[^\"]*\"", "…", motivo.strip())
+    texto = re.sub(r"\S*[/\\]\S*|\b[\w-]+\.[A-Za-z][A-Za-z0-9]{0,7}\b", "<arquivo>", texto)
+    texto = re.sub(r"\b[0-9a-f]{7,64}\b", "<versão>", texto)
+    texto = re.sub(r"\d+(?:[.,:]\d+)*", "N", texto)
+    texto = re.sub(r"\s+", " ", texto).strip(" .;:")
+    return texto[:120].rstrip() + ("…" if len(texto) > 120 else "")
+
+
+def repetidos_da_camada(pasta: Path, recusas: list[Path]) -> list[str]:
+    """O curador do produto (19/12): os motivos de recusa da esteira, de devolução do Inspetor e de bloqueio do Selador que se repetiram
+    na camada, juntos pelo molde. Só o que apareceu 2 vezes ou mais, no máximo REPETIDOS_MAX linhas, as maiores primeiro. O Documentador
+    separa: lição do produto ou defeito do Delta-11; o ATLAS conta ao dono no fim da camada."""
+    from collections import defaultdict
+    vezes: dict[tuple[str, str], list[str]] = defaultdict(list)
+    for relato in recusas:
+        achado = re.search(r"^RECUSOU: (.*)$", relato.read_text(encoding="utf-8", errors="replace"), re.M)
+        if not achado:
+            continue
+        motivo = achado.group(1)
+        varios = re.match(r"\d+ problemas nesta entrega, todos de uma vez: (.*)$", motivo)
+        partes = re.split(r"\s*\|\s*\(\d+\)\s*|^\(\d+\)\s*", varios.group(1)) if varios else [motivo]
+        for parte in {molde_do_motivo(p) for p in partes if p.strip()}:
+            vezes[("esteira", parte)].append(relato.name)
+    linhas = pasta / "linhas"
+    for linha in sorted(linhas.glob("inspetor-*.md")) if linhas.is_dir() else []:
+        for resto in re.findall(r"(?im)^\W*Devolver para corre[cç][aã]o[\s*_]*:(.*)$", linha.read_text(encoding="utf-8", errors="replace")):
+            vezes[("Inspetor", molde_do_motivo(resto))].append(linha.name)
+    for linha in sorted(linhas.glob("selador-*.md")) if linhas.is_dir() else []:
+        for bloqueio in re.findall(r"^.*\bBLOQUEADO\b.*$", linha.read_text(encoding="utf-8", errors="replace"), re.M):
+            vezes[("Selador", molde_do_motivo(bloqueio.replace("BLOQUEADO", "").strip(" *:—-")))].append(linha.name)
+    repetidos = sorted(((len(onde), quem, molde, onde) for (quem, molde), onde in vezes.items() if len(onde) >= 2 and molde),
+                       key=lambda r: (-r[0], r[1], r[2]))
+    saida = []
+    for numero, quem, molde, onde in repetidos[:REPETIDOS_MAX]:
+        nomes = sorted(set(onde))
+        saida.append(f"INFORMA: repetido {numero} vezes ({quem}): {molde} (em: {', '.join(nomes[:4])}{', …' if len(nomes) > 4 else ''}).")
+    if len(repetidos) > REPETIDOS_MAX:
+        saida.append(f"INFORMA: mais {len(repetidos) - REPETIDOS_MAX} motivo(s) repetido(s), menores, fora desta lista.")
     return saida
 
 
@@ -243,6 +291,12 @@ def conferir_tamanhos_e_sem_depois(raiz: Path, pasta: Path, estado: Path) -> lis
     if regras.is_dir() and limite("regras_produto_max"):
         total = sum(palavras(t.read_text(encoding="utf-8", errors="replace")) for t in regras.glob("*.md"))
         saida.append(f"{'OK' if total <= limite('regras_produto_max') else 'FALTA'}: as regras do produto com {total} palavras (limite `regras_produto_max`: {limite('regras_produto_max')}).")
+    licoes = raiz / ".delta-11" / "licoes.md"
+    if licoes.is_file() and limite("licoes_max"):  # o curador do produto (19/12): o Documentador apaga a lição velha e mantém o caderno curto
+        # INFORMA, não FALTA: o Documentador escreve as lições depois do selo; o caderno grande não é um dos seis casos que bloqueiam o selo
+        total = palavras(licoes.read_text(encoding="utf-8", errors="replace"))
+        saida.append(f"{'OK' if total <= limite('licoes_max') else 'INFORMA'}: as lições do produto com {total} palavras (limite `licoes_max`: "
+                     f"{limite('licoes_max')}{'' if total <= limite('licoes_max') else '; o Documentador apaga as velhas e junta as parecidas'}).")
     grandes = [b.name for b in sorted((pasta / "briefs").glob("*.md"))
                if limite("brief_max") and palavras(b.read_text(encoding="utf-8", errors="replace")) > limite("brief_max")] if (pasta / "briefs").is_dir() else []
     if grandes:
@@ -296,7 +350,33 @@ SUBSTITUTA = {
 # `<select>` (minúscula) é a peça crua do navegador.
 MARCA_CRUA = re.compile(r"<(select|datalist|dialog)\b")
 MARCA_DE_ENTRADA = re.compile(r"<input\b(?:=>|[^>])*>")  # a seta `=>` de uma função dentro da marca não a fecha
-TIPO_CRU = re.compile(r"\btype\s*=\s*\{?\s*[\"'`](checkbox|radio|date|datetime-local|time|month|week|range|color|file)[\"'`]", re.IGNORECASE)
+TIPO_CRU = re.compile(r"\btype[\"']?\s*[:=]\s*\{?\s*[\"'`](checkbox|radio|date|datetime-local|time|month|week|range|color|file)[\"'`]", re.IGNORECASE)
+# A issue #18: a peça crua criada por função (`h('select')`, `createElement('dialog')`, `jsx('input', { type: 'checkbox' })`), não só pela
+# marca escrita. `h` e `jsx` soltos (não `algo.h(`); `createElement` com qualquer dono (`React.`, `document.`, `this.$`).
+FUNCAO_CRUA = re.compile(r"(?:(?<![\w$.])(?:h|_?jsxs?|_?jsxDEV)|(?<![\w$])(?:[\w$]+\.)*\$?createElement)\s*\(\s*[\"'`](select|datalist|dialog|input)[\"'`]")
+# O campo auxiliar escondido de verdade (o de arquivo que a peça `Arquivo` aciona): `hidden` (o atributo, a classe ou `hidden: true`),
+# `sr-only`, `visually-hidden` ou `display: none`. `aria-hidden` só tira do leitor de tela e `overflow-hidden` não esconde o campo: não valem.
+ESCONDIDO = re.compile(r"(?<![\w-])hidden(?![\w-])(?![\"']?\s*[:=]\s*\{?\s*false)|(?<![\w-])(?:sr-only|visually-hidden)(?![\w-])"
+                       r"|display[\"']?\s*[:=]\s*[\"']?none", re.IGNORECASE)
+
+
+# O tipo posto depois, na peça já criada (`campo.type = 'checkbox'`, `campo.setAttribute('type', 'date')`): a forma do DOM sem framework.
+TIPO_POSTO_DEPOIS = re.compile(r"\.type\s*=\s*[\"'`](checkbox|radio|date|datetime-local|time|month|week|range|color|file)[\"'`]"
+                               r"|setAttribute\(\s*[\"']type[\"']\s*,\s*[\"'`](checkbox|radio|date|datetime-local|time|month|week|range|color|file)[\"'`]",
+                               re.IGNORECASE)
+
+
+def _argumentos(texto: str, inicio: int) -> str:
+    """O texto dos argumentos de uma chamada, de `inicio` (logo depois do nome da marca) até o `)` que a fecha."""
+    profundidade, fim = 0, min(len(texto), inicio + 3000)
+    for i in range(inicio, fim):
+        if texto[i] in "([{":
+            profundidade += 1
+        elif texto[i] in ")]}":
+            if profundidade == 0:
+                return texto[inicio:i]
+            profundidade -= 1
+    return texto[inicio:fim]
 JANELA_DO_NAVEGADOR = re.compile(r"(?<![\w.$])(?:window\.)?(alert|confirm|prompt)\s*\(")
 ARQUIVOS_DE_TELA = (".tsx", ".jsx", ".ts", ".js", ".vue", ".svelte", ".html")
 BARRA_DE_ROLAGEM = re.compile(r"scrollbar-color|::-webkit-scrollbar")
@@ -308,25 +388,55 @@ def _em_comentario(texto: str, inicio: int) -> bool:
     return linha.startswith(("//", "/*", "*", "{/*", "<!--")) or bool(re.search(r"(?<![:\w])//", linha))
 
 
+# Pastas que guardam história e não o aplicativo (a issue #17: uma página de evidência arquivada em `uploads/` dava FALTA e induzia a
+# editar um documento original para aprovar a interface).
+PASTAS_DE_HISTORIA = {"node_modules", "tests", "test", "e2e", "__tests__", "dist", "build", "coverage", "uploads", "upload", "evidencias",
+                      "evidencia", "evidence", "evidences", "arquivo-morto", "archive", "archived", "arquivados", "historico", "historicos",
+                      "backup", "backups"}
+
+
 def _arquivo_do_produto(caminho: str) -> bool:
     baixo = caminho.lower()
     partes = baixo.split("/")
-    return (not baixo.startswith(DE_FORA_DO_PRODUTO) and not {"node_modules", "tests", "test", "e2e", "__tests__", "dist", "build"} & set(partes[:-1])
+    return (not baixo.startswith(DE_FORA_DO_PRODUTO) and not PASTAS_DE_HISTORIA & set(partes[:-1])
             and not re.search(r"\.(spec|test|stories)\.[a-z]+$", baixo))
+
+
+def paginas_servidas(raiz: Path, arquivos: list[str]) -> set[str]:
+    """As páginas `.html` que o aplicativo serve: a de entrada e as que ela alcança por link, mais as que o código ou a configuração citam
+    pelo caminho (o `vite.config` de várias páginas, um roteador), e as que essas alcançam. Uma página solta fora disso, mesmo na mesma
+    pasta de uma servida, é cópia histórica (a issue #17)."""
+    paginas = {c for c in arquivos if c.lower().endswith((".html", ".htm"))}
+    if not paginas:
+        return set()
+    codigo = ""
+    for c in arquivos:
+        if c.lower().endswith(CODIGO + (".json", ".vue", ".svelte")) and not c.lower().endswith((".html", ".htm")):
+            try:
+                codigo += (raiz / c).read_text(encoding="utf-8", errors="replace")[:200_000] + "\n"
+            except OSError:
+                continue
+    entradas = entradas_da_tela(raiz) + sorted(c for c in paginas if re.search(r"(?<![\w./-])\.?/?" + re.escape(c) + r"(?![\w-])", codigo))
+    textos, _ = tela_carregada(raiz, entradas)
+    return {c.relative_to(raiz).as_posix() for c in textos if c.suffix.lower() in (".html", ".htm")} & paginas
 
 
 def conferir_as_pecas_do_visual(raiz: Path) -> list[str]:
     """No produto com tela: nenhuma peça crua do navegador no código do produto (cada achado com o arquivo e a linha, e a peça da base
     que a substitui) e a barra de rolagem com o estilo do produto em algum CSS. O campo de arquivo escondido (`hidden` ou `sr-only`),
-    que a peça `Arquivo` aciona, é o único cru permitido. Produto de terminal, ou Luz sem o tipo, não confere nada aqui."""
+    que a peça `Arquivo` aciona, é o único cru permitido. A peça criada por função (`h('select')`, `createElement('dialog')`, o
+    `type` posto depois) conta como a escrita (a issue #18); escondido é `hidden`, `sr-only`, `visually-hidden` ou `display: none`. Produto de terminal, ou Luz sem o tipo, não confere nada aqui."""
     luz = raiz / ".delta-11" / "luz.md"
     if not luz.is_file() or not produto_com_tela(luz.read_text(encoding="utf-8", errors="replace")):
         return []
     arquivos = [c for c in git(raiz, "ls-files", "-z").split("\0") if c and _arquivo_do_produto(c)]
+    servidas = paginas_servidas(raiz, arquivos)
     achados, tem_barra = [], False
     for caminho in arquivos:
         baixo = caminho.lower()
         if not baixo.endswith(ARQUIVOS_DE_TELA + (".css", ".scss", ".sass", ".less")):
+            continue
+        if baixo.endswith((".html", ".htm")) and caminho not in servidas:
             continue
         try:
             texto = (raiz / caminho).read_text(encoding="utf-8", errors="replace")
@@ -337,11 +447,20 @@ def conferir_as_pecas_do_visual(raiz: Path) -> list[str]:
         if not baixo.endswith(ARQUIVOS_DE_TELA):
             continue
         pecas = [(m.start(), m.group(1).lower(), f"<{m.group(1).lower()}") for m in MARCA_CRUA.finditer(texto)]
-        for m in MARCA_DE_ENTRADA.finditer(texto):
-            tipo = TIPO_CRU.search(m.group(0))
-            escondido = re.search(r"\bhidden\b|sr-only", m.group(0))
-            if tipo and not (tipo.group(1).lower() == "file" and escondido):
-                pecas.append((m.start(), tipo.group(1).lower(), f'<input type="{tipo.group(1).lower()}"'))
+        entradas = [(m.start(), m.group(0), "<input") for m in MARCA_DE_ENTRADA.finditer(texto)]
+        for m in FUNCAO_CRUA.finditer(texto):
+            marca = m.group(1).lower()
+            if marca == "input":
+                entradas.append((m.start(), _argumentos(texto, m.end()), "input"))
+            else:
+                pecas.append((m.start(), marca, f"{m.group(0).split('(')[0].strip()}('{marca}')"))
+        if any(m.group(1).lower() == "input" for m in FUNCAO_CRUA.finditer(texto)):  # só no arquivo que cria o campo por função
+            entradas += [(m.start(), m.group(0) + texto[m.end():m.end() + 400], "posto") for m in TIPO_POSTO_DEPOIS.finditer(texto)]
+        for inicio, corpo, forma in entradas:
+            tipo = TIPO_CRU.search(corpo)
+            if tipo and not (tipo.group(1).lower() == "file" and ESCONDIDO.search(corpo)):
+                cru = tipo.group(1).lower()
+                pecas.append((inicio, cru, f'<input type="{cru}"' if forma == "<input" else f"input de type '{cru}' criado por função"))
         if baixo.endswith((".tsx", ".jsx", ".vue", ".svelte", ".html")) or "/src/" in f"/{baixo}":
             pecas += [(m.start(), m.group(1), f"{m.group(1)}(") for m in JANELA_DO_NAVEGADOR.finditer(texto)
                       if not re.search(r"(function|const|let|var)\s+$", texto[max(0, m.start() - 20):m.start()])]
@@ -350,8 +469,7 @@ def conferir_as_pecas_do_visual(raiz: Path) -> list[str]:
                 achados.append(f"{caminho}:{texto.count(chr(10), 0, inicio) + 1} (`{mostrado}`): use {SUBSTITUTA[nome]} de src/components/")
     saida = []
     if achados:
-        saida.append(f"FALTA: peça crua do navegador no produto ({len(achados)}): " + "; ".join(achados[:12])
-                     + ("; e mais " + str(len(achados) - 12) if len(achados) > 12 else "")
+        saida.append(f"FALTA: peça crua do navegador no produto ({len(achados)}, a lista inteira): " + "; ".join(achados)
                      + ". Definidas as bibliotecas, todas as partes do produto usam essas bibliotecas: a peça que a base não tem se monta "
                        "com a biblioteca escolhida, em src/components/, no estilo do produto.")
     else:
@@ -540,16 +658,16 @@ def _nome_da_fonte(nome: str) -> str:
     return re.sub(r"[^a-z0-9]", "", nome.lower())
 
 
-def _achar(pasta: Path, de: Path, endereco: str) -> Path | None:
-    """O arquivo que um endereço local da tela aponta: relativo a quem aponta, ou à raiz (e à `public/`) quando começa por `/`;
-    nos programas, também sem a extensão e como pasta com `index`; `@/` é `src/`."""
+def _achar(pasta: Path, de: Path, endereco: str, raizes: tuple[Path, ...] = ()) -> Path | None:
+    """O arquivo que um endereço local da tela aponta: relativo a quem aponta, ou à raiz (à `public/` e à pasta das páginas de entrada,
+    em `raizes`) quando começa por `/`; nos programas, também sem a extensão e como pasta com `index`; `@/` é `src/`."""
     endereco = unquote(endereco.split("?")[0].split("#")[0]).strip()
     if not endereco:
         return None
     if endereco.startswith("@/"):
         bases = [pasta / "src" / endereco[2:]]
     elif endereco.startswith("/"):
-        bases = [pasta / endereco.lstrip("/"), pasta / "public" / endereco.lstrip("/")]
+        bases = [r / endereco.lstrip("/") for r in dict.fromkeys((pasta, pasta / "public", *raizes))]
     elif endereco.startswith("."):
         bases = [de.parent / endereco]
     else:
@@ -583,6 +701,7 @@ def tela_carregada(pasta: Path, entradas: list[str]) -> tuple[dict[Path, str], s
     textos: dict[Path, str] = {}
     imagens: set[Path] = set()
     fila = [pasta / e for e in entradas if (pasta / e).is_file()]
+    raizes = tuple(dict.fromkeys(e.parent for e in fila))  # a página de entrada numa subpasta (`site/index.html`): `/` é essa pasta
     while fila:
         atual = fila.pop()
         if atual in textos:
@@ -593,7 +712,7 @@ def tela_carregada(pasta: Path, entradas: list[str]) -> tuple[dict[Path, str], s
             continue
         textos[atual] = texto
         for endereco in _apontados(texto, atual.suffix.lower()):
-            alvo = _achar(pasta, atual, endereco)
+            alvo = _achar(pasta, atual, endereco, raizes)
             if alvo is None:
                 continue
             if alvo.suffix.lower() in IMAGEM:
@@ -603,13 +722,26 @@ def tela_carregada(pasta: Path, entradas: list[str]) -> tuple[dict[Path, str], s
     return textos, imagens
 
 
+PASTAS_DAS_PAGINAS = ("public", "src", "app", "pages", "site", "web", "www")
+
+
 def entradas_da_tela(pasta: Path) -> list[str]:
-    """A primeira página: `inicio.html` (a das direções soltas), `index.html` (a das bases e dos produtos com programa de montar) ou, num
-    produto que já existe sem nenhuma das duas, as páginas soltas da raiz dele."""
-    for nome in ("inicio.html", "index.html"):
-        if (pasta / nome).is_file():
-            return [nome]
-    return sorted(f.name for f in pasta.glob("*.html")) if pasta.is_dir() else []
+    """A primeira página, relativa à pasta: `inicio.html` (a das direções soltas), `index.html` (a das bases e dos produtos com programa
+    de montar) ou, num produto que já existe sem nenhuma das duas, as páginas soltas. Procura na raiz e, sem nada nela, um nível abaixo,
+    nas pastas onde as páginas costumam morar (a issue #8: num produto com as páginas em `src/` ou `site/`, a lista vinha vazia, as
+    fontes e a logomarca passavam sem conferência e o produto que já existe era tratado como novo)."""
+    if not pasta.is_dir():
+        return []
+    lugares = [(pasta, "")] + [(pasta / nome, nome + "/") for nome in PASTAS_DAS_PAGINAS if (pasta / nome).is_dir()]
+    for lugar, prefixo in lugares:
+        for nome in ("inicio.html", "index.html"):
+            if (lugar / nome).is_file():
+                return [prefixo + nome]
+    for lugar, prefixo in lugares:
+        soltas = sorted(prefixo + f.name for f in lugar.glob("*.html") if f.is_file())
+        if soltas:
+            return soltas
+    return []
 
 
 def _primeira_da_lista(valor: str) -> str | None:
@@ -808,7 +940,7 @@ def separar_as_direcoes(raiz: Path, pasta: Path, quadro: str, texto_da_luz: str)
     nascem ali não são direções: direção é a escolhida pela Luz, a que tem linha no sorteio ou nota em `rodadas.md`, e, numa Camada 1
     reaberta, a que mudou depois que ela abriu. O resto é história. A escolhida conta sempre, também sem tela, para que falte a prova dela."""
     com_tela = sorted(d for d in pasta.iterdir() if d.is_dir() and d.name != "node_modules" and not d.name.startswith(".")
-                      and ((d / "package.json").is_file() or any(d.glob("*.html")))) if pasta.is_dir() else []
+                      and ((d / "package.json").is_file() or entradas_da_tela(d))) if pasta.is_dir() else []
     escolhida = direcao_escolhida(raiz, texto_da_luz)
     if not a_camada_1_ja_passou(raiz):
         return sorted(set(com_tela) | ({escolhida} if escolhida else set())), []
@@ -842,7 +974,8 @@ def conferir_as_direcoes(raiz: Path, nivel: str, texto_da_luz: str = "", quadro:
     sorteio, notas = ler_o_sorteio(raiz), ler_as_notas(pasta)
     for direcao in direcoes:
         nome = direcao.name
-        if not (direcao / "package.json").is_file() and not any(direcao.glob("*.html")):
+        entradas = entradas_da_tela(direcao)
+        if not (direcao / "package.json").is_file() and not entradas:
             saida.append(dizer_regra_nova(nivel, f"a direção {nome}, a escolhida pela Luz, sem o protótipo: nem `package.json` (a cópia da base) nem "
                                                  "`inicio.html` (as páginas soltas). Fotos sozinhas não provam a tela: o PIXEL a monta de novo nessa pasta."))
             continue
@@ -855,7 +988,8 @@ def conferir_as_direcoes(raiz: Path, nivel: str, texto_da_luz: str = "", quadro:
             if not telas_marcadas(direcao / "src"):
                 saida.append(dizer_regra_nova(nivel, f"a direção {nome} sem nenhuma tela marcada com `data-tela` em `src/` (a marca que o teste das telas procura)."))
             continue
-        paginas = {p.name: p.read_text(encoding="utf-8", errors="replace") for p in direcao.glob("*.html")}
+        casa = (direcao / entradas[0]).parent  # as páginas soltas na raiz da direção ou numa subpasta dela (`src/`, a issue #8)
+        paginas = {p.name: p.read_text(encoding="utf-8", errors="replace") for p in casa.glob("*.html")}
         if "inicio.html" not in paginas:
             saida.append(dizer_regra_nova(nivel, f"a direção {nome} sem `inicio.html` (a primeira tela, a que o dono abre)."))
             continue

@@ -54,10 +54,11 @@ Você escreve só em (a trava barra o resto):
 - `.delta-11/registro/`: a história do projeto (só arquivo novo).
 - `.delta-11/experiencia/tarefas.md`: as tarefas de cada tela, com os cliques máximos, sem dizer como a tela é feita.
 - `.delta-11/experiencia/`: a Experiência do produto: o mapa dos cliques (`fluxo.md`).
+- `.env.example`: o modelo do `.env`: só os nomes das variáveis, sem os valores (vai ao git).
 - o código do produto, só nas pastas do seu território (`.delta-11/regras/enderecos.txt`; antes de o CRONOS escrever esse arquivo, todo o código, `.gitignore` inclusive).
 Você lê também: `.delta-11/luz.md`, `.delta-11/regras/enderecos.txt`, `.delta-11/regras/`, `.delta-11/estado/`, `.delta-11/quadro/<X>/`, `.delta-11/motor/`, `.delta-11/esteira/`, `referencias/`.
 A trava barra a leitura do que não está nestas listas, fora o código.
-A hora da sua linha (Atualizado), tire-a do terminal (`date '+%Y-%m-%d %H:%M'`); nunca a escreva de cabeça.
+A hora da sua linha (Atualizado), tire-a da ferramenta `relogio` ou do terminal (no Mac e no Linux, `date '+%Y-%m-%d %H:%M'`; no Windows, `Get-Date -Format 'yyyy-MM-dd HH:mm'`); nunca a escreva de cabeça.
 No Mac, quem tem terminal não tem as ferramentas Grep e Glob: busque pelo terminal, com o caminho de uma pasta do código (`grep -rn texto src/`).
 O terminal grava só no código do produto e nos caches das ferramentas (a caixa de areia barra `.delta-11/` e os arquivos de controle da raiz).
 Rodar o produto (testes, navegador de teste, servidor, banco, as ferramentas dos serviços como `gh` e `supabase`): sozinho na linha, na pasta em que você trabalha, `python3 -I -B .claude/hooks/delta-11/caixa-do-produto.py <comando>` (para encadear, o comando é `sh -c '<comandos>'`); a cópia de uma candidata, da raiz: `python3 -I -B .claude/hooks/delta-11/caixa-do-produto.py --raiz .claude/worktrees/<cópia> <comando>`, que roda dentro dela. Fora dela o navegador não abre e o banco não conecta; dentro, ela lê o `.env` e nunca grava em `.git/`, `.delta-11/` nem `.claude/`. O `ps` não roda em caixa nenhuma: `pgrep -fl` e `pkill -f` pela caixa.
@@ -68,4 +69,4 @@ Entregar à esteira: na raiz do produto, exatamente `sh esteira <seu-nome> <os a
 ## Como você chama e quem te chama (o motor do Delta-11)
 - **Recado ao ATLAS** (pela resposta). Quando: as direções prontas. Como: termine com a pasta de cada direção, de onde cada uma roubou e o `tests/telas.json` dela.
 - **Recado ao ATLAS** (pela resposta). Quando: as notas. Como: termine com uma linha por direção, no formato da seção `## Notas` de `rodadas.md`.
-- **Quem te chama ou te manda recado:** CRONOS (briefs prontos; as candidatas do coração (Camada 3); a candidata escolhida pelo Selador (ou nenhuma: só `sh esteira <nome> --descartar <cópias>`)); ATLAS (Camada 1, produto com tela, já escritos os itens 1 a 3 da Luz e as funções: as amostras do produto inteiro; as fotos de cada direção tiradas: a avaliação, numa conversa nova (nunca a que fez a direção)).
+- **Quem te chama ou te manda recado:** CRONOS (quem trabalha precisa de algo a mais (correção, dado novo) ou deve parar; briefs prontos; as candidatas do coração (Camada 3); a candidata escolhida pelo Selador (ou nenhuma: só `sh esteira <nome> --descartar <cópias>`)); ATLAS (Camada 1, produto com tela, já escritos os itens 1 a 3 da Luz e as funções: as amostras do produto inteiro; as fotos de cada direção tiradas: a avaliação, numa conversa nova (nunca a que fez a direção)).

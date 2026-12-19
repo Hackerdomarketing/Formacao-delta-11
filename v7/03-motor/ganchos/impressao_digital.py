@@ -205,6 +205,30 @@ def gravar_base(raiz: Path, aprovacoes: dict | None = None) -> Path:
     return caminho_do_registro(raiz)
 
 
+def hash_do_config_do_git(raiz: Path) -> str:
+    """O hash de `.git/config` agora ("" sem ele, ou numa cópia de trabalho, onde `.git` é um arquivo): o mesmo que a foto guarda."""
+    config = raiz / ".git" / "config"
+    return hash_de(config) if (raiz / ".git").is_dir() and config.is_file() else ""
+
+
+def regravar_so_o_config_do_git(raiz: Path, antes: str) -> bool:
+    """A esteira mudou `.git/config` pelo caminho oficial (`sh esteira back --remoto <endereço>`: o remoto e o ramo que o segue; a issue #12, 16/12):
+    só o hash do config entra na foto, nada mais. E só se a foto ainda guardava o config de antes dessa mudança (`antes`, o hash que a esteira leu
+    antes de mexer): se alguém já o tinha mudado por fora, a foto fica como está e o aviso segue para o dono. Devolve se regravou."""
+    if not ativa(raiz):
+        return False
+    with Tranca(caminho_do_registro(raiz)):
+        dado = ler_registro(raiz)
+        if dado is None or not isinstance(dado.get("git"), dict) or not dado["git"] or dado["git"].get("config") != antes:
+            return False
+        agora = hash_do_config_do_git(raiz)
+        if agora == antes:
+            return False
+        dado["git"]["config"] = agora
+        gravar_registro(raiz, dado)
+    return True
+
+
 def criado_nesta_escrita(raiz: Path, rel: str, foto: dict | None) -> bool:
     """O arquivo `rel` nasceu na escrita que acabou de acontecer? Sim quando existe agora, não está na foto (toda escrita liberada entra nela) e o git do
     produto não o conhece (o que já existia antes da foto está no histórico: o instalador e o `guardar-registro.py` gravam `.delta-11/`). Na dúvida
