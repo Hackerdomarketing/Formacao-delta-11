@@ -80,7 +80,11 @@ try:
             import registro_de_cronos as reg
             sessao = pedido["sessao"]
 
+            caidos = {r.get("agente"): reg.como_parou(r) for r in reg.caidos_a_retomar(raiz, sessao)}
+
             def estado(r: dict) -> str:
+                if r.get("agente") in caidos:
+                    return f"{caidos[r.get('agente')]}: para seguir de onde parou, mande mensagem a ele, ou ligue outro no lugar"
                 if not reg.ativo(r):
                     return "trabalhando, SEM SINAL há silencio_max: caiu"
                 parados = reg.travados(r, raiz)
@@ -88,7 +92,8 @@ try:
                     return f"trabalhando, com sinal. Linha antiga ({', '.join(parados)}): confira a atividade do agente antes de decidir se precisa de substituição"
                 return "trabalhando, com sinal"
             estados = [f"{r.get('quadro')} (agentId {r.get('agente')}): " + estado(r)
-                       for r in reg.registros() if r.get("sessao") == sessao and r.get("agente") and r.get("trabalhando") and reg.conversa_roda(r)]
+                       for r in reg.registros() if r.get("sessao") == sessao and r.get("agente") and r.get("trabalhando") and reg.conversa_roda(r)
+                       and (r.get("agente") in caidos or not reg.como_parou(r))]  # o caído que já tem substituto, ou de quadro fechado, sai da lista
             if estados:
                 texto += ". CRONOS desta conversa, pelo motor: " + "; ".join(estados) + "."
             abertos = [q for q in reg.quadros_com_trabalho() if reg.quadro_aberto(raiz, q)]

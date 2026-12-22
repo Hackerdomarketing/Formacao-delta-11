@@ -531,10 +531,55 @@ def anotar_quadros(pedido: dict, quadros: set[str]) -> str:
     return ""
 
 
+def parou_sem_o_gancho(conversa: Path) -> str:
+    """Como parou o agente do Claude Code que caiu no erro da API (o limite de uso, o servidor fora) ou que o dono parou; "" quando não
+    parou assim. A última mensagem da conversa dele é isso, e o gancho de fim não veio. Retomado, a conversa ganha mensagem nova e ele volta a contar. (22/12: três CRONOS caídos
+    no erro 429 apareciam "trabalhando, com sinal" porque o substituto escrevia na mesma pasta, e o relógio somava os quatro.)"""
+    try:
+        with conversa.open("rb") as arquivo:
+            arquivo.seek(max(0, arquivo.seek(0, os.SEEK_END) - 262144))  # o fim basta, e a conversa pode ter muitos megabytes
+            linhas = arquivo.read().decode("utf-8", errors="replace").split("\n")
+    except OSError:
+        return ""
+    for linha in reversed(linhas):
+        try:
+            dado = json.loads(linha)
+        except ValueError:
+            continue  # a linha em branco, a que ainda está sendo escrita e a que o corte do começo partiu
+        if not isinstance(dado, dict) or dado.get("type") not in ("user", "assistant"):
+            continue
+        if dado.get("isApiErrorMessage") is True:
+            return "caiu no erro da API"
+        conteudo = (dado.get("message") or {}).get("content")
+        if isinstance(conteudo, list):
+            conteudo = "".join(str(b.get("text", "")) for b in conteudo if isinstance(b, dict))
+        return "foi parado" if dado["type"] == "user" and str(conteudo).startswith("[Request interrupted by user") else ""
+    return ""
+
+
+def como_parou(registro: dict) -> str:
+    """Como o CRONOS deste registro parou sem o gancho de fim; "" no Codex e quando não parou assim."""
+    if registro.get("motor") == "codex":
+        return ""
+    return parou_sem_o_gancho(Path(registro.get("conversa_do_agente") or ""))
+
+
+def caidos_a_retomar(raiz: Path, sessao: str) -> list[dict]:
+    """Em cada quadro aberto que ficou sem ninguém, o último CRONOS desta conversa, se caiu ou foi parado: é quem o ATLAS retoma por
+    mensagem, pelo `agentId`, quando o limite de uso ou o servidor voltam. O motor conta sozinho, sem gastar modelo."""
+    ultimos = {}
+    for r in sorted(registros(), key=lambda r: r.get("inicio_da_vez") or 0):
+        if r.get("sessao") == sessao and r.get("agente") and r.get("trabalhando") and r.get("quadro") and not velho(r):
+            ultimos[r["quadro"]] = r
+    return [r for quadro, r in ultimos.items() if como_parou(r) and not trabalhando_em(quadro)
+            and (quadro_aberto(raiz, quadro) or not (raiz / ".delta-11" / "quadro" / quadro / "quadro.md").is_file())]
+
+
 def ativo(registro: dict) -> bool:
-    """Um CRONOS parado sem o gancho de fim (caído, interrompido) deixa de contar quando a conversa toda para de mudar
-    por `silencio_max` com o Mac acordado: a dele e a dos agentes que ele chamou (esperando um lote longo, só a dos
-    chamados muda). Uma esteira rodando num quadro dele é sinal: o Construtor espera a entrega, sem escrever."""
+    """Um CRONOS que caiu no erro da API ou que o dono parou não conta (`parou_sem_o_gancho`). Parado sem o gancho de fim por
+    outro motivo, deixa de contar quando a conversa toda para de mudar por `silencio_max` com o Mac acordado: a dele e a dos agentes
+    que ele chamou (esperando um lote longo, só a dos chamados muda). Uma esteira rodando num quadro dele é sinal: o Construtor
+    espera a entrega, sem escrever."""
     if registro.get("motor") == "codex":
         quadros = {registro.get("quadro"), *registro.get("quadros", [])} - {None, ""}
         if any(set(dela) & quadros for _, dela in esteiras_rodando()):
@@ -545,6 +590,8 @@ def ativo(registro: dict) -> bool:
     conversa = Path(registro.get("conversa_do_agente") or "")
     if not conversa.is_file():
         return True
+    if parou_sem_o_gancho(conversa):
+        return False
     quadros = {registro.get("quadro"), *registro.get("quadros", [])} - {None, ""}
     if any(set(dela) & quadros for _, dela in esteiras_rodando()):
         return True
@@ -734,7 +781,7 @@ def arquitetos_trabalhando() -> list[dict]:
             continue
         conversa = Path(dado.get("conversa") or "")
         mudou = conversa.stat().st_mtime if conversa.is_file() else dado.get("inicio", 0)
-        if conversa_roda(dado) and acordado_desde(mudou) < limite:
+        if conversa_roda(dado) and acordado_desde(mudou) < limite and not parou_sem_o_gancho(conversa):
             vivos.append(dado)
         else:
             arquivo.unlink(missing_ok=True)

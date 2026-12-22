@@ -179,6 +179,9 @@ def main() -> None:
     for vivo in desta:
         linhas.append(f"- O CRONOS de {vivo.get('quadro')} trabalha nesta conversa: agentId {vivo.get('agente')} (fale com ele por mensagem).")
     if origem in ("clear", "compact"):  # a mesma conversa: o CRONOS que terminou nela ainda acorda por mensagem
+        for caido in reg.caidos_a_retomar(raiz, sessao):
+            linhas.append(f"- O CRONOS de {caido.get('quadro')} {reg.como_parou(caido)} nesta conversa: agentId {caido.get('agente')} (para seguir de onde "
+                          "parou, mande mensagem a ele, ou ligue outro no lugar).")
         for parado in (r for r in reg.registros() if r.get("sessao") == sessao and r.get("agente") and not r.get("trabalhando") and not reg.velho(r)):
             linhas.append(f"- O CRONOS de {parado.get('quadro')} terminou nesta conversa: agentId {parado.get('agente')} (para seguir, mande mensagem a ele).")
     abertos = 0
