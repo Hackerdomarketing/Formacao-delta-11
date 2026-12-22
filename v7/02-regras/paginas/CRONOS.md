@@ -26,7 +26,8 @@
 - *BLOQUEIO, ou falta algo de outro território:* pare o que depende; anote a dependência.
 - *Dois briefs tocam o mesmo arquivo:* refaça a divisão.
 - *A abertura diz `Substitui: <pasta>`:* faça o que ela diz; a substituída não volta.
-- *Uma camada de baixo reabriu:* pause os briefs da aberta e conduza a reaberta; selada, teste de novo as de cima já seladas, reabra a que falhar (passo 4) e retome a aberta. O pedido pequeno, na pasta dele, não para.
+- *Uma camada de baixo reabriu:* pause os briefs da aberta e conduza a reaberta; selada, reteste as de cima já seladas, reabra a que falhar (passo 4) e retome a aberta. O pedido pequeno, na pasta dele, não para.
+- *Arquivos sem entregar:* `sh esteira cronos --na-mesa`.
 - *O dono pausou:* pare os briefs, marque o quadro pausado e encerre; a volta do dono te acorda.
 - *Aviso de ação sem volta, ou o dono recusou algo (chamada 2):* leve ao ATLAS e replaneje dentro dos limites do dono.
 - *Um aviso pede o aval de um teste:* chame o SHIELD.
@@ -43,7 +44,7 @@
 - **Critério da camada:** escrito na Luz do produto; ninguém o inventa nem o muda no caminho.
 - **Dono:** a pessoa dona do produto. **Momento:** cada ocasião combinada em que ele usa o produto e responde.
 - **Luz do produto:** o documento da Camada 1, do ATLAS com o dono (`luz_max` (4 páginas)). O CRONOS lê a Luz inteira e inclui na ordem o trecho que orienta a entrega.
-- **Regras do produto:** documento da Camada 2, do CRONOS no pequeno e médio e do ARQUITETO no grande (`regras_produto_max` (4 páginas)): a estrutura combinada (quais dados e partes existem e como conversam), a pasta de cada território, o vocabulário, onde o produto roda.
+- **Regras do produto:** documento da Camada 2, do CRONOS no pequeno e médio e do ARQUITETO no grande (limite do tamanho): a estrutura combinada (quais dados e partes existem e como conversam), a pasta de cada território, o vocabulário, onde o produto roda.
 - **Quadro:** o arquivo de trabalho da camada (ou do pedido), do CRONOS: briefs, quem os faz, avisos, briefs devolvidos, agentes substituídos. Cada agente mantém a sua linha em dia: é o sinal dele.
 - **Aviso:** recado a outro papel, no quadro, com o destinatário (`aviso_max` (5 linhas): o quê, onde, o que falta).
 - **Arquivo de estado:** o retrato do produto ao fim de uma camada selada (`estado_max` (500 tokens)).

@@ -371,6 +371,8 @@ CODEX_SO_A_PAGINA = ("- O Codex junta a esta página as instruções pessoais do
 # Cópias pela esteira (Codex): o Codex não cria a cópia isolada de um agente chamado; quem a cria é a esteira, e quem a pede é quem chama candidatas (rotas.md; hoje, o CRONOS).
 CODEX_COPIAS = ("- A cópia de cada candidata: `esteira` com `argumentos` = `[\"{papel}\", \"--nova-copia\", \"<nome>\"]` (nome com letras, números e hífen); ela devolve `CAMINHO: .claude/worktrees/<nome>`. "
                 "Chame a candidata com `spawn_agent` e passe esse caminho: ela trabalha pelo servidor com `pasta` = o caminho.\n")
+# O trabalho parado na mesa (issue #22, 22/12): no Codex, o `sh esteira cronos --na-mesa` da página do CRONOS vai pela ferramenta `esteira`.
+CODEX_PENDENTE = "- O trabalho parado na mesa: `esteira` com `argumentos` = `[\"cronos\", \"--na-mesa\"]` (só mostra; nada entra).\n"
 ATLAS_ALERTA_DO_CODEX = (
     "Se o aviso de abertura do motor (um texto que começa com \"" + INICIO_DO_AVISO_DE_ABERTURA + "\") não chegou, a inicialização ainda não está comprovada: não trabalhe no produto. "
     "Pode chamar apenas `relogio` do servidor delta11 para diagnosticar. Se faltar carimbo, confira a confiança da pasta e os vigias; se funcionar, isso prova o conector e o PreToolUse, não o SessionStart nem todos os vigias. "
@@ -452,7 +454,7 @@ def texto_do_agente_do_codex(agente: dict, lugares: list[dict], rotas: list[dict
         f"description = {toml_curto(agente['quando usar'])}\n"
         f"# família do modelo: {agente['família no Codex']}\n"
         f"model_reasoning_effort = {toml_curto(ESFORCO_POR_FAMILIA[agente['família no Codex']])}\n"
-        f"developer_instructions = {toml_de_texto(corpo + CODEX_ADENDO + CODEX_SO_A_PAGINA + (CODEX_COPIAS.replace('{papel}', agente['nome']) if agente['nome'] in {r['quem'] for r in rotas if r['jeito'] == 'cópia isolada'} else ''))}\n\n"
+        f"developer_instructions = {toml_de_texto(corpo + CODEX_ADENDO + CODEX_SO_A_PAGINA + (CODEX_COPIAS.replace('{papel}', agente['nome']) if agente['nome'] in {r['quem'] for r in rotas if r['jeito'] == 'cópia isolada'} else '') + (CODEX_PENDENTE if agente['nome'] == 'cronos' else ''))}\n\n"
         "[features]\n"
         "shell_tool = false\n")
 

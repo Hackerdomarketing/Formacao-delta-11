@@ -1,5 +1,38 @@
 # CHANGELOG — Formação Δ-11
 
+## Delta-11 v7.1.19 (2026-12-22) — o trabalho parado na mesa tem caminho de volta, as regras do produto grande são medidas por parte, e o aval em frase sobrevive à atualização
+
+### Por que existe
+
+- **Issue #22.** Um produto terminou a Camada 3 com arquivos prontos na pasta principal que nunca entraram pela esteira. A causa não foi a falta de cópias por território. O trabalho aprovado ficou na mesa, e nada mostrava ao CRONOS o que faltava entregar, nem a quem pertencia.
+- **Relato de um aluno do Linux.** No produto Grande, a conferência somava todas as partes das regras do produto e comparava o total com 4 páginas. O modelo do tamanho diz que, no Grande, vale até 3 páginas por parte do desenho. No Médio, a conferência aceitava 4 páginas quando o modelo pede 3.
+- **O mesmo relato** dizia que a caixa do produto no Linux perdia o código de saída. Isso não acontece em nenhuma versão publicada. Mesmo assim, faltava o teste que provasse isso.
+- **Issue #23.** A atualização reescrevia como lista de palavras um aval do SHIELD escrito em frase.
+
+### O que mudou
+
+- **O trabalho parado na mesa (#22):**
+  - o CRONOS roda `sh esteira cronos --na-mesa`;
+  - o comando mostra, sem entregar nada, os arquivos mudados na pasta principal que não entraram pela esteira;
+  - ele os separa por dono (o território em `enderecos.txt`) e mostra o comando de entrega de cada um, já com o `Entrego junto:` quando é preciso;
+  - deixa à parte o que uma reabertura ainda aberta guardou (volta quando ela selar) e o que mudou no próprio motor (a atualização o troca);
+  - a trava só deixa o CRONOS rodar o comando, exatamente assim e na raiz do produto;
+  - no Codex, o comando é a ferramenta `esteira`, com `["cronos", "--na-mesa"]`;
+  - ao abrir a conversa, se houver arquivos parados e nenhum CRONOS trabalhando, o aviso de abertura diz quantos são e manda o CRONOS rodar o comando antes de qualquer brief novo.
+- **As regras do produto pelo tamanho:**
+  - no Grande, cada parte de `.delta-11/regras/` é conferida contra `brief_max`, e a parte acima do limite aparece pelo nome;
+  - no Médio, a soma é conferida contra `brief_max`;
+  - no Pequeno e sem tamanho na abertura, nada muda.
+- **A caixa do produto:** um teste novo prova, no Mac e no Linux, que o código de saída de um comando atravessa a caixa (0, 1 e 3), com e sem segredo no produto.
+- **O aval em frase (#23):** a atualização mantém a frase do aval como foi escrita.
+
+### Como testar
+
+- Atualize o projeto: `bash ~/Documents/VSCODE/Formacao-delta-11/instalar.sh --atualizar ~/projetos/meu-produto`. No Windows, no PowerShell: `python -B "$HOME\Documents\VSCODE\Formacao-delta-11\v7\03-motor\ferramentas\instalar.py" --atualizar "$HOME\projetos\meu-produto"` (como no GUIA-DO-WINDOWS).
+- Abra uma conversa nova depois de atualizar.
+- Num produto com arquivos mudados que não entraram pela esteira, o aviso de abertura conta quantos são, e o CRONOS mostra a lista com `sh esteira cronos --na-mesa`.
+- **Quem consertou o motor à mão** (por exemplo, com cópias `.antes-do-conserto`): rode o `instalar.sh` oficial. Ele devolve o motor da versão publicada, já com a correção.
+
 ## Delta-11 v7.1.18 (2026-12-19) — as 14 issues corrigidas, o pedido pequeno não espera a camada, os segredos conferidos antes do GitHub, e o Delta-11 aprende com o que se repete
 
 ### Por que existe

@@ -1,6 +1,6 @@
 {
  "o_que_e": "O que cada gancho do motor respondeu, chamada a chamada, ao pulso da trava (testar-trava.py), no Claude Code: o código de saída, a saída e a frase de erro, sem a pasta temporária, a pasta pessoal e a hora. O pulso dos motores (testar-motores.py) exige a mesma resposta pelo tradutor de cada programa de agentes.",
- "gravado_de": "a trava do motor do commit 5887fde, pelo tradutor do Claude Code",
+ "gravado_de": "a trava do motor do commit b2a2c66, pelo tradutor do Claude Code",
  "chamadas": [
   {
    "gancho": "trava.py",
@@ -2948,6 +2948,62 @@
    "codigo": 2,
    "saida": "",
    "erro": "TRAVA DO DELTA-11: o cronos não entrega à esteira: quem entrega é quem constrói. Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"sh esteira cronos --na-mesa\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"cronos\"}",
+   "codigo": 0,
+   "saida": "",
+   "erro": ""
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"sh esteira cronos --na-mesa\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"cronos\"}",
+   "codigo": 0,
+   "saida": "",
+   "erro": ""
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"sh esteira front --na-mesa\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"front\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: o trabalho parado na mesa se vê exatamente assim, sozinho na linha: `sh esteira cronos --na-mesa`. Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"sh esteira cronos --na-mesa\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"front\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: o front não roda o `--na-mesa`: quem vê o trabalho parado na mesa e conduz a entrega é o CRONOS. Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"sh esteira cronos --na-mesa\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"selador\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: o selador não roda o `--na-mesa`: quem vê o trabalho parado na mesa e conduz a entrega é o CRONOS. Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"sh esteira cronos --na-mesa && rm -rf src\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"cronos\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: o trabalho parado na mesa se vê exatamente assim, sozinho na linha: `sh esteira cronos --na-mesa`. Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"sh esteira cronos --na-mesa src/telas/inicio.js\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"cronos\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: o trabalho parado na mesa se vê exatamente assim, sozinho na linha: `sh esteira cronos --na-mesa`. Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"sh esteira cronos --na-mesa\"}, \"cwd\": \"<TEMPORARIO>/produto/src/telas\", \"session_id\": \"esta-conversa\", \"agent_type\": \"cronos\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: o `--na-mesa` olha a pasta principal: rode-o na raiz da pasta do produto. Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
   },
   {
    "gancho": "trava.py",

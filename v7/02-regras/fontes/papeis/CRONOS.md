@@ -25,7 +25,8 @@
 - *BLOQUEIO, ou falta algo de outro território:* pare o que depende; anote a dependência.
 - *Dois briefs tocam o mesmo arquivo:* refaça a divisão.
 - *A abertura diz `Substitui: <pasta>`:* faça o que ela diz; a substituída não volta.
-- *Uma camada de baixo reabriu:* pause os briefs da aberta e conduza a reaberta; selada, teste de novo as de cima já seladas, reabra a que falhar (passo 4) e retome a aberta. O pedido pequeno, na pasta dele, não para.
+- *Uma camada de baixo reabriu:* pause os briefs da aberta e conduza a reaberta; selada, reteste as de cima já seladas, reabra a que falhar (passo 4) e retome a aberta. O pedido pequeno, na pasta dele, não para.
+- *Arquivos sem entregar:* `sh esteira cronos --na-mesa`.
 - *O dono pausou:* pare os briefs, marque o quadro pausado e encerre; a volta do dono te acorda.
 - *Aviso de ação sem volta, ou o dono recusou algo (chamada 2):* leve ao ATLAS e replaneje dentro dos limites do dono.
 - *Um aviso pede o aval de um teste:* chame o SHIELD.

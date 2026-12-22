@@ -871,10 +871,19 @@ def converter_os_avais_antigos(destino: Path) -> list[str]:
             if not passam:
                 novas.append(linha)
                 continue
+            # 20/12 (issue #23): um aval escrito em frase, que cita o teste no meio do texto, não é uma lista de testes. A frase fica
+            # intacta, byte a byte, e as linhas convertidas entram antes dela; a que já está no arquivo (de uma atualização anterior) não repete.
+            em_frase = any(not re.search(r"[/\\]|\.[A-Za-z0-9]+$", parte) for parte in testes)
             for nome in passam:
                 impressao = hashlib.sha256((destino / nome).read_bytes()).hexdigest()[:12]
+                if em_frase and f"{nome} {impressao}" in texto:
+                    continue
                 novas.append(f"{achado.group(1)}{nome} {impressao} (convertido na atualização)\n")
                 convertidos.append(nome)
+                mudou = True
+            if em_frase:
+                novas.append(linha)
+                continue
             if ficam:  # os que não passam seguem no formato antigo, numa linha só
                 novas.append(f"{achado.group(1)}{', '.join(ficam)}{fim}")
             mudou = True

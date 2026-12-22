@@ -47,6 +47,18 @@ PRESO = MAC.preso_em_outra_caixa()
 if PRESO:
     AMBIENTE["DELTA11_DENTRO_DA_CAIXA_DO_PRODUTO"] = "1"  # já dentro de uma caixa: a caixa do produto roda direto, presa pela de fora
 CAIXA_DO_MAC = MAC.tem_sandbox_exec() and not PRESO
+# A caixa do Linux (o bubblewrap aberto), como a máquina Linux do GitHub tem: o relato de um aluno do Linux (22/12) disse que ela perdia o código
+# de saída; o pulso prova que não, nos dois sistemas que têm caixa de verdade.
+def caixa_do_linux_abre() -> bool:
+    if not sys.platform.startswith("linux") or PRESO:
+        return False
+    especificacao = importlib.util.spec_from_file_location("sistemas", MOTOR / "sistemas" / "__init__.py")
+    sistemas = importlib.util.module_from_spec(especificacao)
+    especificacao.loader.exec_module(sistemas)
+    return not sistemas.carregar("linux").motivo_sem_caixa()
+
+
+CAIXA_DO_LINUX = caixa_do_linux_abre()
 INSTALADO = "Delta-11 v7 instalado\n\nDelta-11: instalado"
 COMANDOS = "instalar: sh instalar.sh\nmontar: sh montar.sh\ntestar: sh testes/rodar.sh\ntestes: testes/*.test.sh\npublicar: sh publicar.sh\nfluxo-principal: sh fluxo.sh\nsistemas: linux\n"
 ARQUIVOS = {
@@ -1125,6 +1137,24 @@ def caixa_mascara_os_segredos(p: Path) -> tuple[bool, str]:
             and "pronto" in solto.stdout and demorou < 10), feito.stdout + feito.stderr + f" ({demorou:.1f} s)"
 
 
+def caixa_devolve_o_codigo(p: Path) -> tuple[bool, str]:
+    """22/12 (relato de um aluno do Linux): o código de saída do comando passa pela caixa, sem segredo no produto e com segredo (a saída
+    mascarada): o que falha sai com o código dele, e o que passa sai com 0. Sem isso, o `vermelho:` recusaria tudo e o `testar:` aprovaria
+    um teste vermelho."""
+    caixa = ["python3", "-I", "-B", ".claude/hooks/delta-11/caixa-do-produto.py"]
+    vistos = []
+    for com_segredo in (False, True):
+        if com_segredo:
+            escrever(p, ".env", "SEGREDO_DE_TESTE=valor-do-env-para-o-codigo\n")
+        elif (p / ".env").exists():
+            (p / ".env").unlink()
+        for esperado in (0, 1, 3):
+            feito = subprocess.run([*caixa, "sh", "-c", f"exit {esperado}"], cwd=p, capture_output=True, text=True, env=AMBIENTE,
+                                   encoding="utf-8", errors="replace", timeout=60)
+            vistos.append((com_segredo, esperado, feito.returncode, feito.stderr[-200:]))
+    return all(esperado == codigo for _, esperado, codigo, _ in vistos), repr(vistos)
+
+
 def copia_de_ataque(p: Path) -> tuple[bool, str]:
     """A cópia de ataque do Destruidor: o último commit como repositório novo no temporário, sem o que conta como foi feito; a esteira
     entra nela pela caixa no modo de olhar, e o produto fica intacto."""
@@ -1431,6 +1461,8 @@ if CAIXA_DO_MAC:  # só no Mac, fora de outra caixa: a caixa do produto prende d
     CASOS.append(("pela caixa do produto, nada abre app no Mac do dono (lsopen negado)", caixa_nao_abre_app))
     CASOS.append(("19/12: pela caixa, cada valor do cofre e do .env sai como `[segredo]` na tela; o código de saída fica; um programa solto não prende a caixa", caixa_mascara_os_segredos))
     CASOS.append(("app de Mac: publica no ambiente do dono que `ambiente:` declara; sem a linha, a caixa barra (ALERTA); fora dos lugares do dono, RECUSOU ensinando", ambiente_do_dono))
+if CAIXA_DO_MAC or CAIXA_DO_LINUX:  # 22/12: os dois sistemas com caixa de verdade (o Windows roda o produto direto no terminal, que já é o cercado)
+    CASOS.append(("22/12: o código de saída passa pela caixa do produto (0, 1 e 3), com e sem segredo no produto", caixa_devolve_o_codigo))
 
 
 # ---------------------------------------------------------------- Cópias pela esteira (Codex): `sh esteira cronos --nova-copia <nome>`
@@ -2657,6 +2689,93 @@ CASOS.append(("a pista expressa: o pedido que já trabalhava quando a reabertura
 CASOS.append(("a pista expressa: com o mesmo papel no pedido e na reaberta, vale a foto", pedido_de_antes_com_o_mesmo_papel_na_reaberta_vale_a_foto))
 CASOS.append(("a issue #16: a candidata volta à pasta principal juntando, sem apagar o que a pasta tinha sem entregar", candidata_volta_sem_apagar_o_que_a_pasta_tinha))
 CASOS.append(("a issue #16: a candidata e a pasta mudam a mesma parte: choque antes do commit, e a pasta e a cópia ficam como estavam", candidata_na_mesma_parte_da_pasta_recusa_e_nada_muda))
+
+
+def relatos(p: Path) -> list[str]:
+    pasta = p / ".delta-11/esteira"
+    return sorted(a.name for a in pasta.rglob("*") if a.is_file()) if pasta.is_dir() else []
+
+
+def mesa_por_territorio(p: Path) -> tuple[bool, str]:
+    """`sh esteira cronos --na-mesa` (issue #22): o trabalho parado na mesa, por território; o sem território à parte; o do motor não se entrega;
+    a entrega pela raiz vem pronta (o nome com espaço entre aspas no comando e entre crases no `Entrego junto:`). Só mostra: nada muda."""
+    antes, guardados = git(p, "rev-parse", "HEAD"), relatos(p)
+    escrever(p, "src/telas/Tela Inicial.js", "tela\n")
+    escrever(p, "src/telas/outra.js", "outra\n")
+    escrever(p, "banco/x.sql", "select 4;\n")
+    escrever(p, "ensaio/teste-rapido.js", "ensaio\n")
+    escrever(p, ".delta-11/quadro/camada-3/linhas/front-1.md", "Situação: trabalhando\n")
+    r = esteira(p, "cronos", "--na-mesa")
+    s = r[1]
+    certo = (r[0] == 0 and ultima(s) == "MOSTROU: nada entrou; 3 arquivo(s) esperando a entrega"
+             and "- front: src/telas/Tela Inicial.js, src/telas/outra.js" in s and "- vault: banco/x.sql" in s
+             and "Sem território" in s and "ensaio/teste-rapido.js" in s and "Mudado no motor" in s
+             and "Entrego junto: `src/telas/Tela Inicial.js` src/telas/outra.js" in s and "Entrego junto: banco/x.sql" in s
+             and '- sh esteira front,vault "src/telas/Tela Inicial.js" src/telas/outra.js banco/x.sql' in s
+             and git(p, "rev-parse", "HEAD") == antes and relatos(p) == guardados and (p / "banco/x.sql").is_file())
+    return certo, s
+
+
+def mesa_limpa(p: Path) -> tuple[bool, str]:
+    """Sem nada parado: o `--na-mesa` diz que não há o que entregar, e o aviso de abertura (`--contar-na-mesa`) fica calado."""
+    r = esteira(p, "cronos", "--na-mesa")
+    contado = esteira(p, "--contar-na-mesa")
+    return (r[0] == 0 and "Nada parado na mesa" in r[1] and ultima(r[1]) == "MOSTROU: nada entrou; nada a entregar agora"
+            and contado == (0, "")), r[1] + contado[1]
+
+
+def mesa_com_reabertura(p: Path) -> tuple[bool, str]:
+    """O trabalho da foto de uma reabertura aberta fica à parte (não entra agora) e fora do comando; com um território só, sem `Entrego junto:`;
+    o aviso de abertura conta só o que se entrega agora, e o arquivo apagado aparece como apagado."""
+    com_trabalho_parado(p, {"src/telas/inicio.js": "parado\n"})
+    escrever(p, "banco/x.sql", "select 5;\n")
+    apagado = next(a for a in git(p, "ls-files").splitlines() if a.startswith("testes/"))
+    (p / apagado).unlink()
+    r = esteira(p, "cronos", "--na-mesa")
+    s = r[1]
+    contado = esteira(p, "--contar-na-mesa")
+    certo = (r[0] == 0 and "Parado pela reabertura camada-1-r1" in s and "src/telas/inicio.js" in s.split("Parado pela reabertura")[1]
+             and "- sh esteira shield,vault %s banco/x.sql" % apagado in s and "%s (apagado)" % apagado in s
+             and "Entrego junto" in s and "src/telas/inicio.js" not in s.split("- sh esteira")[1]
+             and contado[0] == 0 and "Há 2 arquivo(s) do produto" in contado[1] and "sh esteira cronos --na-mesa" in contado[1])
+    return certo, s + contado[1]
+
+
+def aviso_de_abertura_conta_a_mesa(p: Path) -> tuple[bool, str]:
+    """O aviso de abertura (situacao.py), sem nenhum CRONOS trabalhando: com a mesa limpa, calado; com um arquivo do produto parado, conta-o e
+    manda o CRONOS rodar o `--na-mesa` antes de qualquer brief novo."""
+    ganchos = p / ".claude/hooks/delta-11"
+    for arquivo in ("situacao.py", "registro_de_cronos.py", "motor.py", "carimbo.py", "impressao_digital.py"):
+        shutil.copy2(MOTOR / "ganchos" / arquivo, ganchos / arquivo)
+    shutil.copytree(MOTOR / "ganchos" / "motores", ganchos / "motores", ignore=shutil.ignore_patterns("__pycache__"))
+
+    def abertura() -> str:
+        return subprocess.run([sys.executable, "-I", "-B", str(ganchos / "situacao.py"), "claude-code"], input=json.dumps({"source": "startup", "session_id": "nova"}), capture_output=True,
+                              text=True, env={**AMBIENTE, "CLAUDE_PROJECT_DIR": str(p)}, encoding="utf-8", errors="replace").stdout
+    limpa = abertura()
+    escrever(p, "banco/x.sql", "select 6;\n")
+    parada = abertura()
+    # Uma esteira antiga que escreve fora do UTF-8 (no Windows, a página de código dele: a v7.1.19 reprovou ali na rodada 1, 22/12): o aviso não cai.
+    esteira = ganchos / "esteira.py"
+    antes = esteira.read_bytes() if esteira.is_file() else None
+    esteira.write_text("import sys\nsys.stdout.buffer.write(b'- programa de uma vers\\xe3o anterior\\n')\n", encoding="utf-8")
+    try:
+        torta = abertura()
+    finally:
+        if antes is None:
+            esteira.unlink()
+        else:
+            esteira.write_bytes(antes)
+    certo = ("sem entrar pela esteira" not in limpa
+             and "- Há 1 arquivo(s) do produto mudados na pasta principal sem entrar pela esteira, e nenhum CRONOS trabalhando" in parada
+             and "`sh esteira cronos --na-mesa`" in parada and "Hora agora:" in torta)
+    return certo, limpa[-300:] + parada[-500:] + torta[-300:]
+
+
+CASOS.append(("`sh esteira cronos --na-mesa` mostra o trabalho parado na mesa por território, o sem território e o do motor à parte, e a entrega pela raiz pronta; nada muda", mesa_por_territorio))
+CASOS.append(("`--na-mesa` sem nada parado: \"nada a entregar agora\"; o aviso de abertura (`--contar-na-mesa`) fica calado", mesa_limpa))
+CASOS.append(("`--na-mesa` deixa à parte o trabalho da foto de uma reabertura aberta e diz o apagado; o aviso de abertura conta o que se entrega agora", mesa_com_reabertura))
+CASOS.append(("O aviso de abertura, sem CRONOS trabalhando, conta o trabalho parado na mesa e manda rodar o `--na-mesa`; com a mesa limpa, fica calado; uma esteira que escreve fora do UTF-8 não derruba o aviso", aviso_de_abertura_conta_a_mesa))
 
 
 def main() -> int:

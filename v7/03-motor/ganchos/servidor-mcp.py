@@ -162,7 +162,7 @@ def ferramentas_do_servidor(com_carimbo: bool, no_mac: bool) -> list[dict]:
                                             "A trava confere o comando como confere o Bash.", "annotations": muda,
          "inputSchema": esquema({"comando": {"type": "string"}, "pasta": PASTA, "tempo_limite": {"type": "integer", "description": f"segundos (padrão {TEMPO_PADRAO}, no máximo {TEMPO_MAXIMO}; a esteira e a caixa do produto: até {TEMPO_DA_ESTEIRA})"}}, ["comando"])},
         {"name": "esteira", "description": "Entrega à esteira: roda `sh esteira <argumentos>` na raiz, fora da caixa. O primeiro argumento é o nome do papel; depois, os arquivos. "
-                                         "O CRONOS a usa também para pedir a cópia de uma candidata: `[\"cronos\", \"--nova-copia\", \"<nome>\"]` devolve o caminho `.claude/worktrees/<nome>`.", "annotations": muda,
+                                         "O CRONOS a usa também para pedir a cópia de uma candidata: `[\"cronos\", \"--nova-copia\", \"<nome>\"]` devolve o caminho `.claude/worktrees/<nome>`; e para ver o trabalho parado na mesa, sem entregar nada: `[\"cronos\", \"--na-mesa\"]`.", "annotations": muda,
          "inputSchema": esquema({"argumentos": {"type": "array", "items": {"type": "string"}}, "pasta": PASTA, "tempo_limite": {"type": "integer"}}, ["argumentos"])},
         {"name": "caixa_do_produto", "description": "Roda o produto (testes, navegador de teste, servidor, banco) pela caixa do produto: `caixa-do-produto.py <argumentos>`. Quem tem o terminal vigiado começa por `olhar`.",
          "annotations": muda, "inputSchema": esquema({"argumentos": {"type": "array", "items": {"type": "string"}}, "pasta": PASTA, "tempo_limite": {"type": "integer"}}, ["argumentos"])},
@@ -500,7 +500,7 @@ class Servidor:
             return self.rodar_no_windows(papel, comando, pasta, tempo)
         self.conferir(papel, "Bash", {"command": comando}, [], pasta)
         terminal = self.mapa()["agentes"][papel]["terminal"]
-        nova_copia = bool(trava.NOVA_COPIA.fullmatch(comando.strip()))  # Cópias pela esteira (Codex): quem pede cópias (o CRONOS) tem o terminal vigiado, que não chama a esteira; a trava acabou de conferir este pedido
+        nova_copia = bool(trava.NOVA_COPIA.fullmatch(comando.strip())) or comando.strip() == "sh esteira cronos --na-mesa"  # Cópias pela esteira e o trabalho parado na mesa (issue #22), no Codex: o CRONOS tem o terminal vigiado, que não chama a esteira; a trava acabou de conferir este pedido
         if terminal not in ("livre", "vigiado") and not nova_copia:
             raise recusar(f"o {papel} não tem terminal: quem constrói roda o produto; o ATLAS e o CRONOS olham pelo terminal vigiado; os outros pedem a quem tem.")
         cru = trava.sem_marcas_de_aspas(comando)
@@ -539,7 +539,7 @@ class Servidor:
         terminal não roda (falha fechada)."""
         self.conferir(papel, "PowerShell", {"command": comando}, [], pasta)
         terminal = self.mapa()["agentes"][papel]["terminal"]
-        nova_copia = bool(trava.NOVA_COPIA.fullmatch(comando.strip()))  # Cópias pela esteira (Codex): quem pede cópias (o CRONOS) tem o terminal vigiado, que não chama a esteira; a trava acabou de conferir este pedido
+        nova_copia = bool(trava.NOVA_COPIA.fullmatch(comando.strip())) or comando.strip() == "sh esteira cronos --na-mesa"  # Cópias pela esteira e o trabalho parado na mesa (issue #22), no Codex: o CRONOS tem o terminal vigiado, que não chama a esteira; a trava acabou de conferir este pedido
         if terminal not in ("livre", "vigiado") and not nova_copia:
             raise recusar(f"o {papel} não tem terminal: quem constrói roda o produto; o ATLAS e o CRONOS olham pelo terminal vigiado; os outros pedem a quem tem.")
         cru = trava.sem_marcas_de_aspas(comando)

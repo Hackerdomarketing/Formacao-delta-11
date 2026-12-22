@@ -599,6 +599,9 @@ def conferir_tudo() -> int:
             "shield-8.md": "Aval: testes/a.test.sh, testes/g.test.sh, testes/b.test.sh\n",  # a e g valem, b mudou depois: duas linhas novas e `Aval: testes/b.test.sh`
             "shield-9.md": "- Aval: `testes/a.test.sh`; testes/g.test.sh\n",  # os dois valem: duas linhas novas, nenhuma no formato antigo
             "shield-10.md": "Aval: testes/../testes/a.test.sh\n",  # com `..` no meio, mesmo caindo dentro: fica como está
+            # 20/12 (issue #23): um aval escrito em frase, que cita o teste no meio do texto (com palavras repetidas): a frase fica byte a byte e a
+            # linha convertida entra antes dela; nunca vira lista de palavras
+            "shield-11.md": "Aval: PIXEL pode trocar os seletores em `testes/g.test.sh` pelos nomes atuais. O seletor aparece duas vezes, e o seletor fica.\n",
         }
         for nome_da_linha, texto_da_linha in original_das_linhas.items():
             escrever_no_produto(com_avais, f".delta-11/quadro/camada-1/linhas/{nome_da_linha}", texto_da_linha)
@@ -635,7 +638,7 @@ def conferir_tudo() -> int:
                  lido("shield-1.md") == f"Situação: encerrado\nEntreguei os testes.\nAval: testes/a.test.sh {impressao_do_teste('a')} (convertido na atualização)\nFim.\n"
                  and abs((linhas_do_time / "shield-1.md").stat().st_mtime - hora_das_linhas) < 2)
         conferir("(12/12) o aviso da atualização diz quantos avais converteu e quais",
-                 "Converti para o formato novo 7 aval(is)" in atualizou_os_avais.stdout and "testes/a.test.sh" in atualizou_os_avais.stdout)
+                 "Converti para o formato novo 8 aval(is)" in atualizou_os_avais.stdout and "testes/a.test.sh" in atualizou_os_avais.stdout)
         conferir("(12/12) o teste mudado DEPOIS da linha do aval: a linha fica como estava (o aval não vale para o que ninguém viu)", lido("shield-2.md") == original_das_linhas["shield-2.md"])
         conferir("(12/12) o aval que já está no formato novo não é tocado", lido("shield-3.md") == original_das_linhas["shield-3.md"])
         conferir("(12/12) a linha do Revisor também converte", lido("revisor-1.md") == f"- Aval: testes/d.test.sh {impressao_do_teste('d')} (convertido na atualização)\n")
@@ -651,6 +654,14 @@ def conferir_tudo() -> int:
         conferir("(12/12) a linha antiga com dois testes que valem (um entre crases, separados por `;`) vira duas linhas novas, com o `- ` do começo, e nenhuma linha antiga",
                  lido("shield-9.md") == f"- Aval: testes/a.test.sh {impressao_do_teste('a')} (convertido na atualização)\n"
                                         f"- Aval: testes/g.test.sh {impressao_do_teste('g')} (convertido na atualização)\n")
+        conferir("(20/12, issue #23) o aval em frase que cita um teste no meio: a linha convertida entra antes e a frase fica byte a byte, sem virar lista de palavras",
+                 lido("shield-11.md") == f"Aval: testes/g.test.sh {impressao_do_teste('g')} (convertido na atualização)\n" + original_das_linhas["shield-11.md"])
+        especificacao_do_instalador = spec_from_file_location("instalador_dos_avais", Path(__file__).resolve().parent / "instalar.py")
+        instalador_dos_avais = module_from_spec(especificacao_do_instalador)
+        especificacao_do_instalador.loader.exec_module(instalador_dos_avais)
+        antes_da_segunda = lido("shield-11.md")
+        conferir("(20/12, issue #23) a conversão de novo (a próxima atualização) não repete a linha convertida do aval em frase",
+                 "testes/g.test.sh" not in instalador_dos_avais.converter_os_avais_antigos(com_avais) and lido("shield-11.md") == antes_da_segunda)
         # A prova de ponta a ponta: a leitura de `avais` da esteira (o programa que o produto instalou; ele roda a entrega ao ser carregado, então só as funções da
         # leitura são tiradas do arquivo) aceita o texto que a conversão escreveu.
         import ast

@@ -288,8 +288,19 @@ def conferir_tamanhos_e_sem_depois(raiz: Path, pasta: Path, estado: Path) -> lis
         total = palavras(luz.read_text(encoding="utf-8", errors="replace"))
         saida.append(f"{'OK' if total <= limite('luz_max') else 'FALTA'}: a Luz com {total} palavras (limite `luz_max`: {limite('luz_max')}).")
     regras = raiz / ".delta-11" / "regras"
-    if regras.is_dir() and limite("regras_produto_max"):
-        total = sum(palavras(t.read_text(encoding="utf-8", errors="replace")) for t in regras.glob("*.md"))
+    abertura = pasta / "abertura.md"
+    porte = tamanho(abertura.read_text(encoding="utf-8", errors="replace")) if abertura.is_file() else ""
+    partes = sorted(regras.glob("*.md")) if regras.is_dir() else []
+    if partes and porte == "grande" and limite("brief_max"):  # modelo do tamanho: no grande, até `brief_max` por parte do desenho (relato do Linux, 22/12)
+        for parte in partes:
+            total = palavras(parte.read_text(encoding="utf-8", errors="replace"))
+            saida.append(f"{'OK' if total <= limite('brief_max') else 'FALTA'}: a parte {parte.name} das regras do produto grande com {total} palavras "
+                         f"(limite `brief_max` por parte: {limite('brief_max')}).")
+    elif partes and porte == "medio" and limite("brief_max"):  # no médio, até `brief_max` no todo
+        total = sum(palavras(t.read_text(encoding="utf-8", errors="replace")) for t in partes)
+        saida.append(f"{'OK' if total <= limite('brief_max') else 'FALTA'}: as regras do produto médio com {total} palavras (limite `brief_max`: {limite('brief_max')}).")
+    elif partes and limite("regras_produto_max"):  # no pequeno (que também tem o `regras_pequeno_max`, conferido acima) e sem tamanho na abertura
+        total = sum(palavras(t.read_text(encoding="utf-8", errors="replace")) for t in partes)
         saida.append(f"{'OK' if total <= limite('regras_produto_max') else 'FALTA'}: as regras do produto com {total} palavras (limite `regras_produto_max`: {limite('regras_produto_max')}).")
     licoes = raiz / ".delta-11" / "licoes.md"
     if licoes.is_file() and limite("licoes_max"):  # o curador do produto (19/12): o Documentador apaga a lição velha e mantém o caderno curto

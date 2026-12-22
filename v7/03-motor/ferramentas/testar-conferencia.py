@@ -137,6 +137,34 @@ def casos_da_conferencia(base: Path) -> list[tuple[str, bool, str]]:
              and "FALTA: brief acima de `brief_max`" in saida and "front-1.md" in saida)
     resultados.append(("a Luz, as regras e o brief acima do limite saem FALTA, e a conferência termina com erro", certo, saida))
 
+    # o tamanho das regras segue o modelo do tamanho (relato do aluno do Linux, 22/12): no grande, `brief_max` por parte; no médio, no todo
+    abertura_pequena = (raiz / ".delta-11/quadro/camada-2/abertura.md").read_text(encoding="utf-8")
+    escrever(raiz, ".delta-11/luz.md", "uma Luz curta\n")
+    shutil.rmtree(raiz / ".delta-11/quadro/camada-2/briefs")
+    escrever(raiz, ".delta-11/quadro/camada-2/abertura.md", "# Abertura\n\nAberta: 2026-11-27 15:04. Tamanho: grande.\n")
+    for nome in ("codigo", "dados", "telas"):
+        escrever(raiz, f".delta-11/regras/{nome}.md", " ".join(["regra"] * 9) + "\n")
+    codigo, saida = rodar_a_conferencia(raiz, "camada-2")
+    certo = (codigo == 0 and "OK: a parte codigo.md das regras do produto grande com 9 palavras" in saida
+             and "OK: a parte telas.md" in saida and "regras_produto_max" not in saida)
+    resultados.append(("no grande, três partes dentro de `brief_max` cada uma passam, mesmo somando mais que um brief", certo, saida))
+
+    escrever(raiz, ".delta-11/regras/dados.md", " ".join(["regra"] * 12) + "\n")
+    codigo, saida = rodar_a_conferencia(raiz, "camada-2")
+    certo = codigo == 1 and "FALTA: a parte dados.md das regras do produto grande com 12 palavras (limite `brief_max` por parte: 10)" in saida
+    resultados.append(("no grande, a parte acima de `brief_max` sai FALTA, com o nome dela", certo, saida))
+
+    escrever(raiz, ".delta-11/quadro/camada-2/abertura.md", "# Abertura\n\nAberta: 2026-11-27 15:04. Tamanho: médio.\n")
+    codigo, saida = rodar_a_conferencia(raiz, "camada-2")
+    certo = codigo == 1 and "FALTA: as regras do produto médio com 30 palavras (limite `brief_max`: 10)" in saida
+    resultados.append(("no médio, as regras somadas acima de `brief_max` saem FALTA", certo, saida))
+
+    for nome in ("dados", "telas"):
+        (raiz / f".delta-11/regras/{nome}.md").unlink()
+    escrever(raiz, ".delta-11/regras/codigo.md", " ".join(["regra"] * 520) + "\n")
+    escrever(raiz, ".delta-11/quadro/camada-2/abertura.md", abertura_pequena)
+    escrever(raiz, ".delta-11/quadro/camada-2/briefs/front-1.md", " ".join(["ordem"] * 30) + "\n")
+
     escrever(raiz, ".delta-11/quadro/camada-2/linhas/front-1.md", "Situação: encerrado\nIsso fica para depois.\n")
     escrever(raiz, ".delta-11/luz.md", "uma Luz curta\n")
     escrever(raiz, ".delta-11/regras/codigo.md", "regras curtas\n")

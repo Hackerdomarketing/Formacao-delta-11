@@ -533,6 +533,9 @@ def conferir_esteira(mapa: dict, papel: str, comando: str, cwd: Path, raiz: Path
     if "--nova-copia" in comando:  # Cópias pela esteira (Codex): o pedido de uma cópia é outro comando, com a própria regra, e nunca cai na entrega
         conferir_nova_copia(mapa, papel, comando, cwd, raiz)
         return
+    if "--na-mesa" in comando.split():  # issue #22: o CRONOS vê o trabalho parado na mesa; só mostra, com a própria regra
+        conferir_pendente(papel, comando, cwd, raiz)
+        return
     if not ESTEIRA_SOZINHA.fullmatch(comando):
         barrar("rode a esteira sozinha na linha, exatamente `sh esteira <nome> <arquivos>` (sem `&&`, `;`, `cd`, redirecionamento nem `$(...)`; caminho com parênteses ou $ vai entre aspas simples): só assim ela roda fora da caixa de areia e consegue juntar.")
     if mapa["agentes"][papel]["terminal"] != "livre" or papel not in set(mapa["construtores"]) | {"scout"}:  # o ATLAS tem o terminal livre e não constrói
@@ -584,6 +587,17 @@ def conferir_nova_copia(mapa: dict, papel: str, comando: str, cwd: Path, raiz: P
     terceira = [p.name for p in quadros.iterdir() if p.is_dir() and re.fullmatch(r"camada-3(-r\d+)?", p.name)] if quadros.is_dir() else []
     if not any(camada_aberta(raiz, q) for q in terceira):
         barrar("cópia de candidata só para as candidatas do coração, com a Camada 3 aberta.")
+
+
+def conferir_pendente(papel: str, comando: str, cwd: Path, raiz: Path) -> None:
+    """`sh esteira cronos --na-mesa` (issue #22, 22/12): só mostra o trabalho parado na mesa e a entrega pronta; nada grava. Só com essa forma
+    exata, só pelo CRONOS (que conduz a entrega), só na raiz, em qualquer camada."""
+    if comando != "sh esteira cronos --na-mesa":
+        barrar("o trabalho parado na mesa se vê exatamente assim, sozinho na linha: `sh esteira cronos --na-mesa`.")
+    if papel != "cronos":
+        barrar(f"o {papel} não roda o `--na-mesa`: quem vê o trabalho parado na mesa e conduz a entrega é o CRONOS.")
+    if minusculo(cwd) != minusculo(raiz):
+        barrar("o `--na-mesa` olha a pasta principal: rode-o na raiz da pasta do produto.")
 
 
 def conferir_caixa(mapa: dict, comando: str, cwd: Path, base: Path) -> None:

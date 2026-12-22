@@ -820,6 +820,100 @@ def comando_impressao(arquivos):
     raise SoMostrou("a linha do aval está acima" if mostradas else "nenhum destes arquivos pede aval")
 
 
+def pendente_na_mesa():
+    """O trabalho parado na mesa (issue #22, 22/12): o que mudou na pasta principal e não entrou pela esteira (o `git status`), por território.
+    Devolve (por_dono {nome: [arquivos]}, sem_dono, na_foto {arquivo: reaberta}, do_motor, apagados). Só lê: nada muda."""
+    partes = git("status", "--porcelain", "-z", "--untracked-files=all")[1].split("\0")
+    mudados, apagados, i = [], set(), 0
+    while i < len(partes):
+        item = partes[i]
+        i += 1
+        if len(item) < 4:
+            continue
+        estado, caminho = item[:2], item[3:]
+        if "R" in estado or "C" in estado:
+            i += 1  # o nome antigo vem depois, no -z: o antigo some (apagado) e o novo entra; os dois são do mesmo território
+            antigo = partes[i - 1]
+            if antigo and "R" in estado:
+                mudados.append(antigo)
+                apagados.add(antigo)
+        if "D" in estado:
+            apagados.add(caminho)
+        mudados.append(caminho)
+    tabela = enderecos()
+    foto = {}
+    for camada, _, lista in fotos_do_pendente():
+        for a in lista:
+            foto.setdefault(a, camada)
+    por_dono, sem_dono, na_foto, motor = {}, [], {}, []
+    for a in sorted(set(mudados)):
+        if do_motor(a) or a.lower().startswith(".rascunho/"):
+            motor.append(a)
+        elif a in foto:
+            na_foto[a] = foto[a]
+        else:
+            dono = dono_de(a, tabela) if tabela is not None else None
+            if dono is None and tabela is not None and git("cat-file", "-e", "HEAD:" + a)[0] == 0:
+                dono = "back"  # como na entrega: o arquivo já gravado antes da declaração dos territórios
+            if dono is None:
+                sem_dono.append(a)
+            else:
+                por_dono.setdefault(dono, []).append(a)
+    return por_dono, sem_dono, na_foto, motor, apagados
+
+
+def no_comando(arquivo):
+    return arquivo if re.fullmatch(r"[\w./@+-]+", arquivo) else '"%s"' % arquivo
+
+
+def na_linha(arquivo):
+    return "`%s`" % arquivo if re.search(r"\s", arquivo) else arquivo
+
+
+def comando_pendente(mostrar):
+    """`sh esteira cronos --na-mesa` (issue #22, 22/12): o CRONOS vê o trabalho que ficou na mesa sem entrar (uma reabertura, um tempo
+    esgotado) e recebe pronta a entrega pela raiz, num brief só. Só mostra: sem relato, sem a marca de esteira rodando, nada muda."""
+    por_dono, sem_dono, na_foto, motor, apagados = pendente_na_mesa()
+    marca = lambda a: a + (" (apagado)" if a in apagados else "")
+    if not por_dono and not sem_dono and not na_foto:
+        mostrar("Nada parado na mesa: tudo o que é do produto já entrou pela esteira.")
+    if por_dono:
+        mostrar("Na mesa, sem entrar pela esteira (a pasta principal), por território (.delta-11/regras/enderecos.txt):")
+        for dono in sorted(por_dono):
+            mostrar("- %s: %s" % (dono, ", ".join(marca(a) for a in por_dono[dono])))
+    if sem_dono:
+        mostrar("Sem território (enderecos.txt não diz de quem é): %s. Decida com o dono do produto: o ensaio fica fora (o dono dele o apaga); "
+                "o que é do produto ganha o território antes de entrar." % ", ".join(marca(a) for a in sem_dono))
+    if na_foto:
+        por_reaberta = {}
+        for a, camada in na_foto.items():
+            por_reaberta.setdefault(camada, []).append(a)
+        for camada in sorted(por_reaberta):
+            mostrar("Parado pela reabertura %s, ainda aberta (a foto dela): %s. Não entra agora: volta quando ela selar." % (camada, ", ".join(sorted(por_reaberta[camada]))))
+    if motor:
+        mostrar("Mudado no motor do Delta-11 (%d arquivo(s), como %s): não se entrega; a atualização do Delta-11 o troca." % (len(motor), motor[0]))
+    if por_dono:
+        nomes = sorted(por_dono)
+        arquivos = [a for n in nomes for a in por_dono[n]]
+        mostrar("Para entregar num brief só, antes de qualquer brief novo, na raiz:")
+        if len(nomes) > 1:
+            for n in nomes:
+                mostrar("- na linha de %s, numa camada aberta: Entrego junto: %s" % (n, " ".join(na_linha(a) for a in por_dono[n])))
+        mostrar("- sh esteira %s %s" % (",".join(nomes), " ".join(no_comando(a) for a in arquivos)))
+        mostrar("MOSTROU: nada entrou; %d arquivo(s) esperando a entrega" % len(arquivos))
+    else:
+        mostrar("MOSTROU: nada entrou; nada a entregar agora")
+
+
+def contar_pendente():
+    """O aviso de abertura (situacao.py, sem CRONOS trabalhando): uma linha quando há trabalho do produto parado na mesa."""
+    por_dono, sem_dono, _, _, _ = pendente_na_mesa()
+    total = sum(len(v) for v in por_dono.values()) + len(sem_dono)
+    if total:
+        print("- Há %d arquivo(s) do produto mudados na pasta principal sem entrar pela esteira, e nenhum CRONOS trabalhando: antes de qualquer "
+              "brief novo, o CRONOS roda `sh esteira cronos --na-mesa` e entrega pela raiz." % total, flush=True)
+
+
 def com_o_aval(avalizados, arquivo, dados):
     return (arquivo, impressao(dados)) in avalizados
 
@@ -2645,6 +2739,19 @@ def principal(args):
     if args == ["--varrer-copias"]:  # Cópias pela esteira (Codex): o aviso de abertura pede a limpeza das órfãs (sem relato: roda a cada abertura de conversa)
         try:
             tirar_copias_orfas(lambda texto: print(texto if texto.startswith("- ") else "- " + texto, flush=True))
+        except Exception:
+            return 1
+        return 0
+    if len(args) == 2 and args[0].lower() == "cronos" and args[1] == "--na-mesa":  # issue #22: só mostra, sem relato
+        try:
+            comando_pendente(lambda texto: print(texto, flush=True))
+        except Exception as erro:
+            print("RECUSOU: não consegui ler a mesa (%s: %s)" % (type(erro).__name__, erro), flush=True)
+            return 1
+        return 0
+    if args == ["--contar-na-mesa"]:  # o aviso de abertura pergunta se há trabalho parado na mesa; sem relato
+        try:
+            contar_pendente()
         except Exception:
             return 1
         return 0

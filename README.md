@@ -7,7 +7,7 @@
 
 **An AI software team for people who don't code. You describe the product, pick its look from working prototypes, and 11 Claude Code agents build it layer by layer. Each agent works under a lock that limits what it can touch.**
 
-[![Version](https://img.shields.io/badge/version-7.1.18-6f42c1)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-7.1.19-6f42c1)](CHANGELOG.md)
 [![Runs on](https://img.shields.io/badge/runs%20on-macOS%20%7C%20Windows%20%7C%20Linux-black)](#requirements)
 [![Built for](https://img.shields.io/badge/built%20for-Claude%20Code-d97757)](https://code.claude.com/docs)
 [![License](https://img.shields.io/badge/license-use%2C%20no%20resale-blue)](LICENSE)
@@ -247,7 +247,7 @@ You can use the Formação Δ-11 for personal or commercial work, including to b
 
 **Um time de software feito de IA para quem não programa. Você descreve o produto, escolhe a cara dele entre protótipos que funcionam, e 11 agentes do Claude Code o constroem camada por camada. Cada agente trabalha preso a uma trava que limita o que ele pode mexer.**
 
-[![Versão](https://img.shields.io/badge/vers%C3%A3o-7.1.18-6f42c1)](CHANGELOG.md)
+[![Versão](https://img.shields.io/badge/vers%C3%A3o-7.1.19-6f42c1)](CHANGELOG.md)
 [![Roda no](https://img.shields.io/badge/roda%20no-macOS%20%7C%20Windows%20%7C%20Linux-black)](#o-que-voce-precisa)
 [![Feito para](https://img.shields.io/badge/feito%20para-Claude%20Code-d97757)](https://code.claude.com/docs)
 [![Licença](https://img.shields.io/badge/licen%C3%A7a-uso%2C%20sem%20revenda-blue)](LICENSE)

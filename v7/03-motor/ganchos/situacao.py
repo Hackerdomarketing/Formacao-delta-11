@@ -278,9 +278,17 @@ def main() -> None:
     copias = raiz / ".claude" / "worktrees"  # as cópias de candidata do Claude Code também: abandonadas, o trabalho vai para o ramo e a pasta sai
     if ((sinais_de_copias.is_dir() and any(sinais_de_copias.glob("*.json"))) or (copias.is_dir() and any(copias.iterdir()))) and (AQUI / "esteira.py").is_file():
         try:
-            varreu = subprocess.run([sys.executable, "-I", "-B", str(AQUI / "esteira.py"), "--varrer-copias"], cwd=raiz, capture_output=True, text=True, encoding="utf-8", timeout=60)
+            varreu = subprocess.run([sys.executable, "-I", "-B", str(AQUI / "esteira.py"), "--varrer-copias"], cwd=raiz, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
             linhas += [l for l in varreu.stdout.splitlines() if l.startswith("- ")]
-        except (OSError, subprocess.SubprocessError):
+        except (OSError, subprocess.SubprocessError, ValueError):
+            pass
+    # O trabalho parado na mesa (issue #22, 22/12): arquivos do produto mudados na pasta principal sem entrar pela esteira, com nenhum CRONOS trabalhando
+    # (com um trabalhando, é o trabalho dele em curso). A esteira, com o programa dela, conta; o CRONOS os vê com `sh esteira cronos --na-mesa`.
+    if (AQUI / "esteira.py").is_file() and not any(r.get("trabalhando") and reg.conversa_roda(r) and reg.ativo(r) for r in reg.registros()):
+        try:
+            contou = subprocess.run([sys.executable, "-I", "-B", str(AQUI / "esteira.py"), "--contar-na-mesa"], cwd=raiz, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
+            linhas += [l for l in contou.stdout.splitlines() if l.startswith("- ")]
+        except (OSError, subprocess.SubprocessError, ValueError):  # o aviso nunca cai por isto (no Windows, uma esteira antiga escreve na página de código dele)
             pass
     linhas.append(f"Hora agora: {time.strftime('%Y-%m-%d %H:%M %z')}. (silencio_max = {silencio} minutos)")
     print("\n".join(linhas))
