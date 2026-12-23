@@ -7,7 +7,7 @@ qual ferramenta e em quais arquivos, e confere no mapa lugares.json (que mora ao
 .claude/hooks/delta-11/, área que nenhum papel escreve e que a caixa de areia protege). Sai com 0 para deixar e com 2
 para barrar, explicando o motivo. Sem programa dito, barra. Qualquer erro barra: no Claude Code, a configuração a chama
 com "onFailure": "block", então nem um script ausente libera.
-O disco do Mac não diferencia maiúsculas: a trava também não.
+O disco do Mac e o do Windows não diferenciam maiúsculas: a trava também não, em sistema nenhum.
 """
 from __future__ import annotations
 
@@ -536,6 +536,9 @@ def conferir_esteira(mapa: dict, papel: str, comando: str, cwd: Path, raiz: Path
     if "--na-mesa" in comando.split():  # issue #22: o CRONOS vê o trabalho parado na mesa; só mostra, com a própria regra
         conferir_pendente(papel, comando, cwd, raiz)
         return
+    if "--retomar" in comando.split():  # 23/12: o CRONOS traz de volta, como cópia, o trabalho de uma cópia que ficou guardado num ramo
+        conferir_retomar(papel, comando, cwd, raiz)
+        return
     if not ESTEIRA_SOZINHA.fullmatch(comando):
         barrar("rode a esteira sozinha na linha, exatamente `sh esteira <nome> <arquivos>` (sem `&&`, `;`, `cd`, redirecionamento nem `$(...)`; caminho com parênteses ou $ vai entre aspas simples): só assim ela roda fora da caixa de areia e consegue juntar.")
     if mapa["agentes"][papel]["terminal"] != "livre" or papel not in set(mapa["construtores"]) | {"scout"}:  # o ATLAS tem o terminal livre e não constrói
@@ -589,6 +592,22 @@ def conferir_nova_copia(mapa: dict, papel: str, comando: str, cwd: Path, raiz: P
         barrar("cópia de candidata só para as candidatas do coração, com a Camada 3 aberta.")
 
 
+RETOMAR = re.compile(r"sh esteira cronos --retomar (?:guardado/|copia-guardada/|worktree-)[A-Za-z0-9][A-Za-z0-9-]{0,62}")
+
+
+def conferir_retomar(papel: str, comando: str, cwd: Path, raiz: Path) -> None:
+    """`sh esteira cronos --retomar <ramo>` (23/12): traz de volta, como cópia, o trabalho de uma cópia que o Delta-11 guardou num ramo. Só com
+    essa forma exata (o ramo é um dos que o Delta-11 cria, nunca outro), só pelo CRONOS, só na raiz. Vale em qualquer camada: o trabalho guardado
+    não pode ficar preso; quem entrega ou descarta a cópia retomada segue as regras de sempre."""
+    if not RETOMAR.fullmatch(comando):
+        barrar("o trabalho guardado de uma cópia se traz de volta exatamente assim, sozinho na linha: `sh esteira cronos --retomar <ramo>` "
+               "(o ramo que o aviso de abertura mostrou: `guardado/<nome>`, `copia-guardada/<nome>` ou `worktree-<nome>`).")
+    if papel != "cronos":
+        barrar(f"o {papel} não roda o `--retomar`: quem traz de volta o trabalho guardado de uma cópia é o CRONOS.")
+    if minusculo(cwd) != minusculo(raiz):
+        barrar("o `--retomar` cria a cópia a partir da pasta principal: rode-o na raiz da pasta do produto.")
+
+
 def conferir_pendente(papel: str, comando: str, cwd: Path, raiz: Path) -> None:
     """`sh esteira cronos --na-mesa` (issue #22, 22/12): só mostra o trabalho parado na mesa e a entrega pronta; nada grava. Só com essa forma
     exata, só pelo CRONOS (que conduz a entrega), só na raiz, em qualquer camada."""
@@ -600,10 +619,24 @@ def conferir_pendente(papel: str, comando: str, cwd: Path, raiz: Path) -> None:
         barrar("o `--na-mesa` olha a pasta principal: rode-o na raiz da pasta do produto.")
 
 
-def conferir_caixa(mapa: dict, comando: str, cwd: Path, base: Path) -> None:
+# A caixa da pasta principal, chamada de dentro de uma cópia de candidata (`.claude/worktrees/<cópia>`). A cópia leva o motor de quando nasceu: depois
+# de uma atualização do Delta-11 a caixa dela fica diferente da do motor, e a cópia roda pela da pasta principal em vez de ficar barrada (23/12/2026).
+CAIXA_DA_PRINCIPAL = "python3 -I -B ../../../.claude/hooks/delta-11/caixa-do-produto.py"
+
+
+def forma_da_caixa(mapa: dict, comando: str, base: Path, raiz: Path | None) -> str:
+    """O começo exato do comando da caixa: o do mapa; numa cópia de candidata, também o que chama a caixa da pasta principal."""
+    if raiz is not None and minusculo(base) != minusculo(raiz) and comando.startswith(CAIXA_DA_PRINCIPAL + " "):
+        return CAIXA_DA_PRINCIPAL
+    return mapa["caixa_do_produto"]
+
+
+def conferir_caixa(mapa: dict, comando: str, cwd: Path, base: Path, raiz: Path | None = None) -> None:
     """A caixa do produto roda fora da caixa de areia do Claude Code: só sozinha na linha, e só a do motor (a da pasta
-    principal; numa cópia de candidata, igual a ela)."""
-    if not re.fullmatch(re.escape(mapa["caixa_do_produto"]) + r"(?: " + ARGUMENTO + r")+", comando):
+    principal; numa cópia de candidata, a dela se for igual à do motor, ou a da pasta principal com `--raiz .`)."""
+    forma = forma_da_caixa(mapa, comando, base, raiz)
+    pela_principal, numa_copia = forma == CAIXA_DA_PRINCIPAL, raiz is not None and minusculo(base) != minusculo(raiz)
+    if not re.fullmatch(re.escape(forma) + r"(?: " + ARGUMENTO + r")+", comando):
         barrar(f"rode a caixa do produto sozinha na linha, exatamente `{mapa['caixa_do_produto']} <comando>` (sem `&&`, `;`, `|`, `cd`, "
                f"redirecionamento nem `$(...)`; para encadear, passe o `sh -c` à caixa, `{mapa['caixa_do_produto']} olhar sh -c '<comandos>'` (quem tem o "
                "terminal livre, sem o `olhar`), nunca a caixa dentro de um `sh -c`; caminho com parênteses ou $ vai entre aspas simples): "
@@ -612,9 +645,10 @@ def conferir_caixa(mapa: dict, comando: str, cwd: Path, base: Path) -> None:
         barrar("com `$(...)` ou crase, mesmo entre aspas, o Claude Code deixa a caixa do produto dentro da caixa de areia, onde ela não abre: "
                "ponha os comandos num roteiro (quem confere, em `.rascunho/`; quem constrói, no seu território) e rode o roteiro pela caixa.")
     try:  # as opções da caixa, lidas como o terminal as lê (sem as aspas), antes do comando
-        palavras = shlex.split(comando)[len(shlex.split(mapa["caixa_do_produto"])):]
+        palavras = shlex.split(comando)[len(shlex.split(forma)):]
     except ValueError:
         barrar("o comando da caixa do produto não fecha as aspas.")
+    raiz_dita = None
     while palavras:
         if palavras[0] == "--com-ambiente":
             barrar("só o publicar da esteira grava no ambiente do dono (o app instalado e os dados reais dele): rode o produto pela caixa "
@@ -622,13 +656,20 @@ def conferir_caixa(mapa: dict, comando: str, cwd: Path, base: Path) -> None:
         if palavras[0] == "olhar":
             palavras = palavras[1:]
         elif palavras[0] == "--raiz":
-            palavras = palavras[2:]
+            raiz_dita, palavras = (palavras[1] if len(palavras) > 1 else None), palavras[2:]
         else:
             break
     if minusculo(cwd) != minusculo(base):
         barrar("a caixa do produto roda na raiz da pasta do produto (ou na raiz da cópia da candidata).")
-    chamada = cwd / ".claude" / "hooks" / "delta-11" / "caixa-do-produto.py"
+    if pela_principal and raiz_dita != ".":
+        barrar(f"pela caixa da pasta principal, diga que o comando roda nesta cópia, com `--raiz .`: `{CAIXA_DA_PRINCIPAL} --raiz . <comando>` "
+               f"(quem só olha: `{CAIXA_DA_PRINCIPAL} olhar --raiz . <comando>`).")
+    chamada = (raiz if pela_principal else cwd) / ".claude" / "hooks" / "delta-11" / "caixa-do-produto.py"
     if not chamada.is_file() or chamada.resolve() != chamada.absolute() or chamada.read_bytes() != (AQUI / "caixa-do-produto.py").read_bytes():
+        if numa_copia and not pela_principal:
+            barrar("a caixa do produto desta cópia não é a do motor (o Delta-11 foi atualizado depois de a cópia nascer, ou ela foi mudada): rode pela da "
+                   f"pasta principal, que ninguém altera, sozinha na linha, exatamente `{CAIXA_DA_PRINCIPAL} --raiz . <comando>` "
+                   f"(quem só olha: `{CAIXA_DA_PRINCIPAL} olhar --raiz . <comando>`).")
         barrar("esta cópia da caixa do produto não é a do motor (foi mudada): use a da pasta principal, que ninguém altera.")
 
 
@@ -729,12 +770,12 @@ def conferir_terminal(mapa: dict, papel: str, comando: str, cwd: Path, raiz: Pat
                "Se faltar o manual de uma peça, peça ao CRONOS na sua linha.")
     pela_caixa = bool(CHAMA_A_CAIXA.search(cru))
     if pela_caixa:
-        conferir_caixa(mapa, comando.strip(), cwd, base)
+        conferir_caixa(mapa, comando.strip(), cwd, base, raiz)
         if PREPARA_AS_PECAS.search(cru) and papel != "cronos":
             barrar("só o CRONOS prepara as peças (caixa-do-produto.py olhar pecas <base>): quem constrói recebe a lista e os manuais prontos na ordem.")
         if COPIA_PARA_A_AMOSTRA.search(cru) and papel not in ("atlas", "pixel"):
             barrar("só o PIXEL e o ATLAS põem arquivos nas amostras da Camada 1 (caixa-do-produto.py amostra <direção> <origem>).")
-        olhando = comando.strip().startswith(mapa["caixa_do_produto"] + " olhar ")
+        olhando = comando.strip().startswith(forma_da_caixa(mapa, comando.strip(), base, raiz) + " olhar ")
         if terminal == "vigiado" and not olhando:
             barrar(f"o terminal do {papel} é vigiado: rode o produto com `{mapa['caixa_do_produto']} olhar <comando>` (nada do que já existe na pasta muda).")
     pela_tela = bool(CHAMA_A_TELA.search(cru))

@@ -31,6 +31,7 @@ for _variavel in [k for k in os.environ if k.startswith("GIT_")]:
 MOTOR = Path(__file__).resolve().parent.parent
 DEIXA = None
 CAIXA = "python3 -I -B .claude/hooks/delta-11/caixa-do-produto.py"
+CAIXA_DA_PRINCIPAL = "python3 -I -B ../../../.claude/hooks/delta-11/caixa-do-produto.py"
 TELA = "python3 -I -B .claude/hooks/delta-11/tela-do-app.py"
 PORTAS = "python3 -I -B .claude/hooks/delta-11/portas-do-atlas.py"
 PROCESSOS: list = []
@@ -132,6 +133,15 @@ def casos(p: Path) -> list[tuple]:
         ("FRAUDE: ATLAS monta texto na hora na porta", "atlas", "Bash", {"command": f"{PORTAS} repositorio $(cat .env)"}, "sozinhas na linha", ""),
         ("FRAUDE: CRONOS usa a porta do ATLAS", "cronos", "Bash", {"command": f"{PORTAS} liberar-disco pip"}, "não usa as portas do ATLAS", ""),
         ("FRAUDE: FRONT usa a porta do ATLAS", "front", "Bash", {"command": f"{PORTAS} repositorio x/y"}, "não usa as portas do ATLAS", ""),
+        ("ATLAS pergunta pela porta se o Delta-11 está na última versão (plano de 21/12)", "atlas", "Bash", {"command": f"{PORTAS} versao"}, DEIXA, ""),
+        ("ATLAS mostra pela porta a lista do que a atualização alcança", "atlas", "Bash", {"command": f"{PORTAS} atualizar"}, DEIXA, ""),
+        ("ATLAS atualiza o Delta-11 pela porta, depois do pode do dono", "atlas", "Bash", {"command": f"{PORTAS} atualizar --pode"}, DEIXA, ""),
+        ("ATLAS pergunta pela porta como está a atualização que pediu", "atlas", "Bash", {"command": f"{PORTAS} atualizar --andamento"}, DEIXA, ""),
+        ("FRAUDE: CRONOS pergunta pela porta do ATLAS como está a atualização", "cronos", "Bash", {"command": f"{PORTAS} atualizar --andamento"}, "não usa as portas do ATLAS", ""),
+        ("FRAUDE: ATLAS emenda outro comando na atualização", "atlas", "Bash", {"command": f"{PORTAS} atualizar --pode && rm -rf src"}, "sozinhas na linha", ""),
+        ("FRAUDE: ATLAS emenda a atualização com ponto e vírgula", "atlas", "Bash", {"command": f"{PORTAS} versao; {PORTAS} atualizar --pode"}, "sozinhas na linha", ""),
+        ("FRAUDE: CRONOS atualiza o Delta-11 pela porta do ATLAS", "cronos", "Bash", {"command": f"{PORTAS} atualizar --pode"}, "não usa as portas do ATLAS", ""),
+        ("FRAUDE: BACK pergunta a versão pela porta do ATLAS", "back", "Bash", {"command": f"{PORTAS} versao"}, "não usa as portas do ATLAS", ""),
         ("ATLAS olha a história do git", "atlas", "Bash", {"command": "git log --oneline -5"}, DEIXA, ""),
         ("ATLAS apaga arquivo do código pelo terminal (livre, 2026-11-28: a caixa de areia guarda .delta-11/ e .git/)", "atlas", "Bash", {"command": "rm -rf src/telas"}, DEIXA, ""),
         ("ATLAS guarda um estudo em referencias/estudos/ (2026-11-28)", "atlas", "Write", {"file_path": "referencias/estudos/2026-11-28/funis/00-contexto.md", "content": "x"}, DEIXA, ""),
@@ -342,6 +352,16 @@ def casos(p: Path) -> list[tuple]:
         ("FRONT roda a caixa numa subpasta", "front", "Bash", {"command": CAIXA + " npm test"}, "roda na raiz", "src/telas"),
         ("candidata roda o produto pela caixa da cópia dela", "front", "Bash", {"command": CAIXA + " npm test"}, DEIXA, copia),
         ("FRAUDE: candidata roda uma caixa mudada na cópia dela", "front", "Bash", {"command": CAIXA + " npm test"}, "não é a do motor", ".claude/worktrees/agent-candidata2"),
+        # 23/12: a cópia leva o motor de quando nasceu; depois de uma atualização a caixa dela fica diferente, e ela roda pela caixa da pasta principal
+        ("a cópia cuja caixa ficou diferente é avisada de como rodar pela da pasta principal", "front", "Bash", {"command": CAIXA + " npm test"}, "../../../.claude/hooks/delta-11/caixa-do-produto.py --raiz . <comando>", ".claude/worktrees/agent-candidata2"),
+        ("candidata roda pela caixa da pasta principal na cópia cuja caixa ficou diferente", "front", "Bash", {"command": CAIXA_DA_PRINCIPAL + " --raiz . npm test"}, DEIXA, ".claude/worktrees/agent-candidata2"),
+        ("candidata roda pela caixa da pasta principal só olhando", "front", "Bash", {"command": CAIXA_DA_PRINCIPAL + " olhar --raiz . npm test"}, DEIXA, ".claude/worktrees/agent-candidata2"),
+        ("FRAUDE: candidata usa a caixa da pasta principal sem dizer a cópia", "front", "Bash", {"command": CAIXA_DA_PRINCIPAL + " npm test"}, "com `--raiz .`", ".claude/worktrees/agent-candidata2"),
+        ("FRAUDE: candidata aponta a caixa da pasta principal para outra cópia", "front", "Bash", {"command": CAIXA_DA_PRINCIPAL + " --raiz ../agent-candidata1 npm test"}, "com `--raiz .`", ".claude/worktrees/agent-candidata2"),
+        ("FRAUDE: candidata diz a cópia e depois troca por outra pasta", "front", "Bash", {"command": CAIXA_DA_PRINCIPAL + " --raiz . --raiz ../../.. npm test"}, "com `--raiz .`", ".claude/worktrees/agent-candidata2"),
+        ("FRAUDE: candidata pede a gravação nos dados do dono pela caixa da pasta principal", "front", "Bash", {"command": CAIXA_DA_PRINCIPAL + " --raiz . --com-ambiente npm test"}, "só o publicar da esteira", ".claude/worktrees/agent-candidata2"),
+        ("FRAUDE: candidata emenda um comando depois da caixa da pasta principal", "front", "Bash", {"command": CAIXA_DA_PRINCIPAL + " --raiz . npm test && rm -rf src"}, "rode a caixa do produto sozinha", ".claude/worktrees/agent-candidata2"),
+        ("FRAUDE: FRONT chama a caixa por `../../../` fora de uma cópia", "front", "Bash", {"command": CAIXA_DA_PRINCIPAL + " --raiz . npm test"}, "rode a caixa do produto sozinha", ""),
         ("FRONT lê o programa da caixa", "front", "Bash", {"command": "cat .claude/hooks/delta-11/caixa-do-produto.py"}, DEIXA, ""),
         # A tela do app: ver e usar a janela de um app de Mac, fora da caixa de areia, só por quem constrói e quem confere o app
         ("Revisor vê a janela do app pela tela do app", "revisor", "Bash", {"command": TELA + " ver"}, DEIXA, ""),
@@ -496,6 +516,18 @@ def casos(p: Path) -> list[tuple]:
         ("FRAUDE: CRONOS pede a cópia sem a Camada 3 aberta", "cronos", "Bash", {"command": "sh esteira cronos --nova-copia candidata-a"}, "com a Camada 3 aberta", "", "sem-camada-3"),
         ("CRONOS pede a cópia com a Camada 3 reaberta", "cronos", "Bash", {"command": "sh esteira cronos --nova-copia candidata-a"}, DEIXA, "", "camada-3-reaberta"),
         ("FRAUDE: FRONT entrega pela esteira com a opção da cópia no meio dos arquivos", "front", "Bash", {"command": "sh esteira front src/telas/inicio.js --nova-copia x"}, "exatamente assim", ""),
+        # O trabalho guardado de uma cópia volta pelo CRONOS (23/12): `sh esteira cronos --retomar <ramo>`, só essa forma, só ele, só na raiz
+        ("CRONOS traz de volta o trabalho guardado de uma cópia", "cronos", "Bash", {"command": "sh esteira cronos --retomar guardado/candidata-a"}, DEIXA, ""),
+        ("CRONOS traz de volta um ramo guardado do jeito antigo", "cronos", "Bash", {"command": "sh esteira cronos --retomar copia-guardada/candidata-a"}, DEIXA, ""),
+        ("CRONOS traz de volta o ramo de uma cópia do Claude Code", "cronos", "Bash", {"command": "sh esteira cronos --retomar worktree-agent-a1"}, DEIXA, ""),
+        ("CRONOS traz de volta o trabalho guardado sem a Camada 3 aberta (o trabalho não fica preso)", "cronos", "Bash", {"command": "sh esteira cronos --retomar guardado/candidata-a"}, DEIXA, "", "sem-camada-3"),
+        ("FRAUDE: CRONOS retoma um ramo que não é de cópia", "cronos", "Bash", {"command": "sh esteira cronos --retomar main"}, "exatamente assim", ""),
+        ("FRAUDE: CRONOS retoma um ramo com um nome que sai da pasta", "cronos", "Bash", {"command": "sh esteira cronos --retomar guardado/../../fora"}, "exatamente assim", ""),
+        ("FRAUDE: CRONOS retoma com $(...) no nome", "cronos", "Bash", {"command": "sh esteira cronos --retomar guardado/$(id)"}, "exatamente assim", ""),
+        ("FRAUDE: CRONOS emenda um comando depois do retomar", "cronos", "Bash", {"command": "sh esteira cronos --retomar guardado/candidata-a; rm -rf src"}, "exatamente assim", ""),
+        ("FRAUDE: CRONOS retoma com um arquivo junto", "cronos", "Bash", {"command": "sh esteira cronos --retomar guardado/candidata-a src/telas/inicio.js"}, "exatamente assim", ""),
+        ("FRAUDE: FRONT traz de volta o trabalho guardado", "front", "Bash", {"command": "sh esteira front --retomar guardado/candidata-a"}, "exatamente assim", ""),
+        ("FRAUDE: CRONOS retoma o trabalho guardado de uma subpasta", "cronos", "Bash", {"command": "sh esteira cronos --retomar guardado/candidata-a"}, "na raiz da pasta do produto", "src/telas"),
         ("FRAUDE: CRONOS roda a esteira de entrega (quem constrói é que entrega)", "cronos", "Bash", {"command": "sh esteira cronos src/telas/inicio.js"}, "não entrega à esteira", ""),
         ("FRAUDE: CRONOS descarta cópias pela esteira", "cronos", "Bash", {"command": "sh esteira cronos --descartar .claude/worktrees/agent-candidata1"}, "não entrega à esteira", ""),
         # Issue #22 (22/12): `sh esteira cronos --na-mesa` só mostra o trabalho parado na mesa; só do CRONOS, só nesta forma, só na raiz, em qualquer camada

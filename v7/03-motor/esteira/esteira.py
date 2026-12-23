@@ -4,6 +4,7 @@
 """A esteira do Delta-11 v7 (do motor): junta uma mudança por vez, só depois de montar e testar uma cópia limpa do que
 já entrou mais só ela, pela caixa do produto. Genérica: o que é montar, testar e publicar vem de esteira-comandos.txt."""
 import base64
+import contextlib
 import datetime
 import difflib
 import hashlib
@@ -662,7 +663,7 @@ def conferir_arquivos(arquivos, fonte, head):
             trecho = "/".join(partes[:k])
             real = existentes.get(trecho.lower())
             if real is not None and real != trecho:
-                anotar("%s tem a grafia de %s com outras maiúsculas (o disco do Mac não as diferencia): use %s" % (a, real, real))
+                anotar("%s tem a grafia de %s com outras maiúsculas (há disco que não as diferencia, como o do Mac e o do Windows): use %s" % (a, real, real))
         if na_pasta and git("check-ignore", "-q", "--", a, cwd=fonte)[0] == 0:
             anotar("%s fica fora do git pelo .gitignore: o que a montagem gera não se entrega" % a)
 
@@ -1034,11 +1035,109 @@ def montar_copia(arvore, destino):
     return destino
 
 
+ARMAZEM_PRONTO = []  # o armazém das bibliotecas, achado e preparado uma vez por chamada da esteira
+MEMORIA_DO_PNPM = {}  # o nome da variável e a pasta das fichas das bibliotecas (dentro do armazém), ditos pelo carimbo
+
+
+def armazem_de_bibliotecas():
+    """O armazém único das bibliotecas (23/12): uma pasta só, na fábrica (a casa do dono), onde o pnpm guarda cada biblioteca uma vez e de
+    onde a liga em cada produto e em cada cópia. Nasce vazio e enche por demanda; o que for apagado dali o pnpm baixa de novo. O endereço
+    sai do carimbo.py (o único lugar que o diz). No Windows a pasta ganha, antes de receber arquivos, a permissão da conta do cercado: o
+    terminal do agente grava nela como outra conta. Sem carimbo, sem pasta ou sem permissão, `None`: o pnpm guarda onde guardava antes."""
+    if ARMAZEM_PRONTO:
+        return ARMAZEM_PRONTO[0]
+    ARMAZEM_PRONTO.append(None)
+    arquivo = os.path.join(RAIZ, ".claude/hooks/delta-11/carimbo.py")
+    if not os.path.isfile(arquivo):
+        return None
+    try:
+        especificacao = importlib.util.spec_from_file_location("carimbo_da_esteira", arquivo)
+        modulo = importlib.util.module_from_spec(especificacao)
+        especificacao.loader.exec_module(modulo)
+        pasta = os.path.realpath(modulo.armazem_de_bibliotecas())
+        os.makedirs(pasta, exist_ok=True)
+        if os.name == "nt" and not SISTEMA.preparar_o_armazem(pasta)["passou"]:
+            return None
+        memoria = {modulo.VARIAVEL_DA_MEMORIA_DO_PNPM: str(modulo.memoria_do_pnpm(Path(pasta)))}
+    except (OSError, AttributeError, RuntimeError):
+        return None
+    MEMORIA_DO_PNPM.update(memoria)
+    ARMAZEM_PRONTO[0] = pasta
+    return pasta
+
+
 def ambiente_do_produto(com_cofre=False):
     env = dict(SEM_GIT)
+    armazem = armazem_de_bibliotecas()
+    if armazem:
+        env["PNPM_CONFIG_STORE_DIR"] = armazem
+        env.update(MEMORIA_DO_PNPM)  # as fichas das bibliotecas, dentro do armazém: sem elas guardadas, instalar sem internet não anda
     if com_cofre:
         env.update(cofre())
     return env
+
+
+# O que o pnpm e o npm dizem quando a biblioteca não está no computador e a internet não respondeu
+SEM_INTERNET = re.compile(r"ERR_PNPM_NO_OFFLINE_TARBALL|ERR_PNPM_META_FETCH_FAIL|ERR_PNPM_FETCH_\w+|ERR_SOCKET_TIMEOUT|ENOTFOUND|EAI_AGAIN|ECONNREFUSED|"
+                          r"ECONNRESET|ETIMEDOUT|ENETUNREACH|getaddrinfo|network (?:request|timeout|error)", re.I)
+ENDERECO_DA_BIBLIOTECA = re.compile(r"https?://[^/\s]+/((?:@[^/\s]+(?:/|%2[fF]))?[^/\s:,]+)")
+
+
+def sem_internet_para_as_bibliotecas(saida):
+    """A instalação das dependências falhou por falta de internet? Devolve a frase clara (qual biblioteca falta e por quê) ou `None`.
+    As bibliotecas chegam por demanda (23/12): a que não está no armazém do computador é baixada na hora, e sem internet não há como."""
+    if not SEM_INTERNET.search(saida):
+        return None
+    achado = ENDERECO_DA_BIBLIOTECA.search(saida)
+    nome = re.sub(r"%2[fF]", "/", achado.group(1)).rstrip(".") if achado else ""
+    qual = "a biblioteca `%s`" % nome[:80] if nome else "uma biblioteca que o produto pede"
+    return ("%s não está guardada neste computador e não deu para baixar: a internet não respondeu (ou o endereço de onde as bibliotecas vêm "
+            "está fora do ar). Nada entrou e nada se perdeu. Entregue de novo: com a internet de volta, ela é baixada sozinha. Se repetir, "
+            "escreva na sua linha `PARA CRONOS:` sem internet para baixar as bibliotecas (é a chamada 2: só o dono resolve)" % qual)
+
+
+PROGRAMA_QUE_NAO_EXISTE = re.compile(r"pnpm(?:\.cmd|\.exe)?['\"`]?:? (?:command )?not found|command not found: pnpm|pnpm: No such file or directory|"
+                                     r"['\"`]pnpm(?:\.cmd|\.exe)?['\"`] (?:n.{1,2}o .{1,2} reconhecido|is not recognized)", re.I)
+
+
+def sem_o_pnpm_no_computador(codigo, saida, comando):
+    """A instalação das dependências pede o pnpm e ele não está neste computador? Devolve a frase clara ou `None`.
+    O instalador do Delta-11 põe o pnpm (23/12); se ele não conseguiu, ou o dono o tirou depois, a recusa diz o que falta e quem resolve."""
+    palavras = comando.split()
+    if not palavras or os.path.basename(palavras[0]).lower() not in ("pnpm", "pnpm.cmd", "pnpm.exe"):
+        return None
+    if "ERR_PNPM" in saida or (codigo != 127 and not PROGRAMA_QUE_NAO_EXISTE.search(saida)):
+        return None  # o pnpm rodou e falhou por outro motivo (ou quem faltou foi outro programa, de uma biblioteca): a saída inteira segue para o agente
+    return ("o pnpm (o programa que instala as bibliotecas do produto e guarda cada uma uma vez só no computador) não está instalado aqui. "
+            "Nada entrou e nada se perdeu. Escreva na sua linha `PARA CRONOS:` falta o pnpm neste computador: o ATLAS instala (`npm install -g pnpm`) "
+            "e a entrega seguinte anda sozinha")
+
+
+PROGRAMA_DE_BIBLIOTECA_NAO_AUTORIZADO = re.compile(r"ERR_PNPM_IGNORED_BUILDS[^\n]*?:\s*([^\n]+)")
+NOME_DE_BIBLIOTECA = re.compile(r"^(?:@[a-z0-9][a-z0-9._~-]*/)?[a-z0-9][a-z0-9._~-]*$", re.I)
+
+
+def biblioteca_que_pede_para_rodar_programa(saida):
+    """A instalação parou porque uma biblioteca traz um programa próprio que roda ao ser instalada (o banco de dados embutido, o tratador de
+    imagens) e o produto ainda não a autorizou? Devolve a frase clara, com os nomes, ou `None`. O pnpm só roda programa de biblioteca que o
+    produto autorizou pelo nome (o npm rodava o de todas, calado): a cerca é dele, e a esteira só diz o que ela pede (23/12)."""
+    achado = PROGRAMA_DE_BIBLIOTECA_NAO_AUTORIZADO.search(saida)
+    if not achado:
+        return None
+    nomes = []
+    for pedaco in achado.group(1).split(","):  # `nome@versão`, ou `@grupo/nome@versão`: o nome é o que vem antes da última arroba
+        nome = pedaco.strip().rstrip(".")
+        nome = nome[:nome.rindex("@")] if "@" in nome[1:] else nome
+        if NOME_DE_BIBLIOTECA.match(nome) and nome not in nomes:  # só nome com cara de biblioteca entra no comando que a frase ensina
+            nomes.append(nome)
+    if not nomes:
+        return None
+    quais = " e ".join("`%s`" % n for n in nomes[:8])
+    return ("%s %s rodar um programa próprio ao ser instalada, e o pnpm só roda programa de biblioteca que o produto autorizou pelo nome. "
+            "Nada entrou e nada se perdeu. Se o produto precisa dela e ela é conhecida, quem a pôs autoriza na raiz do produto com "
+            "`pnpm approve-builds %s` (grava a autorização em `pnpm-workspace.yaml`, que entra na entrega junto) e entrega de novo; "
+            "se não é conhecida, troque por outra. Nunca autorize todas de uma vez"
+            % (quais, "precisa" if len(nomes) == 1 else "precisam", " ".join(nomes[:8])))
 
 
 def no_terminal_do_windows(copia, comando, env):
@@ -1077,8 +1176,8 @@ def montar_e_testar(copia, comandos, so_montar=False):
     desta mesma versão do código já passaram; só instala e monta (a publicação precisa do que a montagem gera)."""
     livre, minimo = shutil.disk_usage(copia).free, espaco_livre_min()
     if livre < minimo:
-        recusar("o Mac está sem espaço para montar (%.1f GB livres; o mínimo, `espaco_livre_min`, é %g GB): nada entrou. Escreva na sua linha "
-                "`PARA CRONOS:` falta espaço no Mac (é a chamada 2: só o dono libera) e encerre com o aviso de produto"
+        recusar("o computador está sem espaço para montar (%.1f GB livres; o mínimo, `espaco_livre_min`, é %g GB): nada entrou. Escreva na sua linha "
+                "`PARA CRONOS:` falta espaço no computador (é a chamada 2: só o dono libera) e encerre com o aviso de produto"
                 % (livre / 1024 ** 3, minimo / 1024 ** 3))
     etapas = [("instalar", "a instalação das dependências falhou"), ("montar", "não monta"),
               ("conferir-tipos", "o conferidor de tipos achou erro: volta ao autor"), ("testar", "teste vermelho"),
@@ -1118,6 +1217,15 @@ def montar_e_testar(copia, comandos, so_montar=False):
                       % (achado.group(1)[:300] if achado else ultima_linha(saida)))
                 shutil.rmtree(os.path.join(copia, "test-results", "capturas"), ignore_errors=True)
                 continue
+            sem_internet = sem_internet_para_as_bibliotecas(saida) if chave == "instalar" else None
+            if sem_internet:  # a frase clara no lugar da última linha do programa, que não diz nada a quem não é programador
+                recusar("%s: %s (%s: %s)" % (falha, sem_internet, chave, comando[:80]), limite=900)
+            sem_autorizacao = biblioteca_que_pede_para_rodar_programa(saida) if chave == "instalar" else None
+            if sem_autorizacao:
+                recusar("%s: %s (%s: %s)" % (falha, sem_autorizacao, chave, comando[:80]), limite=1100)
+            sem_o_pnpm = sem_o_pnpm_no_computador(codigo, saida, comando) if chave == "instalar" else None
+            if sem_o_pnpm:
+                recusar("%s: %s (%s: %s)" % (falha, sem_o_pnpm, chave, comando[:80]), limite=900)
             recusar("%s: %s (%s: %s)" % (falha, achado.group(1)[:300] if achado else ultima_linha(saida), chave, comando[:80]))
         if chave == "testar" and comandos.get("vermelho"):
             conferir_o_vermelho(copia, comandos["vermelho"])
@@ -1887,7 +1995,9 @@ def mesclar_candidata(copia, arquivos, head, base):
         if resultado is CHOQUE:
             if dela is None or no_head is None or na_base is None:
                 recusar("choque: a candidata mexe em %s, que mudou depois de a cópia nascer; nenhuma cópia foi apagada" % a)
-            recusar("choque: a candidata muda a mesma parte de %s que outra entrega mudou depois; nenhuma cópia foi apagada" % a)
+            marcas = guardar_o_choque(copia, a)
+            recusar("choque: a candidata muda a mesma parte de %s que outra entrega mudou depois; nenhuma cópia foi apagada%s"
+                    % (a, "; as duas versões, com as marcas do choque, estão em %s" % marcas if marcas else ""), 700)
         if resultado is not None:
             alvo = os.path.join(destino, a)
             os.makedirs(os.path.dirname(alvo), exist_ok=True)
@@ -1898,6 +2008,7 @@ def mesclar_candidata(copia, arquivos, head, base):
 
 
 CHOQUE = object()  # a junção de três vias achou a mesma parte mudada dos dois lados
+MARCAS_DO_CHOQUE = [None]  # o último choque de `juntar_tres`, com as marcas das duas versões: quem recusa o grava num arquivo para quem vai juntar
 
 
 def ler_do_disco(caminho):
@@ -1913,6 +2024,7 @@ def ler_do_disco(caminho):
 def juntar_tres(nosso, base, dela):
     """A junção de três vias de um arquivo (o `git merge-file`): `nosso` e `dela` mudaram a partir de `base`; None é arquivo ausente.
     Devolve o conteúdo junto, ou CHOQUE quando os dois lados mudaram a mesma parte (ou um apagou e o outro mudou)."""
+    MARCAS_DO_CHOQUE[0] = None
     if dela == base or nosso == dela:
         return nosso
     if nosso == base:
@@ -1925,16 +2037,20 @@ def juntar_tres(nosso, base, dela):
         caminhos.append(os.path.join(pasta, rotulo))
         with open(caminhos[-1], "wb") as arquivo:
             arquivo.write(dados)
-    feito = subprocess.run(["git", "merge-file", "-p", *caminhos], capture_output=True, env=SEM_GIT)
+    feito = subprocess.run(["git", "merge-file", "-p", "-L", "o que está na pasta principal", "-L", "de onde as duas saíram", "-L", "o que vem na entrega",
+                            *caminhos], capture_output=True, env=SEM_GIT)
     shutil.rmtree(pasta, ignore_errors=True)
-    return feito.stdout if feito.returncode == 0 else CHOQUE
+    if feito.returncode == 0:
+        return feito.stdout
+    MARCAS_DO_CHOQUE[0] = feito.stdout if feito.returncode > 0 and feito.stdout else None
+    return CHOQUE
 
 
 def plano_da_volta(head, arquivos, fonte, copia):
     """A issue #16 (17/12): o que entrou de uma cópia isolada volta à pasta principal sem apagar o que ela tinha sem entregar (antes, o arquivo
     inteiro da cópia substituía o da pasta). Por arquivo: "copiar" (a pasta não mudou desde o último commit), "manter" (a pasta já tem o que
     entrou) ou o conteúdo da junção de três vias. A mesma parte mudada dos dois lados recusa ANTES do commit: nada entra e as duas versões ficam."""
-    plano, choques = {}, []
+    plano, choques, marcas = {}, [], []
     for a in arquivos:
         origem, alvo = os.path.join(fonte, a), os.path.join(RAIZ, a)
         if os.path.isdir(alvo) and not os.path.islink(alvo):
@@ -1951,12 +2067,14 @@ def plano_da_volta(head, arquivos, fonte, copia):
             resultado = juntar_tres(nosso, base, dela)
             if resultado is CHOQUE:
                 choques.append(a)
+                marcas.append(guardar_o_choque(copia, a))
             else:
                 plano[a] = resultado
     if choques:
         recusar("choque: a pasta principal tem mudança sem entregar em %s na mesma parte que esta entrega muda; nada entrou e nada mudou: a pasta "
                 "ficou como estava e a entrega continua na cópia %s (nenhuma cópia foi apagada). O CRONOS decide com o dono do arquivo como juntar "
-                "as duas, e a entrega vem de novo" % (", ".join(choques), os.path.relpath(copia, RAIZ)))
+                "as duas, e a entrega vem de novo%s" % (", ".join(choques), os.path.relpath(copia, RAIZ),
+                                                        ". As duas versões, com as marcas do choque: " + ", ".join(m for m in marcas if m) if any(marcas) else ""), 900)
     return plano
 
 
@@ -2085,22 +2203,31 @@ def separar_do_pendente(arquivos, head, nomes=None):
 
 
 def guardar_linhas_e_apagar(copias):
-    """Antes de apagar as cópias, traz as linhas delas para .delta-11/quadro/<X>/candidatas/<cópia>-<nome>-<n>.md."""
+    """Antes de apagar as cópias, traz as linhas delas para .delta-11/quadro/<X>/candidatas/<cópia>-<nome>-<n>.md.
+    A cópia cujas linhas não deu para trazer fica de pé, e isso é dito: uma cópia quebrada não derruba a entrega que já entrou."""
+    ficaram = []
     for copia in copias:
         nome_da_copia = os.path.basename(copia)
-        for rel in linhas_da_copia(mudancas_da_copia(copia, base_da_copia(copia))):
-            camada = rel.split("/")[2]
-            pasta = os.path.join(RAIZ, ".delta-11/quadro", camada, "candidatas")
-            os.makedirs(pasta, exist_ok=True)
-            shutil.copy2(os.path.join(copia, rel), os.path.join(pasta, "%s-%s" % (nome_da_copia, os.path.basename(rel))))
+        try:
+            for rel in linhas_da_copia(mudancas_da_copia(copia, base_da_copia(copia))):
+                camada = rel.split("/")[2]
+                pasta = os.path.join(RAIZ, ".delta-11/quadro", camada, "candidatas")
+                os.makedirs(pasta, exist_ok=True)
+                shutil.copy2(os.path.join(copia, rel), os.path.join(pasta, "%s-%s" % (nome_da_copia, os.path.basename(rel))))
+        except (OSError, Recusa) as erro:
+            ficaram.append(copia)
+            dizer("a cópia %s/%s ficou de pé: não consegui trazer as linhas dela (%s). CRONOS: `sh esteira <construtor> --descartar %s/%s` tenta de novo"
+                  % (PASTA_DAS_COPIAS, nome_da_copia, " ".join(str(erro).split())[:200], PASTA_DAS_COPIAS, nome_da_copia))
+    copias = [c for c in copias if c not in ficaram]
     for copia in copias:
         do_ramo = git("symbolic-ref", "-q", "--short", "HEAD", cwd=copia)[1].strip()
         rodar(["git", "worktree", "remove", "--force", copia])
         shutil.rmtree(copia, ignore_errors=True)
-        if do_ramo.startswith("worktree-") and do_ramo != git("symbolic-ref", "-q", "--short", "HEAD")[1].strip():
+        if do_ramo.startswith(RAMOS_DE_COPIA) and do_ramo != git("symbolic-ref", "-q", "--short", "HEAD")[1].strip():
             git("branch", "-D", do_ramo)
+        tirar_os_choques_da_copia(os.path.basename(copia))
     git("worktree", "prune")
-    dizer("descartou %d cópia(s) de candidata (as linhas delas foram para candidatas/)" % len(copias))
+    dizer("descartou %d cópia(s) de candidata (%s; as linhas delas foram para candidatas/)" % (len(copias), nomes_curtos(os.path.basename(c) for c in copias)))
     tirar_copias_orfas(dizer)  # Cópias pela esteira (Codex): o sinal das que acabaram de sair, e as órfãs
 
 
@@ -2231,15 +2358,250 @@ def gravar_o_sinal_da_copia(nome, ramo_da_copia, base, papel):
     os.replace(provisorio, sinal_da_copia(nome))  # gravação inteira ou nenhuma
 
 
+GUARDADO = "guardado/"  # o ramo em que fica o trabalho de uma cópia cuja pasta saiu sem entregar; o CRONOS o traz de volta com `--retomar`
+RAMOS_DE_COPIA = (GUARDADO, "copia-guardada/", "worktree-")  # os de antes de 23/12 também valem como guardados, quando nenhuma pasta os usa
+TAMANHO_MAX_DO_GUARDADO = 100 * 1024 ** 2  # bytes: trabalho mais pesado do que isso não é código, e não vai para o histórico sem alguém olhar
+CHOQUES = ".delta-11/esteira/choques"  # o arquivo com as marcas do choque, para quem vai juntar as duas versões
+ARQUIVOS_DE_SEGREDO = re.compile(r"(?:^|/)(?:\.env(?:\.(?!example$)[^/]*)?|credentials\.json|[^/]*\.pem|[^/]*\.key)$")
+
+
+def mapa_da_trava():
+    """O mapa do motor (lugares.json), ou vazio se não dá para ler: quem pede um número usa o padrão."""
+    caminho = os.path.join(RAIZ, MAPA)
+    try:
+        with open(caminho, encoding="utf-8") as arquivo:
+            return json.load(arquivo)
+    except (OSError, ValueError):
+        return {}
+
+
+def prazo_das_copias_horas():
+    """`primeira_versao_max` (valores.md): com a Camada 3 aberta, a cópia parada há mais do que isso foi abandonada."""
+    if os.environ.get("DELTA11_PRAZO_DAS_COPIAS_HORAS"):  # o pulso da esteira
+        return float(os.environ["DELTA11_PRAZO_DAS_COPIAS_HORAS"])
+    return float(mapa_da_trava().get("primeira_versao_max_horas", 72))
+
+
+def teto_de_copias():
+    """`coracao_candidatas_max` (valores.md): quantas cópias de candidata cabem abertas ao mesmo tempo."""
+    if os.environ.get("DELTA11_TETO_DE_COPIAS"):  # o pulso da esteira
+        return int(os.environ["DELTA11_TETO_DE_COPIAS"])
+    return int(mapa_da_trava().get("coracao_candidatas_max", 7))
+
+
+def terceira_camada_aberta():
+    return any(re.fullmatch(r"camada-3(?:-r\d+)?", c) for c in camadas_abertas())
+
+
+def git_e_o_motivo(*args, cwd=None, env=None):
+    """O git, com o motivo quando falha: (código, a linha em que ele diz o erro; sem ela, a última do que ele disse)."""
+    feito = subprocess.run(["git", *args], cwd=cwd or RAIZ, env=env if env is not None else SEM_GIT,
+                           capture_output=True, text=True, encoding="utf-8", errors="replace")
+    linhas = [linha.strip() for linha in (feito.stderr or feito.stdout or "").splitlines() if linha.strip()]
+    graves = [linha for linha in linhas if linha.startswith(("fatal:", "error:"))]  # a última linha costuma ser só a dica; o erro vem antes
+    return feito.returncode, (graves[0] if graves else linhas[-1] if linhas else "o git não disse o motivo")[:300]
+
+
+def todas_as_copias():
+    """{nome: caminho} de toda cópia de candidata com pasta em .claude/worktrees/: as que a esteira criou e as do Claude Code."""
+    achadas = {}
+    for nome in copias_registradas():
+        copia = os.path.join(RAIZ, PASTA_DAS_COPIAS, nome)
+        if os.path.isdir(copia) and not os.path.islink(copia):
+            achadas[nome] = os.path.realpath(copia)
+    achadas.update(copias_do_claude_code())
+    return achadas
+
+
+def nomes_curtos(nomes, quantos=7):
+    nomes = list(nomes)
+    return ", ".join(nomes[:quantos]) + (" e mais %d" % (len(nomes) - quantos) if len(nomes) > quantos else "")
+
+
+def conferir_o_teto_de_copias():
+    """Recusa a cópia nova quando as abertas já chegaram ao teto das regras: quem abre outra fecha a rodada antes."""
+    abertas, teto = sorted(todas_as_copias()), teto_de_copias()
+    if len(abertas) >= teto:
+        recusar("já há %d cópias de candidata abertas (%s) e o teto é %d (`coracao_candidatas_max`): nenhuma cópia foi criada. O CRONOS fecha a "
+                "rodada antes de abrir outra: `sh esteira <construtor> --copia %s/<a escolhida>` entrega a escolhida e tira as outras, e "
+                "`sh esteira <construtor> --descartar %s/<cópia>` guarda as linhas e apaga"
+                % (len(abertas), nomes_curtos(abertas), teto, PASTA_DAS_COPIAS, PASTA_DAS_COPIAS), 700)
+
+
+def o_resto_da_rodada(ja_listadas):
+    """Com a Camada 3 aberta, escolher uma candidata fecha a rodada inteira: as outras cópias saem junto, mesmo sem ninguém as listar (delas
+    ficam as linhas, em candidatas/). Fora da Camada 3 não há rodada: só sai o que foi listado."""
+    if not terceira_camada_aberta():
+        return []
+    resto = []
+    for _nome, copia in sorted(todas_as_copias().items()):
+        cabeca = git("rev-parse", "HEAD", cwd=copia)[1].strip()
+        if copia not in ja_listadas and cabeca and git("merge-base", "HEAD", cabeca)[1].strip():
+            resto.append(copia)
+    return resto
+
+
+def ramo_livre(nome):
+    """`nome`, ou `nome-2`, `nome-3`...: o primeiro que nenhum ramo usa (há disco que não diferencia maiúsculas)."""
+    ramos = {r.lower() for r in git("for-each-ref", "--format=%(refname:short)", "refs/heads/")[1].split()}
+    candidato, numero = nome, 1
+    while candidato.lower() in ramos:
+        numero += 1
+        candidato = "%s-%d" % (nome, numero)
+    return candidato
+
+
+def o_que_nao_se_guarda(copia):
+    """O que impede guardar o trabalho solto de uma cópia num commit: [frases]. Biblioteca baixada, segredo e peso demais não vão para o
+    histórico: ou guarda tudo, ou não grava nada e diz por quê."""
+    soltos = git("ls-files", "-z", "--others", "--exclude-standard", cwd=copia)[1] + git("diff", "-z", "--name-only", "HEAD", cwd=copia)[1]
+    valores, com_aval, motivos, bibliotecas, total = segredos_do_produto(), avais(), [], 0, 0
+    for a in sorted({nome for nome in soltos.split("\0") if nome}):
+        caminho = os.path.join(copia, a)
+        if os.path.islink(caminho) or not os.path.isfile(caminho):
+            continue
+        if "node_modules" in a.split("/"):
+            bibliotecas += 1
+            continue
+        tamanho = os.path.getsize(caminho)
+        total += tamanho
+        if ARQUIVOS_DE_SEGREDO.search(a):
+            motivos.append("%s é arquivo de segredo" % a)
+            continue
+        if tamanho > SEGREDOS.TAMANHO_MAX:
+            continue
+        with open(caminho, "rb") as arquivo:
+            dados = arquivo.read()
+        if b"\0" in dados[:8000] or com_o_aval(com_aval, a, dados):
+            continue
+        for linha, tipo in achar_segredos(dados.decode("utf-8", "replace"), valores)[:1]:
+            motivos.append("%s, linha %d, tem %s" % (a, linha, tipo))
+    if bibliotecas:
+        motivos.append("node_modules/ está fora do .gitignore (%d arquivos de biblioteca baixada)" % bibliotecas)
+    if total > TAMANHO_MAX_DO_GUARDADO:
+        motivos.append("o trabalho solto pesa %d MB (cabem %d MB)" % (total // 1024 ** 2, TAMANHO_MAX_DO_GUARDADO // 1024 ** 2))
+    return motivos
+
+
+def ramos_guardados():
+    """Os ramos em que ficou trabalho de cópia e que nenhuma pasta usa: `guardado/*` e, de antes, `copia-guardada/*` e `worktree-*`."""
+    em_uso = {linha[len("branch refs/heads/"):] for linha in git("worktree", "list", "--porcelain")[1].splitlines()
+              if linha.startswith("branch refs/heads/")}
+    em_uso |= {sinal.get("ramo") or "worktree-" + nome for nome, sinal in copias_registradas().items()}
+    return [r for r in git("for-each-ref", "--format=%(refname:short)", "refs/heads/")[1].split() if r.startswith(RAMOS_DE_COPIA) and r not in em_uso]
+
+
+def o_que_falta_entrar(ramo):
+    """Os arquivos que o ramo guardado mudou e cujo conteúdo ainda não está na pasta principal. Vazio: já entrou tudo. Compara o conteúdo, não
+    o histórico: a esteira entrega com commit próprio, e o ramo de quem já entregou nunca vira "antepassado" do que está aqui."""
+    base = git("merge-base", ramo, "HEAD")[1].strip()
+    if not base:
+        return ["(o ramo não saiu do que está aqui: nada em comum na história)"]
+    diferentes = {a for a in git("diff", "-z", "--name-only", "--no-renames", "HEAD", ramo)[1].split("\0") if a}
+    falta = []
+    for a in git("diff", "-z", "--name-only", "--no-renames", base, ramo)[1].split("\0"):
+        if a not in diferentes or do_motor(a):  # igual ao que está aqui: já entrou
+            continue
+        nosso, dele = conteudo_no("HEAD", a), conteudo_no(ramo, a)
+        if nosso != dele and juntar_tres(nosso, conteudo_no(base, a), dele) != nosso:
+            falta.append(a)
+    MARCAS_DO_CHOQUE[0] = None
+    return falta
+
+
+def varrer_os_guardados(falar):
+    """O trabalho guardado não se perde nem fica esquecido: o ramo que já entrou inteiro sai; o que não entrou é dito a cada abertura, com o
+    comando que o traz de volta."""
+    git("worktree", "prune")
+    for ramo in ramos_guardados():
+        falta = o_que_falta_entrar(ramo)
+        if not falta:
+            if git("branch", "-D", ramo)[0] == 0:
+                falar("- O ramo %s (trabalho guardado de uma cópia) já está inteiro na pasta principal: saiu." % ramo)
+            continue
+        falar("- Há trabalho guardado e não entregue no ramo %s (%d arquivo(s): %s). CRONOS: `sh esteira cronos --retomar %s` o traz de volta como "
+              "cópia; daí `sh esteira <construtor> --copia %s/<nome>` entrega, ou `sh esteira <construtor> --descartar %s/<nome>` guarda as linhas e o apaga."
+              % (ramo, len(falta), nomes_curtos(falta, 5), ramo, PASTA_DAS_COPIAS, PASTA_DAS_COPIAS))
+
+
+def contar_as_copias(falar):
+    """O teto das candidatas à vista, a cada abertura de conversa: quantas cópias há, e quantas cabem."""
+    abertas = sorted(todas_as_copias())
+    if not abertas:
+        return
+    teto = teto_de_copias()
+    if terceira_camada_aberta():
+        falar("- Cópias de candidata abertas: %d de no máximo %d (%s).%s" % (len(abertas), teto, nomes_curtos(abertas), "" if len(abertas) <= teto else
+              " Passou do teto (`coracao_candidatas_max`): CRONOS, feche a rodada (`--copia` na escolhida, `--descartar` nas outras) antes de abrir outra."))
+    else:
+        falar("- Há %d cópia(s) de candidata fora da Camada 3 (%s): cópia é só para as candidatas do coração. CRONOS: `sh esteira <construtor> --copia "
+              "%s/<nome>` entrega a que vale, e `sh esteira <construtor> --descartar %s/<nome>` guarda as linhas e apaga."
+              % (len(abertas), nomes_curtos(abertas), PASTA_DAS_COPIAS, PASTA_DAS_COPIAS))
+
+
+def copias_por_fechar():
+    """Para o selo da Camada 3 (conferencia.py): o que ainda há de cópia de candidata e de trabalho guardado. Só olha: não tira nem guarda nada.
+    A camada das candidatas só sela com a rodada fechada: trabalho numa cópia ou num ramo guardado é FALTA; pasta sem trabalho é INFORMA."""
+    linhas = []
+    for nome, copia in sorted(todas_as_copias().items()):
+        onde = "%s/%s" % (PASTA_DAS_COPIAS, nome)
+        ponta = git("rev-parse", "-q", "--verify", "HEAD", cwd=copia)[1].strip()
+        if not ponta:
+            linhas.append("FALTA: a cópia de candidata %s está quebrada (o git não a lê). CRONOS: `sh esteira <construtor> --descartar %s` a tira." % (onde, onde))
+        elif git("status", "--porcelain", "--untracked-files=all", cwd=copia)[1].strip() or o_que_falta_entrar(ponta):
+            linhas.append("FALTA: a cópia de candidata %s tem trabalho que não entrou; a Camada 3 só sela com as cópias fechadas. CRONOS: `sh esteira "
+                          "<construtor> --copia %s` entrega, ou `sh esteira <construtor> --descartar %s` guarda as linhas e apaga." % (onde, onde, onde))
+        else:
+            linhas.append("INFORMA: a cópia de candidata %s não tem trabalho e a pasta ainda não saiu: a limpeza das cópias a tira na abertura de conversa." % onde)
+    conhecidas, pasta = {n.lower() for n in todas_as_copias()}, os.path.join(RAIZ, PASTA_DAS_COPIAS)
+    for nome in sorted(os.listdir(pasta)) if os.path.isdir(pasta) and not os.path.islink(pasta) else []:
+        if nome.lower() not in conhecidas and (os.path.isdir(os.path.join(pasta, nome)) or os.path.islink(os.path.join(pasta, nome))):
+            linhas.append("INFORMA: %s/%s não é uma cópia que o git conheça (sobra de uma cópia, ou um atalho): o Delta-11 não mexe nela. CRONOS: "
+                          "conte ao dono." % (PASTA_DAS_COPIAS, nome))
+    for ramo in ramos_guardados():
+        falta = o_que_falta_entrar(ramo)
+        if falta:
+            linhas.append("FALTA: há trabalho guardado e não entregue no ramo %s (%d arquivo(s): %s). CRONOS: `sh esteira cronos --retomar %s` o traz de "
+                          "volta como cópia; daí `--copia` entrega, ou `--descartar` guarda as linhas e o apaga." % (ramo, len(falta), nomes_curtos(falta, 5), ramo))
+        else:
+            linhas.append("INFORMA: o ramo %s (trabalho guardado de uma cópia) já está inteiro na pasta principal: a limpeza das cópias o tira." % ramo)
+    return linhas or ["OK: nenhuma cópia de candidata aberta e nenhum trabalho guardado sem entregar."]
+
+
+def guardar_o_choque(copia, arquivo):
+    """Grava o arquivo com as marcas do choque (`<<<<<<<`, `=======`, `>>>>>>>`) para quem vai juntar ver as duas versões lado a lado.
+    Devolve o caminho dele ("" quando não há marcas: um dos lados apagou ou criou o arquivo)."""
+    marcas, MARCAS_DO_CHOQUE[0] = MARCAS_DO_CHOQUE[0], None
+    if not marcas:
+        return ""
+    nome = "%s-%s" % (os.path.basename(copia.rstrip("/\\")), arquivo.replace("/", "-"))
+    try:
+        os.makedirs(os.path.join(RAIZ, CHOQUES), exist_ok=True)
+        with open(os.path.join(RAIZ, CHOQUES, nome), "wb") as saida:
+            saida.write(marcas)
+    except OSError:
+        return ""
+    return "%s/%s" % (CHOQUES, nome)
+
+
+def tirar_os_choques_da_copia(nome_da_copia):
+    pasta = os.path.join(RAIZ, CHOQUES)
+    for nome in os.listdir(pasta) if os.path.isdir(pasta) else []:
+        if nome.startswith(nome_da_copia + "-"):
+            with contextlib.suppress(OSError):
+                os.remove(os.path.join(pasta, nome))
+
+
 def tirar_ramo_da_copia(ramo_da_copia, base, falar):
-    """O ramo `worktree-<nome>` sai só se não tem nada além da base (um commit da candidata fica: é trabalho)."""
+    """O ramo de uma cópia cuja pasta sumiu: sai se não tem nada além da base; com commits da candidata fica guardado (a varredura dos
+    guardados diz como trazê-lo de volta)."""
     if git("rev-parse", "-q", "--verify", "refs/heads/" + ramo_da_copia)[0] != 0:
         return
     ponta = git("rev-parse", "refs/heads/" + ramo_da_copia)[1].strip()
     if ponta == base:
         git("branch", "-D", ramo_da_copia)
     else:
-        falar("- o ramo %s tem commits da candidata: ficou (apague-o à mão se não precisa dele)" % ramo_da_copia)
+        falar("- o ramo %s tem commits da candidata: ficou guardado" % ramo_da_copia)
 
 
 HORAS_PARADA = 24  # uma cópia sem nenhum arquivo mexido há tanto tempo, sem Camada 3 aberta, foi abandonada
@@ -2256,9 +2618,9 @@ def copias_do_claude_code():
     return achadas
 
 
-def parada_ha_tempo(copia):
-    """Nenhum arquivo da cópia (fora do .git e do node_modules) mudou nas últimas HORAS_PARADA horas."""
-    limite = time.time() - HORAS_PARADA * 3600
+def parada_ha_tempo(copia, horas=HORAS_PARADA):
+    """Nenhum arquivo da cópia (fora do .git e do node_modules) mudou nas últimas `horas` horas."""
+    limite = time.time() - horas * 3600
     for raiz, subpastas, arquivos in os.walk(copia):
         subpastas[:] = [s for s in subpastas if s not in (".git", "node_modules")]
         for nome in arquivos:
@@ -2270,78 +2632,112 @@ def parada_ha_tempo(copia):
     return True
 
 
-def guardar_no_ramo_e_tirar(copia, nome):
-    """O trabalho da cópia vai para um commit do ramo dela (os segredos ficam fora: o .gitignore os ignora) e a pasta sai pelo git. O ramo fica
-    se tem trabalho; um `worktree-*` sem nada além do que já entrou sai também. Devolve o ramo com trabalho, '' se não havia trabalho, None se não saiu."""
-    ramo = git("symbolic-ref", "-q", "--short", "HEAD", cwd=copia)[1].strip()
-    if not ramo:
-        ramo = "copia-guardada/" + nome
-        if git("switch", "-q", "-c", ramo, cwd=copia)[0] != 0:
-            return None
-    if git("status", "--porcelain", "--untracked-files=all", cwd=copia)[1].strip():
-        git("add", "-A", "--", ".", cwd=copia)
-        if git("diff", "--cached", "--quiet", cwd=copia)[0] != 0 and \
-                git("commit", "-q", "--no-verify", "-m", "trabalho da cópia guardado ao sair (Delta-11)", cwd=copia, env=identidade())[0] != 0:
-            return None
-    if git("worktree", "remove", "--force", copia)[0] != 0:
+def guardar_no_ramo_e_tirar(copia, nome, falar):
+    """Tira a pasta de uma cópia parada sem perder o trabalho: o que ela tem a mais que a pasta principal fica num commit do ramo
+    `guardado/<nome>`, que o CRONOS traz de volta com `--retomar`. Devolve o nome do ramo; "" se não havia trabalho (ou se ele já estava
+    inteiro na pasta principal); None se a pasta ficou, e aí diz o porquê: nada aqui falha calado."""
+    onde = "%s/%s" % (PASTA_DAS_COPIAS, nome)
+    antigo = git("symbolic-ref", "-q", "--short", "HEAD", cwd=copia)[1].strip()
+    ponta = git("rev-parse", "-q", "--verify", "HEAD", cwd=copia)[1].strip()
+    if not ponta:
+        falar("- A cópia %s está parada e o git não a lê (a pasta está quebrada): ficou como está. CRONOS: `sh esteira <construtor> --descartar %s` a tira."
+              % (onde, onde))
         return None
-    ponta = git("rev-parse", "-q", "--verify", "refs/heads/" + ramo)[1].strip()
-    if ponta and git("merge-base", "--is-ancestor", ponta, "HEAD")[0] == 0:
-        if ramo.startswith("worktree-") or ramo.startswith("copia-guardada/"):
-            git("branch", "-D", ramo)
+    sujo = bool(git("status", "--porcelain", "--untracked-files=all", cwd=copia)[1].strip())
+    ramo = ""
+    if sujo or git("merge-base", "--is-ancestor", ponta, "HEAD")[0] != 0:
+        impede = o_que_nao_se_guarda(copia) if sujo else []
+        if impede:
+            falar("- A cópia %s está parada e tem trabalho que não vai para o histórico: %s. Nada foi gravado e a pasta ficou. CRONOS: tire isso "
+                  "da cópia, ou `sh esteira <construtor> --descartar %s` guarda só as linhas e a apaga." % (onde, nomes_curtos(impede, 3), onde))
+            return None
+        ramo = antigo if antigo.startswith(GUARDADO) else ramo_livre(GUARDADO + nome)
+        if ramo != antigo:
+            codigo, motivo = git_e_o_motivo("switch", "-q", "-c", ramo, cwd=copia)
+            if codigo != 0:
+                falar("- A cópia %s está parada e não consegui abrir o ramo %s para guardar o trabalho dela (%s): a pasta ficou, com tudo dentro. "
+                      "O Delta-11 tenta de novo na próxima abertura de conversa." % (onde, ramo, motivo))
+                return None
+        if sujo:
+            codigo, motivo = git_e_o_motivo("add", "-A", "--", ".", cwd=copia)
+            if codigo == 0 and git("diff", "--cached", "--quiet", cwd=copia)[0] != 0:
+                # Os ganchos e a assinatura do dono valem para o trabalho dele, não para este commit de guarda: um gancho que reprova não pode prender a pasta
+                codigo, motivo = git_e_o_motivo("-c", "core.hooksPath=" + os.devnull, "-c", "commit.gpgsign=false", "commit", "-q", "--no-verify",
+                                                "-m", "trabalho da cópia guardado ao sair (Delta-11)", cwd=copia, env=identidade())
+            if codigo != 0:
+                falar("- A cópia %s está parada e não consegui guardar o trabalho dela no ramo %s (%s): a pasta ficou, com tudo dentro. "
+                      "O Delta-11 tenta de novo na próxima abertura de conversa." % (onde, ramo, motivo))
+                return None
+    codigo, motivo = git_e_o_motivo("worktree", "remove", "--force", copia)
+    if codigo != 0:
+        falar("- A cópia %s está parada e a pasta não saiu (%s)%s. O Delta-11 tenta de novo na próxima abertura de conversa."
+              % (onde, motivo, "; o trabalho dela já está no ramo %s" % ramo if ramo else ""))
+        return None
+    if antigo and antigo != ramo and antigo.startswith(RAMOS_DE_COPIA):
+        git("branch", "-D", antigo)  # o ramo novo aponta para o mesmo trabalho (ou não havia trabalho)
+    if ramo and not o_que_falta_entrar(ramo):
+        git("branch", "-D", ramo)
         return ""
     return ramo
 
 
 def tirar_copias_orfas(falar):
-    """As cópias que ninguém mais usa. Da esteira: a pasta sumiu (o sinal, o registro do git e o ramo saem); ou nenhuma Camada 3 está aberta e a
-    cópia está limpa (a pasta e o ramo saem). Toda cópia, da esteira ou do Claude Code, sem Camada 3 aberta e sem arquivo mexido há HORAS_PARADA
-    horas, foi abandonada: o trabalho dela vai para um commit do ramo dela e a pasta sai (decisão de 05/12/2026: pasta esquecida no
-    computador do aluno não fica; o trabalho fica no git). Uma cópia com trabalho mexida há pouco não é tocada: `falar` diz como descartá-la."""
+    """Tira as cópias de candidata que ninguém usa mais, sem perder trabalho e sem calar. A que a esteira criou e cuja pasta sumiu perde o
+    sinal (e o ramo, se não tem commits). A que não tem trabalho sai. A que tem trabalho e parou (há HORAS_PARADA horas; com a Camada 3
+    aberta, há `primeira_versao_max`, porque as candidatas estão trabalhando) tem o trabalho guardado num ramo e a pasta sai. Toda cópia que
+    devia sair e não saiu vira uma linha com o motivo. No fim, o trabalho guardado que ainda não entrou é lembrado. Devolve os nomes das que saíram."""
     do_claude_code = copias_do_claude_code()
-    if not copias_registradas() and not do_claude_code:
+    if not copias_registradas() and not do_claude_code and not ramos_guardados():
         return []
     achados = []
     with TravaDasCopias():
-        terceira_aberta = any(re.fullmatch(r"camada-3(?:-r\d+)?", c) for c in camadas_abertas())
+        terceira_aberta = terceira_camada_aberta()
+        horas = prazo_das_copias_horas() if terceira_aberta else HORAS_PARADA
         for nome, sinal in copias_registradas().items():
             copia, ramo_da_copia, base = os.path.join(RAIZ, PASTA_DAS_COPIAS, nome), sinal.get("ramo") or "worktree-" + nome, sinal.get("base") or ""
+            onde = "%s/%s" % (PASTA_DAS_COPIAS, nome)
             if not os.path.lexists(copia):
                 git("worktree", "prune")
                 tirar_ramo_da_copia(ramo_da_copia, base, falar)
-            elif terceira_aberta or os.path.islink(copia):
+            elif os.path.islink(copia):
+                falar("- A cópia %s é um atalho (link) para outra pasta: o Delta-11 não mexe nela. CRONOS: veja com o dono o que é, e tire o atalho." % onde)
                 continue
             elif git("status", "--porcelain", "--untracked-files=all", cwd=copia)[1].strip() or git("rev-parse", "HEAD", cwd=copia)[1].strip() != base:
-                if not parada_ha_tempo(copia):
-                    falar("- A cópia %s/%s (criada pela esteira) tem trabalho e nenhuma Camada 3 está aberta: `sh esteira <construtor> --descartar %s/%s` guarda as linhas e a apaga."
-                          % (PASTA_DAS_COPIAS, nome, PASTA_DAS_COPIAS, nome))
+                if not parada_ha_tempo(copia, horas):
+                    if not terceira_aberta:
+                        falar("- A cópia %s (criada pela esteira) tem trabalho e nenhuma Camada 3 está aberta: `sh esteira <construtor> --descartar %s` "
+                              "guarda as linhas e a apaga." % (onde, onde))
                     continue
-                ramo_guardado = guardar_no_ramo_e_tirar(copia, nome)
+                ramo_guardado = guardar_no_ramo_e_tirar(copia, nome, falar)
                 if ramo_guardado is None:
                     continue
                 if ramo_guardado:
-                    falar("- A cópia %s/%s estava parada: o trabalho dela ficou no ramo %s e a pasta saiu." % (PASTA_DAS_COPIAS, nome, ramo_guardado))
-            elif git("worktree", "remove", copia)[0] == 0:
-                tirar_ramo_da_copia(ramo_da_copia, base, falar)
+                    falar("- A cópia %s estava parada: o trabalho dela ficou no ramo %s e a pasta saiu." % (onde, ramo_guardado))
+            elif terceira_aberta and not parada_ha_tempo(copia, horas):
+                continue  # acabou de nascer: a candidata ainda vai trabalhar nela
             else:
-                continue
+                codigo, motivo = git_e_o_motivo("worktree", "remove", copia)
+                if codigo != 0:
+                    falar("- A cópia %s não tem trabalho e a pasta não saiu (%s). O Delta-11 tenta de novo na próxima abertura de conversa." % (onde, motivo))
+                    continue
+                tirar_ramo_da_copia(ramo_da_copia, base, falar)
             try:
                 os.remove(sinal_da_copia(nome))
             except OSError:
                 pass
             achados.append(nome)
-            falar("tirou a cópia órfã %s/%s (criada pela esteira)" % (PASTA_DAS_COPIAS, nome))
-        if not terceira_aberta:
-            for nome, copia in do_claude_code.items():
-                if os.path.islink(copia) or not parada_ha_tempo(copia):
-                    continue
-                ramo_guardado = guardar_no_ramo_e_tirar(copia, nome)
-                if ramo_guardado is None:
-                    continue
-                git("worktree", "prune")
-                achados.append(nome)
-                falar("- A cópia %s/%s estava parada: %s" % (PASTA_DAS_COPIAS, nome, "o trabalho dela ficou no ramo %s e a pasta saiu." % ramo_guardado
-                                                              if ramo_guardado else "não tinha trabalho novo, e a pasta saiu."))
+            falar("tirou a cópia órfã %s (criada pela esteira)" % onde)
+        for nome, copia in do_claude_code.items():
+            if not parada_ha_tempo(copia, horas):
+                continue
+            ramo_guardado = guardar_no_ramo_e_tirar(copia, nome, falar)
+            if ramo_guardado is None:
+                continue
+            git("worktree", "prune")
+            achados.append(nome)
+            falar("- A cópia %s/%s estava parada: %s" % (PASTA_DAS_COPIAS, nome, "o trabalho dela ficou no ramo %s e a pasta saiu." % ramo_guardado
+                                                          if ramo_guardado else "não tinha trabalho novo, e a pasta saiu."))
+        varrer_os_guardados(falar)
     return achados
 
 
@@ -2379,10 +2775,11 @@ def comando_nova_copia(papel, resto):
     with TravaDasCopias():  # a conferência também passa uma por vez: duas conferências juntas pegavam a trava da esteira e uma via a outra como "esteira ocupada"
         conferir_que_a_esteira_esta_livre()
         tirar_copias_orfas(dizer)
+        conferir_o_teto_de_copias()
         existentes = [n.lower() for n in os.listdir(os.path.join(RAIZ, PASTA_DAS_COPIAS))] if os.path.isdir(os.path.join(RAIZ, PASTA_DAS_COPIAS)) else []
         ramos = [r.lower() for r in git("for-each-ref", "--format=%(refname:short)", "refs/heads/")[1].split()]
         if nome.lower() in existentes or os.path.lexists(copia) or ramo_da_copia.lower() in ramos or nome.lower() in (n.lower() for n in copias_registradas()):
-            recusar("já existe uma cópia, um ramo ou um sinal chamado '%s': escolha outro nome (o disco do Mac não diferencia maiúsculas)" % nome)
+            recusar("já existe uma cópia, um ramo ou um sinal chamado '%s': escolha outro nome (há disco que não diferencia maiúsculas, como o do Mac e o do Windows)" % nome)
         codigo, saida = rodar(["git", "worktree", "add", "-q", "-b", ramo_da_copia, copia, head])
         if codigo != 0:
             git("worktree", "remove", "--force", copia)
@@ -2400,6 +2797,52 @@ def comando_nova_copia(papel, resto):
             git("branch", "-D", ramo_da_copia)
             recusar("não consegui terminar a cópia (%s: %s)" % (type(erro).__name__, erro))
     dizer("cópia criada: %s/%s (ramo %s, a partir de %s)" % (PASTA_DAS_COPIAS, nome, ramo_da_copia, head[:10]))
+    dizer("CAMINHO: %s/%s" % (PASTA_DAS_COPIAS, nome))
+    raise Pronto()
+
+
+def comando_retomar(papel, resto):
+    """`sh esteira cronos --retomar <ramo guardado>`: o trabalho que ficou num ramo quando a pasta da cópia saiu volta a ser uma cópia em
+    `.claude/worktrees/<nome>`, e daí segue o caminho de toda candidata: `--copia` entrega, `--descartar` guarda as linhas e apaga."""
+    if len(resto) != 1:
+        recusar("uso: sh esteira cronos --retomar <ramo guardado> (um ramo só; o aviso de abertura diz quais há)")
+    ramo = resto[0]
+    if papel not in quem_cria_copias():
+        recusar("o %s não retoma trabalho guardado: quem o traz de volta é %s (rotas.md)" % (papel or "(sem nome)", ", ".join(sorted(quem_cria_copias())) or "ninguém"))
+    if PARTIU_DE != RAIZ or git("rev-parse", "--git-dir")[1].strip() != git("rev-parse", "--git-common-dir")[1].strip():
+        recusar("o trabalho guardado volta na raiz da pasta principal do produto: a esteira foi chamada de outro lugar (%s)" % PARTIU_DE)
+    for pasta in (os.path.join(RAIZ, ".claude"), os.path.join(RAIZ, PASTA_DAS_COPIAS)):
+        if os.path.islink(pasta):
+            recusar("%s é um atalho (link): a esteira não cria cópia por ele" % os.path.relpath(pasta, RAIZ))
+    with TravaDasCopias():
+        conferir_que_a_esteira_esta_livre()
+        git("worktree", "prune")
+        guardados = ramos_guardados()
+        if ramo not in guardados:
+            recusar("não há trabalho guardado no ramo '%s': %s" % (ramo[:80], "os que há são " + nomes_curtos(guardados) if guardados else "não há nenhum ramo guardado"))
+        nome = ramo.split("/", 1)[1] if "/" in ramo else ramo[len("worktree-"):]
+        if not NOME_DE_COPIA.fullmatch(nome):
+            recusar("o ramo %s não vira nome de cópia (só letras, números e hífen, até 63 caracteres)" % ramo[:80])
+        copia = os.path.join(RAIZ, PASTA_DAS_COPIAS, nome)
+        existentes = [n.lower() for n in os.listdir(os.path.join(RAIZ, PASTA_DAS_COPIAS))] if os.path.isdir(os.path.join(RAIZ, PASTA_DAS_COPIAS)) else []
+        if nome.lower() in existentes or os.path.lexists(copia) or nome.lower() in (n.lower() for n in copias_registradas()):
+            recusar("já existe uma cópia chamada '%s': feche-a antes (`--copia` ou `--descartar`) e retome de novo" % nome)
+        conferir_o_teto_de_copias()
+        base = git("merge-base", ramo, "HEAD")[1].strip()
+        if not base:
+            recusar("o ramo %s não saiu do que está aqui (nada em comum na história): não dá para retomar" % ramo)
+        codigo, saida = rodar(["git", "worktree", "add", "-q", copia, ramo])
+        try:
+            if codigo != 0:
+                raise ValueError(ultima_linha(saida))
+            copiar_o_que_o_worktreeinclude_manda(copia)
+            gravar_o_sinal_da_copia(nome, ramo, base, papel)
+        except (OSError, ValueError) as erro:  # a cópia pela metade não fica; o ramo, com o trabalho, fica
+            git("worktree", "remove", "--force", copia)
+            shutil.rmtree(copia, ignore_errors=True)
+            git("worktree", "prune")
+            recusar("não consegui retomar o ramo %s (%s); o trabalho continua guardado nele" % (ramo, erro))
+    dizer("cópia retomada: %s/%s (ramo %s)" % (PASTA_DAS_COPIAS, nome, ramo))
     dizer("CAMINHO: %s/%s" % (PASTA_DAS_COPIAS, nome))
     raise Pronto()
 
@@ -2479,7 +2922,30 @@ def conferir_as_camadas_que_passaram(nomes):
             "entrega nela" % (conferencia.dizer_o_que_devem(devendo), primeira))
 
 
+def atualizacao_que_ainda_vem_para_ca():
+    """A atualização do computador inteiro pedida a um ATLAS (o deste projeto ou o de outro) ainda roda e ainda não passou por aqui? Ela troca
+    o motor desta pasta e grava no git dela, e o time de outro projeto não sabe que ela começou: a entrega espera. O estado fica na casa do
+    Delta-11 (`portas-do-atlas.py` mexe nele a cada 2 segundos; calado há 2 minutos, ela foi interrompida e não segura ninguém). O projeto por
+    onde ela já passou tem a marca da versão mais nova do que o começo dela, e entrega normalmente. Qualquer dúvida na leitura: não segura."""
+    try:
+        marca = os.path.getmtime(os.path.join(RAIZ, ".delta-11", "motor", "VERSAO"))
+        especificacao = importlib.util.spec_from_file_location("carimbo_da_esteira", os.path.join(RAIZ, ".claude/hooks/delta-11/carimbo.py"))
+        modulo = importlib.util.module_from_spec(especificacao)
+        especificacao.loader.exec_module(modulo)
+        estado = os.path.join(str(modulo.casa()), ".delta-11", "ultima-atualizacao-pelo-atlas.json")
+        with open(estado, encoding="utf-8") as aberto:
+            lido = json.load(aberto)
+        return (isinstance(lido, dict) and not lido.get("terminou") and time.time() - os.path.getmtime(estado) < 120
+                and marca < float(lido.get("comecou") or 0))
+    except Exception:
+        return False
+
+
 def entregar(nomes, arquivos, fonte, apagar=(), candidata=None, base=None, dependencias=()):
+    if atualizacao_que_ainda_vem_para_ca():
+        recusar("a atualização do Delta-11 está rodando neste computador e ainda não passou por este projeto (ela troca o motor desta pasta e grava "
+                "no git dela). Nada entrou e nada se perdeu: o trabalho continua na pasta. Entregue de novo quando ela terminar; costuma levar de 10 "
+                "a 30 minutos, e o ATLAS vê se terminou com `python3 -I -B .claude/hooks/delta-11/portas-do-atlas.py atualizar --andamento`", limite=700)
     head = head_atual()
     ramo()
     conferir_as_camadas_que_passaram(nomes)
@@ -2612,8 +3078,8 @@ def comando_de_entrega(args):
             recusar("a candidata escolhida não mudou nada no território de %s" % nomes[0])
         for a in dependencias:
             dizer("leva a dependência da candidata: %s" % a)
-        entregar(nomes, dela + dependencias, pasta, apagar=[pasta] + [c for c in descartadas if c != pasta], candidata=pasta, base=base,
-                 dependencias=set(dependencias))
+        entregar(nomes, dela + dependencias, pasta, apagar=[pasta] + [c for c in descartadas + o_resto_da_rodada(descartadas) if c != pasta],
+                 candidata=pasta, base=base, dependencias=set(dependencias))
     if not arquivos:
         if descartadas:
             validos = construtores() | {"scout"}
@@ -2737,9 +3203,21 @@ def principal(args):
         print("RECUSOU: uso: sh esteira <nome> <arquivos> (o contrato: .delta-11/motor/modelos/esteira.md)")
         return 1
     if args == ["--varrer-copias"]:  # Cópias pela esteira (Codex): o aviso de abertura pede a limpeza das órfãs (sem relato: roda a cada abertura de conversa)
+        def falar(texto):
+            print(texto if texto.startswith("- ") else "- " + texto, flush=True)
         try:
-            tirar_copias_orfas(lambda texto: print(texto if texto.startswith("- ") else "- " + texto, flush=True))
-        except Exception:
+            tirar_copias_orfas(falar)
+            contar_as_copias(falar)
+        except Exception as erro:  # o aviso de abertura mostra esta linha: a limpeza que para não some calada
+            falar("- A limpeza das cópias de candidata parou no meio por um erro do Delta-11 (%s: %s). Ela tenta de novo na próxima abertura de "
+                  "conversa; se repetir, conte ao dono: é defeito do Delta-11, não do produto." % (type(erro).__name__, " ".join(str(erro).split())[:200]))
+            return 1
+        return 0
+    if args == ["--copias-por-fechar"]:  # o selo da Camada 3 (conferencia.py) pergunta o que ainda há de cópia; só olha, sem relato
+        try:
+            print("\n".join(copias_por_fechar()), flush=True)
+        except Exception as erro:
+            print("FALTA: a conferência das cópias de candidata parou num erro do Delta-11 (%s: %s)." % (type(erro).__name__, " ".join(str(erro).split())[:200]), flush=True)
             return 1
         return 0
     if len(args) == 2 and args[0].lower() == "cronos" and args[1] == "--na-mesa":  # issue #22: só mostra, sem relato
@@ -2780,6 +3258,8 @@ def principal(args):
             comando_remoto([n for n in args[0].lower().split(",") if n], args[2] if len(args) > 2 else "")
         elif len(args) >= 2 and args[1] == "--impressao":
             comando_impressao(args[2:])
+        elif len(args) >= 2 and args[1] == "--retomar":  # o trabalho guardado de uma cópia volta a ser cópia
+            comando_retomar(args[0].lower(), args[2:])
         elif len(args) >= 2 and args[1] == "--nova-copia":  # Cópias pela esteira (Codex)
             comando_nova_copia(args[0].lower(), args[2:])
         elif args[0].startswith("-"):

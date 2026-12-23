@@ -49,6 +49,30 @@ def pasta_das_chaves() -> Path:
     return casa() / ".delta-11" / "chaves"
 
 
+def armazem_de_bibliotecas() -> Path:
+    """O armazém único das bibliotecas (23/12): fica na fábrica (a pasta do Delta-11 na casa do dono), nunca dentro do produto. Nasce
+    vazio e enche por demanda: cada produto, e cada cópia dele, pede a biblioteca ao pnpm, que a baixa uma vez para cá e só a liga na
+    pasta de quem pediu. Apagada daqui, o pnpm a baixa de novo no pedido seguinte. Este é o único lugar que diz onde ele fica.
+    No Mac e no Linux, dentro da pasta do Delta-11 (a caixa do produto reabre só ele). No Windows, numa pasta irmã: lá o comando roda
+    como outra conta do Windows, e a pasta do Delta-11 inteira é fechada para ela; um furo ali dentro obrigaria a mexer nessa tranca."""
+    if os.name == "nt":
+        return casa() / ".delta-11-armazem-de-bibliotecas"
+    return casa() / ".delta-11" / "armazem-de-bibliotecas"
+
+
+VARIAVEL_DO_ARMAZEM = "PNPM_CONFIG_STORE_DIR"  # o nome que o pnpm lê para saber onde guardar as bibliotecas
+VARIAVEL_DA_MEMORIA_DO_PNPM = "PNPM_CONFIG_CACHE_DIR"  # o nome que o pnpm lê para saber onde guardar as fichas das bibliotecas
+
+
+def memoria_do_pnpm(armazem: Path | None = None) -> Path:
+    """As fichas das bibliotecas (a lista de versões de cada uma, com a data), que o pnpm consulta em TODA instalação para conferir a
+    idade de cada versão: ficam dentro do armazém, o lugar que a caixa do produto deixa gravar nos três sistemas. No lugar padrão do pnpm
+    (`~/.cache/pnpm` no Linux) a caixa só grava se a pasta já existia antes; sem a ficha guardada, a instalação seguinte sem internet para
+    com `ERR_PNPM_NO_OFFLINE_META` mesmo com a biblioteca inteira no armazém (a prova de 23/12 no Linux do GitHub). Nada nasce antes: o
+    pnpm cria a pasta quando guarda a primeira ficha."""
+    return (armazem or armazem_de_bibliotecas()) / "memoria-do-pnpm"
+
+
 def id_do_produto(raiz: Path) -> str:
     """O `id` que o instalador grava em `.delta-11/motor/VERSAO` (vazio se não há)."""
     try:

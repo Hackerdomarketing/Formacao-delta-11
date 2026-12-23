@@ -13,7 +13,8 @@
       "!**/.claude",
       "!**/.codex",
       "!**/referencias",
-      "!**/package-lock.json"
+      "!**/package-lock.json",
+      "!**/pnpm-lock.yaml"
     ]
   },
   "formatter": {

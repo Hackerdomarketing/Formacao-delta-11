@@ -155,13 +155,13 @@ class Tranca:
             try:
                 os.close(os.open(self.caminho, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
                 return self
-            except FileExistsError:
+            except (FileExistsError, PermissionError):  # PermissionError: no Windows, a tranca que outra conversa acabou de soltar ainda está sendo apagada
                 try:
                     if time.time() - self.caminho.stat().st_mtime > 10:  # tranca esquecida por um processo que morreu
                         self.caminho.unlink(missing_ok=True)
                         continue
                 except OSError:
-                    continue
+                    pass  # a tranca sumiu ou está sendo apagada: tenta de novo, mas sempre olhando o limite (nunca espera para sempre)
                 if time.time() > limite:
                     raise TimeoutError("a foto da impressão digital está ocupada")
                 time.sleep(0.05)
@@ -171,11 +171,17 @@ class Tranca:
 
 
 def ler_registro(raiz: Path) -> dict | None:
-    try:
-        dado = json.loads(caminho_do_registro(raiz).read_text(encoding="utf-8"))
-        return dado if isinstance(dado, dict) and isinstance(dado.get("arquivos"), dict) else None
-    except (OSError, ValueError):
-        return None
+    limite = time.time() + ESPERA_DA_TRANCA
+    while True:
+        try:
+            dado = json.loads(caminho_do_registro(raiz).read_text(encoding="utf-8"))
+            return dado if isinstance(dado, dict) and isinstance(dado.get("arquivos"), dict) else None
+        except PermissionError:  # no Windows, a foto está sendo trocada por outra conversa neste instante: ela existe, é só esperar (não é "sem foto")
+            if time.time() > limite:
+                return None
+            time.sleep(0.05)
+        except (OSError, ValueError):
+            return None
 
 
 def gravar_registro(raiz: Path, dado: dict) -> None:
@@ -185,7 +191,21 @@ def gravar_registro(raiz: Path, dado: dict) -> None:
     descritor = os.open(provisorio, os.O_CREAT | os.O_WRONLY | os.O_TRUNC, 0o600)
     with os.fdopen(descritor, "w", encoding="utf-8") as saida:
         json.dump(dado, saida, ensure_ascii=False, indent=1, sort_keys=True)
-    os.replace(provisorio, destino)
+    # No Windows a troca é recusada enquanto outra conversa lê a foto (a leitura é fora da tranca, e lá não se troca um arquivo aberto):
+    # espera a leitura acabar, em vez de perder a escrita. O provisório nunca fica para trás.
+    limite = time.time() + ESPERA_DA_TRANCA
+    while True:
+        try:
+            os.replace(provisorio, destino)
+            return
+        except PermissionError:
+            if time.time() > limite:
+                provisorio.unlink(missing_ok=True)
+                raise
+            time.sleep(0.05)
+        except OSError:
+            provisorio.unlink(missing_ok=True)
+            raise
 
 
 def gravar_base(raiz: Path, aprovacoes: dict | None = None) -> Path:

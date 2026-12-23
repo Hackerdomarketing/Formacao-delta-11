@@ -25,6 +25,7 @@
         "~/.config/netlify",
         "~/.config/supabase",
         "~/.config/vercel",
+        "~/.delta-11/armazem-de-bibliotecas",
         "~/.local/share/pnpm",
         "~/.netlify",
         "~/.npm",
@@ -37,6 +38,9 @@
         "~/Library/Caches",
         "~/Library/Preferences/.wrangler",
         "~/Library/Preferences/netlify"
+      ],
+      "allowRead": [
+        "~/.delta-11/armazem-de-bibliotecas"
       ],
       "denyWrite": "PREENCHIDO PELO INSTALADOR a partir de lugares.json",
       "denyRead": "PREENCHIDO PELO INSTALADOR a partir de lugares.json"
@@ -75,6 +79,7 @@
     "excludedCommands": [
       "sh esteira *",
       "python3 -I -B .claude/hooks/delta-11/caixa-do-produto.py *",
+      "python3 -I -B ../../../.claude/hooks/delta-11/caixa-do-produto.py *",
       "python3 -I -B .claude/hooks/delta-11/tela-do-app.py *",
       "python3 -I -B .claude/hooks/delta-11/portas-do-atlas.py *"
     ]
@@ -186,6 +191,7 @@
     "allow": [
       "Agent",
       "Bash(python3 -I -B .claude/hooks/delta-11/caixa-do-produto.py *)",
+      "Bash(python3 -I -B ../../../.claude/hooks/delta-11/caixa-do-produto.py *)",
       "Bash(python3 -I -B .claude/hooks/delta-11/portas-do-atlas.py *)",
       "Bash(python3 -I -B .claude/hooks/delta-11/tela-do-app.py *)",
       "Bash(sh esteira *)",

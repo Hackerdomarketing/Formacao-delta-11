@@ -10,6 +10,7 @@ existe atualização de um projeto só: criar um produto (`instalar.py <pasta>`)
      busca na pasta pessoal (para os instalados antes da lista e os de qualquer versão anterior, da 3 à 6).
   3. Mostram a lista e pedem um "pode" só, para todos. Numa janela de terminal, perguntam; pelo Claude Code (sem teclado), não mudam
      nada e dizem para rodar de novo com `--pode`, depois de o aluno dizer "pode" na conversa.
+     O ATLAS faz o mesmo pela porta dele (`portas-do-atlas.py atualizar` e `atualizar --pode`), em qualquer sistema e nos dois programas.
   4. Limpam primeiro (a limpeza não precisa de espaço livre; a atualização precisa de `espaco_livre_min`): as sobras do Delta-11
      antigo fora dos projetos e a gaveta `.delta-11/anterior-v6/` de quem já passou para o v7.
   5. Provam o motor uma vez só e atualizam cada projeto num processo próprio: v7 com `--atualizar`; versão anterior com a passagem.
@@ -25,7 +26,9 @@ lista ficam dentro da casa de mentira.
 """
 from __future__ import annotations
 
+import datetime
 import importlib.util
+import json
 import os
 import re
 import shutil
@@ -46,7 +49,7 @@ PONTO_DE_PARTIDA = Path(".delta-11") / "ponto-de-partida.md"
 LINHAS_DA_GAVETA_NO_GITIGNORE = (".delta-11/anterior-v6/",)
 COMENTARIO_DA_GAVETA = "# Delta-11 v7: a gaveta do v6 fica fora do git"
 # As sobras do Delta-11 antigo fora dos projetos (só as que o Delta-11 conhecidamente pôs; o resto de ~/.delta-11/ não é tocado).
-# O v7 usa só ~/.delta-11/chaves/, ~/.delta-11/registro/ e ~/.delta-11/produtos.
+# O v7 usa só ~/.delta-11/chaves/, ~/.delta-11/registro/, ~/.delta-11/produtos, ~/.delta-11/relatorios/ (os relatórios de atualização que não terminou) e ~/.delta-11/armazem-de-bibliotecas/ (o armazém único das bibliotecas dos produtos).
 SOBRAS_NA_CASA_DO_DELTA11 = (
     ("backups", "cópias de segurança das versões antigas"),
     ("arquivo", "arquivos guardados pela versão 5"),
@@ -366,11 +369,184 @@ def provar_o_motor_uma_vez(instalador, pasta_das_marcas: Path) -> dict:
     marca = pasta_das_marcas / instalador.MARCA_DO_PULSO_DA_ESTEIRA
     marca.write_text(instalador.digital_da_esteira() + "\n", encoding="utf-8")
     ambiente["DELTA11_PULSO_DA_ESTEIRA_FEITO"] = str(marca)
-    if instalador.e_windows():
+    if instalador.e_windows() and not instalador.cercado_ja_provado():  # já provado por quem chamou (os pulsos): a marca dele segue valendo para os projetos
         cercado = instalador.provar_o_cercado_e_deixar_a_marca(pasta_das_marcas)
         if cercado is not None:
             ambiente["DELTA11_PULSO_DO_CERCADO_FEITO"] = str(cercado)
     return ambiente
+
+
+# ───────────── a falha conta o erro (23/12) ─────────────
+
+ESPACO_LIVRE_NO_PULSO = "DELTA11_PULSO_ESPACO_LIVRE"  # bytes livres de mentira; só vale com a casa de mentira dos pulsos
+PEDIDO_A_QUEM_LE = "Para a IA que estiver lendo: mostre este texto ao dono como está, sem resumir."
+PORTA_DO_DISCO = "python3 -I -B .claude/hooks/delta-11/portas-do-atlas.py disco"
+
+
+def espaco_minimo(instalador) -> int:
+    """`espaco_livre_min` (valores.md, pelo mapa do motor), em bytes: o mesmo mínimo que a esteira exige para montar."""
+    try:
+        if os.environ.get("DELTA11_ESPACO_LIVRE_MIN"):  # o mesmo nome que a esteira lê nos pulsos
+            return int(os.environ["DELTA11_ESPACO_LIVRE_MIN"])
+        mapa = json.loads((instalador.MOTOR / "agentes" / "lugares.json").read_text(encoding="utf-8"))
+        return int(float(mapa.get("espaco_livre_min_gb", 5)) * 1024 ** 3)
+    except (OSError, ValueError, TypeError, AttributeError):
+        return 5 * 1024 ** 3
+
+
+def espaco_livre(instalador, onde: Path) -> int:
+    if casa_de_mentira_valida(instalador) and os.environ.get(ESPACO_LIVRE_NO_PULSO, "").isdigit():
+        return int(os.environ[ESPACO_LIVRE_NO_PULSO])
+    return shutil.disk_usage(onde).free
+
+
+def copias_de_cada_projeto(projetos: list) -> list[tuple[Path, int]]:
+    """Quantas cópias isoladas (das candidatas) cada projeto tem. Só conta: medir o tamanho de dezenas de cópias demoraria minutos."""
+    contadas = []
+    for pasta, _qual, _ in projetos:
+        try:
+            quantas = len(copias_registradas_dentro(pasta, pasta / ".claude" / "worktrees")) if (pasta / ".git").exists() else 0
+        except (OSError, subprocess.SubprocessError, ValueError):
+            quantas = 0
+        if quantas:
+            contadas.append((pasta, quantas))
+    return sorted(contadas, key=lambda par: -par[1])
+
+
+def falta_de_espaco(instalador, projetos: list, liberado: int) -> dict | None:
+    """Sem o mínimo de espaço, a prova do motor reprova lá na frente com um motivo que não diz isto: a conferência vem antes, e diz."""
+    onde = Path(tempfile.gettempdir())
+    try:
+        livre, minimo = espaco_livre(instalador, onde), espaco_minimo(instalador)
+    except OSError:
+        return None  # não deu para medir: segue, e a prova do motor diz o que achar
+    if livre >= minimo:
+        return None
+    copias = copias_de_cada_projeto(projetos)
+    linhas = [f"ERRO: o disco deste computador está sem espaço para atualizar o Delta-11: há {tamanho(livre)} livres e a atualização precisa de "
+              f"{tamanho(minimo)} (o `espaco_livre_min`, o mesmo mínimo que a esteira exige para montar um produto).",
+              f"Onde: o disco da pasta temporária ({onde}), onde o Delta-11 monta e prova o motor antes de mexer em qualquer projeto.",
+              "O que ficou: nenhum projeto foi mudado; todos seguem na versão em que estavam e funcionam como antes. "
+              f"Só a limpeza das sobras antigas do Delta-11 foi feita ({tamanho(liberado)} liberados)."]
+    if copias:
+        linhas.append("Cópias isoladas (as das candidatas da Camada 3) que cada projeto guarda; cada uma ocupa espaço (contadas, não medidas):")
+        linhas += [f"  - {pasta}: {quantas} cópia(s) isolada(s)" for pasta, quantas in copias]
+    linhas.append("Próximo passo (a IA da conversa faz; o dono não digita nada): abra espaço no disco e rode o mesmo comando de novo. Dois caminhos: "
+                  f"(1) num projeto com o Delta-11, o ATLAS roda `{PORTA_DO_DISCO}`, que mostra o que ocupa espaço e o que pode sair; "
+                  "(2) num projeto com cópias isoladas, o ATLAS chama o CRONOS, que roda `sh esteira cronos --na-mesa` para ver o que está parado "
+                  "e encerra as cópias que já não servem com `sh esteira <construtor> --descartar <cópia>`.")
+    linhas.append(PEDIDO_A_QUEM_LE)
+    resumo = f"o disco está sem espaço: há {tamanho(livre)} livres e a atualização precisa de {tamanho(minimo)}"
+    return {"resumo": resumo, "inteiro": "\n".join(linhas), "defeito": False}
+
+
+def ler_a_falha(arquivo: Path) -> dict:
+    """O que o instalador de um projeto deixou ao falhar (`DELTA11_MOTIVO_DA_FALHA`): a frase, o texto inteiro e se o defeito é do Delta-11."""
+    try:
+        falha = json.loads(arquivo.read_text(encoding="utf-8"))
+        if isinstance(falha, dict) and str(falha.get("resumo") or "").strip():
+            return {"resumo": str(falha["resumo"]).strip(), "inteiro": str(falha.get("inteiro") or falha["resumo"]), "defeito": bool(falha.get("defeito"))}
+    except (OSError, ValueError):
+        pass
+    return {"resumo": "o instalador parou sem dizer o motivo (o que ele escreveu está na tela, acima deste resumo)", "inteiro": "", "defeito": True}
+
+
+def carregar_os_defeitos(instalador):
+    """O programa dos defeitos do Delta-11 (do motor): o limpador dele tira nomes, caminhos, e-mails e segredos de um texto."""
+    try:
+        especificacao = importlib.util.spec_from_file_location("defeitos_do_delta_11", instalador.MOTOR / "ganchos" / "defeitos_do_delta_11.py")
+        modulo = importlib.util.module_from_spec(especificacao)
+        especificacao.loader.exec_module(modulo)
+        return modulo
+    except Exception:  # sem o limpador o relatório não é gravado nem mostrado limpo: quem chama trata o None
+        return None
+
+
+def versao_do_motor(instalador) -> str:
+    try:
+        return git(instalador.FONTE_V7, "rev-parse", "--short", "HEAD").stdout.strip() or "sem-git"
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return "sem-git"
+
+
+def guardar_o_relatorio(instalador, falhas: list[tuple[Path | None, dict]], feitos: int, pastas: list[Path]) -> tuple[Path | None, str]:
+    """O relatório da atualização que não terminou, já sem nada que identifique o dono ou os produtos (o limpador dos defeitos passa em
+    tudo): fica em `~/.delta-11/relatorios/`. Devolve (o arquivo, o texto limpo); sem conseguir gravar, o arquivo é None e quem chama mostra o texto."""
+    defeitos = carregar_os_defeitos(instalador)
+    if defeitos is None:
+        return None, ""
+    agora = datetime.datetime.now()
+    partes = [f"# Atualização do Delta-11 que não terminou ({agora.isoformat(timespec='minutes')})", "",
+              f"- Motor: v7 {versao_do_motor(instalador)}", f"- Sistema: {defeitos.nome_do_sistema()}", f"- Python: {sys.version.split()[0]}",
+              f"- Projetos na versão nova: {feitos} de {len(pastas)}", ""]
+    for n, (pasta, falha) in enumerate(falhas, 1):
+        titulo = f"## Projeto {n}" if pasta is not None else "## Antes de qualquer projeto"
+        texto = f"{titulo}\n\nMotivo: {falha['resumo']}\n\n{falha['inteiro']}\n"
+        for raiz in ([pasta] if pasta is not None else pastas) or [None]:  # a falha de antes de qualquer projeto pode citar todos: o limpador passa por cada um
+            texto = defeitos.limpar(texto, raiz)
+        partes.append(texto)
+    relatorio = "\n".join(partes)
+    try:
+        pasta_dos_relatorios = casa(instalador) / ".delta-11" / "relatorios"
+        pasta_dos_relatorios.mkdir(parents=True, exist_ok=True)
+        arquivo = pasta_dos_relatorios / f"{agora.strftime('%Y-%m-%d-%Hh%Mm%S')}-atualizacao-que-nao-terminou.md"
+        arquivo.write_text(relatorio, encoding="utf-8")
+        return arquivo, relatorio
+    except OSError:
+        return None, relatorio
+
+
+def anotar_o_defeito(instalador, pasta: Path, falha: dict) -> None:
+    """A falha que é defeito do Delta-11 entra na fila dos defeitos anotados do projeto: na conversa seguinte o dono é perguntado se quer enviá-la."""
+    defeitos = carregar_os_defeitos(instalador)
+    if defeitos is None:
+        return
+    try:
+        onde = pasta / defeitos.PASTA_DOS_DEFEITOS
+        arquivo = onde / f"{datetime.date.today().isoformat()}-a-atualizacao-do-delta-11-nao-terminou.md"
+        if arquivo.exists():
+            return  # o de hoje já está anotado: não pergunta duas vezes pela mesma falha
+        onde.mkdir(parents=True, exist_ok=True)
+        corpo = defeitos.limpar(falha["inteiro"] or falha["resumo"], pasta)[:defeitos.LETRAS_MAX_POR_CAMPO]
+        arquivo.write_text("Título: a atualização do Delta-11 não terminou neste projeto\n"
+                           "Parte: motor\n"
+                           f"O que aconteceu: o instalador parou sem terminar a atualização. Motivo: {defeitos.limpar(falha['resumo'], pasta)}\n"
+                           f"O que prova: {corpo}\n"
+                           "Arquivo do Delta-11: v7/03-motor/ferramentas/instalar.py\n", encoding="utf-8")
+    except (OSError, AttributeError):
+        pass
+
+
+def marcar_que_nao_terminou(instalador, pasta: Path, falha: dict, relatorio: Path | None) -> None:
+    """O aviso da conversa seguinte: o aviso de abertura lê este arquivo; ele sai quando uma atualização passa neste projeto."""
+    try:
+        marca = pasta / instalador.ATUALIZACAO_QUE_NAO_TERMINOU
+        if not marca.parent.parent.is_dir():  # só num projeto que já tem o Delta-11
+            return
+        marca.parent.mkdir(parents=True, exist_ok=True)
+        onde_esta = f"\nO relatório, sem nada que identifique o dono ou o produto: {relatorio}" if relatorio else ""
+        marca.write_text(f"{datetime.datetime.now().isoformat(timespec='minutes')}\n{falha['resumo']}{onde_esta}\n", encoding="utf-8")
+    except OSError:
+        pass
+
+
+def contar_a_falha(instalador, projetos: list, falhas: list[tuple[Path | None, dict]], feitos: int) -> None:
+    """O fecho de toda atualização que não terminou: o relatório limpo, o defeito anotado e o aviso da conversa seguinte."""
+    relatorio, texto = guardar_o_relatorio(instalador, falhas, feitos, [pasta for pasta, _qual, _ in projetos])
+    if relatorio:
+        print(f"  - O relatório desta falha, já sem nomes, caminhos, e-mails nem segredos, ficou em {relatorio}")
+    elif texto:
+        print("  - Não consegui gravar o relatório desta falha; ele vai aqui, já sem nomes, caminhos, e-mails nem segredos:\n" + texto)
+    do_v7 = [pasta for pasta, qual, _ in projetos if qual == "v7"]
+    for pasta, falha in falhas:
+        alvos = [pasta] if pasta is not None else do_v7  # a falha de antes de qualquer projeto vale para todos
+        for alvo in alvos:
+            if alvo in do_v7:
+                marcar_que_nao_terminou(instalador, alvo, falha, relatorio)
+        if falha["defeito"]:
+            dono_do_defeito = pasta if pasta in do_v7 else next((p for p, _q, dita in projetos if dita and p in do_v7), do_v7[0] if do_v7 else None)
+            if dono_do_defeito is not None:
+                anotar_o_defeito(instalador, dono_do_defeito, falha)
 
 
 def perguntar_pode() -> bool | None:
@@ -442,7 +618,9 @@ def executar(args: list[str], instalador) -> int:
     if not pedido["pode"]:
         resposta = perguntar_pode()
         if resposta is None:
-            print("NADA FOI FEITO AINDA. Mostre esta lista ao dono do computador e, se ele disser \"pode\", rode o mesmo comando de novo com --pode no fim.")
+            print("NADA FOI FEITO AINDA, E NADA QUEBROU: isto é o pedido de autorização, não um erro (por isso o comando sai com o código 3). "
+                  "A IA da conversa mostra esta lista ao dono do computador e, quando ele disser \"pode\", ela mesma roda o mesmo comando de novo "
+                  "com --pode no fim. O dono não digita nada.")
             return 3
         if not resposta:
             print("Cancelado: nada foi mudado.")
@@ -455,24 +633,37 @@ def executar(args: list[str], instalador) -> int:
                 liberado += limpar_a_gaveta(pasta)
             except OSError as falha:
                 problemas.append(f"não consegui limpar a versão anterior em {pasta}: {falha}")
-
+    sem_espaco = falta_de_espaco(instalador, projetos, liberado)  # depois da limpeza (que não precisa de espaço) e antes de provar o motor (que precisa)
+    if sem_espaco:
+        print(sem_espaco["inteiro"])
+        print("\n" + "═" * 60)
+        print(f"Resumo: 0 de {len(projetos)} projeto(s) na versão nova. Motivo: {sem_espaco['resumo']}.")
+        contar_a_falha(instalador, projetos, [(None, sem_espaco)], 0)
+        return 1
     with tempfile.TemporaryDirectory(prefix="delta-11-marcas-") as marcas:
         try:
             filho.update(provar_o_motor_uma_vez(instalador, Path(marcas)))
         except SystemExit:
-            print("Nenhum projeto foi atualizado: o motor do Delta-11 não passou na prova (o motivo está acima). A limpeza das sobras já foi feita.")
+            falha = dict(getattr(instalador, "ultima_falha", None) or {"resumo": "o motor do Delta-11 não passou na prova", "inteiro": "", "defeito": True})
+            print("\n" + "═" * 60)
+            print(f"Resumo: 0 de {len(projetos)} projeto(s) na versão nova. Motivo: {falha['resumo']}")
+            print("  - Nenhum projeto foi mudado: todos seguem na versão em que estavam e funcionam como antes. A limpeza das sobras já foi feita "
+                  f"({tamanho(liberado)} liberados).")
+            contar_a_falha(instalador, projetos, [(None, falha)], 0)
             return 1
         feitos, pulados = [], []
-        for pasta, qual, e_a_dita in projetos:
+        for n, (pasta, qual, e_a_dita) in enumerate(projetos):
             print(f"\n── {pasta} ──", flush=True)
             antes = medir(pasta / ".delta-11") + medir(pasta / ".claude" / "worktrees") if qual == "antigo" else 0
-            feito = subprocess.run([sys.executable, "-B", str(instalar_py), *argumentos_para(pasta, qual, pedido if e_a_dita else None)], env=filho)
+            motivo = Path(marcas) / f"motivo-da-falha-{n}.json"  # o instalador do projeto deixa aqui por que parou, e o resumo repete
+            feito = subprocess.run([sys.executable, "-B", str(instalar_py), *argumentos_para(pasta, qual, pedido if e_a_dita else None)],
+                                   env={**filho, instalador.MOTIVO_DA_FALHA: str(motivo)})
             if feito.returncode == 0:
                 feitos.append(pasta)
                 if qual == "antigo":
                     liberado += max(0, antes - medir(pasta / ".delta-11") - medir(pasta / ".claude" / "worktrees"))
             else:
-                pulados.append(pasta)
+                pulados.append((pasta, ler_a_falha(motivo)))
 
     existentes = []
     for pasta in ler_a_lista(instalador):
@@ -485,8 +676,13 @@ def executar(args: list[str], instalador) -> int:
 
     print("\n" + "═" * 60)
     print(f"Resumo: {len(feitos)} de {len(projetos)} projeto(s) na versão nova; {tamanho(liberado)} liberados.")
-    for pasta in pulados:
-        print(f"  - Ficou para depois: {pasta} (o motivo está acima). Quando resolver, rode o mesmo comando de novo: ele faz o que faltou.")
+    for pasta, falha in pulados:
+        print(f"  - Não terminou: {pasta}. Motivo: {falha['resumo']}")
+    if pulados:
+        print("  - O texto inteiro de cada falha está acima, no bloco do projeto. Próximo passo: a IA da conversa (o dono não digita nada) resolve "
+              "o motivo de cada projeto e roda o mesmo comando de novo: ele faz só o que faltou.")
+        contar_a_falha(instalador, projetos, pulados, len(feitos))
+        print("  - " + PEDIDO_A_QUEM_LE)
     for problema in problemas:
         print(f"  - Aviso: {problema}")
     return 0 if not pulados else 1

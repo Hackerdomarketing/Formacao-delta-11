@@ -1101,7 +1101,7 @@ def sem_espaco_livre(p: Path) -> tuple[bool, str]:
     escrever(p, "src/telas/inicio.js", "BOM 5\n")
     antes = git(p, "rev-parse", "HEAD")
     r = esteira(p, "front", "src/telas/inicio.js", DELTA11_ESPACO_LIVRE_MIN=str(10 ** 18))
-    return recusou(r, "o Mac está sem espaço") and "chamada 2" in ultima(r[1]) and git(p, "rev-parse", "HEAD") == antes, r[1]
+    return recusou(r, "o computador está sem espaço") and "chamada 2" in ultima(r[1]) and git(p, "rev-parse", "HEAD") == antes, r[1]
 
 
 
@@ -1538,14 +1538,22 @@ def nome_que_nao_serve(p: Path) -> tuple[bool, str]:
 
 
 def nome_que_ja_existe(p: Path) -> tuple[bool, str]:
-    """Nada que já exista: a mesma cópia, o mesmo nome com outras maiúsculas (o disco do Mac não as diferencia), um ramo ou uma pasta com o nome."""
+    """Nada que já exista: a mesma cópia, o mesmo nome com outras maiúsculas (há disco que não as diferencia), um ramo com trabalho ou uma pasta com o nome.
+    O ramo de cópia que sobrou sem trabalho nenhum não prende o nome: a limpeza o tira (23/12)."""
     primeira = nova_copia(p, "cand-a")
-    git(p, "branch", "worktree-so-o-ramo")
+    fora = p.parent / "fora-da-pasta"
+    git(p, "worktree", "add", "-q", "-b", "worktree-so-o-ramo", str(fora), "HEAD")
+    escrever(fora, "src/telas/guardada.js", "trabalho que só o ramo tem\n")
+    git(fora, "add", "-A")
+    git(fora, "commit", "-q", "-m", "trabalho no ramo")
+    git(p, "worktree", "remove", "--force", str(fora))
+    git(p, "branch", "worktree-sobra-vazia")
     (p / COPIAS / "so-a-pasta").mkdir()
     antes = git(p, "worktree", "list")
     r = [nova_copia(p, n) for n in ("cand-a", "CAND-A", "so-o-ramo", "so-a-pasta")]
-    certo = entrou(primeira) and all(recusou(x, "já existe") for x in r) and git(p, "worktree", "list") == antes and sinais_das_copias(p) == ["cand-a.json"]
-    return certo, primeira[1] + "".join(x[1] for x in r)
+    certo = (entrou(primeira) and all(recusou(x, "já existe") for x in r) and git(p, "worktree", "list") == antes and sinais_das_copias(p) == ["cand-a.json"]
+             and ramos_das_copias(p) == ["worktree-cand-a", "worktree-so-o-ramo"] and git(p, "show", "worktree-so-o-ramo:src/telas/guardada.js") == "trabalho que só o ramo tem")
+    return certo, primeira[1] + "".join(x[1] for x in r) + str(ramos_das_copias(p))
 
 
 def so_quem_cria_candidatas(p: Path) -> tuple[bool, str]:
@@ -1654,7 +1662,7 @@ def copia_orfa_de_pasta_sumida(p: Path) -> tuple[bool, str]:
 
 def copia_orfa_sem_camada_3(p: Path) -> tuple[bool, str]:
     """Sem Camada 3 aberta, a cópia limpa que a esteira criou sai; a que tem trabalho mexido há pouco fica (a esteira diz como descartá-la, guardando as linhas); com a Camada 3
-    aberta, nenhuma sai; a cópia do Claude Code mexida há pouco não é tocada (a parada há mais de um dia: copia_parada_vira_ramo)."""
+    aberta, nenhuma sai e a limpeza só conta quantas há; a cópia do Claude Code mexida há pouco não é tocada (a parada há mais de um dia: copia_parada_vira_ramo)."""
     escrever(p, ".worktreeinclude", ".env\n")  # cada cópia leva o `.env` (ignorado pelo git): ele não pode impedir a saída da cópia limpa
     nova_copia(p, "y1")
     nova_copia(p, "y2")
@@ -1665,7 +1673,7 @@ def copia_orfa_sem_camada_3(p: Path) -> tuple[bool, str]:
     escrever(p, ".delta-11/quadro/camada-3/quadro.md", "# Quadro\n\nSituação: selado\n")
     r = esteira(p, "--varrer-copias")
     sobraram = sorted(a.name for a in (p / COPIAS).iterdir())
-    certo = ((p / COPIAS / "y2" / ".env").is_file() and aberta[0] == 0 and aberta[1].strip() == "" and r[0] == 0 and "- tirou a cópia órfã .claude/worktrees/y1" in r[1] and "- tirou a cópia órfã .claude/worktrees/y3" in r[1]
+    certo = ((p / COPIAS / "y2" / ".env").is_file() and aberta[0] == 0 and aberta[1].strip() == "- Cópias de candidata abertas: 4 de no máximo 7 (do-claude, y1, y2, y3)." and r[0] == 0 and "- tirou a cópia órfã .claude/worktrees/y1" in r[1] and "- tirou a cópia órfã .claude/worktrees/y3" in r[1]
              and "- A cópia .claude/worktrees/y2 (criada pela esteira) tem trabalho" in r[1] and "--descartar .claude/worktrees/y2" in r[1]
              and sobraram == ["do-claude", "y2"] and sinais_das_copias(p) == ["y2.json"] and ramos_das_copias(p) == ["worktree-y2"])
     return certo, aberta[1] + r[1] + str(sobraram)
@@ -1785,8 +1793,8 @@ def envelhecer(pasta: Path) -> None:
 
 
 def copia_parada_vira_ramo(p: Path) -> tuple[bool, str]:
-    """Sem Camada 3 aberta, a cópia parada há mais de um dia, da esteira ou do Claude Code, tem o trabalho guardado num commit do ramo dela e a pasta sai;
-    a sem trabalho sai junto com o ramo. Nenhuma pasta de cópia esquecida fica no computador; o trabalho fica no git."""
+    """Sem Camada 3 aberta, a cópia parada há mais de um dia, da esteira ou do Claude Code, tem o trabalho guardado num commit do ramo `guardado/<nome>` e a pasta sai
+    (o ramo `worktree-<nome>` sai junto: fica um ramo só por cópia); a sem trabalho sai junto com o ramo. Nenhuma pasta de cópia esquecida fica no computador; o trabalho fica no git."""
     escrever(p, ".worktreeinclude", ".env\n")
     nova_copia(p, "w1")
     escrever(p / COPIAS / "w1", "src/telas/nova.js", "trabalho parado da esteira\n")
@@ -1798,10 +1806,11 @@ def copia_parada_vira_ramo(p: Path) -> tuple[bool, str]:
     r = esteira(p, "--varrer-copias")
     ramos = git(p, "for-each-ref", "--format=%(refname:short)", "refs/heads/").split()
     certo = (r[0] == 0 and not any((p / COPIAS / n).exists() for n in ("w1", "parada-com-trabalho", "parada-sem-trabalho"))
-             and git(p, "show", "worktree-w1:src/telas/nova.js") == "trabalho parado da esteira" and sinais_das_copias(p) == []
-             and git(p, "show", "copia-guardada/parada-com-trabalho:src/telas/outra.js") == "trabalho parado do claude"
-             and "copia-guardada/parada-sem-trabalho" not in ramos and ".claude/worktrees" not in git(p, "worktree", "list")
-             and "ficou no ramo worktree-w1" in r[1] and "ficou no ramo copia-guardada/parada-com-trabalho" in r[1] and "não tinha trabalho novo" in r[1]
+             and git(p, "show", "guardado/w1:src/telas/nova.js") == "trabalho parado da esteira" and sinais_das_copias(p) == []
+             and git(p, "show", "guardado/parada-com-trabalho:src/telas/outra.js") == "trabalho parado do claude"
+             and sorted(r for r in ramos if r != "main" and r != "master") == ["guardado/parada-com-trabalho", "guardado/w1"] and ".claude/worktrees" not in git(p, "worktree", "list")
+             and "ficou no ramo guardado/w1" in r[1] and "ficou no ramo guardado/parada-com-trabalho" in r[1] and "não tinha trabalho novo" in r[1]
+             and "--retomar guardado/w1" in r[1]
              and not git(p, "status", "--porcelain", "--", "src"))
     return certo, r[1] + " " + str(ramos)
 
@@ -1809,7 +1818,7 @@ def copia_parada_vira_ramo(p: Path) -> tuple[bool, str]:
 CASOS.append(("`sh esteira cronos --nova-copia <nome>` cria `.claude/worktrees/<nome>` no ramo `worktree-<nome>`, a partir do HEAD, e devolve o caminho; deixa o sinal; a pasta principal não muda", a_copia_nasce))
 CASOS.append(("a cópia leva o que o `.worktreeinclude` manda e o git ignora (o `.env`); o arquivo do git com mudança sem commit não vai", a_copia_leva_o_worktreeinclude))
 CASOS.append(("nome que não serve (espaço, `..`, hífen na frente, barra, ponto e vírgula, acento, vazio, 64 caracteres, dois nomes, nenhum): RECUSOU, sem sobra; 63 caracteres servem", nome_que_nao_serve))
-CASOS.append(("nome que já existe (cópia, maiúsculas, ramo, pasta): RECUSOU, e nada muda", nome_que_ja_existe))
+CASOS.append(("nome que já existe (cópia, maiúsculas, ramo com trabalho, pasta): RECUSOU, e nada muda; o ramo de cópia que sobrou vazio sai e não prende o nome", nome_que_ja_existe))
 CASOS.append(("só quem as rotas dizem (o CRONOS) cria cópia: Construtor, Selador, ATLAS e outros nomes, RECUSOU", so_quem_cria_candidatas))
 CASOS.append(("de uma subpasta ou de dentro de uma cópia, o pedido da cópia RECUSOU: ela nasce na raiz da pasta principal", so_na_raiz_da_pasta_principal))
 CASOS.append(("com a esteira ocupada (a trava de um por vez do commit; uma junção rodando), o pedido da cópia RECUSOU sem sobra; depois da junção, a cópia nasce", com_a_esteira_ocupada))
@@ -1823,7 +1832,7 @@ CASOS.append(("19/12: ao ligar o remoto, o histórico inteiro é conferido antes
 CASOS.append(("19/12: cada envio confere o que vai; com segredo, a entrega entra aqui com o ALERTA e nada sobe até o aval", o_envio_confere_o_que_vai))
 CASOS.append(("19/12: o guardador do registro deixa fora a anotação com segredo, diz por quê sem o segredo, e não envia segredo", o_registro_nao_guarda_segredo))
 CASOS.append(("o aviso de abertura tira as cópias órfãs que a esteira criou e diz o que tirou e o que espera decisão; sem sinais, não toca em nada", o_aviso_de_abertura_tira_as_orfas))
-CASOS.append(("cópia parada há mais de um dia, sem Camada 3 aberta (da esteira ou do Claude Code): o trabalho vai para um commit do ramo dela e a pasta sai; a sem trabalho sai com o ramo", copia_parada_vira_ramo))
+CASOS.append(("cópia parada há mais de um dia, sem Camada 3 aberta (da esteira ou do Claude Code): o trabalho vai para um commit do ramo `guardado/<nome>` e a pasta sai; a sem trabalho sai com o ramo", copia_parada_vira_ramo))
 
 
 GH_DE_MENTIRA = '#!/bin/sh\n# O gh de mentira do pulso: responde como o GitHub, sem internet. CENARIO: aprova, reprova, reprova-e-passa, cobranca, nao-comeca, sem-login.\nESTADO="@ESTADO@"; CENARIO="@CENARIO@"\ncase "$1 $2" in\n  "auth status") [ "$CENARIO" = sem-login ] && exit 1; exit 0 ;;\n  "repo view") if [ "$CENARIO" = publico ]; then echo \'{"visibility":"PUBLIC"}\'; else echo \'{"visibility":"PRIVATE"}\'; fi ;;\n  "run list") if [ "$CENARIO" = nao-comeca ]; then echo "[]"; else echo \'[{"databaseId": 7}]\'; fi ;;\n  "run view")\n    if [ "$5" = jobs ] && [ "$CENARIO" = cobranca ]; then echo \'{"jobs":[{"databaseId":70,"name":"conferir no ubuntu-latest","conclusion":"failure","steps":[]}]}\'; exit 0; fi\n    if [ "$5" = jobs ]; then echo \'{"jobs":[{"name":"conferir no ubuntu-latest","conclusion":"failure","steps":[{"name":"A esteira","conclusion":"failure"}]},{"name":"conferir no macos-latest","conclusion":"success"}]}\'; exit 0; fi ;;\n  api\\ repos/\\{owner\\}/\\{repo\\}/actions/runs/*)\n    VEZ=$(cat "$ESTADO" 2>/dev/null || echo 1)\n    case "$CENARIO" in\n      aprova|publico) echo \'{"status":"completed","conclusion":"success","run_attempt":1}\' ;;\n      reprova) echo "{\\"status\\":\\"completed\\",\\"conclusion\\":\\"failure\\",\\"run_attempt\\":$VEZ}" ;;\n      cobranca) echo \'{"status":"completed","conclusion":"failure","run_attempt":1}\' ;;\n      reprova-e-passa) if [ "$VEZ" = 2 ]; then echo \'{"status":"completed","conclusion":"success","run_attempt":2}\'; else echo \'{"status":"completed","conclusion":"failure","run_attempt":1}\'; fi ;;\n    esac ;;\n  api\\ repos/\\{owner\\}/\\{repo\\}/check-runs/*) echo \'[{"message":"The job was not started because recent account payments have failed or your spending limit needs to be increased. Please check the Billing & plans section in your settings"}]\' ;;\n  "run rerun") echo 2 > "$ESTADO"; echo "rodou de novo: $3 $4" >> "$ESTADO.log" ;;\nesac\n'
@@ -2776,6 +2785,304 @@ CASOS.append(("`sh esteira cronos --na-mesa` mostra o trabalho parado na mesa po
 CASOS.append(("`--na-mesa` sem nada parado: \"nada a entregar agora\"; o aviso de abertura (`--contar-na-mesa`) fica calado", mesa_limpa))
 CASOS.append(("`--na-mesa` deixa à parte o trabalho da foto de uma reabertura aberta e diz o apagado; o aviso de abertura conta o que se entrega agora", mesa_com_reabertura))
 CASOS.append(("O aviso de abertura, sem CRONOS trabalhando, conta o trabalho parado na mesa e manda rodar o `--na-mesa`; com a mesa limpa, fica calado; uma esteira que escreve fora do UTF-8 não derruba o aviso", aviso_de_abertura_conta_a_mesa))
+
+
+def biblioteca_que_nao_deu_para_baixar(p: Path) -> tuple[bool, str]:
+    """O armazém das bibliotecas (23/12): a biblioteca chega por demanda. Se ela não está guardada no computador (nunca veio, ou o dono a apagou)
+    e a internet não responde, a recusa diz isso em palavras claras, com o nome dela; e quando o pnpm não existe, diz quem o instala."""
+    com_comandos_novos(p, "", {"instalar.sh": 'echo " ERR_PNPM_META_FETCH_FAIL  GET https://registry.npmjs.org/is-odd: request to https://registry.npmjs.org/is-odd failed, '
+                                           'reason: getaddrinfo ENOTFOUND registry.npmjs.org"\necho "o resumo do programa, que não diz nada a quem não programa"\nexit 1\n'})
+    escrever(p, "src/telas/inicio.js", "BOM 2\n")
+    aprovar_amostra(p, {"src/telas/inicio.js": "BOM 2\n"})
+    antes = git(p, "rev-parse", "HEAD")
+    sem_internet = esteira(p, "front", "src/telas/inicio.js")
+    nada_entrou = git(p, "rev-parse", "HEAD") == antes
+    com_comandos_novos(p, "", {"instalar.sh": "exit 127\n"})  # um roteiro que falha com 127 não é a falta do pnpm: o comando do produto não chama o pnpm
+    outro_programa = esteira(p, "front", "src/telas/inicio.js")
+    certo = (recusou(sem_internet, "a instalação das dependências falhou: a biblioteca `is-odd` não está guardada neste computador e não deu para baixar")
+             and recusou(sem_internet, "Nada entrou e nada se perdeu. Entregue de novo") and nada_entrou
+             and recusou(outro_programa, "a instalação das dependências falhou") and "o pnpm (o programa" not in ultima(outro_programa[1])
+             and no_head(p, "src/telas/inicio.js") != "BOM 2\n")
+    return certo, sem_internet[1] + "\n" + outro_programa[1]
+
+
+def entrega_durante_a_atualizacao_do_computador(p: Path) -> tuple[bool, str]:
+    """A atualização do computador inteiro pedida a um ATLAS troca o motor de cada projeto e grava no git dele. Enquanto ela roda e ainda não
+    passou por este projeto, a entrega espera; passou por ele, terminou ou foi interrompida, a entrega volta a entrar."""
+    ganchos = p / ".claude/hooks/delta-11"
+    ganchos.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(MOTOR / "ganchos" / "carimbo.py", ganchos / "carimbo.py")
+    casa = p.parent / f"{p.name}-casa"
+    (casa / ".delta-11").mkdir(parents=True)
+    (casa / ".pulso-de-mentira").write_text("", encoding="utf-8")
+    com_casa = {"DELTA11_PULSO_CASA": str(casa)}
+    marca = p / ".delta-11/motor/VERSAO"
+    escrever(p, ".delta-11/motor/VERSAO", json.dumps({"motor": "claude-code"}) + "\n")
+    estado = casa / ".delta-11" / "ultima-atualizacao-pelo-atlas.json"
+    agora = time.time()
+    os.utime(marca, (agora - 7200, agora - 7200))  # o projeto está na versão de antes: a atualização ainda vem
+    estado.write_text(json.dumps({"comecou": agora - 600, "produto": "outro projeto", "terminou": None, "codigo": None}), encoding="utf-8")
+    escrever(p, "src/telas/inicio.js", "BOM 2\n")
+    aprovar_amostra(p, {"src/telas/inicio.js": "BOM 2\n"})
+    antes = git(p, "rev-parse", "HEAD")
+    rodando = esteira(p, "front", "src/telas/inicio.js", **com_casa)
+    esperou = (recusou(rodando, "a atualização do Delta-11 está rodando neste computador e ainda não passou por este projeto")
+               and recusou(rodando, "Nada entrou e nada se perdeu") and recusou(rodando, "atualizar --andamento") and git(p, "rev-parse", "HEAD") == antes
+               and (p / "src/telas/inicio.js").read_text(encoding="utf-8") == "BOM 2\n")
+    os.utime(estado, (agora - 3600, agora - 3600))  # calada há mais de 2 minutos: foi interrompida, e não segura ninguém
+    interrompida = esteira(p, "front", "src/telas/inicio.js", **com_casa)
+    escrever(p, "src/telas/inicio.js", "BOM 3\n")
+    aprovar_amostra(p, {"src/telas/inicio.js": "BOM 3\n"})
+    os.utime(estado, None)
+    os.utime(marca, None)  # a atualização já passou por este projeto: ele entrega mesmo com ela rodando nos outros
+    ja_passou = esteira(p, "front", "src/telas/inicio.js", **com_casa)
+    certo = esperou and interrompida[0] == 0 and ja_passou[0] == 0 and no_head(p, "src/telas/inicio.js") == "BOM 3\n"
+    return certo, "\n".join(ultima(feito[1]) for feito in (rodando, interrompida, ja_passou))
+
+
+CASOS.append(("A atualização do computador inteiro que ainda vai passar por este projeto: a entrega espera, com a frase que diz por quê, e nada se "
+              "perde; interrompida, ou depois de passar por ele, a entrega volta a entrar", entrega_durante_a_atualizacao_do_computador))
+
+
+def biblioteca_que_roda_programa_sem_autorizacao(p: Path) -> tuple[bool, str]:
+    """O pnpm só roda o programa de instalação de uma biblioteca que o produto autorizou pelo nome, e para com erro quando há uma sem
+    autorização (provado no pnpm 11 em 23/12). A recusa diz quais são, que nada se perdeu e o comando que autoriza pelo nome."""
+    com_comandos_novos(p, "", {"instalar.sh": 'echo "dependencies:"\necho "+ esbuild 0.25.0"\necho ""\n'
+                                           'echo "[ERR_PNPM_IGNORED_BUILDS] Ignored build scripts: better-sqlite3@11.8.1, @prisma/client@6.1.0, esbuild@0.25.0, \\$(rm -rf x)@1"\n'
+                                           'echo ""\necho "Run \\"pnpm approve-builds\\" to pick which dependencies should be allowed to run scripts."\nexit 1\n'})
+    escrever(p, "src/telas/inicio.js", "BOM 2\n")
+    aprovar_amostra(p, {"src/telas/inicio.js": "BOM 2\n"})
+    antes = git(p, "rev-parse", "HEAD")
+    feito = esteira(p, "front", "src/telas/inicio.js")
+    certo = (recusou(feito, "a instalação das dependências falhou: `better-sqlite3` e `@prisma/client` e `esbuild` precisam rodar um programa próprio")
+             and recusou(feito, "`pnpm approve-builds better-sqlite3 @prisma/client esbuild`") and recusou(feito, "Nada entrou e nada se perdeu")
+             and "rm -rf" not in ultima(feito[1]) and git(p, "rev-parse", "HEAD") == antes)
+    return certo, feito[1]
+
+
+CASOS.append(("A biblioteca que precisa rodar um programa próprio ao ser instalada e ainda não foi autorizada: a recusa diz o nome de cada uma, que nada se "
+              "perdeu e o comando que autoriza pelo nome; texto que não é nome de biblioteca não entra no comando", biblioteca_que_roda_programa_sem_autorizacao))
+
+CASOS.append(("A biblioteca que não está guardada no computador e não deu para baixar (sem internet): a recusa diz o nome dela, que nada se perdeu e que é só entregar "
+              "de novo; uma falha qualquer da instalação não vira frase sobre o pnpm", biblioteca_que_nao_deu_para_baixar))
+
+
+# ---------------------------------------------------------------- as cópias com dono (23/12): teto, prazo, guardar que não cala, retomar
+QUADRO_DA_3 = ".delta-11/quadro/camada-3/quadro.md"
+GUARDADOS = "refs/heads/guardado"
+
+
+def ramos_guardados(p: Path) -> list[str]:
+    return git(p, "for-each-ref", "--format=%(refname:short)", GUARDADOS).split()
+
+
+def selar_a_3(p: Path) -> None:
+    escrever(p, QUADRO_DA_3, "# Quadro\n\nSituação: selado\n")
+
+
+def reabrir_a_3(p: Path) -> None:
+    escrever(p, QUADRO_DA_3, "# Quadro\n\nSituação: aberto\n")
+
+
+def a_escolha_fecha_a_rodada_inteira(p: Path) -> tuple[bool, str]:
+    """Com a Camada 3 aberta, a entrega da candidata escolhida fecha a rodada: as outras cópias saem mesmo sem serem listadas (a da esteira
+    e a do Claude Code), as linhas delas ficam em candidatas/, e não sobra ramo nem sinal. Era assim que as cópias se acumulavam."""
+    for n in ("r1", "r2"):
+        nova_copia(p, n)
+    candidata(p, "r3", {"src/telas/inicio.js": "BOM da terceira\n", ".delta-11/quadro/camada-3/linhas/front-3.md": "Situação: encerrado\n"})
+    for n, texto in (("r1", "BOM da escolhida\n"), ("r2", "BOM da segunda\n")):
+        escrever(p / COPIAS / n, "src/telas/inicio.js", texto)
+        escrever(p / COPIAS / n, f".delta-11/quadro/camada-3/linhas/front-{n[1]}.md", "Situação: encerrado\n")
+    aprovar_amostra(p, {"src/telas/inicio.js": "BOM da escolhida\n"}, fonte=p / COPIAS / "r1")
+    r = esteira(p, "front", "--copia", ".claude/worktrees/r1")
+    pasta = p / ".delta-11/quadro/camada-3/candidatas"
+    certo = (entrou(r) and no_head(p, "src/telas/inicio.js") == "BOM da escolhida\n" and not any((p / COPIAS / n).exists() for n in ("r1", "r2", "r3"))
+             and all((pasta / f"r{n}-front-{n}.md").is_file() for n in "123") and ramos_das_copias(p) == [] and sinais_das_copias(p) == []
+             and git(p, "worktree", "list").count("\n") == 0 and "r2" in r[1] and "r3" in r[1])
+    return certo, r[1]
+
+
+def o_teto_de_copias(p: Path) -> tuple[bool, str]:
+    """O teto de cópias de candidata abertas (`coracao_candidatas_max`): no teto, o pedido de mais uma RECUSOU, diz quais estão abertas e nada nasce."""
+    for n in ("t1", "t2"):
+        nova_copia(p, n, DELTA11_TETO_DE_COPIAS="2")
+    r = nova_copia(p, "t3", DELTA11_TETO_DE_COPIAS="2")
+    cabe = nova_copia(p, "t3", DELTA11_TETO_DE_COPIAS="3")
+    certo = (recusou(r, "o teto é 2") and "t1" in ultima(r[1]) and "t2" in ultima(r[1]) and cabe[0] == 0 and (p / COPIAS / "t3").is_dir()
+             and sinais_das_copias(p) == ["t1.json", "t2.json", "t3.json"])
+    return certo, r[1] + " | " + cabe[1]
+
+
+def a_contagem_das_copias(p: Path) -> tuple[bool, str]:
+    """A limpeza das cópias conta: com a Camada 3 aberta, quantas há e o teto; acima do teto, manda o CRONOS fechar a rodada; fora da Camada 3, diz que cópia não é para ali."""
+    nova_copia(p, "n1")
+    candidata(p, "n2", {"src/telas/inicio.js": "BOM da outra\n"})
+    aberta = esteira(p, "--varrer-copias")
+    passou = esteira(p, "--varrer-copias", DELTA11_TETO_DE_COPIAS="1")
+    selar_a_3(p)
+    escrever(p / COPIAS / "n1", "src/telas/inicio.js", "BOM mexido há pouco\n")
+    fora = esteira(p, "--varrer-copias")
+    certo = ("- Cópias de candidata abertas: 2 de no máximo 7" in aberta[1] and "Passou do teto" not in aberta[1]
+             and "- Cópias de candidata abertas: 2 de no máximo 1" in passou[1] and "Passou do teto" in passou[1]
+             and "cópia(s) de candidata fora da Camada 3" in fora[1] and all((p / COPIAS / n).is_dir() for n in ("n1", "n2")))
+    return certo, aberta[1] + " | " + passou[1] + " | " + fora[1]
+
+
+def o_prazo_com_a_camada_3_aberta(p: Path) -> tuple[bool, str]:
+    """Com a Camada 3 aberta, a cópia parada há um dia fica (as candidatas estão trabalhando); passado o prazo da primeira versão
+    (`primeira_versao_max`), o trabalho dela vai para o ramo `guardado/<nome>` e a pasta sai, e a sem trabalho sai. Antes, com a Camada 3 aberta, nada saía nunca."""
+    nova_copia(p, "p1")
+    escrever(p / COPIAS / "p1", "src/telas/nova.js", "trabalho da esteira\n")
+    candidata(p, "p2", {"src/telas/outra.js": "trabalho do claude\n"})
+    nova_copia(p, "p3")
+    for nome in ("p1", "p2", "p3"):
+        envelhecer(p / COPIAS / nome)
+    um_dia = esteira(p, "--varrer-copias")
+    ficaram = all((p / COPIAS / n).is_dir() for n in ("p1", "p2", "p3")) and ramos_guardados(p) == []
+    r = esteira(p, "--varrer-copias", DELTA11_PRAZO_DAS_COPIAS_HORAS="1")
+    certo = (ficaram and r[0] == 0 and not any((p / COPIAS / n).exists() for n in ("p1", "p2", "p3")) and ramos_guardados(p) == ["guardado/p1", "guardado/p2"]
+             and git(p, "show", "guardado/p1:src/telas/nova.js") == "trabalho da esteira" and git(p, "show", "guardado/p2:src/telas/outra.js") == "trabalho do claude"
+             and ramos_das_copias(p) == [] and sinais_das_copias(p) == [] and ".claude/worktrees" not in git(p, "worktree", "list")
+             and "ficou no ramo guardado/p1" in r[1] and "ficou no ramo guardado/p2" in r[1]
+             and "Há trabalho guardado e não entregue no ramo guardado/p1" in r[1] and "--retomar guardado/p1" in r[1])
+    return certo, um_dia[1] + " | " + r[1]
+
+
+def o_guardar_nao_cala(p: Path) -> tuple[bool, str]:
+    """O guardar não depende dos ganchos nem da assinatura do dono (um gancho que reprova e uma assinatura obrigatória que falha não prendem
+    a pasta) e, quando falha de verdade (o git da cópia travado), a pasta fica com tudo dentro e a limpeza diz o motivo."""
+    for n in ("g1", "g2"):
+        nova_copia(p, n)
+        escrever(p / COPIAS / n, "src/telas/nova.js", f"trabalho de {n}\n")
+        envelhecer(p / COPIAS / n)
+    selar_a_3(p)
+    ganchos = p / ".git" / "ganchos-do-dono"
+    escrever(ganchos, "pre-commit", "#!/bin/sh\necho 'o gancho do dono reprova'\nexit 1\n")
+    (ganchos / "pre-commit").chmod(0o755)
+    for chave, valor in (("core.hooksPath", str(ganchos)), ("commit.gpgsign", "true"), ("gpg.program", "false")):
+        git(p, "config", chave, valor)
+    travado = p / ".git" / "worktrees" / "g2" / "index.lock"
+    travado.write_text("", encoding="utf-8")
+    r = esteira(p, "--varrer-copias")
+    travado.unlink()
+    certo = (not (p / COPIAS / "g1").exists() and git(p, "show", "guardado/g1:src/telas/nova.js") == "trabalho de g1" and "ficou no ramo guardado/g1" in r[1]
+             and (p / COPIAS / "g2" / "src/telas/nova.js").read_text(encoding="utf-8") == "trabalho de g2\n" and git(p, "show", "guardado/g2:src/telas/nova.js") == ""
+             and "- A cópia .claude/worktrees/g2 está parada e não consegui" in r[1] and "a pasta ficou, com tudo dentro" in r[1] and "index.lock" in r[1] and "g2.json" in sinais_das_copias(p))
+    depois = esteira(p, "--varrer-copias")  # destravado, a próxima limpeza guarda
+    certo = certo and not (p / COPIAS / "g2").exists() and git(p, "show", "guardado/g2:src/telas/nova.js") == "trabalho de g2"
+    return certo, r[1] + " | " + depois[1]
+
+
+def o_guardar_nao_grava_segredo(p: Path) -> tuple[bool, str]:
+    """O trabalho solto com arquivo de segredo, com segredo no conteúdo ou com biblioteca baixada não vira commit: nada é gravado, a pasta fica e a limpeza diz o que impede."""
+    for n, arquivo, texto in (("s1", "credentials.json", "{}\n"), ("s2", "certificado/chave.pem", "x\n"),
+                              ("s3", "src/config.js", 'const chave = "sk_live_' + "4eC39HqLyjWDarjtT1zdp7dc" + '";\n'),
+                              ("s4", "node_modules/is-odd/index.js", "module.exports = 1;\n")):
+        nova_copia(p, n)
+        escrever(p / COPIAS / n, arquivo, texto)
+        escrever(p / COPIAS / n, "src/telas/nova.js", "trabalho\n")
+        envelhecer(p / COPIAS / n)
+    selar_a_3(p)
+    r = esteira(p, "--varrer-copias")
+    certo = (all((p / COPIAS / n / "src/telas/nova.js").is_file() for n in ("s1", "s2", "s3", "s4")) and ramos_guardados(p) == []
+             and r[1].count("tem trabalho que não vai para o histórico") == 4 and "credentials.json é arquivo de segredo" in r[1]
+             and "certificado/chave.pem é arquivo de segredo" in r[1] and "src/config.js, linha 1, tem" in r[1] and "node_modules/ está fora do .gitignore" in r[1]
+             and "sk_live_" not in r[1] and "Nada foi gravado e a pasta ficou" in r[1]
+             and all(git(p / COPIAS / n, "rev-parse", "HEAD") == git(p, "rev-parse", "HEAD") for n in ("s1", "s2", "s3", "s4")))
+    return certo, r[1]
+
+
+def retomar_traz_o_trabalho_de_volta(p: Path) -> tuple[bool, str]:
+    """O caminho de volta do trabalho guardado: `sh esteira cronos --retomar <ramo>` o traz como cópia; a entrega dela entra como a de
+    qualquer cópia e leva o ramo embora. Só o CRONOS, só um ramo guardado que existe; o que não serve RECUSOU e nada muda."""
+    nova_copia(p, "v1")
+    escrever(p / COPIAS / "v1", "src/telas/inicio.js", "BOM guardado\n")
+    escrever(p / COPIAS / "v1", ".delta-11/quadro/camada-3/linhas/front-1.md", "Situação: encerrado\n")
+    envelhecer(p / COPIAS / "v1")
+    selar_a_3(p)
+    guardou = esteira(p, "--varrer-copias")
+    reabrir_a_3(p)
+    recusas = [esteira(p, "front", "--retomar", "guardado/v1"), esteira(p, "cronos", "--retomar", "guardado/nao-existe"),
+               esteira(p, "cronos", "--retomar", "main"), esteira(p, "cronos", "--retomar")]
+    nada_mudou = not (p / COPIAS / "v1").exists() and ramos_guardados(p) == ["guardado/v1"] and all(c == 1 and ultima(s).startswith("RECUSOU:") for c, s in recusas)
+    r = esteira(p, "cronos", "--retomar", "guardado/v1")
+    voltou = (r[0] == 0 and "CAMINHO: .claude/worktrees/v1" in r[1].splitlines() and (p / COPIAS / "v1" / "src/telas/inicio.js").read_text(encoding="utf-8") == "BOM guardado\n"
+              and sinais_das_copias(p) == ["v1.json"] and git(p / COPIAS / "v1", "branch", "--show-current") == "guardado/v1")
+    aprovar_amostra(p, {"src/telas/inicio.js": "BOM guardado\n"}, fonte=p / COPIAS / "v1")
+    entrega = esteira(p, "front", "--copia", ".claude/worktrees/v1")
+    certo = (not (p / COPIAS / "v1").exists() and "ficou no ramo guardado/v1" in guardou[1] and nada_mudou and voltou and entrou(entrega)
+             and no_head(p, "src/telas/inicio.js") == "BOM guardado\n" and ramos_guardados(p) == [] and sinais_das_copias(p) == []
+             and (p / ".delta-11/quadro/camada-3/candidatas/v1-front-1.md").is_file() and git(p, "worktree", "list").count("\n") == 0)
+    return certo, guardou[1] + " | " + " / ".join(ultima(s) for _, s in recusas) + " | " + r[1] + " | " + entrega[1]
+
+
+def o_guardado_que_ja_entrou_sai(p: Path) -> tuple[bool, str]:
+    """O "já entrou" é pelo conteúdo, não pelo histórico: o ramo guardado cujo trabalho já está igual na pasta principal sai sozinho, e a limpeza diz;
+    o que ainda tem algo de fora fica e é lembrado a cada abertura de conversa."""
+    for n, arquivo in (("e1", "src/telas/nova.js"), ("e2", "src/telas/outra.js")):
+        nova_copia(p, n)
+        escrever(p / COPIAS / n, arquivo, f"trabalho de {n}\n")
+        envelhecer(p / COPIAS / n)
+    selar_a_3(p)
+    guardou = esteira(p, "--varrer-copias")
+    commit_por_baixo(p, {"src/telas/nova.js": "trabalho de e1\n"}, "o mesmo trabalho entrou por outra entrega\n\nEsteira: entrou")
+    r = esteira(p, "--varrer-copias")
+    de_novo = esteira(p, "--varrer-copias")
+    certo = (ramos_guardados(p) == ["guardado/e2"] and "- O ramo guardado/e1 (trabalho guardado de uma cópia) já está inteiro na pasta principal: saiu." in r[1]
+             and "Há trabalho guardado e não entregue no ramo guardado/e2 (1 arquivo(s): src/telas/outra.js)" in r[1]
+             and "guardado/e1" not in de_novo[1] and "Há trabalho guardado e não entregue no ramo guardado/e2" in de_novo[1]
+             and "guardado/e1" in guardou[1] and "guardado/e2" in guardou[1])
+    return certo, guardou[1] + " | " + r[1] + " | " + de_novo[1]
+
+
+def o_selo_ve_as_copias(p: Path) -> tuple[bool, str]:
+    """O que o selo da Camada 3 pergunta à esteira (`--copias-por-fechar`): cópia com trabalho e ramo guardado sem entregar são FALTA; cópia sem
+    trabalho é INFORMA; nada aberto é OK. A pergunta só olha: nada sai nem é guardado."""
+    limpo = esteira(p, "--copias-por-fechar")
+    nova_copia(p, "f1")
+    escrever(p / COPIAS / "f1", "src/telas/nova.js", "trabalho\n")
+    nova_copia(p, "f2")
+    nova_copia(p, "f3")
+    escrever(p / COPIAS / "f3", "src/telas/outra.js", "trabalho guardado\n")
+    envelhecer(p / COPIAS / "f3")
+    esteira(p, "--varrer-copias", DELTA11_PRAZO_DAS_COPIAS_HORAS="1")
+    r = esteira(p, "--copias-por-fechar")
+    certo = (limpo[0] == 0 and limpo[1].strip() == "OK: nenhuma cópia de candidata aberta e nenhum trabalho guardado sem entregar."
+             and r[0] == 0 and "FALTA: a cópia de candidata .claude/worktrees/f1 tem trabalho que não entrou" in r[1]
+             and "INFORMA: a cópia de candidata .claude/worktrees/f2 não tem trabalho" in r[1]
+             and "FALTA: há trabalho guardado e não entregue no ramo guardado/f3" in r[1] and "OK:" not in r[1]
+             and (p / COPIAS / "f1" / "src/telas/nova.js").is_file() and (p / COPIAS / "f2").is_dir() and ramos_guardados(p) == ["guardado/f3"])
+    return certo, limpo[1] + " | " + r[1]
+
+
+def o_choque_deixa_as_duas_versoes(p: Path) -> tuple[bool, str]:
+    """No choque da candidata com outra entrega, a recusa aponta o arquivo com as duas versões e as marcas do choque; ele sai quando a cópia é descartada."""
+    commit_por_baixo(p, {"src/telas/inicio.js": TELA_DE_CINCO}, "a tela maior\n\nEsteira: entrou")
+    git(p, "checkout", "-q", "--", "src/telas/inicio.js")
+    da_copia = TELA_DE_CINCO.replace("linha 3", "linha 3 DA CÓPIA")
+    candidata(p, "k1", {"src/telas/inicio.js": da_copia, ".delta-11/quadro/camada-3/linhas/front-1.md": "Situação: encerrado\n"})
+    commit_por_baixo(p, {"src/telas/inicio.js": TELA_DE_CINCO.replace("linha 3", "linha 3 DE OUTRA ENTREGA")}, "outra entrega na mesma parte\n\nEsteira: entrou")
+    git(p, "checkout", "-q", "--", "src/telas/inicio.js")
+    aprovar_amostra(p, {"src/telas/inicio.js": da_copia}, fonte=p / COPIAS / "k1")
+    r = esteira(p, "front", "--copia", ".claude/worktrees/k1")
+    marcas = p / ".delta-11/esteira/choques/k1-src-telas-inicio.js"
+    texto = marcas.read_text(encoding="utf-8") if marcas.is_file() else ""
+    achou = (recusou(r, "choque") and ".delta-11/esteira/choques/k1-src-telas-inicio.js" in ultima(r[1]) and "<<<<<<< o que está na pasta principal" in texto
+             and ">>>>>>> o que vem na entrega" in texto and "linha 3 DA CÓPIA" in texto and "linha 3 DE OUTRA ENTREGA" in texto and (p / COPIAS / "k1").is_dir())
+    descarte = esteira(p, "front", "--descartar", ".claude/worktrees/k1")
+    return achou and entrou(descarte) and not marcas.exists(), r[1] + " | " + descarte[1]
+
+
+CASOS.append(("23/12: com a Camada 3 aberta, a entrega da escolhida fecha a rodada inteira: as outras cópias saem sem serem listadas, e as linhas ficam em candidatas/", a_escolha_fecha_a_rodada_inteira))
+CASOS.append(("23/12: no teto de cópias abertas (`coracao_candidatas_max`), o pedido de mais uma RECUSOU e diz quais estão abertas; abaixo dele, nasce", o_teto_de_copias))
+CASOS.append(("23/12: a limpeza conta as cópias abertas contra o teto; acima dele manda fechar a rodada; fora da Camada 3, diz que cópia não é para ali", a_contagem_das_copias))
+CASOS.append(("23/12: com a Camada 3 aberta, a cópia parada há um dia fica; passado o prazo da primeira versão, o trabalho vai para `guardado/<nome>` e a pasta sai", o_prazo_com_a_camada_3_aberta))
+CASOS.append(("23/12: o guardar não depende do gancho nem da assinatura do dono; com o git da cópia travado, a pasta fica com tudo e a limpeza diz o motivo", o_guardar_nao_cala))
+CASOS.append(("23/12: trabalho solto com arquivo de segredo, segredo no conteúdo ou biblioteca baixada não vira commit: a pasta fica e a limpeza diz o que impede, sem o segredo", o_guardar_nao_grava_segredo))
+CASOS.append(("23/12: `sh esteira cronos --retomar <ramo>` traz o trabalho guardado de volta como cópia, e a entrega dela leva o ramo; fora da forma, RECUSOU", retomar_traz_o_trabalho_de_volta))
+CASOS.append(("23/12: o ramo guardado cujo trabalho já está igual na pasta principal sai sozinho; o que tem algo de fora é lembrado a cada limpeza", o_guardado_que_ja_entrou_sai))
+CASOS.append(("23/12: o selo da Camada 3 pergunta à esteira: cópia com trabalho e ramo guardado são FALTA, cópia sem trabalho é INFORMA, nada aberto é OK", o_selo_ve_as_copias))
+CASOS.append(("23/12: o choque da candidata deixa um arquivo com as duas versões e as marcas, e a recusa o aponta; no descarte da cópia, ele sai", o_choque_deixa_as_duas_versoes))
 
 
 def main() -> int:

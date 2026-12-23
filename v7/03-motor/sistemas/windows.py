@@ -351,7 +351,9 @@ def dar_ao_cercado_o_que_ele_precisa_ler(mapa: dict, produtos: list | tuple = ()
     real = lambda caminho: Path(caminho).resolve()  # o temporário pode vir com nome curto (`RUNNER~1`): a comparação com a casa precisa do nome inteiro
     programa = programa_do_cercado()
     python_do_path = shutil.which("python")
-    programas = pastas_dos_programas([shutil.which("node"), sys.executable, python_do_path], [sys.base_prefix], shutil.which("git"), programa[1] if programa else None)
+    # O pnpm (23/12) entra na lista: instalado pelo npm, ele mora na casa do dono (`AppData\Roaming\npm`), que a conta do cercado não lê.
+    programas = pastas_dos_programas([shutil.which("node"), sys.executable, python_do_path, shutil.which("pnpm")], [sys.base_prefix], shutil.which("git"),
+                                     programa[1] if programa else None)
     programas = [real(pasta) for pasta in programas if os.path.exists(pasta)]
     comandos, recusados = comandos_da_leitura_do_cercado(real(lugares["casa"]), programas, [real(produto) for produto in produtos],
                                                          leitura_proibida(mapa, None, real(lugares["casa"]), ambiente))
@@ -613,7 +615,21 @@ COMECAR_NA_PASTA = ("if ((Get-Location).ProviderPath.TrimEnd('\\') -ne [Environm
                     "$null = New-PSDrive -Name Produto -PSProvider FileSystem -Scope Global -Root ([Environment]::CurrentDirectory) -ErrorAction Stop; Set-Location Produto:\\ -ErrorAction Stop }; ")
 
 
-def preambulo_do_ambiente(temporario: Path, trocar_o_temp: bool = False) -> str:
+def preparar_o_armazem(armazem: Path) -> dict:
+    """Cria a pasta do armazém das bibliotecas, e só. Quem dá à conta do cercado o direito de gravar nela é o PRÓPRIO cercado, quando a pasta
+    entra na lista do que o terminal grava (`gravar_tambem`): ele guarda essa permissão entre as conversas e só a entrega às sessões que pedem
+    a pasta. Uma permissão posta à mão para a conta (`icacls /grant`) valeria para qualquer sessão, de qualquer produto, e o cercado recusa
+    trabalhar ao lado dela ("grants write access to the sandbox user SID ... refusing"): foi o que derrubou o terminal inteiro na bateria do
+    Windows (23/12). Devolve o passo (o que foi, se passou, o que o Windows disse). Repetir não acumula."""
+    so_no_windows()
+    try:
+        Path(armazem).mkdir(parents=True, exist_ok=True)
+    except OSError as falha:
+        return {"comando": None, "passou": False, "saida": f"não consegui criar a pasta do armazém das bibliotecas ({falha})"}
+    return {"comando": None, "passou": True, "saida": ""}
+
+
+def preambulo_do_ambiente(temporario: Path, trocar_o_temp: bool = False, armazem: Path | None = None) -> str:
     """O cercado entrega ao comando um ambiente novo (só o PATH e a rede): os caches do npm e do pip têm de ir pelo próprio comando, para a pasta
     liberada do produto (no MXC o temporário some a cada comando). O `TEMP` só se troca se `trocar_o_temp` (o MXC): na rodada 3 do `windows-latest`,
     com o `srt-win`, o `tempfile.mkdtemp()` do Python TRAVAVA com o `TEMP` apontado para a pasta do produto (o `#803`) e funcionava com o `TEMP`
@@ -624,14 +640,18 @@ def preambulo_do_ambiente(temporario: Path, trocar_o_temp: bool = False) -> str:
     # O git recusa um repositório de outro dono ("dubious ownership"): o produto é do dono e o comando roda como a conta do cercado. A liberação vai pelo ambiente
     # (a configuração "de linha de comando", que o git aceita para isto), só para os comandos do cercado.
     git = "$env:GIT_CONFIG_COUNT='1'; $env:GIT_CONFIG_KEY_0='safe.directory'; $env:GIT_CONFIG_VALUE_0='*'; "
+    if armazem is not None:  # o armazém único das bibliotecas (23/12): o pnpm guarda ali e só liga na pasta do produto
+        git += "$env:PNPM_CONFIG_STORE_DIR='" + como_windows(armazem).replace("'", "''") + "'; "
+        # As fichas das bibliotecas vão dentro do armazém (o mesmo nome que o carimbo.py diz): a conta do cercado grava ali, e os produtos dividem.
+        git += "$env:PNPM_CONFIG_CACHE_DIR='" + como_windows(Path(armazem) / "memoria-do-pnpm").replace("'", "''") + "'; "
     return (f"{utf8}{temp}{git}$env:npm_config_cache='{t}\\npm-cache'; $env:PIP_CACHE_DIR='{t}\\pip-cache'; "
             f"$env:PYTHONUTF8='1'; $env:PYTHONIOENCODING='utf-8'; $ErrorActionPreference='Continue'; $ProgressPreference='SilentlyContinue'; {COMECAR_NA_PASTA}")
 
 
-def comando_do_powershell(roteiro: str, temporario: Path | None = None, trocar_o_temp: bool = False) -> str:
+def comando_do_powershell(roteiro: str, temporario: Path | None = None, trocar_o_temp: bool = False, armazem: Path | None = None) -> str:
     """O texto que o `cmd` do cercado roda para entregar `roteiro` ao PowerShell sem passar por aspas: o roteiro vai em base64 (UTF-16)."""
     if temporario is not None:
-        roteiro = preambulo_do_ambiente(temporario, trocar_o_temp) + roteiro
+        roteiro = preambulo_do_ambiente(temporario, trocar_o_temp, armazem) + roteiro
     codificado = base64.b64encode(roteiro.encode("utf-16-le")).decode("ascii")
     programa = powershell_do_sistema()
     if " " in programa:  # o `cmd /s` tira a primeira e a última aspas da linha: com o programa entre aspas, a linha inteira vai entre aspas

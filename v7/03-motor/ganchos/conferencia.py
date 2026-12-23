@@ -184,6 +184,25 @@ def repetidos_da_camada(pasta: Path, recusas: list[Path]) -> list[str]:
     return saida
 
 
+def conferir_as_copias(raiz: Path) -> list[str]:
+    """A Camada 3 só sela com a rodada das candidatas fechada (23/12): trabalho numa cópia, ou num ramo guardado, é FALTA. Quem sabe o que já
+    entrou é a esteira (ela compara o conteúdo, não o histórico): a conferência pergunta a ela, que só olha."""
+    aqui = Path(__file__).resolve().parent
+    esteira = next((c for c in (aqui / "esteira.py", aqui.parent / "esteira" / "esteira.py") if c.is_file()), None)
+    if esteira is None:
+        return ["FALTA: a esteira do Delta-11 não está instalada neste produto: não deu para conferir as cópias de candidata."]
+    try:
+        feito = subprocess.run([sys.executable, "-I", "-B", str(esteira), "--copias-por-fechar"], cwd=raiz, capture_output=True, text=True,
+                               encoding="utf-8", errors="replace", timeout=120)
+    except (OSError, subprocess.SubprocessError, ValueError) as erro:
+        return [f"FALTA: a conferência das cópias de candidata não rodou ({type(erro).__name__}: {' '.join(str(erro).split())[:200]})."]
+    linhas = [l for l in feito.stdout.splitlines() if l.startswith(("OK: ", "FALTA: ", "INFORMA: "))]
+    if feito.returncode != 0 and not any(l.startswith("FALTA: ") for l in linhas):
+        motivo = [l.strip() for l in (feito.stderr or feito.stdout or "").splitlines() if l.strip()]
+        linhas.append(f"FALTA: a conferência das cópias de candidata não terminou ({motivo[-1][:200] if motivo else 'a esteira não disse o motivo'}).")
+    return linhas or ["FALTA: a conferência das cópias de candidata não disse nada."]
+
+
 def conferir(raiz: Path, quadro: str) -> list[str]:
     saida: list[str] = []
     pasta = raiz / ".delta-11" / "quadro" / quadro
@@ -238,6 +257,9 @@ def conferir(raiz: Path, quadro: str) -> list[str]:
     else:
         saida.append(f"FALTA: produto na pasta sem entrar pela esteira: {', '.join(sujos[:8])}." if sujos
                      else "OK: nada do produto ficou na pasta sem entrar pela esteira.")
+
+    if quadro.startswith("camada-3"):
+        saida.extend(conferir_as_copias(raiz))
 
     tabela = pasta / "quadro.md"
     if tabela.is_file():

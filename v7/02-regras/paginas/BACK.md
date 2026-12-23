@@ -7,7 +7,7 @@
 
 **Situações:**
 - *A esteira está lenta demais para a camada:* avise no quadro com o tempo medido.
-- *Lista das peças (`.delta-11/pecas/preparadas.json`):* instale cada uma na versão exata dela (`npm install --save-exact <nome>@<versão>`), com os cuidados da lista.
+- *Lista das peças (`.delta-11/pecas/preparadas.json`):* instale cada uma na versão exata dela (`pnpm add --save-exact <nome>@<versão>`), com os cuidados da lista.
 
 ---
 

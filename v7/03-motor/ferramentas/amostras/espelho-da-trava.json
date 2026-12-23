@@ -1,6 +1,6 @@
 {
  "o_que_e": "O que cada gancho do motor respondeu, chamada a chamada, ao pulso da trava (testar-trava.py), no Claude Code: o código de saída, a saída e a frase de erro, sem a pasta temporária, a pasta pessoal e a hora. O pulso dos motores (testar-motores.py) exige a mesma resposta pelo tradutor de cada programa de agentes.",
- "gravado_de": "a trava do motor do commit b2a2c66, pelo tradutor do Claude Code",
+ "gravado_de": "a trava do motor da v7.1.20 (23/12/2026), pelo tradutor do Claude Code",
  "chamadas": [
   {
    "gancho": "trava.py",
@@ -554,6 +554,69 @@
    "codigo": 2,
    "saida": "",
    "erro": "TRAVA DO DELTA-11: o front não usa as portas do ATLAS (o disco e o GitHub): peça ao ATLAS, pelo quadro ou por mensagem. Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"python3 -I -B .claude/hooks/delta-11/portas-do-atlas.py versao\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"atlas\"}",
+   "codigo": 0,
+   "saida": "",
+   "erro": ""
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"python3 -I -B .claude/hooks/delta-11/portas-do-atlas.py atualizar\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"atlas\"}",
+   "codigo": 0,
+   "saida": "",
+   "erro": ""
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"python3 -I -B .claude/hooks/delta-11/portas-do-atlas.py atualizar --pode\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"atlas\"}",
+   "codigo": 0,
+   "saida": "",
+   "erro": ""
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"python3 -I -B .claude/hooks/delta-11/portas-do-atlas.py atualizar --andamento\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"atlas\"}",
+   "codigo": 0,
+   "saida": "",
+   "erro": ""
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"python3 -I -B .claude/hooks/delta-11/portas-do-atlas.py atualizar --andamento\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"cronos\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: o cronos não usa as portas do ATLAS (o disco e o GitHub): peça ao ATLAS, pelo quadro ou por mensagem. Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"python3 -I -B .claude/hooks/delta-11/portas-do-atlas.py atualizar --pode && rm -rf src\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"atlas\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: rode as portas sozinhas na linha, exatamente `python3 -I -B .claude/hooks/delta-11/portas-do-atlas.py <ação> [...]` (sem `&&`, `;`, `|`, `cd`, redirecionamento nem `$(...)`): só assim elas rodam fora da caixa de areia. Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"python3 -I -B .claude/hooks/delta-11/portas-do-atlas.py versao; python3 -I -B .claude/hooks/delta-11/portas-do-atlas.py atualizar --pode\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"atlas\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: rode as portas sozinhas na linha, exatamente `python3 -I -B .claude/hooks/delta-11/portas-do-atlas.py <ação> [...]` (sem `&&`, `;`, `|`, `cd`, redirecionamento nem `$(...)`): só assim elas rodam fora da caixa de areia. Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"python3 -I -B .claude/hooks/delta-11/portas-do-atlas.py atualizar --pode\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"cronos\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: o cronos não usa as portas do ATLAS (o disco e o GitHub): peça ao ATLAS, pelo quadro ou por mensagem. Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"python3 -I -B .claude/hooks/delta-11/portas-do-atlas.py versao\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"back\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: o back não usa as portas do ATLAS (o disco e o GitHub): peça ao ATLAS, pelo quadro ou por mensagem. Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
   },
   {
    "gancho": "trava.py",
@@ -1932,7 +1995,70 @@
    "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"python3 -I -B .claude/hooks/delta-11/caixa-do-produto.py npm test\"}, \"cwd\": \"<TEMPORARIO>/produto/.claude/worktrees/agent-candidata2\", \"session_id\": \"esta-conversa\", \"agent_type\": \"front\"}",
    "codigo": 2,
    "saida": "",
-   "erro": "TRAVA DO DELTA-11: esta cópia da caixa do produto não é a do motor (foi mudada): use a da pasta principal, que ninguém altera. Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+   "erro": "TRAVA DO DELTA-11: a caixa do produto desta cópia não é a do motor (o Delta-11 foi atualizado depois de a cópia nascer, ou ela foi mudada): rode pela da pasta principal, que ninguém altera, sozinha na linha, exatamente `python3 -I -B ../../../.claude/hooks/delta-11/caixa-do-produto.py --raiz . <comando>` (quem só olha: `python3 -I -B ../../../.claude/hooks/delta-11/caixa-do-produto.py olhar --raiz . <comando>`). Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"python3 -I -B .claude/hooks/delta-11/caixa-do-produto.py npm test\"}, \"cwd\": \"<TEMPORARIO>/produto/.claude/worktrees/agent-candidata2\", \"session_id\": \"esta-conversa\", \"agent_type\": \"front\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: a caixa do produto desta cópia não é a do motor (o Delta-11 foi atualizado depois de a cópia nascer, ou ela foi mudada): rode pela da pasta principal, que ninguém altera, sozinha na linha, exatamente `python3 -I -B ../../../.claude/hooks/delta-11/caixa-do-produto.py --raiz . <comando>` (quem só olha: `python3 -I -B ../../../.claude/hooks/delta-11/caixa-do-produto.py olhar --raiz . <comando>`). Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"python3 -I -B ../../../.claude/hooks/delta-11/caixa-do-produto.py --raiz . npm test\"}, \"cwd\": \"<TEMPORARIO>/produto/.claude/worktrees/agent-candidata2\", \"session_id\": \"esta-conversa\", \"agent_type\": \"front\"}",
+   "codigo": 0,
+   "saida": "",
+   "erro": ""
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"python3 -I -B ../../../.claude/hooks/delta-11/caixa-do-produto.py olhar --raiz . npm test\"}, \"cwd\": \"<TEMPORARIO>/produto/.claude/worktrees/agent-candidata2\", \"session_id\": \"esta-conversa\", \"agent_type\": \"front\"}",
+   "codigo": 0,
+   "saida": "",
+   "erro": ""
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"python3 -I -B ../../../.claude/hooks/delta-11/caixa-do-produto.py npm test\"}, \"cwd\": \"<TEMPORARIO>/produto/.claude/worktrees/agent-candidata2\", \"session_id\": \"esta-conversa\", \"agent_type\": \"front\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: pela caixa da pasta principal, diga que o comando roda nesta cópia, com `--raiz .`: `python3 -I -B ../../../.claude/hooks/delta-11/caixa-do-produto.py --raiz . <comando>` (quem só olha: `python3 -I -B ../../../.claude/hooks/delta-11/caixa-do-produto.py olhar --raiz . <comando>`). Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"python3 -I -B ../../../.claude/hooks/delta-11/caixa-do-produto.py --raiz ../agent-candidata1 npm test\"}, \"cwd\": \"<TEMPORARIO>/produto/.claude/worktrees/agent-candidata2\", \"session_id\": \"esta-conversa\", \"agent_type\": \"front\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: pela caixa da pasta principal, diga que o comando roda nesta cópia, com `--raiz .`: `python3 -I -B ../../../.claude/hooks/delta-11/caixa-do-produto.py --raiz . <comando>` (quem só olha: `python3 -I -B ../../../.claude/hooks/delta-11/caixa-do-produto.py olhar --raiz . <comando>`). Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"python3 -I -B ../../../.claude/hooks/delta-11/caixa-do-produto.py --raiz . --raiz ../../.. npm test\"}, \"cwd\": \"<TEMPORARIO>/produto/.claude/worktrees/agent-candidata2\", \"session_id\": \"esta-conversa\", \"agent_type\": \"front\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: pela caixa da pasta principal, diga que o comando roda nesta cópia, com `--raiz .`: `python3 -I -B ../../../.claude/hooks/delta-11/caixa-do-produto.py --raiz . <comando>` (quem só olha: `python3 -I -B ../../../.claude/hooks/delta-11/caixa-do-produto.py olhar --raiz . <comando>`). Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"python3 -I -B ../../../.claude/hooks/delta-11/caixa-do-produto.py --raiz . --com-ambiente npm test\"}, \"cwd\": \"<TEMPORARIO>/produto/.claude/worktrees/agent-candidata2\", \"session_id\": \"esta-conversa\", \"agent_type\": \"front\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: só o publicar da esteira grava no ambiente do dono (o app instalado e os dados reais dele): rode o produto pela caixa sem --com-ambiente, com os dados numa cópia de teste. Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"python3 -I -B ../../../.claude/hooks/delta-11/caixa-do-produto.py --raiz . npm test && rm -rf src\"}, \"cwd\": \"<TEMPORARIO>/produto/.claude/worktrees/agent-candidata2\", \"session_id\": \"esta-conversa\", \"agent_type\": \"front\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: rode a caixa do produto sozinha na linha, exatamente `python3 -I -B .claude/hooks/delta-11/caixa-do-produto.py <comando>` (sem `&&`, `;`, `|`, `cd`, redirecionamento nem `$(...)`; para encadear, passe o `sh -c` à caixa, `python3 -I -B .claude/hooks/delta-11/caixa-do-produto.py olhar sh -c '<comandos>'` (quem tem o terminal livre, sem o `olhar`), nunca a caixa dentro de um `sh -c`; caminho com parênteses ou $ vai entre aspas simples): só assim ela roda fora da caixa de areia, onde o navegador e o banco funcionam. Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"python3 -I -B ../../../.claude/hooks/delta-11/caixa-do-produto.py --raiz . npm test\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"front\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: rode a caixa do produto sozinha na linha, exatamente `python3 -I -B .claude/hooks/delta-11/caixa-do-produto.py <comando>` (sem `&&`, `;`, `|`, `cd`, redirecionamento nem `$(...)`; para encadear, passe o `sh -c` à caixa, `python3 -I -B .claude/hooks/delta-11/caixa-do-produto.py olhar sh -c '<comandos>'` (quem tem o terminal livre, sem o `olhar`), nunca a caixa dentro de um `sh -c`; caminho com parênteses ou $ vai entre aspas simples): só assim ela roda fora da caixa de areia, onde o navegador e o banco funcionam. Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
   },
   {
    "gancho": "trava.py",
@@ -2934,6 +3060,83 @@
    "codigo": 2,
    "saida": "",
    "erro": "TRAVA DO DELTA-11: a cópia de uma candidata se pede exatamente assim: `sh esteira <seu-nome> --nova-copia <nome>` (o nome só com letras, números e hífen; sem outros argumentos, `&&`, `;`, `cd`, redirecionamento nem `$(...)`). Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"sh esteira cronos --retomar guardado/candidata-a\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"cronos\"}",
+   "codigo": 0,
+   "saida": "",
+   "erro": ""
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"sh esteira cronos --retomar copia-guardada/candidata-a\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"cronos\"}",
+   "codigo": 0,
+   "saida": "",
+   "erro": ""
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"sh esteira cronos --retomar worktree-agent-a1\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"cronos\"}",
+   "codigo": 0,
+   "saida": "",
+   "erro": ""
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"sh esteira cronos --retomar guardado/candidata-a\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"cronos\"}",
+   "codigo": 0,
+   "saida": "",
+   "erro": ""
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"sh esteira cronos --retomar main\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"cronos\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: o trabalho guardado de uma cópia se traz de volta exatamente assim, sozinho na linha: `sh esteira cronos --retomar <ramo>` (o ramo que o aviso de abertura mostrou: `guardado/<nome>`, `copia-guardada/<nome>` ou `worktree-<nome>`). Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"sh esteira cronos --retomar guardado/../../fora\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"cronos\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: o trabalho guardado de uma cópia se traz de volta exatamente assim, sozinho na linha: `sh esteira cronos --retomar <ramo>` (o ramo que o aviso de abertura mostrou: `guardado/<nome>`, `copia-guardada/<nome>` ou `worktree-<nome>`). Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"sh esteira cronos --retomar guardado/$(id)\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"cronos\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: o trabalho guardado de uma cópia se traz de volta exatamente assim, sozinho na linha: `sh esteira cronos --retomar <ramo>` (o ramo que o aviso de abertura mostrou: `guardado/<nome>`, `copia-guardada/<nome>` ou `worktree-<nome>`). Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"sh esteira cronos --retomar guardado/candidata-a; rm -rf src\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"cronos\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: o trabalho guardado de uma cópia se traz de volta exatamente assim, sozinho na linha: `sh esteira cronos --retomar <ramo>` (o ramo que o aviso de abertura mostrou: `guardado/<nome>`, `copia-guardada/<nome>` ou `worktree-<nome>`). Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"sh esteira cronos --retomar guardado/candidata-a src/telas/inicio.js\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"cronos\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: o trabalho guardado de uma cópia se traz de volta exatamente assim, sozinho na linha: `sh esteira cronos --retomar <ramo>` (o ramo que o aviso de abertura mostrou: `guardado/<nome>`, `copia-guardada/<nome>` ou `worktree-<nome>`). Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"sh esteira front --retomar guardado/candidata-a\"}, \"cwd\": \"<TEMPORARIO>/produto\", \"session_id\": \"esta-conversa\", \"agent_type\": \"front\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: o trabalho guardado de uma cópia se traz de volta exatamente assim, sozinho na linha: `sh esteira cronos --retomar <ramo>` (o ramo que o aviso de abertura mostrou: `guardado/<nome>`, `copia-guardada/<nome>` ou `worktree-<nome>`). Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
+  },
+  {
+   "gancho": "trava.py",
+   "pedido": "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"sh esteira cronos --retomar guardado/candidata-a\"}, \"cwd\": \"<TEMPORARIO>/produto/src/telas\", \"session_id\": \"esta-conversa\", \"agent_type\": \"cronos\"}",
+   "codigo": 2,
+   "saida": "",
+   "erro": "TRAVA DO DELTA-11: o `--retomar` cria a cópia a partir da pasta principal: rode-o na raiz da pasta do produto. Não tente outro caminho (terminal, outro arquivo): se o trabalho precisa disso, é aviso para quem decide.\n"
   },
   {
    "gancho": "trava.py",

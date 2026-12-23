@@ -256,14 +256,60 @@ def main() -> int:
             processo.stdin.write(json.dumps({"session_id": "esta-conversa", "cwd": str(p), "hook_event_name": "PostToolUse", "tool_name": "mcp__delta11__escrever", "tool_input": {"caminho": f".delta-11/estado/{a.name}", "conteudo": "x"},
                                              "agent_type": "documentador", "agent_id": "019e-doc"}))
             processo.stdin.close()
+        erros_das_seis = []
         for processo in processos:
             processo.wait(timeout=60)
             processo.stdout.close()
+            erros_das_seis.append(processo.stderr.read().strip()[-300:])  # se uma das seis cair, a prova conta por quê
             processo.stderr.close()
         registrados = json.loads(destino.read_text(encoding="utf-8"))["arquivos"]
         conferir("seis escritas liberadas ao mesmo tempo entram todas na foto (ninguém sobrescreve ninguém)", all(f".delta-11/estado/{a.name}" in registrados for a in arquivos) and digital.comparar(p) == [],
-                 f"{sorted(registrados)} {digital.comparar(p)}")
+                 f"{sorted(registrados)} {digital.comparar(p)} {[e for e in erros_das_seis if e]}")
         conferir("a tranca da foto não ficou para trás", not list(destino.parent.glob("*.tranca")) and not list(destino.parent.glob("*.novo")))
+        # 23/12: no Windows a troca da foto é recusada enquanto outra conversa a lê. A gravação espera a leitura acabar (não perde a escrita) e, se não der, não deixa o provisório.
+        troca_de_verdade, espera_de_verdade, recusas = digital.os.replace, digital.ESPERA_DA_TRANCA, []
+
+        def troca_recusada_duas_vezes(origem, alvo):
+            if len(recusas) < 2:
+                recusas.append(1)
+                raise PermissionError(13, "o arquivo está aberto por outro processo")
+            return troca_de_verdade(origem, alvo)
+
+        def troca_sempre_recusada(origem, alvo):
+            raise PermissionError(13, "o arquivo está aberto por outro processo")
+
+        foto_de_antes = digital.ler_registro(p)
+        try:
+            digital.os.replace = troca_recusada_duas_vezes
+            digital.gravar_registro(p, {**foto_de_antes, "prova-da-troca": "entrou"})
+            conferir("a troca da foto recusada duas vezes (outra conversa lendo): a gravação espera e entra, sem deixar provisório",
+                     len(recusas) == 2 and digital.ler_registro(p).get("prova-da-troca") == "entrou" and not list(destino.parent.glob("*.novo")), f"{recusas}")
+            digital.os.replace, digital.ESPERA_DA_TRANCA, caiu = troca_sempre_recusada, 0.3, ""
+            try:
+                digital.gravar_registro(p, {**foto_de_antes, "prova-da-troca": "não devia entrar"})
+            except PermissionError as erro:
+                caiu = str(erro)
+            conferir("a troca recusada até o limite: a gravação desiste dizendo o erro, a foto fica a de antes e o provisório não fica para trás",
+                     bool(caiu) and digital.ler_registro(p).get("prova-da-troca") == "entrou" and not list(destino.parent.glob("*.novo")), caiu)
+        finally:
+            digital.os.replace, digital.ESPERA_DA_TRANCA = troca_de_verdade, espera_de_verdade
+        digital.gravar_registro(p, foto_de_antes)
+        leitura_de_verdade, recusas_da_leitura = Path.read_text, []
+
+        def leitura_recusada_duas_vezes(caminho, *a, **k):
+            if Path(caminho) == destino and len(recusas_da_leitura) < 2:
+                recusas_da_leitura.append(1)
+                raise PermissionError(13, "o arquivo está sendo trocado por outro processo")
+            return leitura_de_verdade(caminho, *a, **k)
+
+        try:
+            Path.read_text = leitura_recusada_duas_vezes
+            lida = digital.ler_registro(p)
+        finally:
+            Path.read_text = leitura_de_verdade
+        conferir("a leitura da foto recusada duas vezes (outra conversa trocando a foto): a leitura espera e devolve a foto, em vez de dizer que não há foto",
+                 len(recusas_da_leitura) == 2 and lida == foto_de_antes, f"{recusas_da_leitura}")
+        conferir("depois da prova da troca, a foto é a de antes e a comparação continua vazia", digital.ler_registro(p) == foto_de_antes and digital.comparar(p) == [], digital.comparar(p))
         # O time aprova sozinho (decisão de 2026-11-21): o CRONOS ou o ATLAS escreve, pela trava, uma nota em `.delta-11/registro/impressao-aprovada/` que cita cada mudança.
         aprovadas = p / ".delta-11" / "registro" / "impressao-aprovada"
         aprovadas.mkdir(parents=True, exist_ok=True)

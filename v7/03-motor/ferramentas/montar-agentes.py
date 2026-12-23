@@ -225,7 +225,7 @@ def trecho_do_motor(agente: dict, lugares: list[dict], rotas: list[dict]) -> str
         linhas.append("Você herda cada ferramenta da conversa (skills, rede, conectores, o cofre). Terminal livre: instale, rode, pesquise; "
                       "se a caixa de areia barrar (pasta, site, painel, navegador), rode de novo fora dela (`dangerouslyDisableSandbox`). "
                       "O commit fica com a esteira; o código do produto é do time. Para rodar o produto: `" + CAIXA_DO_PRODUTO + " <comando>`."
-                      + f" Fora da caixa, sozinho na linha, na raiz: `{PORTAS_DO_ATLAS}` `disco`, `liberar-disco <sobra>` (após o \"pode\" do dono), `repositorio <conta>/<nome>`.")
+                      + f" Fora da caixa, sozinho na linha, na raiz: `{PORTAS_DO_ATLAS}` `disco`, `liberar-disco <sobra>` (após o \"pode\" do dono), `repositorio <conta>/<nome>`, `versao` (diz se há Delta-11 novo) e `atualizar --pode` (só após o \"pode\" do dono: atualiza todos os projetos do computador e segue sozinha por minutos, sem prender o terminal; `atualizar --andamento` diz se terminou, e então o dono fecha e abre a conversa).")
     elif nome in SO_OLHAM:  # o CRONOS: o terminal vigiado só para conferir, sem rodar o produto (as linhas longas da caixa não são para ele)
         linhas.append("Terminal vigiado, só para olhar (a trava barra gravar, apagar e o git). A caixa do produto roda sozinha na linha, na raiz. "
                       "Busque numa pasta do código ou em `.delta-11/quadro/` (`grep -rn <texto> <pasta>`; no PowerShell, `Get-ChildItem <pasta> -Recurse | Select-String <texto>`), nunca na raiz: passaria pelos segredos.")
@@ -332,6 +332,8 @@ def mapa(agentes: list[dict], lugares: list[dict], rotas: list[dict]) -> str:
         "vigia_de_fora_intervalo_minutos": v["vigia_de_fora_intervalo"][0],
         "cronos_nascer_max_segundos": v["cronos_nascer_max"][0],
         "espaco_livre_min_gb": v["espaco_livre_min"][0],
+        "primeira_versao_max_horas": v["primeira_versao_max"][0],  # o prazo da cópia parada com a Camada 3 aberta (23/12)
+        "coracao_candidatas_max": v["coracao_candidatas_max"][0],  # o teto de cópias de candidata abertas (23/12)
         "publicacao_rodadas_max": v["publicacao_rodadas_max"][0],
         "tela_liberada_max_horas": v["tela_liberada_max"][0],
         "lugares_que_o_terminal_nao_le": NAO_LE_PELO_TERMINAL,

@@ -7,7 +7,7 @@
 
 **An AI software team for people who don't code. You describe the product, pick its look from working prototypes, and 11 Claude Code agents build it layer by layer. Each agent works under a lock that limits what it can touch.**
 
-[![Version](https://img.shields.io/badge/version-7.1.19-6f42c1)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-7.1.20-6f42c1)](CHANGELOG.md)
 [![Runs on](https://img.shields.io/badge/runs%20on-macOS%20%7C%20Windows%20%7C%20Linux-black)](#requirements)
 [![Built for](https://img.shields.io/badge/built%20for-Claude%20Code-d97757)](https://code.claude.com/docs)
 [![License](https://img.shields.io/badge/license-use%2C%20no%20resale-blue)](LICENSE)
@@ -185,6 +185,8 @@ bash ~/Documents/VSCODE/Formacao-delta-11/instalar.sh --atualizar ~/projetos/my-
 
 It brings the new version by itself and updates **every** project with Delta-11 on this computer, from any older version. It shows the list first and asks for one "pode" (yes). Nothing from the previous version is left behind; going back is through git. Through Claude Code: Claude shows you the list in the conversation, you say "pode", and it runs again with `--pode`.
 
+From v7.1.20 on you can also just ask in the conversation: "is Delta-11 up to date?" or "update Delta-11". ATLAS checks GitHub, waits for your "pode" and updates without you leaving the conversation. It takes 10 to 30 minutes and keeps running by itself; ask "did it finish?" or open a new conversation. When a new version exists, the opening of the conversation tells ATLAS to offer it (checked once a day).
+
 Then open a new conversation in the product.
 
 ## Move a project from 6.4.1 to 7.1
@@ -247,7 +249,7 @@ You can use the Formação Δ-11 for personal or commercial work, including to b
 
 **Um time de software feito de IA para quem não programa. Você descreve o produto, escolhe a cara dele entre protótipos que funcionam, e 11 agentes do Claude Code o constroem camada por camada. Cada agente trabalha preso a uma trava que limita o que ele pode mexer.**
 
-[![Versão](https://img.shields.io/badge/vers%C3%A3o-7.1.19-6f42c1)](CHANGELOG.md)
+[![Versão](https://img.shields.io/badge/vers%C3%A3o-7.1.20-6f42c1)](CHANGELOG.md)
 [![Roda no](https://img.shields.io/badge/roda%20no-macOS%20%7C%20Windows%20%7C%20Linux-black)](#o-que-voce-precisa)
 [![Feito para](https://img.shields.io/badge/feito%20para-Claude%20Code-d97757)](https://code.claude.com/docs)
 [![Licença](https://img.shields.io/badge/licen%C3%A7a-uso%2C%20sem%20revenda-blue)](LICENSE)
@@ -424,6 +426,8 @@ bash ~/Documents/VSCODE/Formacao-delta-11/instalar.sh --atualizar ~/projetos/meu
 ```
 
 Ele traz a versão nova sozinho e atualiza **todos** os projetos com o Delta-11 neste computador, de qualquer versão anterior. Mostra a lista antes e pede um "pode" só. Nada da versão anterior fica para trás; a volta atrás é pelo git. Pelo Claude Code: ele mostra a lista na conversa, você diz "pode" e ele roda de novo com `--pode`.
+
+A partir da v7.1.20, também dá para pedir na conversa: "o Delta-11 está atualizado?" ou "atualiza o Delta-11". O ATLAS confere com o GitHub, espera o seu "pode" e atualiza sem você sair da conversa. Leva de 10 a 30 minutos e segue sozinha; pergunte "terminou?" ou abra uma conversa nova. Quando existe versão nova, a abertura da conversa manda o ATLAS oferecer (a conferência é feita uma vez por dia).
 
 Depois, abra uma conversa nova no produto.
 

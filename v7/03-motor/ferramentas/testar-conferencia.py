@@ -855,8 +855,8 @@ def casos_do_curador(base: Path) -> list[tuple[str, bool, str]]:
     escrever(raiz, ".delta-11/esteira/front-2026-11-27-151300-001.log", "esteira do Delta-11\nRECUSOU: não consegui pôr src/a.js no commit\n")
     escrever(raiz, ".delta-11/esteira/front-2026-11-27-151400-001.log", "esteira do Delta-11\nRECUSOU: não consegui pôr src/b/c.ts no commit\n")
     escrever(raiz, ".delta-11/esteira/back-2026-11-27-151500-001.log",
-             "RECUSOU: 2 problemas nesta entrega, todos de uma vez: (1) não consegui pôr api/x.py no commit | (2) o Mac está sem espaço para montar (3.1 GB livres)\n")
-    escrever(raiz, ".delta-11/esteira/back-2026-11-27-151600-001.log", "RECUSOU: o Mac está sem espaço para montar (2.0 GB livres)\n")
+             "RECUSOU: 2 problemas nesta entrega, todos de uma vez: (1) não consegui pôr api/x.py no commit | (2) o computador está sem espaço para montar (3.1 GB livres)\n")
+    escrever(raiz, ".delta-11/esteira/back-2026-11-27-151600-001.log", "RECUSOU: o computador está sem espaço para montar (2.0 GB livres)\n")
     escrever(raiz, ".delta-11/esteira/back-2026-11-27-151700-001.log", "RECUSOU: outra mudança entrou enquanto o remoto era trazido; entregue de novo\n")
     escrever(raiz, ".delta-11/esteira/shield-2026-11-27-151800-001.log", "RECUSOU: teste vermelho: FAILED\n")
     escrever(raiz, ".delta-11/quadro/camada-2/linhas/inspetor-1.md", "Devolver para correção: src/a.js (o botão some no celular)\n")
@@ -865,7 +865,7 @@ def casos_do_curador(base: Path) -> list[tuple[str, bool, str]]:
     resultados.append(("19/12 o mesmo motivo com arquivos diferentes vira um só, e conta também dentro de uma recusa com vários problemas (3 vezes)",
                        "INFORMA: repetido 3 vezes (esteira): não consegui pôr <arquivo> no commit" in texto, texto))
     resultados.append(("19/12 o motivo com números diferentes (os GB livres) vira um só (2 vezes)",
-                       "INFORMA: repetido 2 vezes (esteira): o Mac está sem espaço para montar (N GB livres)" in texto, texto))
+                       "INFORMA: repetido 2 vezes (esteira): o computador está sem espaço para montar (N GB livres)" in texto, texto))
     resultados.append(("19/12 a devolução do Inspetor repetida em dois arquivos aparece, com o nome das linhas",
                        "INFORMA: repetido 2 vezes (Inspetor): <arquivo> (o botão some no celular) (em: inspetor-1.md, inspetor-2.md)" in texto, texto))
     resultados.append(("19/12 o que apareceu uma vez só e o teste vermelho plantado ficam fora; o maior vem primeiro",
@@ -946,6 +946,67 @@ def casos_do_recorte(base: Path) -> list[tuple[str, bool, str]]:
 
 
 
+def casos_do_selo_das_copias(base: Path) -> list[tuple[str, bool, str]]:
+    """23/12: a Camada 3 só sela com a rodada das candidatas fechada. A conferência pergunta à esteira (que só olha) o que ainda há de cópia e de
+    trabalho guardado: trabalho que não entrou é FALTA; pasta sem trabalho é INFORMA; nas outras camadas a pergunta não é feita."""
+    resultados = []
+    copias = ".claude/worktrees"
+
+    def das_copias(raiz: Path) -> str:
+        return "\n".join(conferencia.conferir_as_copias(raiz))
+
+    def produto_instalado(nome: str) -> Path:
+        """A esteira só roda com a gaveta do sistema e a procura de segredos ao lado dos ganchos, como o instalador deixa em todo produto."""
+        raiz = produto_com_tela(base, nome)
+        ganchos = raiz / ".claude/hooks/delta-11"
+        shutil.copytree(MOTOR / "sistemas", ganchos / "sistemas", ignore=shutil.ignore_patterns("__pycache__"))
+        for peca in ("segredos.py", "carimbo.py"):
+            shutil.copy2(MOTOR / "ganchos" / peca, ganchos / peca)
+        shutil.copy2(MOTOR / "agentes" / "lugares.json", ganchos / "lugares.json")
+        return raiz
+
+    sem_gaveta = das_copias(produto_com_tela(base, "selo-sem-a-gaveta"))
+    resultados.append(("23/12 o selo da Camada 3 num produto com o motor pela metade: FALTA com o motivo que a esteira deu (nunca um OK calado)",
+                       "FALTA: a conferência das cópias de candidata não terminou" in sem_gaveta and "gaveta do sistema" in sem_gaveta, sem_gaveta))
+
+    raiz = produto_instalado("selo-sem-copia")
+    saida = das_copias(raiz)
+    resultados.append(("23/12 o selo da Camada 3 sem cópia nenhuma: OK, sem FALTA",
+                       "OK: nenhuma cópia de candidata aberta e nenhum trabalho guardado sem entregar." in saida and sem_falta(saida), saida))
+
+    raiz = produto_instalado("selo-com-trabalho")
+    git(raiz, "worktree", "add", "-q", "--detach", f"{copias}/c1", "HEAD")
+    escrever(raiz / copias / "c1", "src/telas/nova.js", "trabalho que não entrou\n")
+    saida = das_copias(raiz)
+    resultados.append(("23/12 o selo da Camada 3 com trabalho numa cópia de candidata: FALTA, com o nome da cópia e os dois comandos do CRONOS",
+                       f"FALTA: a cópia de candidata {copias}/c1 tem trabalho que não entrou" in saida and f"--copia {copias}/c1" in saida
+                       and f"--descartar {copias}/c1" in saida, saida))
+    _, inteira = rodar_a_conferencia(raiz, "camada-3")
+    _, da_segunda = rodar_a_conferencia(raiz, "camada-2")
+    resultados.append(("23/12 a conferência inteira da Camada 3 leva a FALTA da cópia; a da Camada 2 não pergunta pelas cópias",
+                       f"FALTA: a cópia de candidata {copias}/c1 tem trabalho que não entrou" in inteira and "cópia de candidata" not in da_segunda,
+                       inteira + da_segunda))
+
+    raiz = produto_instalado("selo-pasta-sem-trabalho")
+    git(raiz, "worktree", "add", "-q", "--detach", f"{copias}/c2", "HEAD")
+    saida = das_copias(raiz)
+    resultados.append(("23/12 o selo da Camada 3 com a pasta de uma cópia sem trabalho: só INFORMA, sem FALTA",
+                       f"INFORMA: a cópia de candidata {copias}/c2 não tem trabalho" in saida and sem_falta(saida), saida))
+
+    raiz = produto_instalado("selo-trabalho-guardado")
+    fora = base / "fora-do-selo"
+    git(raiz, "worktree", "add", "-q", "-b", "guardado/g1", str(fora), "HEAD")
+    escrever(fora, "src/telas/guardada.js", "trabalho guardado\n")
+    git(fora, "add", "-A")
+    git(fora, "commit", "-q", "-m", "trabalho guardado de uma cópia")
+    git(raiz, "worktree", "remove", "--force", str(fora))
+    saida = das_copias(raiz)
+    resultados.append(("23/12 o selo da Camada 3 com trabalho guardado num ramo e não entregue: FALTA, com o comando de retomar",
+                       "FALTA: há trabalho guardado e não entregue no ramo guardado/g1 (1 arquivo(s): src/telas/guardada.js)" in saida
+                       and "sh esteira cronos --retomar guardado/g1" in saida, saida))
+    return resultados
+
+
 def main() -> int:
     p = produto()
     linhas = conferencia.conferir(p, "camada-2")
@@ -986,7 +1047,7 @@ def main() -> int:
 
     with tempfile.TemporaryDirectory() as pasta_dos_casos_novos:
         base = Path(pasta_dos_casos_novos).resolve()
-        for nome, certo, saida in casos_da_conferencia(base) + casos_da_experiencia(base) + casos_das_pecas_do_visual(base) + casos_do_sorteio(base) + casos_das_colecoes_antigas(base) + casos_da_contagem_de_devolucoes(base) + casos_do_curador(base) + casos_do_recorte(base):
+        for nome, certo, saida in casos_da_conferencia(base) + casos_da_experiencia(base) + casos_das_pecas_do_visual(base) + casos_do_sorteio(base) + casos_das_colecoes_antigas(base) + casos_da_contagem_de_devolucoes(base) + casos_do_curador(base) + casos_do_recorte(base) + casos_do_selo_das_copias(base):
             conferir(nome, certo, " | ".join(saida.strip().splitlines()[-8:]))
 
     if erros:

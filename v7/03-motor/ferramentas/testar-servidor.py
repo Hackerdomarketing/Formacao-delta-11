@@ -502,6 +502,8 @@ def main() -> int:
                  servidor_da_esteira.TEMPO_DA_ESTEIRA == 3600 and servidor_da_esteira.TEMPO_MAXIMO == 600
                  and (GANCHOS / "servidor-mcp.py").read_text(encoding="utf-8").count("TEMPO_DA_ESTEIRA, 1, TEMPO_DA_ESTEIRA") == 3,  # a esteira (pela ferramenta e pelo terminal) e a caixa
                  (servidor_da_esteira.TEMPO_DA_ESTEIRA, servidor_da_esteira.TEMPO_MAXIMO))
+        conferir("as portas do ATLAS pelo terminal têm o mesmo teto longo (a faxina do disco e a atualização não são cortadas no meio)",
+                 "or trava.CHAMA_AS_PORTAS.search(cru):" in (GANCHOS / "servidor-mcp.py").read_text(encoding="utf-8"), "a condição do terminal não cita as portas")
         recibo = Path(tmp_esteira) / "recebe-o-aviso.py"
         recibo.write_text("import signal, sys, time\n"
                           "def avisado(numero, quadro):\n    print('RECIBO: encerrada de fora', flush=True)\n    sys.exit(3)\n"

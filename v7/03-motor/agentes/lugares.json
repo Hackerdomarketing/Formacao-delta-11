@@ -969,6 +969,8 @@
  "vigia_de_fora_intervalo_minutos": 2,
  "cronos_nascer_max_segundos": 60,
  "espaco_livre_min_gb": 5,
+ "primeira_versao_max_horas": 72,
+ "coracao_candidatas_max": 7,
  "publicacao_rodadas_max": 3,
  "tela_liberada_max_horas": 4,
  "lugares_que_o_terminal_nao_le": [

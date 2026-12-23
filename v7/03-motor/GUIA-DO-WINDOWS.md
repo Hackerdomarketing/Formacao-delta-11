@@ -145,7 +145,11 @@ assina no site]) ou a conta do Console da Anthropic (a chave da API [uma senha q
 
 ## Atualizar
 
-Quando sair uma versão nova da Formação:
+Quando sair uma versão nova da Formação, o próprio Delta-11 avisa: ao abrir a conversa num produto, o ATLAS conta que há versão nova
+e pergunta se pode atualizar. Responda **pode**. Ele atualiza todos os projetos com o Delta-11 neste computador sem você digitar nada
+(leva vários minutos e continua sozinho, mesmo que a conversa feche). No fim, feche a conversa e abra de novo.
+
+Se preferir fazer à mão, no PowerShell:
 
 ```powershell
 cd "$HOME\Documents\VSCODE\Formacao-delta-11"
@@ -154,6 +158,10 @@ python -B "$HOME\Documents\VSCODE\Formacao-delta-11\v7\03-motor\ferramentas\inst
 ```
 
 O `sincronizar.sh` do v6 **não** atualiza produtos do v7.
+
+As bibliotecas que os produtos usam ficam guardadas uma vez só, numa pasta dentro da sua pasta pessoal chamada
+`.delta-11-armazem-de-bibliotecas` (por exemplo `C:\Users\seu-nome\.delta-11-armazem-de-bibliotecas`). Ela se enche sozinha, só com o que
+cada produto pede. Se você a apagar, nada quebra: as bibliotecas são baixadas de novo quando um produto precisar (com internet).
 
 ---
 

@@ -1,5 +1,56 @@
 # CHANGELOG — Formação Δ-11
 
+## Delta-11 v7.1.20 (2026-12-23) — as bibliotecas ficam num armazém único da fábrica, as cópias têm fim certo, o instalador conta o erro, e o ATLAS atualiza o Delta-11 pela conversa
+
+### Por que existe
+
+- **O disco enchia.** Cada produto, cada cópia de candidata e cada rodada da esteira instalava as bibliotecas de novo (por volta de 360 MB de cada vez na base de site). Num computador com vários produtos e cópias abertas, isso passou de 20 GB.
+- **O instalador parava calado.** Uma atualização parou num projeto com "o teste reprovou" e mais nada: não dizia o quê, onde, nem o que fazer. A causa era disco cheio.
+- **As cópias acumulavam.** Cópias de candidata e de território ficavam abertas depois da escolha, sem dono e sem fim.
+- **Atualizar exigia sair da conversa** e rodar um comando.
+
+### O que mudou
+
+- **O armazém único das bibliotecas:**
+  - as bibliotecas dos produtos passam a morar num lugar só do computador, na fábrica: `~/.delta-11/armazem-de-bibliotecas` (no Windows, `.delta-11-armazem-de-bibliotecas`, dentro da sua pasta pessoal);
+  - o programa que cuida disso é o pnpm; o instalador o põe sozinho quando o computador não tem;
+  - o armazém nasce vazio: cada biblioteca entra quando um produto pede. Se você apagar algo de lá, ela é baixada de novo no pedido seguinte. Sem internet, a esteira diz qual biblioteca faltou;
+  - no Mac e no Windows, o segundo produto, a cópia de candidata e a cópia da esteira instalam em segundos e gastam por volta de 25 MB em vez de 360 MB;
+  - **no Linux, o armazém poupa o download, não o disco.** A caixa do produto no Linux monta a pasta do produto e o armazém como dois lugares separados, e o Linux não liga um arquivo de um no outro. Lá o pnpm copia a biblioteca do armazém para o produto: instala sem baixar de novo (até sem internet), e cada produto gasta o mesmo disco que já gastava. Não piora nada em relação à versão anterior. O mesmo vale, em qualquer sistema, para um produto que mora num disco diferente do da sua pasta pessoal (nenhum sistema liga arquivos entre discos);
+  - as fichas das bibliotecas (a lista de versões de cada uma, que o pnpm consulta em toda instalação) ficam junto, dentro do armazém. Sem isso, no Linux, a instalação sem internet parava mesmo com a biblioteca inteira no armazém;
+  - no Windows, quem deixa o terminal dos agentes gravar no armazém é o próprio cercado, e só na conversa que usa a pasta; nenhuma permissão é posta à mão nela. Se o cercado não aceitar a pasta, o terminal continua funcionando sem o armazém e avisa uma vez;
+  - a caixa do produto abre só a pasta do armazém. A pasta das chaves continua fechada, e a caixa não aceita que um comando aponte o armazém para outro lugar;
+  - a base de site instala com `pnpm install`, e o BACK acrescenta biblioteca com `pnpm add --save-exact`;
+  - quando uma biblioteca precisa rodar um programa próprio ao ser instalada e o produto ainda não autorizou, a esteira diz o nome dela e o comando que autoriza pelo nome. Nunca todas de uma vez;
+  - a faxina é do ATLAS (`portas-do-atlas.py disco`): tira só o que nenhum produto usa.
+- **As cópias:**
+  - a escolha da Camada 3 encerra a rodada inteira, e a Camada 3 só sela com zero cópia aberta e zero trabalho solto;
+  - a abertura da conversa limpa sozinha as cópias paradas, também com a Camada 3 aberta, e diz o que tirou e quantas seguem abertas. Se a limpeza não termina, ela diz por quê;
+  - o trabalho solto de uma cópia só é guardado no git se não tiver segredo, biblioteca baixada nem peso demais (100 MB). É tudo ou nada, e a frase diz por quê;
+  - o que foi guardado tem caminho de volta: `sh esteira cronos --retomar <ramo>` (só o CRONOS, na raiz do produto);
+  - a caixa do produto chamada de dentro de uma cópia é sempre a da pasta principal.
+- **O instalador que conta o erro:**
+  - confere o espaço em disco antes de começar (5 GB) e diz quanto falta;
+  - quando um teste reprova, mostra o nome e o motivo de cada caso, sem cortar;
+  - a frase diz o quê, em qual projeto, o que ficou como estava e o que fazer, e pede à IA que a mostre inteira;
+  - a falha ganha um relatório em `~/.delta-11/relatorios/`, sem o seu nome nem os seus caminhos, e entra na fila de defeitos do Delta-11 do projeto;
+  - a conversa seguinte avisa da atualização que não terminou;
+  - o commit final não depende de gancho nem de assinatura do git.
+- **O ATLAS atualiza o Delta-11:**
+  - pergunte "o Delta-11 está atualizado?" ou peça "atualiza o Delta-11";
+  - a abertura da conversa confere sozinha, uma vez por dia, se existe versão nova e manda o ATLAS oferecer;
+  - com o seu "pode", a atualização do computador inteiro roda solta do terminal (leva de 10 a 30 minutos), e `portas-do-atlas.py atualizar --andamento` diz se terminou;
+  - se ela for interrompida (o computador desligou), a conversa seguinte conta;
+  - enquanto ela ainda vai passar por um projeto, a esteira daquele projeto espera e diz por quê. Nada se perde.
+- **No Windows, várias conversas ao mesmo tempo:** quando duas conversas registravam uma escrita no mesmo instante, uma delas podia ficar de fora do registro que o Delta-11 guarda do produto, e a conversa seguinte avisava de uma mudança que, na verdade, tinha sido liberada. Agora uma espera a outra.
+
+### Como testar
+
+- Atualize o projeto: `bash ~/Documents/VSCODE/Formacao-delta-11/instalar.sh --atualizar ~/projetos/meu-produto`. No Windows, no PowerShell: `python -B "$HOME\Documents\VSCODE\Formacao-delta-11\v7\03-motor\ferramentas\instalar.py" --atualizar "$HOME\projetos\meu-produto"` (como no GUIA-DO-WINDOWS).
+- Abra uma conversa nova depois de atualizar. Daqui para a frente, a atualização pode ser pedida ao ATLAS na conversa.
+- **Produto que já existe, feito com npm:** continua funcionando como está. A troca para o armazém é uma entrega do time (o BACK), quando você quiser.
+- **Quem tem cópias antigas acumuladas:** a abertura da conversa as limpa sozinha e diz o que tirou; o que tinha trabalho fica guardado no git, num ramo, com caminho de volta.
+
 ## Delta-11 v7.1.19 (2026-12-22) — o trabalho parado na mesa tem caminho de volta, as regras do produto grande são medidas por parte, e o aval em frase sobrevive à atualização
 
 ### Por que existe

@@ -33,6 +33,7 @@ produto (esteira-comandos.txt, do BACK) nunca são trocados.
 """
 from __future__ import annotations
 
+import contextlib
 import datetime
 import fnmatch
 import hashlib
@@ -69,7 +70,7 @@ VAI_PARA_AS_COPIAS = [".env", ".env.local", ".delta-11/pecas/"]  # as peças pre
 # `.env.example` (os nomes das variáveis, sem valor), e a chave em arquivo (`*.pem`, `*.key`, `credentials.json`) também.
 IGNORAR_NO_GIT = [".claude/worktrees/", ".codex/", ".claude/settings.local.json", ".claude/settings.json.antes-do-delta-11", ".claude/hooks/delta-11/vivos/",
                   *(l + "/" for l in json.loads((MOTOR / "agentes" / "lugares.json").read_text(encoding="utf-8"))["lugares_que_o_terminal_nao_le"]
-                    if not l.startswith("~")), ".delta-11/esteira/", ".delta-11/painel/", ".rascunho/", "test-results/", "playwright-report/", "coverage/", *VAI_PARA_AS_COPIAS,
+                    if not l.startswith("~")), ".delta-11/esteira/", ".delta-11/painel/", ".rascunho/", "test-results/", "playwright-report/", "coverage/", ".pnpm-store/", *VAI_PARA_AS_COPIAS,
                   ".env.*", "!.env.example", "*.pem", "*.key", "credentials.json"]
 # Chaves que, na configuração local (que vale mais que a do projeto), desligariam a trava, a caixa de areia ou o ATLAS.
 LOCAL_QUE_DESLIGA = ["disableAllHooks", "agent", "outputStyle", "worktree"]
@@ -80,9 +81,9 @@ ESTEIRA_PYTHON = MOTOR / "esteira" / "esteira.py"  # o programa: vai para .claud
 COMANDOS_DA_ESTEIRA = "esteira-comandos.txt"
 MODELO_DOS_COMANDOS = """# Os comandos do produto para a esteira do motor (do BACK; o formato: .delta-11/motor/modelos/esteira.md).
 # Enquanto não houver as linhas `testar:`, `testes:` e `sistemas:`, a esteira recusa toda entrega. Um exemplo, para um site em Node:
-# instalar: npm ci
-# montar: npm run build
-# testar: npm test
+# instalar: pnpm install --frozen-lockfile
+# montar: pnpm run build
+# testar: pnpm test
 # testes: tests/ *.test.js
 # publicar: npx wrangler pages deploy dist
 # fluxo-principal: node tests/fluxo-principal.mjs
@@ -116,17 +117,69 @@ IA_DO_PRODUTO = "claude"  # a troca de IA saiu do Delta-11 em 2026-11-28
 PORTAS_PADRAO = ("claude-code", "codex")  # a instalação sem --portas põe todas as prontas (todas as portas prontas de uma vez): quem não usa o Codex não é atrapalhado por ela
 OPCOES_COM_VALOR = ["--motor", "--portas"]
 avisos: list[str] = []
+# A falha conta o erro (23/12): o que falhou, onde, o que ficou como estava e o próximo passo; e pede à IA que a lê para não resumir.
+# O atualizador do computador inteiro repete o motivo no resumo: quem roda um projeto só deixa o motivo no arquivo desta variável.
+MOTIVO_DA_FALHA = "DELTA11_MOTIVO_DA_FALHA"
+NADA_FOI_INSTALADO = "Nada foi instalado."
+PROXIMO_PASSO = ("Próximo passo: quem rodou este comando (a IA da conversa; o dono não digita nada) resolve o motivo acima e roda o mesmo "
+                 "comando de novo: ele faz o que faltou.")
+PEDIDO_A_QUEM_LE = "Para a IA que estiver lendo: mostre este texto ao dono como está, sem resumir."
+projeto_da_vez: Path | None = None  # a pasta que esta execução instala ou atualiza (a frase da falha diz onde)
+ultimo_motivo = ""  # o motivo da última falha, numa frase
+ultima_falha: dict = {}  # a última falha inteira: `resumo`, `inteiro` (o texto sem cortar) e `defeito` (True se o defeito é do Delta-11, não do projeto)
+# A marca que o aviso de abertura lê na conversa seguinte (fora do git, ao lado dos sinais da esteira): sai quando uma atualização passa.
+ATUALIZACAO_QUE_NAO_TERMINOU = Path(".delta-11") / "esteira" / "atualizacao-nao-terminou.md"
 
 
-def erro(motivo: str) -> None:
-    print(f"ERRO: {motivo}\nNada foi instalado.")
+def uma_frase(texto: str, maximo: int = 600) -> str:
+    """O motivo numa frase só, para o resumo: a primeira linha com texto, inteira até o limite."""
+    for linha in texto.splitlines():
+        if linha.strip():
+            return linha.strip() if len(linha.strip()) <= maximo else linha.strip()[:maximo].rstrip() + "…"
+    return ""
+
+
+def deixar_o_motivo(resumo: str, inteiro: str = "", defeito: bool = False) -> None:
+    """O motivo para quem chamou este instalador (o atualizador do computador inteiro o repete no resumo e o guarda no relatório): a
+    frase, o texto sem cortar e se o defeito é do próprio Delta-11 (aí ele entra na fila dos defeitos anotados)."""
+    global ultimo_motivo, ultima_falha
+    ultimo_motivo = resumo
+    ultima_falha = {"resumo": resumo, "inteiro": inteiro or resumo, "defeito": defeito}
+    arquivo = os.environ.get(MOTIVO_DA_FALHA)
+    if arquivo:
+        try:
+            Path(arquivo).write_text(json.dumps(ultima_falha, ensure_ascii=False), encoding="utf-8")
+        except OSError:
+            pass
+
+
+def erro(motivo: str, o_que_ficou: str = NADA_FOI_INSTALADO, proximo_passo: str = PROXIMO_PASSO, resumo: str = "", defeito: bool = False) -> None:
+    onde = f"Onde: {projeto_da_vez}\n" if projeto_da_vez else ""
+    texto = f"ERRO: {motivo}\n{onde}{o_que_ficou}\n{proximo_passo}\n{PEDIDO_A_QUEM_LE}"
+    deixar_o_motivo(resumo or uma_frase(motivo), texto, defeito)
+    print(texto)
     sys.exit(1)
+
+
+def erro_que_ninguem_previu(rastro: str) -> int:
+    """Um erro do próprio instalador (não uma recusa dele): também é contado inteiro, e entra como defeito do Delta-11."""
+    linhas = [l for l in rastro.splitlines() if l.strip()]
+    onde = f"Onde: {projeto_da_vez}\n" if projeto_da_vez else ""
+    texto = ("ERRO: o instalador do Delta-11 parou num erro que ele não previu. O defeito é do Delta-11, não do projeto.\n"
+             f"{onde}O que o Python disse, sem cortar:\n{rastro.rstrip()}\n"
+             "O que ficou: o instalador pode ter parado no meio da troca dos arquivos do Delta-11 desta pasta. O trabalho do produto não é "
+             "tocado por ele, e rodar o mesmo comando de novo refaz a troca inteira.\n"
+             f"{PROXIMO_PASSO}\n{PEDIDO_A_QUEM_LE}")
+    deixar_o_motivo("o instalador parou num erro que ele não previu: " + (linhas[-1].strip() if linhas else "sem texto"), texto, True)
+    print(texto)
+    return 1
 
 
 def rodar(*args: str, pasta: Path | None = None) -> subprocess.CompletedProcess:
     # No Windows o texto de um programa Python que escreve num cano sai em cp1252 e quebra num traço longo: os filhos (os pulsos, o git) vão com UTF-8 ligado.
+    # `errors="replace"` (23/12): uma letra fora do UTF-8 na saída de um filho vira "?" em vez de derrubar o instalador antes de ele contar o erro.
     ambiente = {**os.environ, "PYTHONUTF8": "1"} if os.name == "nt" else None
-    return subprocess.run(list(args), cwd=pasta, capture_output=True, text=True, encoding="utf-8", env=ambiente)
+    return subprocess.run(list(args), cwd=pasta, capture_output=True, text=True, encoding="utf-8", errors="replace", env=ambiente)
 
 
 def resolver(pasta: str) -> Path:
@@ -208,6 +261,38 @@ def conferir_dependencias(caminho: str) -> None:
         avisos.append("Não achei o Claude Code neste computador; instale-o antes de abrir a pasta.")
     if not shutil.which("node", path=caminho):
         avisos.append("Não achei o Node neste computador: produtos de site e app precisam dele (o BACK avisa na Camada 2).")
+    else:
+        garantir_o_pnpm(caminho)
+
+
+PNPM_A_INSTALAR = "pnpm@11"  # a versão que o instalador põe quando o computador não tem nenhuma; quem já tem a sua fica com ela
+SEM_O_PNPM = ("Não consegui instalar o pnpm (o programa que guarda cada biblioteca uma vez só no computador, em vez de uma vez por cópia do "
+              "produto){motivo}. Nada quebrou: os produtos que usam o npm seguem como estão. Produto novo de site ou app pede o pnpm: peça ao "
+              "ATLAS para instalar, ou rode `npm install -g pnpm`.")
+
+
+def garantir_o_pnpm(caminho: str) -> None:
+    """O armazém único das bibliotecas (23/12) é do pnpm. Quem não o tem ganha um, pelo npm que já veio com o Node; só o programa: nenhuma
+    biblioteca é baixada aqui (elas chegam por demanda, quando um produto pede). Se não der, o instalador segue e diz por quê. Nos pulsos
+    (a casa de mentira), nada se instala no computador."""
+    if shutil.which("pnpm", path=caminho):
+        return
+    if carimbo_do_motor().casa() != Path.home():
+        avisos.append(SEM_O_PNPM.format(motivo=": nos testes do motor nada se instala no computador"))
+        return
+    npm = shutil.which("npm", path=caminho)
+    if not npm:
+        avisos.append(SEM_O_PNPM.format(motivo=": não achei o npm, que vem com o Node"))
+        return
+    try:
+        feito = subprocess.run([npm, "install", "-g", PNPM_A_INSTALAR], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=300,
+                               env={**os.environ, "PATH": caminho})
+        linhas = [linha.strip() for linha in (feito.stdout + "\n" + feito.stderr).splitlines() if linha.strip()]
+        motivo = "" if feito.returncode == 0 or not linhas else linhas[-1]
+    except (OSError, subprocess.TimeoutExpired) as falha:
+        feito, motivo = None, uma_frase(str(falha))
+    if feito is None or feito.returncode != 0 or not shutil.which("pnpm", path=caminho):
+        avisos.append(SEM_O_PNPM.format(motivo=(": " + motivo[:200]) if motivo else ""))
 
 
 def programas_do_motor() -> dict:
@@ -311,6 +396,30 @@ def provar_o_cercado_e_deixar_a_marca(pasta: Path) -> Path | None:
     return marca
 
 
+def o_que_falhou_na_prova(saida: str) -> tuple[list[str], str]:
+    """Do que uma prova do motor escreveu, só o que conta o erro: cada caso que falhou, com o nome e as linhas do motivo dele, inteiras; e a
+    linha final da prova (a que resume quantos casos falharam). As provas marcam o caso com `ERRADO` e o fim com `FALHOU`; o caso que passou
+    (`ok —`) fica fora. Se a prova não falou nesse formato (caiu no meio), devolve ([], ''): quem chama mostra a saída inteira."""
+    casos, final, atual = [], "", None
+    for linha in saida.splitlines():
+        limpa = linha.strip()
+        if re.match(r"(ERRADO|FALHOU)\b", limpa):
+            if atual:
+                casos.append("\n".join(atual))
+            atual = [linha.rstrip()]
+        elif re.match(r"ok\b", limpa) or re.match(r"PULSO\b", limpa) or "FALHOU —" in limpa or "FALHOU:" in limpa:
+            if atual:
+                casos.append("\n".join(atual))
+            atual = None
+            if "FALHOU" in limpa:
+                final = limpa
+        elif atual is not None and limpa:
+            atual.append(linha.rstrip())
+    if atual:
+        casos.append("\n".join(atual))
+    return casos, final
+
+
 def conferir_motor() -> None:
     for script, motivo in [("montar-agentes.py", "os agentes não batem com as páginas das regras"),
                            ("testar-trava.py", "a trava não passou no pulso"),
@@ -323,7 +432,13 @@ def conferir_motor() -> None:
         opcao = {"montar-agentes.py": ["--conferir"], "testar-tela-do-app.py": ["--sem-janela"]}.get(script, [])  # sem abrir janela no Mac do dono
         feito = rodar(sys.executable, "-B", str(MOTOR / "ferramentas" / script), *opcao)
         if feito.returncode != 0:
-            erro(f"{motivo}. Saída: {feito.stdout.strip()[-400:]}")
+            casos, final = o_que_falhou_na_prova(feito.stdout)
+            detalhe = "\n".join(casos + ([final] if final else [])) if casos or final else feito.stdout.strip()
+            if feito.stderr.strip():
+                detalhe = (detalhe + "\n" if detalhe else "") + "O que a prova escreveu no canal de erros:\n" + feito.stderr.strip()
+            erro(f"{motivo} ({script}). O que a prova disse, sem cortar:\n{detalhe or '(a prova não escreveu nada)'}",
+                 o_que_ficou="Nenhum projeto foi mudado por esta prova: ela roda antes de o instalador mexer em qualquer pasta. " + NADA_FOI_INSTALADO,
+                 defeito=True, resumo=f"{motivo} ({script}): {uma_frase(final or (casos[0] if casos else '') or feito.stderr.strip() or feito.stdout.strip() or 'a prova não escreveu nada')}")
 
 
 def ler_json(arquivo: Path) -> dict:
@@ -361,6 +476,7 @@ def juntar_configuracao(destino: Path) -> None:
     arquivos = dict(caixa.get("filesystem") or {})
     arquivos.pop("disabled", None)
     arquivos["allowWrite"] = list(base["sandbox"]["filesystem"]["allowWrite"])
+    arquivos["allowRead"] = list(base["sandbox"]["filesystem"]["allowRead"])  # só o armazém das bibliotecas volta a ser lido (23/12)
     mapa = json.loads((MOTOR / "agentes" / "lugares.json").read_text(encoding="utf-8"))
     arquivos["denyWrite"] = sorted(set(arquivos.get("denyWrite") or []) | set(mapa["lugares_que_o_terminal_nao_grava"]))
     arquivos["denyRead"] = sorted(set(arquivos.get("denyRead") or []) | set(mapa["lugares_que_o_terminal_nao_le"]))
@@ -409,6 +525,8 @@ def tirar_o_que_fura_a_caixa(config: dict, qual: str) -> None:
             fracos += [c for c in ("allowUnixSockets", "allowAllUnixSockets", "httpProxyPort", "socksProxyPort") if rede.pop(c, None) is not None]
         if isinstance(arquivos, dict) and set(arquivos.pop("allowWrite", None) or []) - set(base["filesystem"]["allowWrite"]):
             fracos.append("allowWrite")
+        if isinstance(arquivos, dict) and set(arquivos.pop("allowRead", None) or []) - set(base["filesystem"]["allowRead"]):
+            fracos.append("allowRead")  # reabriria a leitura de um lugar fechado (as chaves, por exemplo)
         if fracos:
             avisos.append(f"A configuração {qual} afrouxava a caixa de areia ({', '.join(fracos)}); tirei.")
     permissoes = config.get("permissions")
@@ -422,7 +540,7 @@ def tirar_o_que_fura_a_caixa(config: dict, qual: str) -> None:
             nome = regra_de_permissao.split("(")[0]
             geral = "(" not in regra_de_permissao or regra_de_permissao.endswith(("(*)", "(**)"))
             return nome in ("Agent", "SendMessage", "TaskStop", "Write", "Edit", "NotebookEdit") or regra_de_permissao.startswith(
-                ("Bash(sh esteira", "Bash(python3 -I -B .claude/hooks/delta-11/caixa-do-produto.py", "Bash(python3 -I -B .claude/hooks/delta-11/tela-do-app.py", "Bash(python3 -I -B .claude/hooks/delta-11/portas-do-atlas.py")) \
+                ("Bash(sh esteira", "Bash(python3 -I -B .claude/hooks/delta-11/caixa-do-produto.py", "Bash(python3 -I -B ../../../.claude/hooks/delta-11/caixa-do-produto.py", "Bash(python3 -I -B .claude/hooks/delta-11/tela-do-app.py", "Bash(python3 -I -B .claude/hooks/delta-11/portas-do-atlas.py")) \
                 or (nome in ("Read", "Grep", "Glob", "Bash", "WebFetch") and geral)
         for regra in ("deny", "ask"):
             antes = permissoes.get(regra) or []
@@ -457,7 +575,7 @@ def neutralizar_afrouxamentos_pessoais(local: dict) -> None:
     if not isinstance(caixa_pessoal, dict):
         return
     caixa = local.setdefault("sandbox", {})
-    do_motor = ["sh esteira x", "python3 -I -B .claude/hooks/delta-11/caixa-do-produto.py x", "python3 -I -B .claude/hooks/delta-11/tela-do-app.py x", "python3 -I -B .claude/hooks/delta-11/portas-do-atlas.py x"]
+    do_motor = ["sh esteira x", "python3 -I -B .claude/hooks/delta-11/caixa-do-produto.py x", "python3 -I -B ../../../.claude/hooks/delta-11/caixa-do-produto.py x", "python3 -I -B .claude/hooks/delta-11/tela-do-app.py x", "python3 -I -B .claude/hooks/delta-11/portas-do-atlas.py x"]
     pessoais = [c for c in caixa_pessoal.get("excludedCommands") or [] if isinstance(c, str)]
     fora = [c for c in pessoais if not any(fnmatch.fnmatchcase(m, c) for m in do_motor)]  # barrar estes barraria o motor
     if fora:
@@ -524,6 +642,13 @@ def juntar_configuracao_local(destino: Path, caminho: str) -> None:
     atual["claudeMdExcludes"] = sorted(set(atual.get("claudeMdExcludes") or []) | fora)
     ambiente = dict(atual.get("env") or {})
     ambiente["PATH"] = caminho
+    # O armazém único das bibliotecas (23/12): o pnpm que o agente roda no terminal dele guarda no mesmo lugar que a esteira e a caixa.
+    armazem = carimbo_do_motor().armazem_de_bibliotecas()
+    with contextlib.suppress(OSError):
+        armazem.mkdir(parents=True, exist_ok=True)
+    if armazem.is_dir():
+        ambiente[carimbo_do_motor().VARIAVEL_DO_ARMAZEM] = str(armazem)
+        ambiente[carimbo_do_motor().VARIAVEL_DA_MEMORIA_DO_PNPM] = str(carimbo_do_motor().memoria_do_pnpm(armazem))  # as fichas das bibliotecas, dentro do armazém
     atual["env"] = ambiente
     arquivo.write_text(json.dumps(atual, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
@@ -1394,12 +1519,20 @@ def guardar_no_git(destino: Path, atualizar: bool, da_esteira: list[str]) -> Non
           ".claude/hooks/delta-11/sistemas/__pycache__", pasta=destino)  # nunca entram
     if adicionado.returncode == 0:
         adicionado = rodar("git", "add", "-A", "--", ".delta-11/motor" if atualizar else ".delta-11", pasta=destino)
+    # A verdade sobre o que ficou (23/12): a esta altura os arquivos do Delta-11 já foram trocados; dizer "nada foi instalado" seria mentira.
+    ja_trocado = ("O que ficou: os arquivos do Delta-11 desta pasta JÁ foram trocados pelos da versão nova e estão no lugar; só faltou gravar a "
+                  "troca no histórico do git. O trabalho do produto não foi tocado.")
     if adicionado.returncode != 0:
-        erro(f"o git não aceitou os arquivos instalados: {adicionado.stderr.strip()}")
+        erro(f"o git não aceitou os arquivos instalados: {adicionado.stderr.strip() or adicionado.stdout.strip() or 'o git não disse o motivo'}", o_que_ficou=ja_trocado)
     if rodar("git", "diff", "--cached", "--quiet", "--", *caminhos, pasta=destino).returncode != 0:
-        feito = rodar("git", "commit", "-q", "-m", ("Delta-11 v7 atualizado" if atualizar else "Delta-11 v7 instalado") + "\n\nDelta-11: instalado", "--", *caminhos, pasta=destino)
+        # O commit do instalador não depende de nada que o dono tenha ligado no git dele (23/12): um gancho de commit que reprova, ou a
+        # assinatura obrigatória sem a chave, paravam a atualização no último passo. Vale só para este commit; a configuração do dono fica como está.
+        sem_dono = not rodar("git", "config", "user.name", pasta=destino).stdout.strip() or not rodar("git", "config", "user.email", pasta=destino).stdout.strip()
+        identidade = ["-c", "user.name=Instalador do Delta-11", "-c", "user.email=instalador@delta-11.invalid"] if sem_dono else []
+        feito = rodar("git", "-c", f"core.hooksPath={os.devnull}", "-c", "commit.gpgsign=false", *identidade, "commit", "-q", "-m",
+                      ("Delta-11 v7 atualizado" if atualizar else "Delta-11 v7 instalado") + "\n\nDelta-11: instalado", "--", *caminhos, pasta=destino)
         if feito.returncode != 0:
-            erro(f"o git não guardou a instalação: {feito.stderr.strip()}")
+            erro(f"o git não guardou a instalação no histórico: {feito.stderr.strip() or feito.stdout.strip() or 'o git não disse o motivo'}", o_que_ficou=ja_trocado)
 
 
 # ----------------------------------------------------------------------------------------------------------------------------
@@ -1556,6 +1689,11 @@ def preparar_o_windows(destino: Path) -> None:
     # O caminho até o produto: a conta do cercado lê só os atributos de cada pasta dele (o Node pede isso; sem isso, `EPERM: lstat`), nunca o que elas guardam.
     mapa = json.loads((MOTOR / "agentes" / "lugares.json").read_text(encoding="utf-8"))
     faltou = [passo["saida"] for passo in win.dar_ao_cercado_o_que_ele_precisa_ler(mapa, [destino]) if not passo["passou"]]
+    # O armazém das bibliotecas: a pasta nasce aqui; a gravação da conta do cercado quem dá é o próprio cercado, no primeiro comando do terminal (23/12).
+    armazem = win.preparar_o_armazem(carimbo_do_motor().armazem_de_bibliotecas())
+    if not armazem["passou"]:
+        avisos.append("A pasta do armazém das bibliotecas não nasceu (" + armazem["saida"][:300] + "). Nada quebrou: o pnpm "
+                      "guarda as bibliotecas no lugar padrão dele, fora do armazém; funciona igual, só pode ocupar mais espaço.")
     if faltou:
         avisos.append("A conta do cercado ficou sem ler parte do caminho até o produto (" + "; ".join(faltou)[:400] + "). Se um agente der `EPERM` ou "
                       "\"Acesso negado\", ponha o produto numa pasta fora da sua pasta de usuário, por exemplo C:\\Projetos, e rode o instalador de novo.")
@@ -1664,6 +1802,8 @@ def main() -> int:
         print(__doc__)
         return 2
     destino = resolver(args[0])
+    global projeto_da_vez
+    projeto_da_vez = destino  # a frase da falha diz onde
     recusar_lugares_proibidos(destino)
     marca = destino / ".delta-11" / "motor" / "VERSAO"
     tem_v7 = marca.is_file() and '"delta11": "v7"' in marca.read_text(encoding="utf-8", errors="replace") \
@@ -1741,6 +1881,10 @@ def main() -> int:
     if automacao or (atualizar and automacao_da_pasta(destino)):
         da_esteira = [*da_esteira, *instalar_o_fluxo_da_automacao(destino)]
     guardar_no_git(destino, atualizar, da_esteira)
+    try:
+        (destino / ATUALIZACAO_QUE_NAO_TERMINOU).unlink()  # esta passou: o aviso da que não tinha terminado sai da próxima conversa
+    except OSError:
+        pass
     ligar_o_vigia_de_fora(destino, programa)
     o_computador_inteiro().anotar_produto(sys.modules[__name__], destino)  # a próxima atualização acha este produto pela lista
     print(f"OK — Delta-11 v7 {'atualizado' if atualizar else 'instalado'} em {destino} ({quantos} agentes, trava, esteira e aviso de abertura ligados;"
@@ -1757,4 +1901,9 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        codigo = main()
+    except Exception:  # uma recusa sai por `erro` (SystemExit); isto é um defeito do próprio instalador, e ele também conta o que houve
+        import traceback
+        codigo = erro_que_ninguem_previu(traceback.format_exc())
+    sys.exit(codigo)

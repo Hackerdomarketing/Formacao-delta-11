@@ -189,6 +189,8 @@ class Servidor:
         self.sessao = os.environ.get("DELTA11_SESSAO") or f"servidor-{os.getpid()}"
         self.sistema = SISTEMAS.qual()
         self.trancados: set = set()  # Etapa 3W: as pastas em que a tranca do Windows já foi gravada nesta conversa
+        self.armazens_prontos: set = set()  # 23/12: o armazém das bibliotecas já criado e liberado à conta do cercado nesta conversa
+        self.armazens_recusados: set = set()  # e o que o cercado recusou nesta conversa: o terminal segue sem ele, e avisa uma vez
         if por_carimbo:  # a chave é lida UMA vez, ao subir; nenhuma chamada a lê de novo
             try:
                 self.chave = carimbo.ler_chave(carimbo.id_do_produto(self.raiz))
@@ -456,7 +458,7 @@ class Servidor:
     def ferramenta_terminal(self, papel: str, a: dict) -> str:
         comando = texto_de(a, "comando")
         cru = trava.sem_marcas_de_aspas(comando)
-        if trava.CHAMA_A_ESTEIRA.search(cru) or trava.CHAMA_A_CAIXA.search(cru):  # a esteira pelo terminal tem o mesmo teto da ferramenta dela
+        if trava.CHAMA_A_ESTEIRA.search(cru) or trava.CHAMA_A_CAIXA.search(cru) or trava.CHAMA_AS_PORTAS.search(cru):  # a esteira, a caixa e as portas do ATLAS pelo terminal têm o teto da ferramenta da esteira
             return self.rodar(papel, comando, self.pasta_do_pedido(a), inteiro_de(a, "tempo_limite", TEMPO_DA_ESTEIRA, 1, TEMPO_DA_ESTEIRA))
         return self.rodar(papel, comando, self.pasta_do_pedido(a), inteiro_de(a, "tempo_limite", TEMPO_PADRAO, 1, TEMPO_MAXIMO))
 
@@ -585,9 +587,26 @@ class Servidor:
         falhas = [t for t in win.segurar_pastas(win.pastas_a_segurar(win.gravacao_proibida(mapa, base))) if not t["passou"]]
         if falhas:
             raise recusar("não consegui segurar as pastas protegidas (" + falhas[0]["saida"][:160] + "): sem isso o terminal não roda.")
-        configuracao = win.configuracao_do_cercado(mapa, base, temporario, dominios=list(win.DOMINIOS_DO_TERMINAL), olhar=terminal == "vigiado")
+        # O armazém único das bibliotecas (23/12): a conta do cercado grava nele (a pasta entra na lista do que o cercado deixa gravar, e só
+        # assim: nenhuma permissão posta à mão), e o pnpm recebe o endereço pelo próprio comando.
+        armazem = caixa.armazem_de_bibliotecas()
+        aviso_do_armazem = ""
+        if armazem is not None and armazem not in self.armazens_prontos and armazem not in self.armazens_recusados:
+            # Quem dá a gravação do armazém é o cercado, e ele pode recusar a pasta (a casa numa unidade de rede, uma permissão posta à mão). O
+            # terminal NÃO para por isso (23/12, a bateria do Windows): uma prova curta, uma vez por conversa; recusado, o pnpm guarda no lugar padrão dele.
+            motivo = win.preparar_o_armazem(armazem)["saida"] or self.o_cercado_recusa_o_armazem(win, mapa, base, temporario, pasta, ambiente, armazem, terminal)
+            if motivo:
+                self.armazens_recusados.add(armazem)
+                aviso_do_armazem = ("\n[aviso do Delta-11: o cercado do Windows não aceitou a pasta do armazém das bibliotecas (" + motivo + "). Nada "
+                                    "quebrou: nesta conversa o pnpm guarda as bibliotecas no lugar padrão dele, fora do armazém; funciona igual, só pode ocupar mais espaço.]")
+            else:
+                self.armazens_prontos.add(armazem)
+        if armazem not in self.armazens_prontos:
+            armazem = None
+        configuracao = win.configuracao_do_cercado(mapa, base, temporario, dominios=list(win.DOMINIOS_DO_TERMINAL), olhar=terminal == "vigiado",
+                                                   gravar_tambem=[armazem] if armazem else None)
         try:
-            codigo, saida = win.rodar_no_cercado(win.comando_do_powershell(comando, temporario), configuracao, pasta, tempo, ambiente=ambiente)
+            codigo, saida = win.rodar_no_cercado(win.comando_do_powershell(comando, temporario, armazem=armazem), configuracao, pasta, tempo, ambiente=ambiente)
         except RuntimeError as erro:  # sem o pacote do cercado
             raise recusar(str(erro)) from erro
         if len(saida) > SAIDA_MAXIMA:
@@ -595,8 +614,18 @@ class Servidor:
         if codigo is None:
             raise Recusado(saida + f"\n[passou do tempo limite de {tempo} s e foi encerrado]")
         if codigo != 0:
-            raise Recusado(saida + f"\n[saiu com código {codigo}]")
-        return saida
+            raise Recusado(saida + f"\n[saiu com código {codigo}]" + aviso_do_armazem)
+        return saida + aviso_do_armazem
+
+    @staticmethod
+    def o_cercado_recusa_o_armazem(win, mapa: dict, base: Path, temporario: Path, pasta: Path, ambiente: dict, armazem: Path, terminal: str) -> str:
+        """Roda um comando vazio no cercado com o armazém na lista do que se grava. Devolve "" se o cercado aceitou, ou o fim do que ele disse."""
+        configuracao = win.configuracao_do_cercado(mapa, base, temporario, dominios=list(win.DOMINIOS_DO_TERMINAL), olhar=terminal == "vigiado", gravar_tambem=[armazem])
+        try:
+            codigo, saida = win.rodar_no_cercado(win.comando_do_powershell("exit 0", temporario, armazem=armazem), configuracao, pasta, 120, ambiente=ambiente)
+        except RuntimeError as erro:
+            return str(erro)[-300:]
+        return "" if codigo == 0 else (" ".join(saida.split())[-300:] or f"saiu com código {codigo}")
 
     @staticmethod
     def esteira_pelo_python(argumentos: list[str], pasta: Path, ambiente: dict) -> tuple[list[str], dict]:
@@ -639,6 +668,7 @@ class Servidor:
     def executar_na_caixa(self, comando: str, papel: str, olhar: bool, pasta: Path, base: Path, principal: Path, git: Path | None, ambiente: dict, tempo: int) -> str:
         if self.sistema not in ("mac", "linux"):
             raise recusar(f"a caixa do terminal deste sistema ({self.sistema}) não existe: o Delta-11 v7 roda no Mac, no Windows e no Linux. Sem caixa, o terminal não roda.")
+        ambiente = caixa.ambiente_com_o_armazem(ambiente)  # o endereço do armazém das bibliotecas para o pnpm, e a pasta criada antes de a caixa fechar
         arquivos_privados = ()
         if papel == "atlas":
             arquivos_privados = tuple(lugar["fixo"] for lugar in self.mapa()["lugares"]

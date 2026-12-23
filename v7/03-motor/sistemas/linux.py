@@ -119,6 +119,12 @@ def comando_da_caixa(raiz: Path, principal: Path, git: Path | None, olhar: bool,
             argv += ["--tmpfs", str(pasta)]
         elif pasta.exists():
             argv += ["--ro-bind", "/dev/null", str(pasta)]
+    # Um cache que mora dentro de uma pasta que sumiu (o armazém das bibliotecas, dentro da pasta do Delta-11 na casa do dono) volta por
+    # cima do vazio: só ele, e o resto da pasta segue sumido. Tem de vir depois do `--tmpfs`, que apaga o que foi ligado antes.
+    sumidas = [pasta for pasta in nao_le if pasta.is_dir()]
+    for cache in caches:
+        if Path(cache).is_dir() and any(pasta in Path(cache).parents for pasta in sumidas):
+            argv += ["--bind", str(cache), str(cache)]
     return argv + ["--"]
 
 

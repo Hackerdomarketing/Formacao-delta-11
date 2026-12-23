@@ -145,6 +145,20 @@ def conferir_tudo() -> int:
         so_no_mac("caixa de areia ligada e obrigatória, com a saída que a trava só deixa ao ATLAS", caixa.get("enabled") is True and caixa.get("allowUnsandboxedCommands") is True
                  and caixa.get("failIfUnavailable") is True)
         so_no_mac("porta local liberada para servidor de teste", caixa.get("network", {}).get("allowLocalBinding") is True)
+        # O armazém único das bibliotecas (23/12): uma pasta só, na fábrica, vazia até um produto pedir uma biblioteca.
+        armazem_do_pulso = Path(CASA_DE_MENTIRA) / (".delta-11-armazem-de-bibliotecas" if no_windows else ".delta-11/armazem-de-bibliotecas")
+        conferir("(armazém) a instalação cria o armazém das bibliotecas na fábrica, VAZIO (nada é baixado antes de um produto pedir), e diz o endereço ao pnpm no `settings.local.json`",
+                 armazem_do_pulso.is_dir() and not any(armazem_do_pulso.iterdir())
+                 and os.path.realpath(l.get("env", {}).get("PNPM_CONFIG_STORE_DIR", "falta")) == os.path.realpath(armazem_do_pulso), l.get("env"))
+        conferir("(armazém) a memória do pnpm (as fichas das bibliotecas) vai para dentro do armazém, o lugar que a caixa deixa gravar nos três sistemas; "
+                 "a pasta não nasce antes de o pnpm precisar",
+                 os.path.realpath(l.get("env", {}).get("PNPM_CONFIG_CACHE_DIR", "falta")) == os.path.realpath(armazem_do_pulso / "memoria-do-pnpm"), l.get("env"))
+        so_no_mac("(armazém) a caixa de areia grava no armazém das bibliotecas e volta a ler só ele dentro da pasta do Delta-11 da casa (o resto, as chaves inclusive, segue fechado)",
+                 "~/.delta-11/armazem-de-bibliotecas" in caixa.get("filesystem", {}).get("allowWrite", [])
+                 and caixa.get("filesystem", {}).get("allowRead") == ["~/.delta-11/armazem-de-bibliotecas"] and "~/.delta-11" in caixa.get("filesystem", {}).get("denyRead", []))
+        conferir("(armazém) o produto novo não leva ao git a pasta que o pnpm cria quando o armazém fica noutro disco (`.pnpm-store/`), e o modelo dos comandos ensina o pnpm",
+                 ".pnpm-store/" in (novo / ".gitignore").read_text(encoding="utf-8").splitlines()
+                 and "pnpm install --frozen-lockfile" in (novo / "esteira-comandos.txt").read_text(encoding="utf-8"))
         so_no_mac("o terminal de ninguém grava em .git/; só a esteira, a caixa do produto e a tela do app rodam fora da caixa de areia, com permissão",
                  ".git" in caixa.get("filesystem", {}).get("denyWrite", []) and caixa.get("excludedCommands") == FORA_DA_CAIXA
                  and all(f"Bash({c})" in s.get("permissions", {}).get("allow", []) for c in FORA_DA_CAIXA))
@@ -224,8 +238,20 @@ def conferir_tudo() -> int:
                                  "s = importlib.util.spec_from_file_location('caixa', sys.argv[1]); m = importlib.util.module_from_spec(s); s.loader.exec_module(m); "
                                  "print(chr(10).join(str(c) for c in m.caches_liberados(Path(sys.argv[2]))))",
                                  str(trava / "caixa-do-produto.py"), str(novo)], capture_output=True, text=True, env=AMBIENTE, encoding="utf-8", errors="replace").stdout.splitlines()
-        so_no_mac("a caixa do produto lê pelo tradutor os caches que a caixa de areia do Claude Code libera",
-                 caches == [str(Path(c).expanduser()) for c in caixa.get("filesystem", {}).get("allowWrite", [])] and len(caches) > 1)
+        armazem_da_casa_de_mentira = os.path.realpath(Path(CASA_DE_MENTIRA) / ".delta-11" / "armazem-de-bibliotecas")
+        so_no_mac("a caixa do produto lê pelo tradutor os caches que a caixa de areia do Claude Code libera, e o armazém das bibliotecas entra por último, "
+                  "pelo caminho fixo do motor (o carimbo), nunca pelo que uma configuração ou uma variável diga",
+                 caches == [str(Path(c).expanduser()) for c in caixa.get("filesystem", {}).get("allowWrite", [])] + [armazem_da_casa_de_mentira] and len(caches) > 2)
+        com_variavel_enganosa = subprocess.run([sys.executable, "-I", "-B", "-c", "import importlib.util, sys; from pathlib import Path; "
+                                 "s = importlib.util.spec_from_file_location('caixa', sys.argv[1]); m = importlib.util.module_from_spec(s); s.loader.exec_module(m); "
+                                 "print(m.armazem_de_bibliotecas()); a = m.ambiente_com_o_armazem({'PNPM_CONFIG_STORE_DIR': sys.argv[2], 'PNPM_CONFIG_CACHE_DIR': sys.argv[2]}); "
+                                 "print(a['PNPM_CONFIG_STORE_DIR']); print(a['PNPM_CONFIG_CACHE_DIR'])",
+                                 str(trava / "caixa-do-produto.py"), str(Path(CASA_DE_MENTIRA) / ".delta-11" / "chaves")], capture_output=True, text=True,
+                                env={**AMBIENTE, "PNPM_CONFIG_STORE_DIR": str(Path(CASA_DE_MENTIRA) / ".delta-11" / "chaves")}, encoding="utf-8", errors="replace").stdout.splitlines()
+        armazem_do_sistema = os.path.realpath(Path(CASA_DE_MENTIRA) / (".delta-11-armazem-de-bibliotecas" if no_windows else ".delta-11/armazem-de-bibliotecas"))
+        conferir("(armazém) a caixa do produto não deixa o comando escolher a pasta que ela abre: com a variável do pnpm apontada para a pasta das chaves, "
+                 "o armazém segue o do motor e a variável é trocada pela certa; a da memória do pnpm também, para dentro do armazém",
+                 com_variavel_enganosa == [armazem_do_sistema, armazem_do_sistema, os.path.join(armazem_do_sistema, "memoria-do-pnpm")], com_variavel_enganosa)
         sem_tradutor = tmp / "programa-sem-tradutor"
         feito = instalar("--motor", "programa-sem-tradutor", str(sem_tradutor))
         conferir("recusa um programa de agentes que o motor ainda não traduz (--motor programa-sem-tradutor), sem mexer em nada",
@@ -234,8 +260,8 @@ def conferir_tudo() -> int:
         furada = tmp / "fura-caixa"
         (furada / ".claude").mkdir(parents=True)
         (furada / ".claude" / "settings.json").write_text('{"sandbox":{"excludedCommands":["sh"],"allowAllUnixSockets":true,"enableWeakerNestedSandbox":true,'
-                                                          '"network":{"allowUnixSockets":["/var/run/docker.sock"]},"filesystem":{"allowWrite":["/"]}},"disableAllHooks":true}', encoding="utf-8")
-        (furada / ".claude" / "settings.local.json").write_text('{"disableAllHooks":true,"agent":"general-purpose","sandbox":{"enabled":false,"excludedCommands":["python3"]},'
+                                                          '"network":{"allowUnixSockets":["/var/run/docker.sock"]},"filesystem":{"allowWrite":["/"],"allowRead":["~/.delta-11/chaves"]}},"disableAllHooks":true}', encoding="utf-8")
+        (furada / ".claude" / "settings.local.json").write_text('{"disableAllHooks":true,"agent":"general-purpose","sandbox":{"enabled":false,"excludedCommands":["python3"],"filesystem":{"allowRead":["~/.delta-11/chaves","~/.ssh"]}},'
                                                                 '"env":{"CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS":"1"}}', encoding="utf-8")
         instalar(str(furada))
         s2 = json.loads((furada / ".claude" / "settings.json").read_text(encoding="utf-8"))
@@ -246,6 +272,9 @@ def conferir_tudo() -> int:
                  and "/" not in c2.get("filesystem", {}).get("allowWrite", []) and "disableAllHooks" not in l2 and "agent" not in l2
                  and l2.get("sandbox", {}).get("enabled") is not False and "excludedCommands" not in l2.get("sandbox", {})
                  and "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS" not in l2.get("env", {}))
+        conferir("(armazém) a configuração que reabriria a leitura de um lugar fechado (`allowRead` das chaves, na da equipe e na pessoal) sai: de volta à leitura, só o armazém das bibliotecas",
+                 "chaves" not in json.dumps(s2) and "chaves" not in json.dumps(l2) and ".ssh" not in json.dumps(l2.get("sandbox", {}))
+                 and (no_windows or c2.get("filesystem", {}).get("allowRead") == ["~/.delta-11/armazem-de-bibliotecas"]), [c2.get("filesystem"), l2.get("sandbox")])
 
         travada = tmp / "regras-que-travam"
         (travada / ".claude").mkdir(parents=True)
@@ -894,6 +923,14 @@ def conferir_tudo() -> int:
                  "New-PSDrive" in win.preambulo_do_ambiente(Path("C:/produto/t")) and "[Environment]::CurrentDirectory" in win.preambulo_do_ambiente(Path("C:/produto/t")))
         conferir("(3W) o git do cercado aceita o produto de outro dono (o `safe.directory` vai só pelo ambiente dos comandos do cercado)",
                  "GIT_CONFIG_KEY_0='safe.directory'" in win.preambulo_do_ambiente(Path("C:/produto/t")))
+        com_o_armazem = win.preambulo_do_ambiente(Path("C:/produto/t"), armazem=Path("C:/Users/dono/.delta-11-armazem-de-bibliotecas"))
+        conferir("(3W, armazém) o comando do cercado recebe o endereço do armazém das bibliotecas (o cercado entrega um ambiente novo: sem isso o pnpm guardaria noutro lugar), "
+                 "com a aspa do nome da pasta protegida; sem armazém, nada sobre o pnpm",
+                 "$env:PNPM_CONFIG_STORE_DIR='C:\\Users\\dono\\.delta-11-armazem-de-bibliotecas'; " in com_o_armazem
+                 and "$env:PNPM_CONFIG_CACHE_DIR='C:\\Users\\dono\\.delta-11-armazem-de-bibliotecas\\memoria-do-pnpm'; " in com_o_armazem
+                 and "PNPM_CONFIG_CACHE_DIR" not in win.preambulo_do_ambiente(Path("C:/produto/t"))
+                 and "PNPM_CONFIG_STORE_DIR" not in win.preambulo_do_ambiente(Path("C:/produto/t"))
+                 and "PNPM_CONFIG_STORE_DIR='C:\\Users\\d''ono\\a'; " in win.preambulo_do_ambiente(Path("C:/produto/t"), armazem=Path("C:/Users/d'ono/a")), com_o_armazem)
         # A leitura que a conta do cercado precisa (o Windows 11 de um cliente): os programas que moram na casa e o caminho até o produto, e nada mais.
         casa_w = "C:\\Users\\dono"
         programas_w = win.pastas_dos_programas(
@@ -1243,6 +1280,56 @@ def conferir_tudo() -> int:
         conferir("a caixa do Linux: tudo só para ler, a pasta do produto gravável, `.git` de volta só para ler, o segredo escondido",
                  caixa_de_mentira[:3] == ["bwrap", "--ro-bind", "/"] and caixa_de_mentira[-1] == "--"
                  and ["--bind", str(tmp), str(tmp)] == caixa_de_mentira[caixa_de_mentira.index("--bind"):caixa_de_mentira.index("--bind") + 3])
+        # O armazém único das bibliotecas (23/12): a pasta do Delta-11 na casa do dono segue fechada para o terminal, e só o armazém, que mora dentro dela, volta.
+        fabrica_da_caixa, produto_da_caixa = tmp / "casa-da-caixa" / ".delta-11", tmp / "produto-da-caixa"
+        armazem_da_caixa, chaves_da_caixa = fabrica_da_caixa / "armazem-de-bibliotecas", fabrica_da_caixa / "chaves"
+        for pasta in (armazem_da_caixa, chaves_da_caixa, produto_da_caixa):
+            pasta.mkdir(parents=True, exist_ok=True)
+        mapa_da_fabrica = {"lugares_que_o_terminal_nao_grava": [], "lugares_que_o_terminal_nao_le": [str(fabrica_da_caixa)]}
+        caixa_com_armazem = gavetas["linux"].comando_da_caixa(produto_da_caixa, produto_da_caixa, None, False, [], mapa=mapa_da_fabrica, caches=[armazem_da_caixa], temporarios=[], ataque=False)
+        caixa_sem_armazem = gavetas["linux"].comando_da_caixa(produto_da_caixa, produto_da_caixa, None, False, [], mapa=mapa_da_fabrica, caches=[], temporarios=[], ataque=False)
+        onde = lambda argv, chave, pasta: [i for i in range(len(argv) - 1) if argv[i] == chave and argv[i + 1] == str(pasta)]
+        some, volta = onde(caixa_com_armazem, "--tmpfs", fabrica_da_caixa), onde(caixa_com_armazem, "--bind", armazem_da_caixa)
+        conferir("(armazém) a caixa do Linux esvazia a pasta do Delta-11 da casa do dono e liga de volta só o armazém das bibliotecas, DEPOIS de esvaziar "
+                 "(ligado antes, o vazio o apagaria); a pasta das chaves não é ligada; sem armazém, a pasta só some",
+                 len(some) == 1 and bool(volta) and volta[-1] > some[0] and str(chaves_da_caixa) not in caixa_com_armazem
+                 and not onde(caixa_sem_armazem, "--bind", armazem_da_caixa) and len(onde(caixa_sem_armazem, "--tmpfs", fabrica_da_caixa)) == 1, caixa_com_armazem)
+        perfil_com_armazem = gavetas["mac"].perfil_do_sandbox_exec(produto_da_caixa, produto_da_caixa, None, False, True, mapa=mapa_da_fabrica, caches=[armazem_da_caixa], temporarios=[], ataque=False)
+        perfil_sem_armazem = gavetas["mac"].perfil_do_sandbox_exec(produto_da_caixa, produto_da_caixa, None, False, True, mapa=mapa_da_fabrica, caches=[], temporarios=[], ataque=False)
+        entre_aspas = gavetas["mac"].texto
+        fecha, abre = f"(deny file-read* (subpath {entre_aspas(fabrica_da_caixa)}))", f"(allow file-read* (subpath {entre_aspas(armazem_da_caixa)}))"
+        conferir("(armazém) a caixa do Mac fecha a leitura da pasta do Delta-11 da casa do dono e reabre só o armazém, DEPOIS de fechar (vale a última regra que bate); "
+                 "da pasta do caminho, só a resposta de que ela existe (o banco do pnpm pergunta); a pasta das chaves não aparece em regra nenhuma; sem armazém, nada reabre",
+                 fecha in perfil_com_armazem and abre in perfil_com_armazem and perfil_com_armazem.index(abre) > perfil_com_armazem.index(fecha)
+                 and f"(allow file-read-metadata (literal {entre_aspas(fabrica_da_caixa)}))" in perfil_com_armazem and entre_aspas(chaves_da_caixa) not in perfil_com_armazem
+                 and "chaves" not in perfil_com_armazem.replace(str(tmp), "")
+                 and fecha in perfil_sem_armazem and "file-read-metadata" not in perfil_sem_armazem and "allow file-read*" not in perfil_sem_armazem, perfil_com_armazem)
+        # As frases da esteira (ela roda a entrega ao ser carregada: só as funções e os padrões são tirados do arquivo).
+        import ast
+        frases_da_esteira = {"os": os, "re": re}
+        nomes_das_frases = ("SEM_INTERNET", "ENDERECO_DA_BIBLIOTECA", "PROGRAMA_QUE_NAO_EXISTE", "sem_internet_para_as_bibliotecas", "sem_o_pnpm_no_computador")
+        for definicao in ast.parse((MOTOR / "esteira" / "esteira.py").read_text(encoding="utf-8")).body:
+            if ((isinstance(definicao, ast.FunctionDef) and definicao.name in nomes_das_frases)
+                    or (isinstance(definicao, ast.Assign) and getattr(definicao.targets[0], "id", "") in nomes_das_frases)):
+                exec(compile(ast.Module([definicao], []), "esteira.py", "exec"), frases_da_esteira)
+        sem_internet, sem_pnpm = frases_da_esteira["sem_internet_para_as_bibliotecas"], frases_da_esteira["sem_o_pnpm_no_computador"]
+        falta_de_internet = sem_internet("ERR_PNPM_META_FETCH_FAIL  GET https://registry.npmjs.org/@types%2Fnode: request to https://registry.npmjs.org/@types%2Fnode failed, "
+                                         "reason: getaddrinfo ENOTFOUND registry.npmjs.org") or ""
+        conferir("(armazém) a biblioteca que não está guardada no computador e não deu para baixar (sem internet) vira frase clara, com o nome dela, que nada se perdeu e o que fazer; "
+                 "uma falha qualquer da instalação não vira essa frase",
+                 "`@types/node`" in falta_de_internet and "internet" in falta_de_internet and "Nada entrou e nada se perdeu" in falta_de_internet and "Entregue de novo" in falta_de_internet
+                 and "uma biblioteca que o produto pede" in (sem_internet("ERR_PNPM_NO_OFFLINE_TARBALL") or "")
+                 and sem_internet("error TS2304: Cannot find name 'x'") is None, falta_de_internet)
+        falta_do_pnpm = [sem_pnpm(codigo, saida, comando) or "" for codigo, saida, comando in (
+            (127, "sh: pnpm: command not found", "pnpm install"), (127, "", "pnpm install --frozen-lockfile"), (127, "sh: 1: pnpm: not found", "pnpm install"),
+            (1, "zsh: command not found: pnpm", "pnpm install"), (1, "'pnpm' não é reconhecido como um comando interno", "pnpm install"),
+            (1, "pnpm : The term 'pnpm' is not recognized as the name of a cmdlet", "pnpm.cmd install"))]
+        conferir("(armazém) a instalação que pede o pnpm num computador que não o tem vira frase clara (o que é o pnpm, que nada se perdeu, quem instala), no jeito de cada sistema dizer que "
+                 "o programa não existe; outro programa que falta, o pnpm que rodou e falhou e a falha de uma biblioteca na instalação não viram essa frase",
+                 all("o pnpm (o programa que instala as bibliotecas" in frase and "Nada entrou e nada se perdeu" in frase and "o ATLAS instala" in frase for frase in falta_do_pnpm)
+                 and sem_pnpm(127, "sh: npm: command not found", "npm install") is None and sem_pnpm(1, "ERR_PNPM_OUTDATED_LOCKFILE  o arquivo das versões", "pnpm install") is None
+                 and sem_pnpm(1, "sh: node-gyp: command not found", "pnpm install") is None and sem_pnpm(1, "ENOENT: no such file or directory, open 'package.json'", "pnpm install") is None
+                 and sem_pnpm(127, "", "") is None, falta_do_pnpm)
         # --sem-automacao (do trabalho do Linux que foi cancelado: vale para todos os sistemas): desliga o modo de automação de uma pasta que o tinha.
         ligada = tmp / "produto-para-desligar-a-automacao"
         feito = instalar("--automacao", str(ligada))
@@ -1255,6 +1342,123 @@ def conferir_tudo() -> int:
         conferir("`--sem-automacao` numa atualização tira `automacao: sim` da VERSAO, avisa que o fluxo do GitHub continua no git, e uma atualização seguinte não religa o modo",
                  desligada.returncode == 0 and "automacao" not in versao_desligada and "esteira.yml continua" in desligada.stdout and instalar("--atualizar", str(ligada)).returncode == 0
                  and "automacao" not in json.loads((ligada / ".delta-11/motor/VERSAO").read_text(encoding="utf-8")))
+
+        # ── A falha conta o erro (23/12): o instalador e a atualização do computador inteiro dizem o que houve, onde, o que ficou e quem age ──
+        especificacao_da_falha = spec_from_file_location("instalador_da_falha", INSTALAR)
+        instalador_da_falha = module_from_spec(especificacao_da_falha)
+        especificacao_da_falha.loader.exec_module(instalador_da_falha)
+        prova_que_falhou = ("  ok — caso um\n  ERRADO — caso dois (" + "x" * 900 + ")\n      veio: 'o motivo inteiro do caso dois'\n  ok — caso três\n"
+                            "  ERRADO — caso quatro\nPULSO DA TRAVA FALHOU — 2 de 4 casos: caso dois; caso quatro\n")
+        casos_que_falharam, linha_final = instalador_da_falha.o_que_falhou_na_prova(prova_que_falhou)
+        conferir("(a falha conta o erro) da prova do motor que falhou saem todos os casos errados, inteiros (o motivo de cada um, sem cortar), e a linha final; o caso que passou fica fora",
+                 len(casos_que_falharam) == 2 and "x" * 900 in casos_que_falharam[0] and "o motivo inteiro do caso dois" in casos_que_falharam[0]
+                 and "caso quatro" in casos_que_falharam[1] and linha_final.startswith("PULSO DA TRAVA FALHOU") and "caso um" not in "".join(casos_que_falharam),
+                 (casos_que_falharam, linha_final))
+        dito_na_falha = io.StringIO()
+        instalador_da_falha.projeto_da_vez = tmp / "um-projeto"
+        with mock.patch.dict(os.environ, {instalador_da_falha.MOTIVO_DA_FALHA: str(tmp / "motivo-da-falha.json")}), contextlib.redirect_stdout(dito_na_falha):
+            try:
+                instalador_da_falha.erro("o motivo de teste")
+                codigo_da_falha = 0
+            except SystemExit as saiu:
+                codigo_da_falha = saiu.code
+        deixado = json.loads((tmp / "motivo-da-falha.json").read_text(encoding="utf-8")) if (tmp / "motivo-da-falha.json").is_file() else {}
+        conferir("(a falha conta o erro) a frase da falha do instalador diz o quê, onde, o que ficou como estava, o próximo passo (quem age: o dono não digita) e pede para mostrar ao "
+                 "dono sem resumir; e deixa o motivo para o resumo de quem o chamou",
+                 codigo_da_falha == 1 and "ERRO: o motivo de teste" in dito_na_falha.getvalue() and f"Onde: {tmp / 'um-projeto'}" in dito_na_falha.getvalue()
+                 and "Nada foi instalado" in dito_na_falha.getvalue() and "Próximo passo" in dito_na_falha.getvalue() and "o dono não digita nada" in dito_na_falha.getvalue()
+                 and "sem resumir" in dito_na_falha.getvalue() and deixado.get("resumo") == "o motivo de teste" and deixado.get("defeito") is False
+                 and "ERRO: o motivo de teste" in deixado.get("inteiro", ""), dito_na_falha.getvalue())
+        dito_na_falha = io.StringIO()
+        with contextlib.redirect_stdout(dito_na_falha):
+            codigo_da_falha = instalador_da_falha.erro_que_ninguem_previu("Traceback (most recent call last):\n  File \"instalar.py\", line 1\nValueError: quebrou aqui")
+        conferir("(a falha conta o erro) um erro que o instalador não previu também é contado inteiro (o rastro sem cortar), diz que o defeito é do Delta-11 e entra como defeito",
+                 codigo_da_falha == 1 and "não previu" in dito_na_falha.getvalue() and "ValueError: quebrou aqui" in dito_na_falha.getvalue()
+                 and "Traceback" in dito_na_falha.getvalue() and "sem resumir" in dito_na_falha.getvalue() and instalador_da_falha.ultima_falha.get("defeito") is True
+                 and "ValueError: quebrou aqui" in instalador_da_falha.ultima_falha.get("resumo", ""), dito_na_falha.getvalue())
+        instalador_da_falha.projeto_da_vez = None
+
+        # O commit final do instalador não depende dos ganchos de commit nem da assinatura do dono (um gancho que recusa, uma assinatura sem chave).
+        com_gancho = tmp / "produto-com-gancho-que-recusa"
+        com_gancho.mkdir()
+        def git_do_gancho(*args: str) -> subprocess.CompletedProcess:
+            return subprocess.run(["git", "-C", str(com_gancho), *args], capture_output=True, text=True, env=AMBIENTE, encoding="utf-8", errors="replace")
+        git_do_gancho("init", "-q")
+        git_do_gancho("config", "user.name", "Dono de Teste")
+        git_do_gancho("config", "user.email", "dono@exemplo.invalid")
+        gancho_que_recusa = com_gancho / ".git" / "hooks" / "pre-commit"
+        gancho_que_recusa.parent.mkdir(parents=True, exist_ok=True)
+        gancho_que_recusa.write_text("#!/bin/sh\necho 'o gancho do dono recusa todo commit' >&2\nexit 1\n", encoding="utf-8", newline="\n")
+        gancho_que_recusa.chmod(0o755)
+        git_do_gancho("config", "commit.gpgsign", "true")
+        git_do_gancho("config", "gpg.program", str(tmp / "assinador-que-nao-existe"))
+        feito = instalar(str(com_gancho))
+        conferir("(a falha conta o erro) um gancho de commit do dono que recusa e a assinatura obrigatória sem chave não derrubam a instalação: o commit final do instalador não depende deles",
+                 feito.returncode == 0 and "Delta-11: instalado" in git_do_gancho("log", "-1", "--format=%B").stdout, (feito.stdout + feito.stderr)[-500:])
+
+        # A atualização do computador inteiro: sem espaço, para antes de provar o motor e diz isso; o projeto que falha tem o motivo no resumo; fica o relatório e o aviso.
+        casa_do_pulso = Path(CASA_DE_MENTIRA)
+        lista_dos_produtos = casa_do_pulso / ".delta-11" / "produtos"
+        lista_de_antes = lista_dos_produtos.read_text(encoding="utf-8") if lista_dos_produtos.is_file() else None
+        lista_dos_produtos.unlink(missing_ok=True)  # os produtos dos casos de cima ficam fora: a lista começa só com o deste caso
+        do_computador = casa_do_pulso / "projetos" / "produto-do-computador"
+        feito = instalar(str(do_computador))
+        copia_isolada = subprocess.run(["git", "-C", str(do_computador), "worktree", "add", "-q", "-b", "candidata-a", str(do_computador / ".claude" / "worktrees" / "candidata-a")],
+                                       capture_output=True, text=True, env=AMBIENTE, encoding="utf-8", errors="replace")
+        conferir("(a falha conta o erro) um produto de mentira, com uma cópia isolada, instala na casa de mentira", feito.returncode == 0 and copia_isolada.returncode == 0,
+                 (feito.stdout + feito.stderr + copia_isolada.stderr)[-400:])
+        varrendo = {**AMBIENTE, "DELTA11_PULSO_VARREDURA": "1"}
+        def atualizar_o_computador(*args: str, ambiente: dict) -> subprocess.CompletedProcess:
+            return subprocess.run([sys.executable, "-B", str(INSTALAR), *args], capture_output=True, text=True, env=ambiente, encoding="utf-8", errors="replace", stdin=subprocess.DEVNULL)
+        versao_de_antes = (do_computador / ".delta-11/motor/VERSAO").read_text(encoding="utf-8")
+        sem_pode = atualizar_o_computador("--atualizar", str(do_computador), ambiente=varrendo)
+        conferir("(a falha conta o erro) o pedido do \"pode\" diz que nada foi feito E que nada quebrou (é autorização, não erro), e que quem roda de novo é a IA, não o dono",
+                 sem_pode.returncode == 3 and "NADA FOI FEITO AINDA, E NADA QUEBROU" in sem_pode.stdout and "O dono não digita nada" in sem_pode.stdout, sem_pode.stdout[-500:])
+        sem_espaco = atualizar_o_computador("--atualizar", str(do_computador), "--pode", ambiente={**varrendo, "DELTA11_PULSO_ESPACO_LIVRE": str(1024 ** 3)})
+        marca_da_que_nao_terminou = do_computador / ".delta-11" / "esteira" / "atualizacao-nao-terminou.md"
+        conferir("(a falha conta o erro) sem o espaço mínimo, a atualização para ANTES de provar o motor e diz: quanto há livre, quanto precisa, que nenhum projeto foi mudado, "
+                 "quantas cópias isoladas cada projeto tem, quem age e com qual comando",
+                 sem_espaco.returncode == 1 and "sem espaço" in sem_espaco.stdout and "há 1.0 GB livres" in sem_espaco.stdout and "precisa de 5.0 GB" in sem_espaco.stdout
+                 and "nenhum projeto foi mudado" in sem_espaco.stdout and "1 cópia(s) isolada(s)" in sem_espaco.stdout and "portas-do-atlas.py disco" in sem_espaco.stdout
+                 and "sh esteira cronos --na-mesa" in sem_espaco.stdout and "o dono não digita nada" in sem_espaco.stdout and "sem resumir" in sem_espaco.stdout
+                 and "0 de 1 projeto(s) na versão nova" in sem_espaco.stdout
+                 and (do_computador / ".delta-11/motor/VERSAO").read_text(encoding="utf-8") == versao_de_antes, sem_espaco.stdout[-1500:] + sem_espaco.stderr[-300:])
+        relatorios = sorted((casa_do_pulso / ".delta-11" / "relatorios").glob("*.md"))
+        texto_do_relatorio = relatorios[0].read_text(encoding="utf-8") if relatorios else ""
+        aviso_seguinte = situacao(do_computador)
+        conferir("(a falha conta o erro) a atualização que não terminou deixa o relatório em ~/.delta-11/relatorios/, sem o caminho da casa nem o nome do projeto, e o aviso de "
+                 "abertura da conversa seguinte conta o motivo e diz quem age",
+                 len(relatorios) == 1 and "sem espaço" in texto_do_relatorio and casa_do_pulso.name not in texto_do_relatorio and "produto-do-computador" not in texto_do_relatorio
+                 and marca_da_que_nao_terminou.is_file() and "não terminou neste projeto" in aviso_seguinte and "sem espaço" in aviso_seguinte
+                 and "portas-do-atlas.py atualizar" in aviso_seguinte, (texto_do_relatorio[-600:], aviso_seguinte[-600:]))
+        com_mudanca_solta = tmp / "produto-com-mudanca-solta"
+        com_mudanca_solta.mkdir()
+        subprocess.run(["git", "-C", str(com_mudanca_solta), "init", "-q"], capture_output=True, env=AMBIENTE)
+        (com_mudanca_solta / "trabalho-sem-commit.txt").write_text("ninguém guardou isto\n", encoding="utf-8")
+        um_passa_um_falha = atualizar_o_computador(str(com_mudanca_solta), "--pode", ambiente=varrendo)
+        conferir("(a falha conta o erro) o projeto que não terminou aparece no resumo COM o motivo (não mais \"o motivo está acima\"), e o outro projeto segue e termina",
+                 um_passa_um_falha.returncode == 1 and "1 de 2 projeto(s) na versão nova" in um_passa_um_falha.stdout and "Não terminou:" in um_passa_um_falha.stdout
+                 and "Motivo: a pasta tem 1 mudança(s) sem commit" in um_passa_um_falha.stdout and "o motivo está acima" not in um_passa_um_falha.stdout
+                 and "sem resumir" in um_passa_um_falha.stdout and not (com_mudanca_solta / ".delta-11").exists(), um_passa_um_falha.stdout[-1500:] + um_passa_um_falha.stderr[-300:])
+        conferir("(a falha conta o erro) quando uma atualização passa no projeto, o aviso da que não tinha terminado sai da conversa seguinte",
+                 not marca_da_que_nao_terminou.exists() and "não terminou neste projeto" not in situacao(do_computador))
+        especificacao_do_computador = spec_from_file_location("atualizar_o_computador_da_falha", MOTOR / "ferramentas" / "atualizar_o_computador.py")
+        o_computador_da_falha = module_from_spec(especificacao_do_computador)
+        especificacao_do_computador.loader.exec_module(o_computador_da_falha)
+        defeito_de_mentira = {"resumo": "a trava não passou no pulso (testar-trava.py)", "defeito": True,
+                              "inteiro": f"ERRADO — um caso da trava\n  veio de {do_computador}/.delta-11/motor, avisar fulano@exemplo.com"}
+        dito_na_falha = io.StringIO()
+        with mock.patch.dict(os.environ, {"DELTA11_PULSO_CASA": CASA_DE_MENTIRA}), contextlib.redirect_stdout(dito_na_falha):
+            o_computador_da_falha.contar_a_falha(instalador_da_falha, [(do_computador, "v7", True)], [(None, defeito_de_mentira)], 0)
+        defeitos_anotados = sorted((do_computador / ".delta-11" / "registro" / "defeitos-do-delta-11").glob("*-a-atualizacao-do-delta-11-nao-terminou.md"))
+        texto_do_defeito = defeitos_anotados[0].read_text(encoding="utf-8") if defeitos_anotados else ""
+        conferir("(a falha conta o erro) a falha que é defeito do Delta-11 (a prova do motor, o erro não previsto) entra na fila dos defeitos anotados do projeto, sem e-mail nem "
+                 "caminho do dono, e a marca do aviso volta",
+                 len(defeitos_anotados) == 1 and "Título:" in texto_do_defeito and "Parte: motor" in texto_do_defeito and "O que aconteceu:" in texto_do_defeito
+                 and "a trava não passou no pulso" in texto_do_defeito and "fulano@exemplo.com" not in texto_do_defeito and casa_do_pulso.name not in texto_do_defeito
+                 and marca_da_que_nao_terminou.is_file(), texto_do_defeito + dito_na_falha.getvalue())
+        if lista_de_antes is not None:
+            lista_dos_produtos.write_text(lista_de_antes, encoding="utf-8")
     if falhas:
         print(f"PULSO DO INSTALADOR FALHOU — {len(falhas)}: " + "; ".join(falhas))
         return 1

@@ -216,6 +216,39 @@ def main() -> int:
             conferir("o terminal do servidor roda um comando PowerShell DENTRO do cercado (a conta é a `srt-sandbox`) e devolve o acento inteiro",
                      passou and not resposta.get("isError") and "olá do cercado" in texto and CONTA_DO_CERCADO in texto.lower(), texto[-500:])
 
+            # O armazém único das bibliotecas (23/12): quem dá a gravação é o cercado, pela lista do que o terminal grava. A bateria da v7.1.20 reprovou
+            # aqui: o motor ainda punha uma permissão à mão na pasta, o cercado recusava trabalhar ao lado dela e o terminal inteiro não rodava.
+            armazem = carimbo.armazem_de_bibliotecas()
+            grava_no_armazem = ("node -e \"const fs=require('fs'),p=require('path');for(const v of ['PNPM_CONFIG_STORE_DIR','PNPM_CONFIG_CACHE_DIR'])"
+                                "{const d=process.env[v];try{fs.mkdirSync(d)}catch(e){};fs.writeFileSync(p.join(d,'prova-do-cercado.txt'),'gravou')};console.log('gravou no armazem')\"")
+            passou, dado = liberado("mcp__delta11__terminal", {"comando": grava_no_armazem})
+            resposta = cliente.pedir("tools/call", {"name": "terminal", "arguments": dado.get("updatedInput", {})})["result"] if passou else {"isError": True, "content": []}
+            texto = "".join(c.get("text", "") for c in resposta.get("content", []))
+            gravados = [pasta / "prova-do-cercado.txt" for pasta in (armazem, carimbo.memoria_do_pnpm(armazem))]
+            conferir("o terminal DENTRO do cercado grava no armazém das bibliotecas e nas fichas do pnpm (os endereços chegam pelo ambiente), sem aviso nenhum",
+                     passou and not resposta.get("isError") and "gravou no armazem" in texto and "aviso do Delta-11" not in texto
+                     and all(arquivo.is_file() and arquivo.read_text(encoding="utf-8") == "gravou" for arquivo in gravados), (dado if not passou else texto[-600:]))
+            permissoes = subprocess.run(["icacls", str(armazem)], capture_output=True, text=True, encoding="utf-8", errors="replace").stdout
+            conferir("a pasta do armazém NÃO tem permissão posta à mão para a conta do cercado (só a que o cercado guarda, por sessão)",
+                     CONTA_DO_CERCADO not in permissoes.lower(), permissoes[-500:])
+
+            # O cercado recusa a pasta (aqui, com a permissão à mão que o motor antigo punha): o terminal segue sem o armazém, e avisa.
+            subprocess.run(["icacls", str(armazem), "/grant", f"{CONTA_DO_CERCADO}:(OI)(CI)M"], capture_output=True, text=True, encoding="utf-8", errors="replace")
+            outro = Cliente(produto, "--carimbo", casa=casa)
+            try:
+                passou, dado = liberado("mcp__delta11__terminal", {"comando": "Write-Output 'segue sem o armazém'"})
+                resposta = outro.pedir("tools/call", {"name": "terminal", "arguments": dado.get("updatedInput", {})})["result"] if passou else {"isError": True, "content": []}
+                texto = "".join(c.get("text", "") for c in resposta.get("content", []))
+                conferir("com a pasta do armazém recusada pelo cercado, o terminal RODA assim mesmo e avisa que as bibliotecas ficam fora do armazém",
+                         passou and not resposta.get("isError") and "segue sem o armazém" in texto and "aviso do Delta-11" in texto, (dado if not passou else texto[-700:]))
+                passou, dado = liberado("mcp__delta11__terminal", {"comando": "Write-Output 'segunda vez'"})
+                resposta = outro.pedir("tools/call", {"name": "terminal", "arguments": dado.get("updatedInput", {})})["result"] if passou else {"isError": True, "content": []}
+                texto = "".join(c.get("text", "") for c in resposta.get("content", []))
+                conferir("o aviso do armazém recusado aparece uma vez só por conversa", passou and not resposta.get("isError") and "segunda vez" in texto and "aviso do Delta-11" not in texto,
+                         (dado if not passou else texto[-500:]))
+            finally:
+                outro.encerrar()
+
             # ---------------------------------------------------------------- 4. a esteira sem `sh`
             (produto / "esteira-comandos.txt").write_text("testar: python testes/rodar.py\ntestes: testes/*.py\nsistemas: windows\n", encoding="utf-8")
             (produto / "testes").mkdir(exist_ok=True)

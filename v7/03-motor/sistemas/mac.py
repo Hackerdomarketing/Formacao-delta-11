@@ -168,6 +168,15 @@ def perfil_do_sandbox_exec(raiz: Path, principal: Path, git: Path | None, olhar:
     pessoais = sorted(p for p in nao_le if not dentro_de(p, {raiz, principal}))
     if pessoais:
         linhas.append("(deny file-read* " + " ".join(f"(subpath {texto(p)})" for p in pessoais) + ")")
+        # Um cache que mora dentro de um lugar pessoal fechado (o armazém das bibliotecas, dentro da pasta do Delta-11 na casa do dono)
+        # volta a ser lido: só ele, e o resto do lugar segue fechado (vale a última regra que bate).
+        reabertos = sorted(Path(c) for c in caches if any(p in Path(c).parents for p in pessoais))
+        if reabertos:
+            linhas.append("(allow file-read* " + " ".join(f"(subpath {texto(c)})" for c in reabertos) + ")")
+            # Quem abre um arquivo pelo caminho inteiro (o banco do pnpm) pergunta por cada pasta do caminho se ela existe: as pastas
+            # fechadas que ficam entre o lugar pessoal e o cache respondem só isso (que existem), nunca o que guardam.
+            caminho = sorted({pai for c in reabertos for pai in c.parents if any(pai == p or p in pai.parents for p in pessoais)})
+            linhas.append("(allow file-read-metadata " + " ".join(f"(literal {texto(pai)})" for pai in caminho) + ")")
     # Os segredos da pasta: o conteúdo dos arquivos, não a pasta (quem varre a raiz, como uma ferramenta de teste, passa por ela).
     for pasta in sorted(set(nao_le) - set(pessoais)):
         linhas.append(f'(deny file-read-data (require-all (regex #"^{em_regex(pasta)}/") (vnode-type REGULAR-FILE)))')

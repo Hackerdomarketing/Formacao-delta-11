@@ -80,6 +80,37 @@ MAC = SISTEMAS.carregar("mac")
 LINUX = SISTEMAS.carregar("linux") if SISTEMAS.qual() == "linux" else None
 
 
+def carregar_o_carimbo():
+    """O carimbo.py (ao lado deste programa) diz onde fica a casa do dono (a de mentira, num pulso) e o armazém das bibliotecas."""
+    especificacao = importlib.util.spec_from_file_location("carimbo_da_caixa", AQUI / "carimbo.py")
+    modulo = importlib.util.module_from_spec(especificacao)
+    especificacao.loader.exec_module(modulo)
+    return modulo
+
+
+def armazem_de_bibliotecas() -> Path | None:
+    """O armazém único das bibliotecas, na fábrica (`~/.delta-11/armazem-de-bibliotecas`): o único lugar da pasta do Delta-11 que a caixa
+    abre. O caminho sai do código do motor (carimbo.py), NUNCA de uma variável de ambiente: quem roda dentro da caixa não escolhe que pasta
+    ela abre (senão um comando apontaria o "armazém" para a pasta das chaves). Sem o carimbo.py ao lado, nenhum: a caixa só aperta."""
+    if not (AQUI / "carimbo.py").is_file():
+        return None
+    return Path(os.path.realpath(carregar_o_carimbo().armazem_de_bibliotecas()))
+
+
+def ambiente_com_o_armazem(ambiente: dict) -> dict:
+    """O ambiente do comando com o endereço do armazém para o pnpm (por cima do que vier de fora), e a pasta criada antes de a caixa
+    fechar (no Linux, a caixa só liga uma pasta que já existe). Não baixa nada: o armazém enche quando um produto pede a biblioteca."""
+    armazem = armazem_de_bibliotecas()
+    if armazem is None:
+        return ambiente
+    try:
+        armazem.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        return ambiente  # sem a pasta, o pnpm segue no lugar padrão dele, que a caixa já deixa gravar
+    carimbo = carregar_o_carimbo()  # a memória do pnpm (as fichas das bibliotecas) vai junto, dentro do armazém: é o lugar que a caixa deixa gravar
+    return {**ambiente, carimbo.VARIAVEL_DO_ARMAZEM: str(armazem), carimbo.VARIAVEL_DA_MEMORIA_DO_PNPM: str(carimbo.memoria_do_pnpm(armazem))}
+
+
 def valores_a_mascarar(principal: Path) -> set[str]:
     """Os valores do cofre e do .env do produto (segredos.py, ao lado deste programa); sem o segredos.py, nenhum (a máscara é uma rede a
     mais: a cerca é a caixa não deixar ler o cofre, e a esteira não deixar um segredo entrar nem subir)."""
@@ -269,13 +300,14 @@ def caches_liberados(principal: Path) -> list[Path]:
     """As pastas de cache das ferramentas (npm, pip...) em que o comando grava: quem diz é o tradutor do programa de agentes
     da instalação (o motor.py da pasta principal, que ninguém altera; nunca o de uma cópia de candidata). Sem o tradutor
     ali, nenhuma: a caixa só aperta."""
+    armazem = [a for a in [armazem_de_bibliotecas()] if a is not None]  # o armazém das bibliotecas, pelo caminho fixo do motor
     arquivo = principal / ".claude" / "hooks" / "delta-11" / "motor.py"
     if not arquivo.is_file():
-        return []
+        return armazem
     especificacao = importlib.util.spec_from_file_location("motor_da_pasta_principal", arquivo)
     motor = importlib.util.module_from_spec(especificacao)
     especificacao.loader.exec_module(motor)
-    return motor.caches_liberados(principal)
+    return [*[c for c in motor.caches_liberados(principal) if c not in armazem], *armazem]
 
 
 def perfil(raiz: Path, principal: Path, git: Path | None, olhar: bool, sem_ambiente: bool = False, *,
@@ -415,11 +447,12 @@ def main() -> None:
         if declara_ambiente:
             sair("`ambiente:` é do app de Mac: no Linux, o produto grava só na pasta dele (e o publicar, pelo que a montagem gera).")
         mapa = json.loads((principal / ".claude" / "hooks" / "delta-11" / "lugares.json").read_text(encoding="utf-8"))
+        ambiente_do_comando = ambiente_com_o_armazem({**os.environ, DENTRO: "1"})  # cria a pasta do armazém antes de montar a caixa
         caixa = LINUX.comando_da_caixa(raiz, principal, git, olhar, [], mapa=mapa, caches=caches_liberados(principal), temporarios=temporarios(),
                                        ataque=e_copia_de_ataque(raiz))
         valores = valores_a_mascarar(principal)
         with SinalDeVida(principal):
-            codigo = rodar([*caixa, *args], raiz if raiz_pedida else os.getcwd(), {**os.environ, DENTRO: "1"}, valores)
+            codigo = rodar([*caixa, *args], raiz if raiz_pedida else os.getcwd(), ambiente_do_comando, valores)
         sys.exit(codigo)
     if not MAC.tem_sandbox_exec():
         # A máquina do teste do GitHub (a automação do repositório): descartável, não guarda cofre nem conversas.
@@ -428,13 +461,14 @@ def main() -> None:
         SISTEMAS.gaveta().substituir_processo(args)
     if preso:
         sair(PRESO)
+    ambiente_do_comando = ambiente_com_o_armazem({**os.environ, DENTRO: "1"})
     regras_da_caixa = perfil(raiz, principal, git, olhar, sem_ambiente)
     valores = valores_a_mascarar(principal)
     with tempfile.NamedTemporaryFile("w", suffix=".sb", prefix="caixa-do-produto-", delete=False, encoding="utf-8") as arquivo:
         arquivo.write(regras_da_caixa)
     try:
         with SinalDeVida(principal):
-            codigo = rodar(["sandbox-exec", "-f", arquivo.name, *args], raiz if raiz_pedida else os.getcwd(), {**os.environ, DENTRO: "1"}, valores)
+            codigo = rodar(["sandbox-exec", "-f", arquivo.name, *args], raiz if raiz_pedida else os.getcwd(), ambiente_do_comando, valores)
         sys.exit(codigo)
     finally:
         os.remove(arquivo.name)

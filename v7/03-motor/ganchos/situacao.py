@@ -273,15 +273,48 @@ def main() -> None:
                 linhas.insert(1, "- " + digital.frase_do_aviso(mudou))
     except Exception as erro:
         linhas.insert(1, f"- Não deu para conferir a impressão digital do produto ({type(erro).__name__}: {erro}): avise o dono antes de seguir.")
+    # A atualização do Delta-11 que não terminou neste projeto (23/12): o atualizador deixa a marca com o motivo; ela sai quando uma atualização passa.
+    try:
+        nao_terminou = [l.strip() for l in (raiz / ".delta-11" / "esteira" / "atualizacao-nao-terminou.md").read_text(encoding="utf-8", errors="replace").splitlines() if l.strip()]
+    except OSError:
+        nao_terminou = []
+    if len(nao_terminou) >= 2:
+        linhas.append(f"- A última atualização do Delta-11 não terminou neste projeto (em {nao_terminou[0][:16].replace('T', ' às ')}). Motivo: {nao_terminou[1]} "
+                      "O projeto segue na versão de antes e funciona. ATLAS: conte isto ao dono com estas palavras, sem resumir; resolvido o motivo, "
+                      "peça o \"pode\" dele e rode `python3 -I -B .claude/hooks/delta-11/portas-do-atlas.py atualizar --pode` (o dono não digita nada)."
+                      + (" " + " ".join(nao_terminou[2:]) if nao_terminou[2:] else ""))
+    # O armazém das bibliotecas é um só, na fábrica (23/12): uma pasta `.pnpm-store/` dentro do produto é sinal de comando que rodou sem a esteira nem a caixa.
+    if (raiz / ".pnpm-store").is_dir():
+        linhas.append("- Há um armazém de bibliotecas dentro deste produto (a pasta `.pnpm-store/`): algum comando chamou o pnpm sem passar pela esteira "
+                      "nem pela caixa do produto, e as bibliotecas ficaram guardadas aqui em vez de no armazém único do Delta-11 "
+                      "(`~/.delta-11/armazem-de-bibliotecas`). ATLAS: mande o BACK achar o comando, passá-lo pela caixa do produto e apagar essa pasta; ela não vai ao git.")
     # Cópias pela esteira (Codex): as cópias órfãs que a esteira criou saem (a esteira, com o programa dela, diz o que tirou e o que ficou esperando decisão)
     sinais_de_copias = raiz / ".delta-11" / "esteira" / "copias"
     copias = raiz / ".claude" / "worktrees"  # as cópias de candidata do Claude Code também: abandonadas, o trabalho vai para o ramo e a pasta sai
-    if ((sinais_de_copias.is_dir() and any(sinais_de_copias.glob("*.json"))) or (copias.is_dir() and any(copias.iterdir()))) and (AQUI / "esteira.py").is_file():
+    # O trabalho de uma cópia que saiu fica num ramo guardado (23/12): enquanto houver um, a esteira lembra dele (ou o tira, se já entrou inteiro)
+    try:
+        ha_ramo_guardado = bool(subprocess.run(["git", "for-each-ref", "--count=1", "--format=%(refname)", "refs/heads/guardado", "refs/heads/copia-guardada",
+                                                "refs/heads/worktree-*"], cwd=raiz, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                                               timeout=5).stdout.strip())
+    except (OSError, subprocess.SubprocessError, ValueError):
+        ha_ramo_guardado = False
+    if ((sinais_de_copias.is_dir() and any(sinais_de_copias.glob("*.json"))) or (copias.is_dir() and any(copias.iterdir())) or ha_ramo_guardado) \
+            and (AQUI / "esteira.py").is_file():
+        # A limpeza que não roda, ou que para no meio, vira uma linha (23/12): calada, as cópias ficavam para sempre e ninguém sabia por quê
         try:
             varreu = subprocess.run([sys.executable, "-I", "-B", str(AQUI / "esteira.py"), "--varrer-copias"], cwd=raiz, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
-            linhas += [l for l in varreu.stdout.splitlines() if l.startswith("- ")]
-        except (OSError, subprocess.SubprocessError, ValueError):
-            pass
+            ditas = [l for l in varreu.stdout.splitlines() if l.startswith("- ")]
+            if varreu.returncode != 0 and not any("limpeza das cópias" in l for l in ditas):
+                motivo = [l.strip() for l in (varreu.stderr or varreu.stdout or "").splitlines() if l.strip()]
+                ditas.append("- A limpeza das cópias de candidata não terminou (%s). Ela tenta de novo na próxima abertura de conversa; se repetir, "
+                             "ATLAS, conte ao dono: é defeito do Delta-11, não do produto." % (motivo[-1][:200] if motivo else "a esteira não disse o motivo"))
+            linhas += ditas
+        except subprocess.TimeoutExpired:
+            linhas.append("- A limpeza das cópias de candidata passou de 60 segundos e foi interrompida: nada foi perdido, e ela continua na próxima abertura "
+                          "de conversa. Se repetir, ATLAS, conte ao dono: é defeito do Delta-11, não do produto.")
+        except (OSError, subprocess.SubprocessError, ValueError) as erro:
+            linhas.append("- A limpeza das cópias de candidata não rodou (%s: %s). Ela tenta de novo na próxima abertura de conversa; se repetir, "
+                          "ATLAS, conte ao dono: é defeito do Delta-11, não do produto." % (type(erro).__name__, " ".join(str(erro).split())[:200]))
     # O trabalho parado na mesa (issue #22, 22/12): arquivos do produto mudados na pasta principal sem entrar pela esteira, com nenhum CRONOS trabalhando
     # (com um trabalhando, é o trabalho dele em curso). A esteira, com o programa dela, conta; o CRONOS os vê com `sh esteira cronos --na-mesa`.
     if (AQUI / "esteira.py").is_file() and not any(r.get("trabalhando") and reg.conversa_roda(r) and reg.ativo(r) for r in reg.registros()):
@@ -289,6 +322,15 @@ def main() -> None:
             contou = subprocess.run([sys.executable, "-I", "-B", str(AQUI / "esteira.py"), "--contar-na-mesa"], cwd=raiz, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
             linhas += [l for l in contou.stdout.splitlines() if l.startswith("- ")]
         except (OSError, subprocess.SubprocessError, ValueError):  # o aviso nunca cai por isto (no Windows, uma esteira antiga escreve na página de código dele)
+            pass
+    # A versão nova do Delta-11 (plano de 21/12): ao abrir a conversa, a porta `versao --aviso` pergunta ao GitHub no máximo uma vez por dia neste
+    # computador, com espera curta, e só escreve quando há versão nova; sem internet cala. A mesma conversa que continua não pergunta de novo.
+    if origem not in ("clear", "compact") and (AQUI / "portas-do-atlas.py").is_file():
+        try:
+            versao = subprocess.run([sys.executable, "-I", "-B", str(AQUI / "portas-do-atlas.py"), "versao", "--aviso"], cwd=raiz, capture_output=True, text=True,
+                                    encoding="utf-8", errors="replace", timeout=25, stdin=subprocess.DEVNULL)
+            linhas += [l for l in versao.stdout.splitlines() if l.startswith("- ")]
+        except (OSError, subprocess.SubprocessError, ValueError):  # o aviso nunca cai por isto
             pass
     linhas.append(f"Hora agora: {time.strftime('%Y-%m-%d %H:%M %z')}. (silencio_max = {silencio} minutos)")
     print("\n".join(linhas))
