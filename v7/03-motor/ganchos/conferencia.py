@@ -421,6 +421,31 @@ def _em_comentario(texto: str, inicio: int) -> bool:
     return linha.startswith(("//", "/*", "*", "{/*", "<!--")) or bool(re.search(r"(?<![:\w])//", linha))
 
 
+ANTES_DE_UM_TEXTO = re.compile(r"(?:^|[=(,:\[{?|&+!;]|=>|\b(?:return|case|of|in|from|import|typeof|throw|default|await))\s*$")
+DEPOIS_DE_UM_TEXTO = re.compile(r"\s*(?:$|[,;:)\]}?+.&|=!<>/]|(?:as|satisfies|in|instanceof)\b)")
+
+
+def _em_texto(texto: str, inicio: int) -> bool:
+    """Se o achado está dentro de um texto entre aspas do TypeScript ou do JavaScript (24/12: a prova que manda `"javascript:alert(1)"` como
+    entrada maliciosa contava como janela do navegador). Só olha a linha do achado, e só aceita como texto as aspas que abrem e fecham onde um
+    texto cabe: o apóstrofo de uma frase da tela e as aspas de uma expressão regular não escondem uma chamada de verdade. Na dúvida, conta."""
+    comeco = texto.rfind("\n", 0, inicio) + 1
+    fim = texto.find("\n", inicio)
+    linha, alvo = texto[comeco:fim if fim >= 0 else len(texto)], inicio - comeco
+    i = 0
+    while i < alvo:
+        if linha[i] in "\"'`" and ANTES_DE_UM_TEXTO.search(("x" if i > 40 else "") + linha[max(0, i - 40):i]):  # 40 letras bastam: a linha pode ser enorme
+            fecha = i + 1
+            while fecha < len(linha) and linha[fecha] != linha[i]:
+                fecha += 2 if linha[fecha] == "\\" else 1
+            if fecha < len(linha) and DEPOIS_DE_UM_TEXTO.match(linha, fecha + 1):
+                if fecha > alvo:
+                    return not (linha[i] == "`" and "${" in linha[i:alvo])  # dentro de `${...}` é código, não texto
+                i = fecha
+        i += 1
+    return False
+
+
 # Pastas que guardam história e não o aplicativo (a issue #17: uma página de evidência arquivada em `uploads/` dava FALTA e induzia a
 # editar um documento original para aprovar a interface).
 PASTAS_DE_HISTORIA = {"node_modules", "tests", "test", "e2e", "__tests__", "dist", "build", "coverage", "uploads", "upload", "evidencias",
@@ -496,7 +521,8 @@ def conferir_as_pecas_do_visual(raiz: Path) -> list[str]:
                 pecas.append((inicio, cru, f'<input type="{cru}"' if forma == "<input" else f"input de type '{cru}' criado por função"))
         if baixo.endswith((".tsx", ".jsx", ".vue", ".svelte", ".html")) or "/src/" in f"/{baixo}":
             pecas += [(m.start(), m.group(1), f"{m.group(1)}(") for m in JANELA_DO_NAVEGADOR.finditer(texto)
-                      if not re.search(r"(function|const|let|var)\s+$", texto[max(0, m.start() - 20):m.start()])]
+                      if not re.search(r"(function|const|let|var)\s+$", texto[max(0, m.start() - 20):m.start()])
+                      and not (baixo.endswith((".ts", ".tsx", ".js", ".jsx")) and _em_texto(texto, m.start()))]
         for inicio, nome, mostrado in sorted(pecas):
             if not _em_comentario(texto, inicio):
                 achados.append(f"{caminho}:{texto.count(chr(10), 0, inicio) + 1} (`{mostrado}`): use {SUBSTITUTA[nome]} de src/components/")
