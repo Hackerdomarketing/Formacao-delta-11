@@ -7,7 +7,8 @@ recebe o gasto, a carga ao nascer e o peso, pela mesma conta das medidas; o nome
 cortada ou da pasta; o sinal de vida é gravado e o aviso de abertura diz quando ele para; o lançador, com a pasta do produto apagada, apaga a própria ficha e o registro; as medidas contam cada resposta uma vez,
 a carga ao nascer e o gasto pelo preço de tabela; o painel do dono sai do quadro nos arquivos que ele lê (a camada aberta, a
 transmissão, cada estado de tarefa, a espera do dono, as medidas, a gravação atômica) e abre no fato novo e ao começar a conversa, uma vez a
-cada 8 horas por produto, venha de quem vier; o trabalho parado no meio avisa uma vez, mesmo com outra linha do quadro andando. Não usa a notificação de verdade nem o LaunchAgent do Mac.
+cada 8 horas por produto, venha de quem vier; o trabalho parado no meio avisa uma vez, mesmo com outra linha do quadro andando. A ficha do Linux, com o lançador
+de verdade, tem o comando numa linha só e o systemd a aceita. Não usa a notificação de verdade, o LaunchAgent do Mac nem o systemd do usuário.
 
 Uso: python3 -I -B 03-motor/ferramentas/testar-vigia-de-fora.py
 """
@@ -25,6 +26,7 @@ import sys
 import tempfile
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
 MOTOR = Path(__file__).resolve().parent.parent
 FALHAS: list[str] = []
@@ -793,6 +795,33 @@ console.log(JSON.stringify({ caiu: so(cartao([caiu])), preso: so(cartao([preso])
         antes = list(instalar.avisos)
         instalar.ligar_o_vigia_de_fora(raiz, "claude-code")
         caso("com DELTA11_SEM_VIGIA, o instalador não liga nada", instalar.avisos == antes, repr(instalar.avisos))
+
+        # A ficha do Linux (24/12): o lançador tem várias linhas, e o systemd não aceita texto entre aspas que passa de uma linha. O `systemctl`
+        # é de mentira e a ficha fica na pasta do pulso: nenhum vigia de verdade é ligado, trocado ou desligado.
+        especificacao = importlib.util.spec_from_file_location("sistema_linux", MOTOR / "sistemas" / "linux.py")
+        linux = importlib.util.module_from_spec(especificacao)
+        especificacao.loader.exec_module(linux)
+        linux.PASTA_DOS_LIGADOS = base / "fichas"
+        linux.shutil = SimpleNamespace(which=lambda nome: f"/usr/bin/{nome}")
+        linux.subprocess = SimpleNamespace(run=lambda passo, **_: subprocess.CompletedProcess(passo, 0, "", ""))
+        comando = [sys.executable, "-I", "-B", "-c", instalar.LANCADOR_DO_VIGIA, "/pasta com espaço/100% \\n \"dela\"", "claude-code"]
+        temporizador = Path(linux.ligar_o_vigia(base / "produto-da-ficha", comando, 120, base / "vigia-da-ficha.log"))
+        servico = temporizador.with_suffix(".service")
+        linhas = servico.read_text(encoding="utf-8").splitlines()
+        chaves = [l.split("=", 1)[0] for l in linhas if l and not l.startswith("[")]
+        caso("a ficha do Linux: o comando do vigia, com o lançador inteiro, cabe numa linha só",
+             chaves == ["Description", "Type", "ExecStart", "StandardOutput", "StandardError"], f"{len(linhas)} linhas")
+        partes = re.findall(r'"((?:[^"\\]|\\.)*)"', next(l for l in linhas if l.startswith("ExecStart=")))
+        lidas = [re.sub(r"\\(.)|%%", lambda m: {"n": "\n", None: "%"}.get(m.group(1), m.group(1)), parte) for parte in partes]
+        caso("a ficha do Linux: lido de volta como o systemd lê, o comando é idêntico ao que o instalador pediu", lidas == comando, repr(lidas)[:300])
+        if sys.platform.startswith("linux") and shutil.which("systemd-analyze"):
+            feito = subprocess.run(["systemd-analyze", "--user", "verify", str(temporizador)], capture_output=True, text=True, timeout=60)
+            if servico.name in feito.stderr or feito.returncode == 0:  # o `verify` sai 0 mesmo com erro fatal na ficha: quem diz é a mensagem
+                caso("a ficha do Linux: o systemd aceita o serviço do vigia", servico.name not in feito.stderr, feito.stderr)
+            else:
+                print(f"NÃO VALEU: o systemd-analyze não rodou aqui ({feito.stderr.strip()[-200:]}); a ficha do Linux não passou pelo systemd.")
+        else:
+            print("NÃO VALEU: sem o systemd nesta máquina, a ficha do Linux não passou pelo systemd (as outras duas provas dela valem).")
 
     if FALHAS:
         print(f"FALHOU — {len(FALHAS)} caso(s):")
