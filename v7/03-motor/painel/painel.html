@@ -105,7 +105,7 @@ a{color:#e8e2df}a:hover{color:#ffffff}
 .tr-esperando{border:1.5px solid #ffffff;animation:borda 2s ease-in-out infinite}
 .tr-parado{border:1.5px solid #ff8f1f;background:rgba(255,143,31,.07)}
 .tr-parado::before{content:'';position:absolute;inset:-1px;border-radius:14px;box-shadow:0 0 26px rgba(255,143,31,.6);animation:apagaSq 2.6s steps(1) infinite}
-.tr-seguir{border:1px dashed #3d3835;background:transparent}
+.tr-seguir,.tr-conferir{border:1px dashed #3d3835;background:transparent}
 .t-num{font-family:'Bebas Neue',Impact,sans-serif;font-size:26px;line-height:1;color:#958f8a}
 .tr-pronta .t-num{color:#e8e2df}.tr-agora .t-num{color:#ff4a4a}.tr-esperando .t-num{color:#ffffff}.tr-parado .t-num{color:#ff9d3d}
 .t-name{margin:6px 0 0;font-family:'Bebas Neue',Impact,sans-serif;font-size:28px;line-height:.95;color:#e8e2df}
@@ -787,6 +787,8 @@ html,body{overflow-x:hidden}
       if (!sealed.length) for (let k = 1; k < phase.first; k++) sealedSet[k] = true;
       for (let k = phase.first; k <= phase.last; k++) delete sealedSet[k];
     }
+    const recheckSet = {}; // já estavam prontas; uma reabertura mais embaixo pede para conferir de novo
+    (Array.isArray(kanban.a_reconferir) ? kanban.a_reconferir : []).map(Number).forEach(function (n) { if (!sealedSet[n] && n !== current) recheckSet[n] = true; });
     const sealedCount = Object.keys(sealedSet).length;
     const allSealed = sealedCount >= TOTAL_LAYERS;
 
@@ -794,7 +796,9 @@ html,body{overflow-x:hidden}
     const ownerAlert = alerts.filter(function (a) { return a.tipo === 'dono'; })[0];
     const message = kanban.mensagem_cronos || {};
     const question = message.precisa_comandante || (ownerAlert && ownerAlert.mensagem) || '';
-    const stopAlerts = alerts.filter(function (a) { return a.tipo === 'morte' || a.tipo === 'travado'; });
+    // a queda com outro CRONOS trabalhando noutra etapa não para o time: vira uma nota no cartão, não o "Parado"
+    const fallNotes = alerts.filter(function (a) { return a.tipo === 'morte' && a.outro_trabalha; });
+    const stopAlerts = alerts.filter(function (a) { return (a.tipo === 'morte' && !a.outro_trabalha) || a.tipo === 'travado'; });
     let state;
     if (question) state = 'esperando';
     else if (blocked.length || stopAlerts.length) state = 'parado';
@@ -839,6 +843,7 @@ html,body{overflow-x:hidden}
       project: kanban.projeto || 'Projeto sem nome',
       updatedAt: kanban.ultima_atualizacao || (data.pulses || {}).atualizado_em || '',
       phase: phase, state: state, focus: focus, sealedSet: sealedSet, sealedCount: sealedCount, allSealed: allSealed,
+      recheckSet: recheckSet, fallNotes: fallNotes,
       fraction: fraction, percent: percent, question: question, questionAt: message.timestamp || '',
       questionBy: message.precisa_comandante ? (message.agente || 'cronos') : (ownerAlert ? ownerAlert.agente || 'atlas' : ''),
       blocked: blocked, stopAlerts: stopAlerts, roles: roles, doingCount: doing.length,
@@ -1041,7 +1046,10 @@ html,body{overflow-x:hidden}
     }
 
     const reopened = view.phase.reopened ? '<span class="reaberta">reaberta ' + view.phase.reopened + 'x</span>' : '';
-    const reopenNote = view.phase.reopened ? '<p class="pedido">O time voltou a esta etapa para acertar algo. As etapas de cima serão conferidas de novo depois.</p>' : '';
+    const recheck = Object.keys(view.recheckSet).length;
+    const reopenNote = (view.phase.reopened ? '<p class="pedido">O time voltou a esta etapa para acertar algo. ' + (!recheck ? 'As etapas de cima serão conferidas de novo depois.' :
+      (recheck === 1 ? 'Uma etapa de cima já estava pronta e só será conferida de novo.' : recheck + ' etapas de cima já estavam prontas e só serão conferidas de novo.')) + '</p>' : '') +
+      view.fallNotes.map(function (a) { return '<p class="pedido">' + escapeHtml(plainWords(a.mensagem || a.motivo)) + '</p>'; }).join('');
     const left = isRequest ? null : TOTAL_LAYERS - (view.phase.kind === 'layer' ? view.phase.last : view.focus);
     let progressText;
     if (isRequest) progressText = 'do ajuste já está feito.<br>O produto continua no ar enquanto isso.';
@@ -1064,6 +1072,7 @@ html,body{overflow-x:hidden}
     if (inOpen) return { andando: 'agora', esperando: 'esperando', parado: 'parado' }[view.state] || 'agora';
     if (view.phase.kind === 'none' && !view.allSealed && k === view.focus) return 'feita';
     if (view.sealedSet[k]) return 'pronta';
+    if (view.recheckSet[k]) return 'conferir';
     return 'seguir';
   }
 
@@ -1115,7 +1124,8 @@ html,body{overflow-x:hidden}
   function trail(view) {
     const TAG = {
       pronta: ['k-pronta', ICON_CHECK, 'PRONTA'], agora: ['k-agora', ICON_NOW, 'AGORA'], esperando: ['k-esperando', ICON_HAND_SMALL, 'ESPERANDO VOCÊ'],
-      parado: ['k-parado', ICON_STOP, 'PARADO'], feita: ['k-feita', ICON_CHECK, 'CONCLUÍDA'], seguir: ['k-seguir', ICON_NEXT, 'A SEGUIR']
+      parado: ['k-parado', ICON_STOP, 'PARADO'], feita: ['k-feita', ICON_CHECK, 'CONCLUÍDA'], conferir: ['k-seguir', ICON_CHECK, 'CONFERIR DE NOVO'],
+      seguir: ['k-seguir', ICON_NEXT, 'A SEGUIR']
     };
     let html = '';
     for (let k = 1; k <= TOTAL_LAYERS; k++) {
@@ -1372,7 +1382,7 @@ html,body{overflow-x:hidden}
     }
   }
 
-  window.D11Painel = { render: render, buildView: buildView, statusCard: statusCard, layout: layout };
+  window.D11Painel = { render: render, buildView: buildView, statusCard: statusCard, trail: trail, layout: layout };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
   else start();
 })();

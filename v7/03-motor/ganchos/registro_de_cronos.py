@@ -408,6 +408,16 @@ def velho(registro: dict) -> bool:
                and r.get("mudou", 0) > registro.get("mudou", 0) for r in registros())
 
 
+def assumido(registro: dict) -> bool:
+    """Outro CRONOS começou no mesmo quadro depois deste, ainda trabalhe ou já tenha terminado: a queda deste já foi tratada. (24/12: o registro
+    de quem caiu fica "trabalhando" para sempre, e as quedas antigas voltavam quando o substituto terminava com o quadro ainda aberto.) Vale o
+    começo de cada um, não a última mudança: um CRONOS antigo que só terminou depois não assumiu nada. O pedido que não nasceu não tem agente."""
+    def comecou(r: dict) -> float:
+        return max(r.get("quando") or 0, r.get("inicio_da_vez") or 0)
+    return any(r.get("agente") and r["agente"] != registro.get("agente") and registro.get("quadro") in (r.get("quadro"), *r.get("quadros", []))
+               and comecou(r) > comecou(registro) for r in registros())
+
+
 def parado(agente: str) -> None:
     """O ATLAS parou o CRONOS (TaskStop): o gancho de fim não roda; ele deixa de trabalhar aqui (a vez dele conta até o último sinal)."""
     for r in registros():
