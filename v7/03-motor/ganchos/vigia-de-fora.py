@@ -52,13 +52,14 @@ def quedas(reg, raiz: Path) -> dict[str, str]:
     """Cada queda de agora, pela chave (o mesmo fato tem sempre a mesma chave, para avisar uma vez só) e pela frase ao dono."""
     achadas: dict[str, str] = {}
     registros = [r for r in reg.registros() if r.get("trabalhando") and not reg.velho(r)]
-    # Um CRONOS novo vivo no mesmo quadro: a queda do anterior já foi tratada (08/12: os alertas de queda ficavam com o CRONOS novo trabalhando).
+    # Um CRONOS novo no mesmo quadro, vivo ou já terminado: a queda do anterior já foi tratada (08/12: os alertas de queda ficavam com o CRONOS novo
+    # trabalhando; 24/12: voltavam quando ele terminava).
     vivos = {r.get("quadro") for r in registros if reg.conversa_roda(r) and reg.ativo(r)}
     for r in registros:
         quadro = r.get("quadro") or "?"
         if fechado(raiz, quadro):  # só o quadro fechado tira a queda: um CRONOS que cai antes de escrever o quadro também caiu
             continue
-        if quadro in vivos and not (reg.conversa_roda(r) and reg.ativo(r)):
+        if not (reg.conversa_roda(r) and reg.ativo(r)) and (quadro in vivos or reg.assumido(r)):
             continue
         agente = str(r.get("agente") or r.get("tarefa") or "?")
         chave = f"queda:{agente}:{r.get('inicio_da_vez') or r.get('mudou') or 0}"  # a mesma vez do mesmo CRONOS: um aviso só, caia como cair
