@@ -56,6 +56,7 @@ def produto() -> Path:
 
 # Os casos do arquivo de estado e do teste do fruto: o rascunho do estado, a comparação do estado com o quadro, o PESOU MAIS,
 # os tamanhos (FALTA), o "sem depois" (só aviso) e o recorte do teste do fruto (`olhar fruto <N>`) para as 7 camadas.
+import datetime
 import json
 import os
 import re
@@ -123,6 +124,27 @@ def casos_da_conferencia(base: Path) -> list[tuple[str, bool, str]]:
     codigo, saida = rodar_a_conferencia(raiz, "camada-2")
     certo = "OK: o arquivo de estado tem o decidido não fazer" in saida and "OK: o arquivo de estado tem a assinatura do Documentador" in saida and codigo == 0
     resultados.append(("o estado completo e assinado sai OK, e a conferência termina sem FALTA", certo, saida))
+
+    # 24/12: a camada reaberta lia o arquivo de estado da original e dava OK antes de o estado da reabertura existir.
+    escrever(raiz, ".delta-11/quadro/camada-2-r3/abertura.md", "# Abertura\n\nAberta: 2026-11-28 09:00. Tamanho: pequeno.\n")
+    do_original = raiz / ".delta-11/estado/camada-2.md"
+    antes_da_reabertura = datetime.datetime(2026, 11, 27, 18, 0).timestamp()
+    os.utime(do_original, (antes_da_reabertura, antes_da_reabertura))
+    _, saida = rodar_a_conferencia(raiz, "camada-2-r3")
+    certo = ("OK: o arquivo de estado" not in saida and "FALTA: o arquivo de estado" not in saida
+             and "INFORMA: a camada-2-r3 ainda não tem arquivo de estado (camada-2.md é de antes desta reabertura e não conta)." in saida)
+    resultados.append(("a camada reaberta sem o estado dela: o da original, de antes da reabertura, não dá OK", certo, saida))
+    escrever(raiz, ".delta-11/estado/camada-2-r3.md", "# Estado da reabertura\nCritério da próxima: a Luz\nAssinado: Documentador\n")
+    _, saida = rodar_a_conferencia(raiz, "camada-2-r3")
+    certo = "FALTA: o arquivo de estado sem o decidido não fazer" in saida and "OK: o arquivo de estado tem a assinatura do Documentador" in saida and "ainda não tem" not in saida
+    resultados.append(("a camada reaberta com o estado dela: é ele que se confere, mesmo com o da original completo", certo, saida))
+    (raiz / ".delta-11/estado/camada-2-r3.md").unlink()
+    os.utime(do_original)  # o Documentador reescreveu o arquivo da camada depois de a reabertura abrir, sem criar outro
+    _, saida = rodar_a_conferencia(raiz, "camada-2-r3")
+    resultados.append(("o estado da camada reescrito depois de a reabertura abrir vale para ela", "OK: o arquivo de estado tem o decidido não fazer" in saida, saida))
+    _, saida = rodar_a_conferencia(raiz, "camada-2")
+    resultados.append(("a camada original segue lendo o estado dela", "OK: o arquivo de estado tem o decidido não fazer" in saida, saida))
+    shutil.rmtree(raiz / ".delta-11/quadro/camada-2-r3")
 
     escrever(raiz, ".delta-11/quadro/camada-1/linhas/cronos-1.md", "pouco\n")
     escrever(raiz, ".delta-11/quadro/camada-2/linhas/cronos-1.md", " ".join(["palavra"] * 80) + "\n")

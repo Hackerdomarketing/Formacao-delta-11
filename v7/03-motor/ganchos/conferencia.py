@@ -14,6 +14,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 from pathlib import Path
 from urllib.parse import unquote
 
@@ -59,6 +60,17 @@ def aberta_em(raiz: Path, quadro: str) -> str:
     linhas = git(raiz, "log", "--diff-filter=A", "--format=%cd", "--date=format:%Y-%m-%d-%H%M%S", "--",
                  f".delta-11/quadro/{quadro}/abertura.md").split()
     return linhas[-1] if linhas else ""
+
+
+def estado_do_quadro(raiz: Path, quadro: str) -> Path:
+    """O arquivo de estado desta camada. A reaberta (`camada-1-r3`) lê o dela; sem ele, o da camada só vale se foi reescrito depois de a reabertura
+    abrir (24/12: o da original, de antes, dava OK com o estado da reabertura ainda por escrever)."""
+    pasta = raiz / ".delta-11" / "estado"
+    dela, da_camada = pasta / f"{quadro}.md", pasta / f"{quadro.split('-r')[0]}.md"
+    if dela.is_file() or not da_camada.is_file():
+        return dela
+    escrito = time.strftime("%Y-%m-%d-%H%M%S", time.localtime(da_camada.stat().st_mtime))
+    return da_camada if escrito >= aberta_em(raiz, quadro) else dela
 
 
 def proxima(quadro: str) -> str:
@@ -270,11 +282,13 @@ def conferir(raiz: Path, quadro: str) -> list[str]:
 
     saida.extend(gargalo_e_retrabalho(pasta, relatos))
 
-    estado = raiz / ".delta-11" / "estado" / f"{quadro.split('-r')[0]}.md"
+    estado = estado_do_quadro(raiz, quadro)
     if estado.is_file():
         texto_do_estado = estado.read_text(encoding="utf-8", errors="replace")
         saida.append(f"INFORMA: arquivo de estado com {palavras(texto_do_estado)} palavras.")
         saida.extend(conferir_o_estado(texto_do_estado, relatos))
+    elif estado.with_name(f"{quadro.split('-r')[0]}.md").is_file():
+        saida.append(f"INFORMA: a {quadro} ainda não tem arquivo de estado ({quadro.split('-r')[0]}.md é de antes desta reabertura e não conta).")
     saida.extend(comparar_o_peso(raiz, quadro))
     saida.extend(conferir_tamanhos_e_sem_depois(raiz, pasta, estado))
     saida.extend(conferir_a_experiencia(raiz, quadro))
