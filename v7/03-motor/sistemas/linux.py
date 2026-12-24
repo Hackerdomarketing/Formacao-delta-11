@@ -195,7 +195,9 @@ def abrir_a_pagina(pagina: Path) -> bool:
 
 
 def _aspas_do_systemd(parte: str) -> str:
-    return '"' + parte.replace("\\", "\\\\").replace('"', '\\"').replace("%", "%%") + '"'
+    """Uma parte do ExecStart. A quebra de linha vira `\\n` (depois de a barra ser protegida): o systemd recusa a ficha com um texto entre aspas em
+    várias linhas, e o lançador do vigia tem dezenas (24/12: o vigia de fora nunca ligava no Linux)."""
+    return '"' + parte.replace("\\", "\\\\").replace('"', '\\"').replace("%", "%%").replace("\n", "\\n") + '"'
 
 
 def ligar_o_vigia(raiz: Path, comando: list[str], intervalo_segundos: int, registro: Path) -> str:
