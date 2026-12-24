@@ -62,6 +62,7 @@ PULSOS = [
     Pulso("provar-automacao", "v7/03-motor/ferramentas/provar-automacao.py"),
     Pulso("testar-instalador", "v7/03-motor/ferramentas/testar-instalador.py", tempo_maximo=3600),
     Pulso("testar-motores", "v7/03-motor/ferramentas/testar-motores.py"),
+    Pulso("testar-agente-caido", "v7/03-motor/ferramentas/testar-agente-caido.py"),
     Pulso("testar-servidor", "v7/03-motor/ferramentas/testar-servidor.py"),
     Pulso("testar-passagem", "v7/03-motor/ferramentas/testar-passagem.py"),
     Pulso("testar-pecas", "v7/03-motor/ferramentas/testar-pecas.py", fora_de="Windows"),  # ainda não lê os caminhos do Windows (com "\")

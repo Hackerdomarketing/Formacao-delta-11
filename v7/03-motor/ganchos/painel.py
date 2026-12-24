@@ -401,7 +401,8 @@ def alertas(achados: dict[str, str], agora: float, reg=None) -> list[dict]:
     for chave, frase in achados.items():
         tipo, _, resto = chave.partition(":")
         if tipo == "queda":
-            motivo = "a conversa do time fechou" if "fechou" in frase else "ficou sem dar sinal"
+            motivo = ("a conversa do time fechou" if "fechou" in frase else "caiu no erro da API" if "erro da API" in frase
+                      else "foi parado" if "foi parado" in frase else "ficou sem dar sinal")
             lista.append({"tipo": "morte", "agente": "CRONOS", "motivo": motivo, "quando": iso(agora), "mensagem": frase})
         elif tipo == "travado":
             linha = resto.rsplit(":", 1)[0]
