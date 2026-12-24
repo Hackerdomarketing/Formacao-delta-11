@@ -719,6 +719,22 @@ def casos_das_pecas_do_visual(base: Path) -> list[tuple[str, bool, str]]:
           "tests/filtro.spec.ts": "await page.locator('<select').click();\n", "src/telas/Filtro.test.tsx": "render(<select />);\n",
           "referencias/antigo.html": "<select></select>\n"},
          "OK: nenhuma peça crua do navegador no produto", True)
+    # 24/12: `alert(` escrito dentro de um texto (a entrada maliciosa que uma prova manda) não abre janela nenhuma; a chamada de verdade conta.
+    caso("a janela do navegador escrita só dentro de um texto entre aspas não conta: OK",
+         {"src/api/prova-entradas.ts": 'const ruins = [\n  "javascript:alert(1)",\n  ["script", "alert(1)"],\n  { url: \'javascript:confirm(1)\' },\n  `prompt(1)`,\n];\n'
+                                       'for (const ruim of ["http://loja.exemplo", "javascript:alert(1)", "data:text/html,x"]) recusar(ruim);\n'
+                                       'const escapado = "ela disse \\"alert(1)\\" e saiu";\n'},
+         "OK: nenhuma peça crua do navegador no produto", True)
+    for nome, arquivo, linha in (
+            ("com um texto como argumento", "Avisar.tsx", 'export const a = () => alert("javascript:alert(1)");'),
+            ("depois de um texto na mesma linha", "Depois.tsx", "export const a = (m: string) => { registrar('alert(1)'); alert(m); };"),
+            ("entre dois textos", "Entre.tsx", "export const a = (x: boolean) => (x ? 'sim' : alert('nao'));"),
+            ("depois de um apóstrofo no texto da tela", "Apostrofo.tsx", "export const A = () => <p title='a'>Don't <b onClick={() => alert('x')}>sair</b></p>;"),
+            ("depois de uma expressão regular com aspas", "Expressao.ts", "export const a = (s: string) => /['\"]/.test(s) && alert('aspas');"),
+            ("dentro de `${...}` num texto", "Modelo.ts", "export const a = () => `resposta: ${confirm('apagar?')}`;"),
+            ("na marca de uma página", "Pagina.vue", '<template><b onclick="alert(1)">sair</b></template>')):
+        caso(f"a janela do navegador chamada {nome}: FALTA", {f"src/telas/{arquivo}": linha + "\n"},
+             f"src/telas/{arquivo}:1 (`{'confirm' if arquivo == 'Modelo.ts' else 'alert'}(`)")
     # A issue #17: a página histórica fora do aplicativo não conta; a servida conta, mesmo na mesma pasta; a lista vem inteira.
     radios = "<form>\n" + "".join(f'<input type="radio" name="r" value="{i}">\n' for i in range(4)) + "</form>\n"
     caso("a issue #17: a página de evidência arquivada em uploads/ não conta: OK",
