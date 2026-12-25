@@ -172,6 +172,40 @@ def main() -> int:
         rodar()
         (ganchos / "vivos" / "cronos-mudo.json").unlink()
 
+        # 24/12: a queda que outro CRONOS já assumiu. O registro de quem caiu fica "trabalhando" para sempre; quando o substituto terminava e o
+        # quadro ficava aberto (à espera do dono ou de uma reabertura), as quedas antigas voltavam e o painel dizia PARADO com o time trabalhando.
+        base_da_hora = time.time() - 9000
+        def cronos_de(agente: str, quadro_dele: str, comecou: float, terminou: float = 0, **mais) -> None:
+            reg.gravar(f"{agente}.json", {"agente": agente, "quadro": quadro_dele, "sessao": "s1", "motor": "claude-code", "pid": pid_morto(), "quando": base_da_hora + comecou,
+                                          "trabalhando": not terminou, "inicio_da_vez": 0 if terminou else base_da_hora + comecou, "mudou": base_da_hora + (terminou or comecou), **mais})
+        def quedas_de(quadro_dele: str) -> list[str]:
+            return sorted(chave.split(":")[1] for chave, frase in vigia.quedas(reg, raiz).items() if chave.startswith("queda:") and f"CRONOS de {quadro_dele} " in frase)
+        cronos_de("a-caiu-1", "camada-6", 0)
+        cronos_de("a-caiu-2", "camada-6", 1000)
+        caso("dois CRONOS caídos no mesmo quadro, sem ninguém depois: a queda aparece, uma vez, a do último", quedas_de("camada-6") == ["a-caiu-2"], repr(quedas_de("camada-6")))
+        cronos_de("a-terminou", "camada-6", 2000, terminou=3000)
+        caso("outro CRONOS assumiu o quadro depois da queda e já terminou: as quedas antigas não voltam", quedas_de("camada-6") == [], repr(quedas_de("camada-6")))
+        cronos_de("a-caiu-3", "camada-6", 4000)
+        caso("o CRONOS que cai depois do que terminou, sem substituto, é queda", quedas_de("camada-6") == ["a-caiu-3"], repr(quedas_de("camada-6")))
+        cronos_de("a-pelo-outro", "pedido-90", 5000, terminou=6000, quadros=["camada-6"])
+        caso("quem conduziu o quadro junto de outro (`quadros`) também assumiu", quedas_de("camada-6") == [], repr(quedas_de("camada-6")))
+        cronos_de("a-caiu-1", "camada-6", 0, inicio_da_vez=base_da_hora + 7000)
+        caso("o CRONOS antigo retomado depois do substituto, e que caiu de novo, é queda", quedas_de("camada-6") == ["a-caiu-1"], repr(quedas_de("camada-6")))
+        cronos_de("b-de-outro-quadro", "camada-7", 8000, terminou=8500)
+        reg.gravar("sem-agente.json", {"agente": "", "quadro": "camada-6", "sessao": "s1", "motor": "claude-code", "trabalhando": False, "quando": base_da_hora + 8600})
+        caso("um CRONOS de outro quadro, ou um pedido que não chegou a nascer, não trata a queda", quedas_de("camada-6") == ["a-caiu-1"], repr(quedas_de("camada-6")))
+        # A queda sem substituto, com outro CRONOS trabalhando noutro quadro: o fato segue no painel, sem dizer que o time inteiro parou.
+        monitor_de = lambda: [a for a in vigia.painel.alertas(vigia.quedas(reg, raiz), time.time(), reg) if a["tipo"] == "morte" and "camada-6" in a["mensagem"]]
+        so_a_queda = monitor_de()
+        real_roda, real_ativo = reg.conversa_roda, reg.ativo
+        reg.conversa_roda = reg.ativo = lambda r: r.get("agente") == "c-vivo"
+        cronos_de("c-vivo", "pedido-91", 8800)
+        com_outro_vivo = monitor_de()
+        reg.conversa_roda, reg.ativo = real_roda, real_ativo
+        caso("a queda diz ao painel se outro CRONOS trabalha agora", [a.get("outro_trabalha") for a in so_a_queda + com_outro_vivo] == [False, True], repr((so_a_queda, com_outro_vivo)))
+        for agente in ("a-caiu-1", "a-caiu-2", "a-caiu-3", "a-terminou", "a-pelo-outro", "b-de-outro-quadro", "sem-agente", "c-vivo"):
+            (ganchos / "vivos" / f"{agente}.json").unlink()
+
         escrever(quadro / "camada-2" / "quadro.md", "# Quadro\n\nSituação: esperando o dono (momento 1)\n")
         medidas_mod = carregar(ganchos, "medidas", "medidas.py")
         conversa_atlas = base / "casa" / ".claude" / "projects" / medidas_mod.re.sub(r"[^A-Za-z0-9]", "-", str(raiz)) / "s1.jsonl"
@@ -274,6 +308,8 @@ def main() -> int:
             escrever(selado / ".delta-11" / "quadro" / pasta_do_quadro / "selo.md", selo)
         caso("as seladas: vale a reabertura mais nova de cada camada; uma reabertura aberta (a 3) tira o selo das de cima; devolvido não é selado",
              vigia.painel.camadas_seladas(selado) == [1, 2], repr(vigia.painel.camadas_seladas(selado)))
+        caso("a reabertura aberta: a camada de cima que já estava selada (a 4) é a que será conferida de novo, não a que falta fazer",
+             vigia.painel.camadas_a_reconferir(selado) == [4], repr(vigia.painel.camadas_a_reconferir(selado)))
         # O nome no topo: o nome curto escrito, senão o título da Luz cortado, senão a pasta.
         outro = base / "outro-produto"
         nome_de = lambda: vigia.painel.projeto(outro)
@@ -480,6 +516,29 @@ def main() -> int:
         shutil.rmtree(quadro / "pedido-96", ignore_errors=True)
         caso("o bloqueio de verdade (a linha diz bloqueado) segue pedindo o dono: caiu=false, precisa=ATLAS",
              len(preso) == 1 and preso[0]["caiu"] is False and preso[0]["precisa"] == "ATLAS" and "falta a chave" in preso[0]["motivo"], repr(preso))
+        # A issue #31 (24/12): a linha de quem parou e já foi substituído seguia em "bloqueado" para sempre, e a tela dizia Parado com o time trabalhando.
+        s = quadro / "pedido-95"
+        escrever(s / "abertura.md", "# Abertura\n")
+        escrever(s / "quadro.md", "# Quadro\n\nSituação: aberto\n\n| Brief | Território | Quem faz (linha) | Depende de | Começou | Acabou | Situação |\n|---|---|---|---|---|---|---|\n"
+                 "| `briefs/back-1.md` | BACK | back-1 (`linhas/back-1.md`) | shield-1 | 10:00 | 10:20 | substituído (a pausa; o próximo é o back-2) |\n"
+                 "| `briefs/front-1.md` | FRONT | front-1 (`linhas/front-1.md`) | nada | 10:00 | 10:20 | substituído (caiu; o que escreveu serve) |\n"
+                 "| `briefs/back-2.md` | BACK | back-2 (`linhas/back-2.md`) | nada | 10:30 | | trabalhando |\n\n"
+                 "## Briefs devolvidos e agentes substituídos\n- engine-1 foi substituído pelo engine-2; o próximo é o vault-1.\n")
+        for nome, situ in (("back-1", "parado na parte 2 (a esteira recusou)"), ("front-1", "trabalhando; falta provar"), ("back-2", "bloqueado: falta a chave do serviço"),
+                           ("shield-1", "bloqueado: falta a decisão do dono"), ("engine-1", "parado pela pausa"), ("engine-2", "trabalhando"), ("vault-1", "bloqueado: sem espaço"),
+                           ("cronos-1", "bloqueado pelo motor"), ("cronos-2", "trabalhando")):
+            escrever(s / "linhas" / f"{nome}.md", f"# Linha de {nome}\n\nSituação: {situ}\n")
+        achadas_no_quadro = vigia.painel.tarefas(raiz, s, reg)
+        ids = {coluna: sorted(t["id"] for t in achadas_no_quadro[coluna]) for coluna in ("bloqueado", "fazendo")}
+        caso("quem parou e já foi substituído (pela tabela ou pela nota do quadro) sai de bloqueado; o CRONOS antigo também, com outro depois dele",
+             not {"back-1", "engine-1", "cronos-1"} & set(ids["bloqueado"]), repr(ids))
+        caso("quem a tabela diz substituído sai de fazendo, mesmo com a linha dizendo trabalhando", "front-1" not in ids["fazendo"], repr(ids))
+        caso("o bloqueio de verdade fica: o de quem entrou no lugar (`o próximo é o back-2`) e o de quem só é citado na linha de um substituído",
+             ids["bloqueado"] == ["back-2", "shield-1", "vault-1"], repr(ids))
+        caso("quem trabalha segue em fazendo", ids["fazendo"] == ["cronos-2", "engine-2"], repr(ids))
+        escrever(s / "linhas" / "cronos-2.md", "# Linha de cronos-2\n\nSituação: bloqueado: falta a resposta do dono\n")
+        caso("o CRONOS mais novo bloqueado, sem ninguém depois dele, é bloqueio", "cronos-2" in [t["id"] for t in vigia.painel.tarefas(raiz, s, reg)["bloqueado"]])
+        shutil.rmtree(s)
         texto_do_painel = (MOTOR / "painel" / "painel.html").read_text(encoding="utf-8")
         caso("o painel não diz mais \"Pode ter travado\" nem \"em silêncio\" do agente que caiu",
              "Pode ter travado" not in texto_do_painel and "está em silêncio" not in texto_do_painel and "!t.caiu" in texto_do_painel)
@@ -503,8 +562,20 @@ const so = h => h.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
 const caiu = { agente: 'FRONT', caiu: true, precisa: 'CRONOS', motivo: 'o FRONT caiu; o CRONOS põe outro no lugar' };
 const preso = { agente: 'BACK', caiu: false, precisa: 'ATLAS', motivo: 'falta a chave do banco' };
 const sel = p.buildView({ kanban: { fase_atual: 'Camada 4 · Ritmo' }, sealed: [1, 2, 3] });
+const front = { agente: 'VAULT', desc: 'as tabelas', resumo_humano: 'As tabelas' };
+const fechou = { tipo: 'morte', agente: 'CRONOS', motivo: 'a conversa do time fechou', mensagem: 'A conversa fechou.' };
+const travou = { tipo: 'travado', agente: 'ENGINE', silencio_min: 100, mensagem: 'Um agente caiu: o CRONOS põe outro no lugar.' };
+const comPreso = (bloqueado, fazendo, alertas) => { const v = p.buildView({ kanban: { fase_atual: 'Camada 3 · Coração', fazendo, bloqueado }, monitor: { alertas: alertas || [] } });
+  return { estado: v.state, back: (v.roles.back || {}).status, cartao: so(p.statusCard(v)) }; };
+const comQueda = outro => { const v = p.buildView({ kanban: { fase_atual: 'Camada 2 · Regras', fazendo: [{ agente: 'CRONOS', desc: 'conduz' }] },
+  monitor: { alertas: [{ tipo: 'morte', agente: 'CRONOS', motivo: 'a conversa do time fechou', mensagem: 'O CRONOS de camada-4 caiu.', outro_trabalha: outro }] } });
+  return { estado: v.state, cronos: v.roles.cronos.status, cartao: so(p.statusCard(v)) }; };
 console.log(JSON.stringify({ caiu: so(cartao([caiu])), preso: so(cartao([preso])), misto: so(cartao([caiu, preso])),
-  estado: p.buildView({ kanban: { fase_atual: 'Camada 3 · Coração', bloqueado: [caiu] } }).state, seladas: sel.sealedCount, foco: sel.focus }));
+  estado: p.buildView({ kanban: { fase_atual: 'Camada 3 · Coração', bloqueado: [caiu] } }).state, seladas: sel.sealedCount, foco: sel.focus,
+  presoSo: comPreso([preso], []), presoComOutro: comPreso([preso], [front]), caiuComOutro: comPreso([caiu], [front]), quedaComLinha: comPreso([], [front], [fechou]),
+  travadoComOutro: comPreso([], [front], [travou]),
+  queda: comQueda(false), quedaComOutro: comQueda(true), reaberta: (v => ({ cartao: so(p.statusCard(v)), trilha: so(p.trail(v)), pct: v.percent }))(p.buildView({
+    kanban: { fase_atual: 'Camada 2 · Regras (reaberta 1x)', a_reconferir: [3] }, sealed: [1] })) }));
 """
             feito_js = subprocess.run([node, "-e", programa_js], capture_output=True, text=True, encoding="utf-8", timeout=60,
                                       env={**os.environ, "PAINEL_HTML": str(MOTOR / "painel" / "painel.html")})
@@ -520,6 +591,20 @@ console.log(JSON.stringify({ caiu: so(cartao([caiu])), preso: so(cartao([preso])
                 caso("painel, o bloqueio de verdade pede a decisão do dono", "Parado" in js["preso"] and "precisa da sua decisão" in js["preso"], js.get("preso"))
                 caso("painel, um que caiu e um preso: o preso vem primeiro (a tela lê o campo caiu)",
                      "Parado" in js["misto"] and "Falta a chave do banco" in js["misto"] and "precisa da sua decisão" in js["misto"], js.get("misto"))
+                caso("painel, o bloqueio de verdade sem ninguém trabalhando: PARADO", js["presoSo"]["estado"] == "parado" and "Falta a chave do banco" in js["presoSo"]["cartao"], repr(js["presoSo"]))
+                caso("painel, o bloqueio com outro agente trabalhando: o time anda, o agente dele fica parado, e o cartão conta o motivo e que pede a decisão da pessoa",
+                     js["presoComOutro"]["estado"] == "andando" and js["presoComOutro"]["back"] == "parado" and "alta a chave do banco" in js["presoComOutro"]["cartao"]
+                     and "precisa da sua decisão" in js["presoComOutro"]["cartao"], repr(js["presoComOutro"]))
+                caso("painel, o que caiu com outro agente trabalhando: o time anda, e a nota não pede nada à pessoa", js["caiuComOutro"]["estado"] == "andando"
+                     and "CRONOS põe outro no lugar" in js["caiuComOutro"]["cartao"] and "decisão" not in js["caiuComOutro"]["cartao"], repr(js["caiuComOutro"]))
+                caso("painel, o travado com outro agente trabalhando: o time anda, com a nota", js["travadoComOutro"]["estado"] == "andando" and "Um agente caiu" in js["travadoComOutro"]["cartao"],
+                     repr(js["travadoComOutro"]))
+                caso("painel, a conversa fechou e uma linha ainda diz trabalhando: PARADO, porque a linha não prova que alguém trabalha", js["quedaComLinha"]["estado"] == "parado", repr(js["quedaComLinha"]))
+                caso("painel, a queda sem ninguém trabalhando: PARADO, e o CRONOS parado", js["queda"]["estado"] == "parado" and js["queda"]["cronos"] == "parado", repr(js["queda"]))
+                caso("painel, a queda num quadro com outro CRONOS trabalhando: o time anda, o CRONOS trabalha, e a queda segue escrita no cartão",
+                     js["quedaComOutro"]["estado"] == "andando" and js["quedaComOutro"]["cronos"] == "trab" and "etapa 4 caiu" in js["quedaComOutro"]["cartao"], repr(js["quedaComOutro"]))
+                caso("painel, reabertura: a camada de cima já selada diz CONFERIR DE NOVO, e o cartão explica; a porcentagem segue a dos selos",
+                     js["reaberta"]["trilha"].count("CONFERIR DE NOVO") == 1 and "já estava pronta" in js["reaberta"]["cartao"] and js["reaberta"]["pct"] == 14, repr(js["reaberta"]))
                 caso("painel, as camadas seladas do motor contam na torre: 3 seladas, a 4 aberta e em destaque", js["seladas"] == 3 and js["foco"] == 4, repr(js))
 
         # O vigia avisa o dono com as mesmas palavras: com um CRONOS vivo para pôr outro no lugar, só diz que caiu; sem nenhum, segue pedindo o dono.

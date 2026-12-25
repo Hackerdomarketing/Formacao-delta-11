@@ -38,6 +38,7 @@ FINAL = re.compile(r"[`*_ ]*(encerrad|conclu[ií]d|feit[oa]\b|selad|aprovad|entr
 ESPERA = re.compile(r"^(esperando|espera\b|na fila|por fazer|a fazer|aguardando|chamad[oa]\b)", re.IGNORECASE)
 TRABALHO = re.compile(r"^(trabalhando|construindo|fazendo|em andamento|rodando|pront[oa]\s+(?:para|pra)\b)", re.IGNORECASE)  # as palavras livres do CRONOS
 BLOQUEIO = re.compile(r"^(bloquead|barrad|travad|parad[oa]\b)", re.IGNORECASE)
+SUBSTITUIDO = re.compile(r"[`*_ ]*substitu[ií]d", re.IGNORECASE)
 
 
 def ler(arquivo: Path) -> str:
@@ -270,6 +271,15 @@ def commit_de_agora(raiz: Path) -> str:
     return ""
 
 
+def ja_substituida(arquivo: Path, reg) -> bool:
+    """Outro agente já entrou no lugar do desta linha: o CRONOS anotou no quadro, ou é a linha de um CRONOS e há outra mais nova na pasta (o
+    quadro tem um CRONOS por vez). O bloqueio dela é passado (a issue #31)."""
+    def numero(l: Path) -> int:
+        m = re.fullmatch(r"cronos-(\d+)", l.stem)
+        return int(m.group(1)) if m else 0
+    return (numero(arquivo) and any(numero(outra) > numero(arquivo) for outra in arquivo.parent.glob("cronos-*.md"))) or reg.substituida(arquivo)
+
+
 def tarefas(raiz: Path, pasta: Path, reg) -> dict:
     """As colunas do painel (a_fazer por papel, fazendo, revisao, concluido, bloqueado) a partir do quadro e das linhas da camada."""
     a_fazer: dict[str, list] = {p.upper(): [] for p in PAPEIS}
@@ -304,6 +314,8 @@ def tarefas(raiz: Path, pasta: Path, reg) -> dict:
         if calado and reg.substituida(arquivo_da_linha):
             continue  # o CRONOS já pôs outro no lugar: a tarefa aparece pela linha nova
         estado = estado_da_tarefa(da_tabela, da_linha, acabou, viva, tem_linha, calado)
+        if estado == "fazendo" and SUBSTITUIDO.match(da_tabela) or estado == "bloqueado" and tem_linha and ja_substituida(arquivo_da_linha, reg):
+            continue  # a issue #31: a linha de quem saiu diz "parado" ou "trabalhando" para sempre
         if calado:
             da_linha = f"sem mudar a linha desde {datetime.datetime.fromtimestamp(mudou_em(arquivo_da_linha)):%d/%m %H:%M}: travou ou caiu; o CRONOS põe outro no lugar"
         if not estado:
@@ -332,6 +344,8 @@ def tarefas(raiz: Path, pasta: Path, reg) -> dict:
         if calado and reg.substituida(arquivo):
             continue
         estado = estado_da_tarefa("", da_linha, "", arquivo.name in vivas, True, calado)
+        if estado == "bloqueado" and ja_substituida(arquivo, reg):
+            continue
         if calado:
             da_linha = f"sem mudar a linha desde {datetime.datetime.fromtimestamp(mudou_em(arquivo)):%d/%m %H:%M}: travou ou caiu; o CRONOS põe outro no lugar"
         if estado not in ("fazendo", "concluido", "bloqueado"):
@@ -394,15 +408,17 @@ def sinais(raiz: Path, reg, fazendo: list[dict]) -> dict:
 
 def alertas(achados: dict[str, str], agora: float, reg=None) -> list[dict]:
     """Os fatos do vigia de fora (pela chave dele: queda, travado, parado, dono) no formato que o painel entende. O silêncio de um travado
-    se conta com o Mac acordado, como o vigia o contou (uma noite de sono não é silêncio do agente)."""
+    se conta com o Mac acordado, como o vigia o contou (uma noite de sono não é silêncio do agente). A queda leva `outro_trabalha`: com um
+    CRONOS trabalhando noutro quadro, o time não parou, e a tela mostra a queda sem dizer PARADO (24/12)."""
     if reg is None:
         import registro_de_cronos as reg
     lista = []
+    outro_trabalha = any(r.get("trabalhando") and reg.conversa_roda(r) and reg.ativo(r) for r in reg.registros())
     for chave, frase in achados.items():
         tipo, _, resto = chave.partition(":")
         if tipo == "queda":
             motivo = "a conversa do time fechou" if "fechou" in frase else "ficou sem dar sinal"
-            lista.append({"tipo": "morte", "agente": "CRONOS", "motivo": motivo, "quando": iso(agora), "mensagem": frase})
+            lista.append({"tipo": "morte", "agente": "CRONOS", "motivo": motivo, "quando": iso(agora), "mensagem": frase, "outro_trabalha": outro_trabalha})
         elif tipo == "travado":
             linha = resto.rsplit(":", 1)[0]
             papel = re.sub(r"-\d+\.md$", "", linha.rsplit("/", 1)[-1]).upper()
@@ -467,9 +483,10 @@ CAMADA = re.compile(r"camadas?-(\d+)(?:-(\d+))?(?:-r(\d+))?")
 SELADO = re.compile(r"\bSELADO\b|^\s*[*_]*decis[aã]o[*_]*\s*:\s*[*_ ]*selad[oa]\b", re.IGNORECASE | re.MULTILINE)
 
 
-def camadas_seladas(raiz: Path) -> list[int]:
-    """As camadas seladas agora. De cada camada vale a pasta mais nova (a reabertura de número maior): selada se o `selo.md` dela diz
-    SELADO. Uma reabertura ainda aberta tira o selo das camadas de cima dela, porque o time vai conferi-las de novo."""
+def selos_das_camadas(raiz: Path) -> tuple[list[int], list[int]]:
+    """As camadas seladas agora e as que já estavam seladas e serão conferidas de novo. De cada camada vale a pasta mais nova (a reabertura de
+    número maior): selada se o `selo.md` dela diz SELADO. Uma reabertura ainda aberta tira o selo das camadas de cima dela, porque o time vai
+    conferi-las de novo."""
     quadros = raiz / ".delta-11" / "quadro"
     mais_nova: dict[int, tuple[int, Path]] = {}
     for pasta in (sorted(quadros.iterdir()) if quadros.is_dir() else []):
@@ -482,9 +499,17 @@ def camadas_seladas(raiz: Path) -> list[int]:
                 mais_nova[camada] = (reabertura, pasta)
     seladas = {camada for camada, (_, pasta) in mais_nova.items() if SELADO.search(ler(pasta / "selo.md"))}
     reabertas = [camada for camada, (reabertura, _) in mais_nova.items() if reabertura and camada not in seladas]
-    if reabertas:
-        seladas = {camada for camada in seladas if camada < min(reabertas)}
-    return sorted(camada for camada in seladas if camada in NOMES_DAS_CAMADAS)
+    seladas = {camada for camada in seladas if camada in NOMES_DAS_CAMADAS}
+    de_novo = {camada for camada in seladas if reabertas and camada > min(reabertas)}
+    return sorted(seladas - de_novo), sorted(de_novo)
+
+
+def camadas_seladas(raiz: Path) -> list[int]:
+    return selos_das_camadas(raiz)[0]
+
+
+def camadas_a_reconferir(raiz: Path) -> list[int]:
+    return selos_das_camadas(raiz)[1]
 
 
 def pagina(raiz: Path) -> Path:
@@ -507,6 +532,7 @@ def gravar(raiz: Path, achados: dict[str, str] | None = None, agora: float | Non
         "fase_atual": nome_da_camada(pasta.name) if pasta else "Nenhuma camada aberta",
         "ultima_atualizacao": iso(agora),
         "agente_atualizador": "motor do Delta-11 (o vigia de fora)",
+        "a_reconferir": camadas_a_reconferir(raiz),
         "mensagem_cronos": {"texto": f"Situação: {fala}" if fala else "", "timestamp": iso(mudou_em(pasta / "quadro.md")) if pasta else None,
                             "precisa_comandante": fala if fala.lower().startswith("esperando o dono") else None},
         **colunas,
