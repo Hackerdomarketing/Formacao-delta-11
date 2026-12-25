@@ -588,10 +588,16 @@ def substituida(linha: Path) -> bool:
     except OSError:
         return False
     cita = re.compile(r"(?<![\w-])" + re.escape(linha.stem) + r"(?:\.md)?(?![\w-])", re.IGNORECASE)
+    da_tabela = re.compile(r"linhas/([a-z]+-\d+)\.md", re.IGNORECASE)
     # O nome logo depois de "substituído por" é o substituto, que segue trabalhando: ele não conta (antes, `front-3 substituído por
-    # front-4` tirava dos alarmes também o front-4).
-    substituto = re.compile(r"substitu[ií]\w*\s+(?:por|pel[oa])\s+\S+", re.IGNORECASE)
-    return any(re.search(r"substitu[ií]", l, re.IGNORECASE) and cita.search(substituto.sub(" ", l)) for l in texto.splitlines())
+    # front-4` tirava dos alarmes também o front-4). O mesmo vale para "o próximo é o front-4" (24/12).
+    substituto = re.compile(r"(?:substitu[ií]\w*\s+(?:por|pel[oa])|pr[oó]xim[oa]\s+[ée]\s+[oa]?)\s*\S+", re.IGNORECASE)
+    def fala_dela(l: str) -> bool:
+        quem = da_tabela.findall(l) if l.lstrip().startswith("|") else []
+        if quem:  # a linha da tabela é de quem ela aponta em `linhas/`: quem só aparece no "Depende de" ou na nota não foi substituído
+            return linha.stem.lower() in [q.lower() for q in quem]
+        return bool(cita.search(substituto.sub(" ", l)))
+    return any(re.search(r"substitu[ií]", l, re.IGNORECASE) and fala_dela(l) for l in texto.splitlines())
 
 
 def roda_por_ela(linha: Path, rodando: list[tuple[list[str], list[str]]]) -> bool:

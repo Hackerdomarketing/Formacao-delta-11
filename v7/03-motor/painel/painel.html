@@ -799,9 +799,11 @@ html,body{overflow-x:hidden}
     // a queda com outro CRONOS trabalhando noutra etapa não para o time: vira uma nota no cartão, não o "Parado"
     const fallNotes = alerts.filter(function (a) { return a.tipo === 'morte' && a.outro_trabalha; });
     const stopAlerts = alerts.filter(function (a) { return (a.tipo === 'morte' && !a.outro_trabalha) || a.tipo === 'travado'; });
+    // parado de verdade: a conversa fechou (a linha "trabalhando" não prova nada), ou há bloqueio e ninguém mais trabalha; com alguém trabalhando, o bloqueio vira nota
+    const stopped = stopAlerts.some(function (a) { return a.tipo === 'morte'; }) || (!doing.length && (blocked.length || stopAlerts.length));
     let state;
     if (question) state = 'esperando';
-    else if (blocked.length || stopAlerts.length) state = 'parado';
+    else if (stopped) state = 'parado';
     else if (phase.kind === 'none') state = 'concluida';
     else state = 'andando';
 
@@ -1049,7 +1051,8 @@ html,body{overflow-x:hidden}
     const recheck = Object.keys(view.recheckSet).length;
     const reopenNote = (view.phase.reopened ? '<p class="pedido">O time voltou a esta etapa para acertar algo. ' + (!recheck ? 'As etapas de cima serão conferidas de novo depois.' :
       (recheck === 1 ? 'Uma etapa de cima já estava pronta e só será conferida de novo.' : recheck + ' etapas de cima já estavam prontas e só serão conferidas de novo.')) + '</p>' : '') +
-      view.fallNotes.map(function (a) { return '<p class="pedido">' + escapeHtml(plainWords(a.mensagem || a.motivo)) + '</p>'; }).join('');
+      view.fallNotes.map(function (a) { return '<p class="pedido">' + escapeHtml(plainWords(a.mensagem || a.motivo)) + '</p>'; }).join('') +
+      (view.state === 'andando' ? blockNotes(view) : '');
     const left = isRequest ? null : TOTAL_LAYERS - (view.phase.kind === 'layer' ? view.phase.last : view.focus);
     let progressText;
     if (isRequest) progressText = 'do ajuste já está feito.<br>O produto continua no ar enquanto isso.';
@@ -1065,6 +1068,17 @@ html,body{overflow-x:hidden}
       '<p class="sn">' + escapeHtml(stage.name) + '</p><p class="sc">' + escapeHtml(stage.complement) + '</p>' + reopenNote +
       '<div class="pg"><div class="pct">' + view.percent + '<small>%</small></div><p class="pg-t">' + progressText + '</p></div>' +
       '<div class="sgs" aria-hidden="true">' + segments + '</div></section>';
+  }
+
+  // o time anda, e um agente está parado: o cartão conta quem, por quê e se a pessoa precisa fazer algo
+  function blockNotes(view) {
+    const notes = view.blocked.map(function (t) {
+      const who = ROLE_NAME[roleKey(t.agente)] || 'Um agente';
+      const next = t.caiu ? 'Você não precisa fazer nada.' : (t.precisa === 'ATLAS' ? 'Isto precisa da sua decisão: o ATLAS vai falar com você sobre isso.' : 'O CRONOS já está cuidando disso.');
+      return who + ' está parado: ' + sentence(plainWords(t.motivo || t.resumo_humano || t.desc)) + ' ' + next;
+    });
+    if (!view.blocked.length) view.stopAlerts.forEach(function (a) { notes.push(plainWords(a.mensagem || a.motivo)); }); // o travado já vem nos bloqueados, quando a linha dele é desta etapa
+    return notes.map(function (n) { return '<p class="pedido">' + escapeHtml(n) + '</p>'; }).join('');
   }
 
   function trailState(view, k) {

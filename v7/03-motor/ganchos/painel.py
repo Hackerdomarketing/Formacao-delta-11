@@ -38,6 +38,7 @@ FINAL = re.compile(r"[`*_ ]*(encerrad|conclu[ií]d|feit[oa]\b|selad|aprovad|entr
 ESPERA = re.compile(r"^(esperando|espera\b|na fila|por fazer|a fazer|aguardando|chamad[oa]\b)", re.IGNORECASE)
 TRABALHO = re.compile(r"^(trabalhando|construindo|fazendo|em andamento|rodando|pront[oa]\s+(?:para|pra)\b)", re.IGNORECASE)  # as palavras livres do CRONOS
 BLOQUEIO = re.compile(r"^(bloquead|barrad|travad|parad[oa]\b)", re.IGNORECASE)
+SUBSTITUIDO = re.compile(r"[`*_ ]*substitu[ií]d", re.IGNORECASE)
 
 
 def ler(arquivo: Path) -> str:
@@ -270,6 +271,15 @@ def commit_de_agora(raiz: Path) -> str:
     return ""
 
 
+def ja_substituida(arquivo: Path, reg) -> bool:
+    """Outro agente já entrou no lugar do desta linha: o CRONOS anotou no quadro, ou é a linha de um CRONOS e há outra mais nova na pasta (o
+    quadro tem um CRONOS por vez). O bloqueio dela é passado (a issue #31)."""
+    def numero(l: Path) -> int:
+        m = re.fullmatch(r"cronos-(\d+)", l.stem)
+        return int(m.group(1)) if m else 0
+    return (numero(arquivo) and any(numero(outra) > numero(arquivo) for outra in arquivo.parent.glob("cronos-*.md"))) or reg.substituida(arquivo)
+
+
 def tarefas(raiz: Path, pasta: Path, reg) -> dict:
     """As colunas do painel (a_fazer por papel, fazendo, revisao, concluido, bloqueado) a partir do quadro e das linhas da camada."""
     a_fazer: dict[str, list] = {p.upper(): [] for p in PAPEIS}
@@ -304,6 +314,8 @@ def tarefas(raiz: Path, pasta: Path, reg) -> dict:
         if calado and reg.substituida(arquivo_da_linha):
             continue  # o CRONOS já pôs outro no lugar: a tarefa aparece pela linha nova
         estado = estado_da_tarefa(da_tabela, da_linha, acabou, viva, tem_linha, calado)
+        if estado == "fazendo" and SUBSTITUIDO.match(da_tabela) or estado == "bloqueado" and tem_linha and ja_substituida(arquivo_da_linha, reg):
+            continue  # a issue #31: a linha de quem saiu diz "parado" ou "trabalhando" para sempre
         if calado:
             da_linha = f"sem mudar a linha desde {datetime.datetime.fromtimestamp(mudou_em(arquivo_da_linha)):%d/%m %H:%M}: travou ou caiu; o CRONOS põe outro no lugar"
         if not estado:
@@ -332,6 +344,8 @@ def tarefas(raiz: Path, pasta: Path, reg) -> dict:
         if calado and reg.substituida(arquivo):
             continue
         estado = estado_da_tarefa("", da_linha, "", arquivo.name in vivas, True, calado)
+        if estado == "bloqueado" and ja_substituida(arquivo, reg):
+            continue
         if calado:
             da_linha = f"sem mudar a linha desde {datetime.datetime.fromtimestamp(mudou_em(arquivo)):%d/%m %H:%M}: travou ou caiu; o CRONOS põe outro no lugar"
         if estado not in ("fazendo", "concluido", "bloqueado"):
