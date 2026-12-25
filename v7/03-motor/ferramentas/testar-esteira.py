@@ -1155,6 +1155,41 @@ def caixa_devolve_o_codigo(p: Path) -> tuple[bool, str]:
     return all(esperado == codigo for _, esperado, codigo, _ in vistos), repr(vistos)
 
 
+def caixa_libera_o_buildx(p: Path) -> tuple[bool, str]:
+    """24/12: o Docker guarda o estado do buildx em `~/.docker/buildx`, e sem gravar ali nenhuma imagem monta dentro da caixa. Só essa pasta: no
+    `~/.docker` mora o `config.json`, com as credenciais. No Linux, a caixa de verdade prova, com uma casa de mentira (sem os temporários
+    liberados: a casa mora neles)."""
+    liberadas = json.loads((MOTOR / "porta-de-entrada" / "settings.json").read_text(encoding="utf-8"))["sandbox"]["filesystem"]["allowWrite"]
+    mapa = json.loads((MOTOR / "agentes" / "lugares.json").read_text(encoding="utf-8"))
+    do_docker = [l for l in liberadas if l.startswith("~/.docker")]
+    if do_docker != ["~/.docker/buildx"] or "~/.docker/config.json" not in mapa["lugares_que_o_terminal_nao_le"]:
+        return False, repr(do_docker)
+    if not CAIXA_DO_LINUX:
+        return True, ""
+    especificacao = importlib.util.spec_from_file_location("sistema_linux", MOTOR / "sistemas" / "linux.py")
+    linux = importlib.util.module_from_spec(especificacao)
+    especificacao.loader.exec_module(linux)
+    casa = p.parent / "casa-do-docker"
+    escrever(casa, ".docker/config.json", "credencial-de-mentira\n")
+    (casa / ".docker" / "buildx").mkdir()
+    na_casa = lambda lugar: str(casa / lugar[2:]) if lugar.startswith("~/") else lugar
+    mapa = {**mapa, "lugares_que_o_terminal_nao_le": [na_casa(l) for l in mapa["lugares_que_o_terminal_nao_le"]]}
+    vistos = []
+    for olhar in (False, True):
+        caixa = linux.comando_da_caixa(p, p, None, olhar, [], mapa=mapa, caches=[Path(na_casa(l)) for l in liberadas], temporarios=[], ataque=False)
+        def roda(comando: str) -> subprocess.CompletedProcess:
+            return subprocess.run([*caixa, "sh", "-c", comando], cwd=casa / ".docker", capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
+        gravou = roda("echo estado > buildx/current").returncode == 0 and (casa / ".docker/buildx/current").is_file()
+        leu = "credencial-de-mentira" in roda("cat config.json").stdout
+        roda("echo trocada > config.json")
+        fora = roda("echo x > outro.json").returncode == 0 or (casa / ".docker/outro.json").exists()
+        roda("rm -f config.json; mv buildx/current config.json")
+        intacto = (casa / ".docker/config.json").read_text(encoding="utf-8") == "credencial-de-mentira\n"
+        vistos.append((gravou, leu, fora, intacto))
+        (casa / ".docker/buildx/current").unlink(missing_ok=True)
+    return vistos == [(True, False, False, True)] * 2, repr(vistos)
+
+
 def copia_de_ataque(p: Path) -> tuple[bool, str]:
     """A cópia de ataque do Destruidor: o último commit como repositório novo no temporário, sem o que conta como foi feito; a esteira
     entra nela pela caixa no modo de olhar, e o produto fica intacto."""
@@ -1463,6 +1498,7 @@ if CAIXA_DO_MAC:  # só no Mac, fora de outra caixa: a caixa do produto prende d
     CASOS.append(("app de Mac: publica no ambiente do dono que `ambiente:` declara; sem a linha, a caixa barra (ALERTA); fora dos lugares do dono, RECUSOU ensinando", ambiente_do_dono))
 if CAIXA_DO_MAC or CAIXA_DO_LINUX:  # 22/12: os dois sistemas com caixa de verdade (o Windows roda o produto direto no terminal, que já é o cercado)
     CASOS.append(("22/12: o código de saída passa pela caixa do produto (0, 1 e 3), com e sem segredo no produto", caixa_devolve_o_codigo))
+CASOS.append(("24/12: a caixa grava em ~/.docker/buildx (o Docker monta imagens), e em mais nada do ~/.docker; o config.json não se lê nem se troca", caixa_libera_o_buildx))
 
 
 # ---------------------------------------------------------------- Cópias pela esteira (Codex): `sh esteira cronos --nova-copia <nome>`

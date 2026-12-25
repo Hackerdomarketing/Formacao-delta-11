@@ -20,6 +20,7 @@
         "~/.bun",
         "~/.cache",
         "~/.cargo/registry",
+        "~/.docker/buildx",
         "~/.config/.wrangler",
         "~/.config/gh",
         "~/.config/netlify",
