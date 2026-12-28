@@ -331,7 +331,9 @@ class Remotos(Produto):
 
     def test_segredo_no_codigo_ou_no_comando_barra_antes_do_envio(self):
         self.porta(*SSH, "--pode")
-        for segredo in (CHAVES["DELTA11_GITHUB_TOKEN"], "ghp_" + "X" * 36):
+        # 28/12 (v7.1.23): um valor de enfeite (`ghp_XXXX…`) passou a não barrar (seção 3 do plano do alarme falso); o formato é o mesmo,
+        # com letras e números variados.
+        for segredo in (CHAVES["DELTA11_GITHUB_TOKEN"], "ghp_" + "aB3" * 12):
             with self.subTest(formato=segredo[:3]):
                 escrever(self.copia, NOVO, segredo)
                 self.recusar()

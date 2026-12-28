@@ -912,8 +912,13 @@ def formatos_de_chave_que_a_procura_de_segredos_reconhece(p: Path) -> tuple[bool
         if achados:
             erros.append(f"a linha limpa {n} foi acusada: {achados}")
     nomes = [tipo for tipo, _ in segredos.FORMATOS_DE_SEGREDO]
-    if nomes[-2:] != ["valor escrito numa variável de segredo", "senha dentro de um endereço"]:
-        erros.append("os dois formatos gerais têm de ficar por último na lista: " + str(nomes[-2:]))
+    # 28/12 (v7.1.23): a regra genérica (nome de segredo recebendo um valor) só avisa. Sai da lista dos formatos, que barram (a lista também
+    # é lida como texto pelo rodar-pulsos.py e pelo defeitos_do_delta_11.py), e vai para segredos.possiveis_segredos.
+    if "valor escrito numa variável de segredo" in nomes:
+        erros.append("a regra genérica ainda está em FORMATOS_DE_SEGREDO (barra): ela só avisa, pela possiveis_segredos")
+    # 28/12 (seção 10 do plano): a senha dentro de um endereço é suspeita, não certeza; também sai da lista que barra e só avisa.
+    if "senha dentro de um endereço" in nomes:
+        erros.append("a senha dentro de um endereço ainda está em FORMATOS_DE_SEGREDO (barra): ela só avisa, pela possiveis_segredos")
     return not erros, "\n".join(erros)
 
 
@@ -5635,6 +5640,611 @@ CASOS.append(("28/12: a entrega do que é comum não marca nenhuma equipe no sin
 
 CASOS.append(("28/12: com duas equipes abertas, o `--testar-quadro` da camada não marca nenhuma equipe no sinal", sinal_do_testar_quadro("camada-3", ["camada-3"])))
 CASOS.append(("28/12: o `--testar-quadro` de uma equipe marca no sinal só a equipe dela", sinal_do_testar_quadro("funcionalidade-carrinho", ["camada-3", "funcionalidade-carrinho"])))
+
+# ---------------------------------------------------------------- 28/12 (v7.1.23): alarme falso de senha e revisão antes do GitHub
+# Regra das empresas: barra só o que tem certeza; o resto avisa. O aviso é uma linha da saída da esteira que começa com "Aviso:" e diz o
+# arquivo e a linha (nunca o valor); a entrega com aviso ENTRA.
+def avisou(resultado: tuple[int, str], arquivo: str, linha: int) -> bool:
+    return any(l.strip().startswith("Aviso:") and arquivo in l and f"linha {linha}" in l for l in resultado[1].splitlines())
+
+
+def avisos_do_arquivo(resultado: tuple[int, str], arquivo: str) -> list[str]:
+    return [l for l in resultado[1].splitlines() if l.strip().startswith("Aviso:") and arquivo in l]
+
+
+def entregar_na_tela(p: Path, texto: str, arquivo: str = "src/telas/inicio.js") -> tuple[int, str]:
+    escrever(p, arquivo, texto)
+    aprovar_amostra(p, {arquivo: texto})
+    return esteira(p, "front", arquivo)
+
+
+def valor_com_cara_de_chave() -> str:
+    import secrets as _segredos
+    letras = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+    return "".join(_segredos.choice(letras) for _ in range(20)) + "7Qz"
+
+
+def regra_generica_so_avisa_na_entrega(p: Path) -> tuple[bool, str]:
+    """2.1: um valor escrito numa variável de segredo (sem formato de fornecedor) entra com aviso (arquivo e linha, sem o valor)."""
+    valor = valor_com_cara_de_chave()
+    r = entregar_na_tela(p, f'BOM 60\nconst SECRET_KEY = "{valor}";\n')
+    return entrou(r) and avisou(r, "src/telas/inicio.js", 2) and valor not in r[1], r[1]
+
+
+def codigo_do_alarme_de_28_12_entra_sem_aviso(p: Path) -> tuple[bool, str]:
+    """2.1: as linhas do alarme falso de 28/12 (generalizadas) entram sem recusa e sem aviso."""
+    codigo = ("BOM 61\nconst focoNaChave = foco?.closest('.lista')\nconst item = { chave: \"teste-chave-1\" as string | null };\n"
+              "chamar(\"ligar\", { p_chave: \"teste-chave-1\" });\nconst token = usuario!.sessao.token\n")
+    r = entregar_na_tela(p, codigo)
+    return entrou(r) and not avisos_do_arquivo(r, "src/telas/inicio.js"), r[1]
+
+
+def segredo_de_verdade_continua_recusado(p: Path) -> tuple[bool, str]:
+    """1.2: uma chave com formato de fornecedor continua recusada, sem mostrar a chave (proteção)."""
+    chave = "sk_" + "live_" + valor_com_cara_de_chave()
+    r = entregar_na_tela(p, f'BOM 62\nconst k = "{chave}";\n')
+    return recusou(r, "chave do Stripe") and chave not in r[1], r[1]
+
+
+def o_dono_pediu_so_avisa(p: Path) -> tuple[bool, str]:
+    """3.2: "o dono pediu" e "a dona pediu" passam a aviso (um app com donos diz isso no próprio assunto), também dentro de `{/* */}`."""
+    r1 = entregar_na_tela(p, "BOM 63\nconst t = <p>{/* o dono pediu um título maior */}Olá</p>;\n")
+    r2 = entregar_na_tela(p, "BOM 64\n// a dona pediu o botão à direita\n")
+    return (entrou(r1) and avisou(r1, "src/telas/inicio.js", 2) and entrou(r2) and avisou(r2, "src/telas/inicio.js", 2)), r1[1] + r2[1]
+
+
+def conversa_no_comentario_de_chaves_recusa(p: Path) -> tuple[bool, str]:
+    """3.2: a trava das frases de conversa vê o comentário do JSX (`{/* */}`)."""
+    r = entregar_na_tela(p, "BOM 65\nconst t = <p>{/* conforme combinado, o título fica maior */}Olá</p>;\n")
+    return recusou(r, "o comentário fala da conversa"), r[1]
+
+
+def conversa_no_comentario_do_fim_da_linha_recusa(p: Path) -> tuple[bool, str]:
+    """3.2: a trava vê o `/* */` no fim da linha de código."""
+    r = entregar_na_tela(p, "BOM 66\nconst x = 1 /* conforme combinado */\n")
+    return recusou(r, "o comentário fala da conversa"), r[1]
+
+
+def conversa_na_docstring_do_python_recusa(p: Path) -> tuple[bool, str]:
+    """3.2: a trava vê o texto explicativo do Python (docstring), numa linha só e no meio de um de várias linhas."""
+    uma = 'def somar(a, b):\n    """Soma os dois, conforme combinado com o dono."""\n    return a + b\n'
+    r1 = entregar_na_tela(p, uma, "src/telas/contas.py")
+    varias = 'def subtrair(a, b):\n    """\n    Tira b de a.\n    Conforme combinado, nunca dá negativo.\n    """\n    return max(a - b, 0)\n'
+    r2 = entregar_na_tela(p, varias, "src/telas/contas2.py")
+    return recusou(r1, "o comentário fala da conversa") and recusou(r2, "o comentário fala da conversa"), r1[1] + r2[1]
+
+
+def as_requested_sozinho_entra(p: Path) -> tuple[bool, str]:
+    """3.2: "as requested" sozinho sai da lista (é inglês comum sobre o produto)."""
+    r = entregar_na_tela(p, "BOM 67\n// totals round up, as requested by the client\n")
+    return entrou(r), r[1]
+
+
+def caminho_da_pasta_pessoal_no_comentario_so_avisa(p: Path) -> tuple[bool, str]:
+    """7.7 (troca o 3.3): o caminho da pasta pessoal deste computador num comentário só avisa (arquivo e linha); um caminho de exemplo não avisa."""
+    casa = str(Path.home())
+    r1 = entregar_na_tela(p, f"BOM 68\n// copiado de {casa}/projetos/loja/carrinho.js\n")
+    exemplo = "/home/outra-pessoa/" if casa.startswith("/home/usuario") else "/home/usuario/"
+    r2 = entregar_na_tela(p, f"BOM 70\n// no servidor, o arquivo fica em {exemplo}loja/carrinho.js\n")
+    return (entrou(r1) and avisou(r1, "src/telas/inicio.js", 2) and entrou(r2) and not avisos_do_arquivo(r2, "src/telas/inicio.js")), r1[1] + r2[1]
+
+
+def codigo_desligado_no_comentario_so_avisa(p: Path) -> tuple[bool, str]:
+    """3.4: código desligado em comentário só avisa; um comentário que explica o porquê entra sem aviso."""
+    r1 = entregar_na_tela(p, "BOM 71\n// const total = somar(itens, desconto);\n")
+    r2 = entregar_na_tela(p, "BOM 72\n// o total arredonda para cima porque a loja cobra centavos inteiros\n")
+    return (entrou(r1) and avisou(r1, "src/telas/inicio.js", 2) and entrou(r2) and not avisos_do_arquivo(r2, "src/telas/inicio.js")), r1[1] + r2[1]
+
+
+CASOS.append(("28/12: valor escrito numa variável de segredo, sem formato de fornecedor, entra com aviso (arquivo e linha, sem o valor)", regra_generica_so_avisa_na_entrega))
+CASOS.append(("28/12: as linhas do alarme falso de 28/12 (?., !., valor de teste) entram sem recusa e sem aviso", codigo_do_alarme_de_28_12_entra_sem_aviso))
+CASOS.append(("28/12: chave com formato de fornecedor continua recusada, sem mostrar a chave", segredo_de_verdade_continua_recusado))
+CASOS.append(("28/12: \"o dono pediu\" e \"a dona pediu\" no comentário só avisam, também em {/* */}", o_dono_pediu_so_avisa))
+CASOS.append(("28/12: frase de conversa em {/* */} é recusada", conversa_no_comentario_de_chaves_recusa))
+CASOS.append(("28/12: frase de conversa em /* */ no fim da linha de código é recusada", conversa_no_comentario_do_fim_da_linha_recusa))
+CASOS.append(("28/12: frase de conversa na docstring do Python (uma linha e várias) é recusada", conversa_na_docstring_do_python_recusa))
+CASOS.append(("28/12: \"as requested by the client\" entra (\"as requested\" sozinho saiu da lista)", as_requested_sozinho_entra))
+CASOS.append(("28/12 7.7: o caminho exato da pasta pessoal deste computador num comentário só avisa (arquivo e linha); /home/usuario/ de exemplo entra sem aviso", caminho_da_pasta_pessoal_no_comentario_so_avisa))
+CASOS.append(("28/12: código desligado em comentário só avisa; comentário que explica o porquê entra sem aviso", codigo_desligado_no_comentario_so_avisa))
+
+
+# ---------------------------------------------------------------- 28/12 (v7.1.23): CONTRATO das seções 6 e 7 para quem escreve o código
+# Seção 6 (esteira.py), o repositório público, Caminho A:
+#  - Antes de TODO envio ao origin (o primeiro, em `ligar_o_remoto`, e o de cada entrega, em `enviar`), quando o origin é endereço de rede
+#    (https/http, `ssh://`, `git@máquina:caminho`, apelido do git por `url.<x>.insteadOf` e apelido do ssh, que `ssh -G <apelido>` resolve
+#    para a máquina), a esteira pergunta sem login: `git -c credential.helper= ls-remote https://<máquina>/<caminho>` com
+#    GIT_TERMINAL_PROMPT=0 (o `git@` e o `ssh://` viram https; o `gh` não entra, a conferência funciona sem ele).
+#  - Respondeu: o repositório é público. No `--remoto`: RECUSOU dizendo público, que se volta a privado ou se usa a cópia limpa, e nada
+#    é enviado. Na entrega: ENTROU aqui, nada é enviado, e um ALERTA diz público, privado e cópia limpa.
+#  - Pediu login: é privado, o envio segue como hoje. Não respondeu (sem internet): segue como hoje ("o remoto não responde" no
+#    `--remoto`; "ALERTA: o envio ao remoto falhou" na entrega).
+#  - Pasta deste computador como remoto não é conferida (não é pública nem privada). A cópia limpa é pública de propósito: não é conferida.
+#  - Cópia limpa: a linha `repositorio-publico: <endereço>` no esteira-comandos.txt (chave nova aceita por `ler_comandos`). A cada entrega
+#    que entra, a esteira manda ao `main` desse endereço um commit novo cujo pai é o commit anterior da própria cópia (histórico em linha,
+#    sem nenhum commit do produto, sem gravação antiga), com a árvore de agora menos FORA_DA_COPIA_LIMPA (.delta-11/, .claude/, .codex/,
+#    CLAUDE.md, AGENTS.md, o programa `esteira` e esteira-comandos.txt). Se a cópia não responder: ENTROU, com ALERTA que diz "cópia limpa".
+# Seção 7 (esteira.py):
+#  - 7.7 `pasta_pessoal_na_linha(linha: str, casa: str) -> bool`, função pura: normaliza as duas barras, a barra dobrada de texto
+#    escapado, `/mnt/c/` e `/c/` para `C:/`, ignora maiúsculas quando a casa tem letra de disco; o nome termina ali (depois vem barra,
+#    aspas, espaço ou o fim). Na entrega, o caminho da pasta pessoal num comentário só avisa (`Aviso:` com arquivo e linha).
+#  - 7.7 docstring e comentário do Python vêm do `tokenize` (três aspas simples ou duplas; `#` dentro de texto não é comentário). Fora do
+#    Python, `#` só é comentário nas extensões onde ele é (Python, shell, Ruby, YAML, TOML...), nunca em .js/.ts/.html/.css.
+#  - 7.6 a entrega lê UTF-16 (com e sem BOM) em vez de pular o arquivo, e acha nele os formatos de fornecedor.
+#  - 7.2 o guardador do registro continua barrando a regra fina (valor escrito numa variável de segredo).
+#  - 7.1 aviso com dono: cada aviso da entrega vai também a `.delta-11/quadro/<quadro>/avisos.md`, uma linha `- <arquivo>, linha <n>:
+#    <tipo>` (nunca o valor). Resposta do Inspetor: `Aval: <arquivo>, linha <n> — <por quê>` no mesmo arquivo, ou tirar a linha do código.
+#    Aviso sem resposta NUNCA recusa: no envio à cópia limpa a esteira envia, lista na saída os sem resposta (linha com "sem resposta",
+#    arquivo e "linha <n>", sem o valor) e grava `.delta-11/avisos-sem-resposta.md` para o ATLAS perguntar ao dono se tira ou troca. O
+#    respondido sai da lista. Valor do cofre e do .env e formato de fornecedor seguem barrando.
+# ---------------------------------------------------------------- 28/12 (v7.1.23), seção 6: o repositório público (Caminho A)
+# Sem internet: um `git` de mentira no PATH passa ao git de verdade tudo o que não fala com a rede; `ls-remote`, `fetch`, `push`, `pull` e
+# `clone` para um endereço de rede (https, `git@`, `ssh://`, apelido) vão a um repositório nu daqui, conforme `enderecos.json`, e cada um é
+# anotado em `chamadas` (o subcomando, o endereço e se ia com login). "Com login" é o que o git deste computador mandaria: o ajudante de senha
+# do computador (de mentira, para todos os endereços, como o das chaves do Mac e o do Windows), o do `gh` que a esteira põe, e o `-c` da
+# chamada; `credential.helper=` vazio no `-c` tira todos. Pelo `ssh`, sempre com login. Repositório privado sem login: "could not read
+# Username", como o GitHub responde. Pasta deste computador (os outros casos) não passa por aqui.
+GIT_DE_MENTIRA_DA_REDE = (Path(__file__).resolve().parent / "git-de-mentira-da-rede.py")
+
+
+def rede_de_mentira(p: Path, enderecos: dict[str, bool], *, cenario: str = "", gh: str = "logado-privado",
+                    apelidos_do_ssh: dict[str, str] | None = None) -> tuple[dict[str, str], Path, dict[str, Path]]:
+    """`enderecos`: {"https:github.com/dono/loja": True (público) ou False (privado)}; cada um ganha um repositório nu. A forma `ssh:` do
+    mesmo lugar aponta para o mesmo repositório. `gh`: logado-privado, logado-publico ou sem-login. Devolve (ambiente, pasta, os nus)."""
+    pasta = p.parent / f"rede-{p.name}"
+    pasta.mkdir()
+    nus: dict[str, Path] = {}
+    mapa = {}
+    for chave, publico in enderecos.items():
+        lugar = chave.split(":", 1)[1]
+        if lugar not in nus:
+            nus[lugar] = pasta / ("nu-" + re.sub(r"[^a-z0-9]+", "-", lugar) + ".git")
+            subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(nus[lugar])], capture_output=True, env=AMBIENTE)
+        mapa[chave] = {"bare": str(nus[lugar]), "publico": publico}
+        for meio in ("https", "ssh"):  # o mesmo lugar, pelos dois meios
+            mapa.setdefault(f"{meio}:{lugar}", mapa[chave])
+    (pasta / "enderecos.json").write_text(json.dumps(mapa), encoding="utf-8")
+    (pasta / "cenario").write_text(cenario, encoding="utf-8")
+    (pasta / "git-de-verdade").write_text(shutil.which("git", path=AMBIENTE.get("PATH")) or "/usr/bin/git", encoding="utf-8")
+    shutil.copy2(GIT_DE_MENTIRA_DA_REDE, pasta / "git-de-mentira-da-rede.py")
+    programas = {
+        "git": f'#!/bin/sh\ncase " $* " in\n  *" ls-remote "*|*" fetch "*|*" push "*|*" pull "*|*" clone "*) exec "{sys.executable}" -I -B "{pasta}/git-de-mentira-da-rede.py" "$@" ;;\nesac\nexec "$(cat "{pasta}/git-de-verdade")" "$@"\n',
+        "ajudante-do-computador": f'#!/bin/sh\n[ "$1" = get ] || exit 0\ncat > /dev/null\n[ -f "{pasta}/com-login" ] || exit 0\nprintf "username=pessoa\\npassword=senha-do-computador-de-mentira\\n"\n',
+        "gh": (f'#!/bin/sh\nCENARIO="{gh}"\ncase "$1 $2" in\n'
+               '  "auth git-credential") [ "$3" = get ] || exit 0; cat > /dev/null; [ "$CENARIO" = sem-login ] && exit 1; printf "protocol=https\\nhost=github.com\\nusername=x-access-token\\npassword=senha-do-gh-de-mentira\\n" ;;\n'
+               '  "auth status") [ "$CENARIO" = sem-login ] && exit 1; exit 0 ;;\n'
+               '  "repo view") [ "$CENARIO" = sem-login ] && exit 1; if [ "$CENARIO" = logado-publico ]; then echo \'{"visibility":"PUBLIC"}\'; else echo \'{"visibility":"PRIVATE"}\'; fi ;;\n'
+               '  "repo create") exit 1 ;;\nesac\nexit 0\n'),
+        "ssh": ("#!/bin/sh\n[ \"$1\" = -G ] || { echo 'ssh: sem internet no pulso' >&2; exit 255; }\ncase \"$2\" in\n"
+                + "".join(f'  {apelido}) printf "hostname {maquina}\\nuser git\\nport 22\\n" ;;\n' for apelido, maquina in (apelidos_do_ssh or {}).items())
+                + '  *) printf "hostname %s\\nuser git\\nport 22\\n" "$2" ;;\nesac\n'),
+    }
+    for nome, texto in programas.items():
+        (pasta / nome).write_text(texto, encoding="utf-8")
+        (pasta / nome).chmod(0o755)
+    (pasta / "gitconfig-do-computador").write_text(f"[credential]\n\thelper = !{pasta}/ajudante-do-computador\n", encoding="utf-8")
+    (pasta / "com-login").write_text("", encoding="utf-8")
+    return {"PATH": f"{pasta}{os.pathsep}{AMBIENTE.get('PATH', '')}"}, pasta, nus
+
+
+def chamadas_da_rede(pasta: Path) -> list[dict]:
+    arquivo = pasta / "chamadas"
+    return [json.loads(l) for l in arquivo.read_text(encoding="utf-8").splitlines() if l.strip()] if arquivo.is_file() else []
+
+
+def pergunta_sem_login_antes_do_envio(chamadas: list[dict], maquina_e_caminho: str) -> bool:
+    """Houve um `ls-remote` sem login, por https, ao lugar dito, antes do primeiro `push` ao mesmo lugar."""
+    envios = [n for n, c in enumerate(chamadas) if c["sub"] == "push" and c["chave"].endswith(":" + maquina_e_caminho)]
+    perguntas = [n for n, c in enumerate(chamadas) if c["sub"] == "ls-remote" and not c["login"] and c["chave"] == "https:" + maquina_e_caminho]
+    return bool(perguntas) and (not envios or perguntas[0] < envios[0])
+
+
+def enviou_a(chamadas: list[dict], maquina_e_caminho: str) -> bool:
+    return any(c["sub"] == "push" and c["chave"].endswith(":" + maquina_e_caminho) for c in chamadas)
+
+
+def tem_ramo(nu: Path, ramo: str = "main") -> bool:
+    return bool(git(nu, "rev-parse", "-q", "--verify", f"refs/heads/{ramo}"))
+
+
+def recusa_do_publico(r: tuple[int, str]) -> bool:
+    """O `--remoto` para um repositório público: RECUSOU, dizendo que é público e oferecendo voltar a privado ou a cópia limpa."""
+    texto = r[1].lower()
+    return recusou(r, "públic") and "privad" in texto and "cópia limpa" in texto and "remoto ligado" not in texto
+
+
+def ligar_publico(p: Path, endereco: str, chave: str, **mais) -> tuple[bool, str]:
+    ambiente, pasta, nus = rede_de_mentira(p, {chave: True}, **mais)
+    r = esteira(p, "back", "--remoto", endereco, **ambiente)
+    lugar = chave.split(":", 1)[1]
+    chamadas = chamadas_da_rede(pasta)
+    certo = recusa_do_publico(r) and not tem_ramo(nus[lugar]) and not enviou_a(chamadas, lugar) and pergunta_sem_login_antes_do_envio(chamadas, lugar)
+    return certo, r[1] + "\nchamadas: " + json.dumps(chamadas)
+
+
+def ligar_publico_no_github(p: Path) -> tuple[bool, str]:
+    """6: o primeiro envio também passa pela conferência. GitHub público por https (o gh diria privado, de propósito): não envia."""
+    return ligar_publico(p, "https://github.com/dono/loja.git", "https:github.com/dono/loja")
+
+
+def ligar_publico_pelo_endereco_git_arroba(p: Path) -> tuple[bool, str]:
+    """6: o endereço `git@github.com:dono/loja.git` é perguntado como `https://github.com/dono/loja` sem login."""
+    return ligar_publico(p, "git@github.com:dono/loja.git", "https:github.com/dono/loja")
+
+
+def ligar_publico_no_gitlab(p: Path) -> tuple[bool, str]:
+    """6: vale para o GitLab (o ajudante de senha do computador daria login: a pergunta tem de ir sem ele)."""
+    return ligar_publico(p, "https://gitlab.com/grupo/loja.git", "https:gitlab.com/grupo/loja")
+
+
+def ligar_publico_no_bitbucket(p: Path) -> tuple[bool, str]:
+    """6: vale para o Bitbucket, também pelo endereço `git@`."""
+    return ligar_publico(p, "git@bitbucket.org:time/loja.git", "https:bitbucket.org/time/loja")
+
+
+def ligar_publico_sem_gh(p: Path) -> tuple[bool, str]:
+    """6: vale sem `gh` logado (o gh de mentira diz que não há login; a conferência é só pelo git)."""
+    return ligar_publico(p, "https://github.com/dono/loja.git", "https:github.com/dono/loja", gh="sem-login")
+
+
+def ligar_publico_por_apelido_do_git(p: Path) -> tuple[bool, str]:
+    """6: endereço com apelido do git (`url.<base>.insteadOf`): `gh:dono/loja` é o GitHub."""
+    git(p, "config", "url.https://github.com/.insteadOf", "gh:")
+    return ligar_publico(p, "gh:dono/loja", "https:github.com/dono/loja")
+
+
+def ligar_publico_por_apelido_do_ssh(p: Path) -> tuple[bool, str]:
+    """6: endereço com apelido do ssh (`Host github-pessoal` no ~/.ssh/config): a máquina de verdade sai de `ssh -G`."""
+    return ligar_publico(p, "git@github-pessoal:dono/loja.git", "https:github.com/dono/loja", apelidos_do_ssh={"github-pessoal": "github.com"})
+
+
+def ligar_privado_pergunta_e_envia(p: Path) -> tuple[bool, str]:
+    """6: privado (sem login pede login): segue e envia, depois da pergunta sem login."""
+    ambiente, pasta, nus = rede_de_mentira(p, {"https:github.com/dono/loja": False})
+    r = esteira(p, "back", "--remoto", "https://github.com/dono/loja.git", **ambiente)
+    chamadas = chamadas_da_rede(pasta)
+    certo = (entrou(r) or "remoto ligado" in r[1]) and git(nus["github.com/dono/loja"], "rev-parse", "main") == git(p, "rev-parse", "HEAD")
+    return certo and pergunta_sem_login_antes_do_envio(chamadas, "github.com/dono/loja"), r[1] + "\nchamadas: " + json.dumps(chamadas)
+
+
+def ligar_privado_pelo_ssh_pergunta_por_https(p: Path) -> tuple[bool, str]:
+    """6: privado pelo `git@`: a pergunta vai por https sem login; o envio, pelo ssh, segue."""
+    ambiente, pasta, nus = rede_de_mentira(p, {"https:github.com/dono/loja": False, "ssh:github.com/dono/loja": False})
+    r = esteira(p, "back", "--remoto", "git@github.com:dono/loja.git", **ambiente)
+    chamadas = chamadas_da_rede(pasta)
+    certo = "remoto ligado" in r[1] and git(nus["github.com/dono/loja"], "rev-parse", "main") == git(p, "rev-parse", "HEAD")
+    return certo and pergunta_sem_login_antes_do_envio(chamadas, "github.com/dono/loja"), r[1] + "\nchamadas: " + json.dumps(chamadas)
+
+
+def ligar_sem_internet_continua_recusando(p: Path) -> tuple[bool, str]:
+    """6: sem internet, segue como hoje: o `--remoto` diz que o remoto não responde (proteção)."""
+    ambiente, pasta, nus = rede_de_mentira(p, {"https:github.com/dono/loja": False}, cenario="sem-internet")
+    r = esteira(p, "back", "--remoto", "https://github.com/dono/loja.git", **ambiente)
+    return recusou(r, "não responde") and not tem_ramo(nus["github.com/dono/loja"]), r[1]
+
+
+def com_origem_na_rede(p: Path, endereco: str, chave: str, publico: bool, **mais) -> tuple[dict[str, str], Path, Path]:
+    """Um produto cujo `origin` é um endereço de rede, que já tem o main (enviado direto ao repositório nu, antes da conferência existir)."""
+    ambiente, pasta, nus = rede_de_mentira(p, {chave: publico}, **mais)
+    nu = nus[chave.split(":", 1)[1]]
+    git(p, "remote", "add", "origin", endereco)
+    git(p, "push", "-q", str(nu), "main:main")
+    (pasta / "chamadas").unlink(missing_ok=True)
+    return ambiente, pasta, nu
+
+
+def entrega_com_origem_publica_nao_envia(p: Path) -> tuple[bool, str]:
+    """6: a cada entrega a conferência vale; o repositório ficou público depois de ligado (o gh diz privado: a resposta sem login é que vale).
+    A entrega ENTRA aqui, nada vai ao remoto, e um ALERTA diz que é público e oferece voltar a privado ou a cópia limpa."""
+    ambiente, pasta, nu = com_origem_na_rede(p, "https://github.com/dono/loja.git", "https:github.com/dono/loja", True)
+    antes = git(nu, "rev-parse", "main")
+    r = entregar_com(p, "BOM 80\n", ambiente)
+    chamadas = chamadas_da_rede(pasta)
+    alerta = [l for l in r[1].splitlines() if l.strip().startswith("ALERTA") and "públic" in l.lower()]
+    certo = (entrou(r) and git(nu, "rev-parse", "main") == antes and not enviou_a(chamadas, "github.com/dono/loja") and bool(alerta)
+             and "cópia limpa" in r[1].lower() and pergunta_sem_login_antes_do_envio(chamadas, "github.com/dono/loja"))
+    return certo, r[1] + "\nchamadas: " + json.dumps(chamadas)
+
+
+def entrega_com_origem_privada_pergunta_e_envia(p: Path) -> tuple[bool, str]:
+    """6: entrega com o remoto privado: a pergunta sem login vem antes do envio, e o envio sobe."""
+    ambiente, pasta, nu = com_origem_na_rede(p, "https://github.com/dono/loja.git", "https:github.com/dono/loja", False)
+    r = entregar_com(p, "BOM 81\n", ambiente)
+    chamadas = chamadas_da_rede(pasta)
+    return (entrou(r) and git(nu, "rev-parse", "main") == git(p, "rev-parse", "HEAD")
+            and pergunta_sem_login_antes_do_envio(chamadas, "github.com/dono/loja")), r[1] + "\nchamadas: " + json.dumps(chamadas)
+
+
+def entrega_sem_internet_avisa_como_hoje(p: Path) -> tuple[bool, str]:
+    """6: sem internet na entrega, segue como hoje: ENTROU aqui e o ALERTA do envio que falhou (proteção)."""
+    ambiente, pasta, nu = com_origem_na_rede(p, "https://github.com/dono/loja.git", "https:github.com/dono/loja", False)
+    (pasta / "cenario").write_text("sem-internet", encoding="utf-8")
+    r = entregar_com(p, "BOM 82\n", ambiente)
+    return entrou(r) and "ALERTA: o envio ao remoto falhou" in r[1], r[1]
+
+
+def entrega_com_origem_local_nao_pergunta(p: Path) -> tuple[bool, str]:
+    """6: um remoto que é uma pasta deste computador não é público nem privado: envia sem a pergunta (os outros casos do pulso usam assim)."""
+    bare = remoto_de(p)
+    r = entregar_com(p, "BOM 83\n", {})
+    return entrou(r) and git(bare, "rev-parse", "main") == git(p, "rev-parse", "HEAD") and "públic" not in r[1].lower(), r[1]
+
+
+def entregar_com(p: Path, texto: str, ambiente: dict[str, str], arquivo: str = "src/telas/inicio.js") -> tuple[int, str]:
+    escrever(p, arquivo, texto)
+    aprovar_amostra(p, {arquivo: texto})
+    return esteira(p, "front", arquivo, **ambiente)
+
+
+# A cópia limpa: a linha `repositorio-publico: <endereço>` em esteira-comandos.txt. O repositório de trabalho (origin) fica privado; a cada entrega
+# que entra, a esteira atualiza o `main` da cópia limpa com um commit novo, filho só do commit anterior da própria cópia (histórico próprio, nunca
+# as gravações do trabalho), com a árvore do HEAD menos `.delta-11/`, `.claude/`, `.codex/`, `CLAUDE.md`, `AGENTS.md`, `esteira` e
+# `esteira-comandos.txt`. A cópia limpa é pública de propósito: a conferência do público não vale para ela. Falhou: ENTROU, com um ALERTA.
+FORA_DA_COPIA_LIMPA = (".delta-11/", ".claude/", ".codex/", "CLAUDE.md", "AGENTS.md", "esteira", "esteira-comandos.txt")
+
+
+def com_copia_limpa(p: Path, *, publico_responde: bool = True) -> tuple[dict[str, str], Path, Path, Path, str]:
+    """O produto com origin privado e a linha da cópia limpa. Antes, um arquivo velho entra e sai do histórico (a cópia nunca o leva)."""
+    enderecos = {"https:github.com/dono/loja": False}
+    if publico_responde:
+        enderecos["https:github.com/dono/loja-publica"] = True
+    ambiente, pasta, nus = rede_de_mentira(p, enderecos)
+    velho = "conteudo-velho-que-nunca-vai-a-copia-" + p.name + "\n"
+    commit_por_baixo(p, {"src/antigo.js": velho}, "um arquivo que depois sai\n\nEsteira: entrou")
+    commit_por_baixo(p, {"src/antigo.js": None, "CLAUDE.md": "instrucoes\n", "AGENTS.md": "instrucoes\n", ".codex/config.toml": "x = 1\n",
+                         "esteira-comandos.txt": COMANDOS + "repositorio-publico: https://github.com/dono/loja-publica.git\n"},
+                     "a cópia limpa\n\nEsteira: entrou")
+    git(p, "checkout", "-q", "--", ".")
+    git(p, "remote", "add", "origin", "https://github.com/dono/loja.git")
+    git(p, "push", "-q", str(nus["github.com/dono/loja"]), "main:main")
+    sha_do_velho = subprocess.run(["git", "hash-object", "--stdin"], input=velho, capture_output=True, text=True, env=AMBIENTE).stdout.strip()
+    return ambiente, pasta, nus["github.com/dono/loja"], nus.get("github.com/dono/loja-publica", pasta / "nenhum"), sha_do_velho
+
+
+def arquivos_de(nu: Path) -> list[str]:
+    return [a for a in git(nu, "ls-tree", "-r", "--name-only", "main").splitlines() if a]
+
+
+def copia_limpa_a_cada_entrega(p: Path) -> tuple[bool, str]:
+    """6: duas entregas; a cópia limpa ganha 1 e depois 2 commits dela, em linha, sem nenhum commit do trabalho nem o arquivo velho, sem o que é do
+    Delta-11, com o código de agora; o origin (privado) recebe o trabalho inteiro."""
+    ambiente, pasta, privado, publico, sha_do_velho = com_copia_limpa(p)
+    r1 = entregar_com(p, "BOM 84\n", ambiente)
+    um = git(publico, "rev-list", "--count", "main") if tem_ramo(publico) else "0"
+    r2 = entregar_com(p, "BOM 85\n", ambiente)
+    dois = git(publico, "rev-list", "--count", "main") if tem_ramo(publico) else "0"
+    nomes = arquivos_de(publico) if tem_ramo(publico) else []
+    do_trabalho = git(p, "rev-list", "main").splitlines()
+    compartilhados = [c for c in do_trabalho if subprocess.run(["git", "-C", str(publico), "cat-file", "-e", c], capture_output=True, env=AMBIENTE).returncode == 0]
+    velho_la = subprocess.run(["git", "-C", str(publico), "cat-file", "-e", sha_do_velho], capture_output=True, env=AMBIENTE).returncode == 0
+    fora = [a for a in nomes if any(a == f or (f.endswith("/") and a.startswith(f)) for f in FORA_DA_COPIA_LIMPA)]
+    certo = (entrou(r1) and entrou(r2) and um == "1" and dois == "2" and not git(publico, "rev-list", "--merges", "main") and not compartilhados
+             and not velho_la and not fora and "src/telas/inicio.js" in nomes and git(publico, "show", "main:src/telas/inicio.js") == "BOM 85"
+             and git(privado, "rev-parse", "main") == git(p, "rev-parse", "HEAD"))
+    return certo, r1[1] + r2[1] + f"\ncommits da cópia: {um} e {dois}; compartilhados: {len(compartilhados)}; velho lá: {velho_la}; fora: {fora}; nomes: {nomes}"
+
+
+def copia_limpa_que_falha_avisa(p: Path) -> tuple[bool, str]:
+    """6: a cópia limpa não responde: a entrega ENTRA (e vai ao origin), e um ALERTA diz que a cópia limpa não foi atualizada."""
+    ambiente, pasta, privado, publico, _ = com_copia_limpa(p, publico_responde=False)
+    r = entregar_com(p, "BOM 86\n", ambiente)
+    alerta = [l for l in r[1].splitlines() if l.strip().startswith("ALERTA") and "cópia limpa" in l.lower()]
+    return entrou(r) and bool(alerta) and git(privado, "rev-parse", "main") == git(p, "rev-parse", "HEAD"), r[1]
+
+
+CASOS.append(("28/12 seção 6: `--remoto` para um GitHub público (o gh diria privado) não envia e oferece voltar a privado ou a cópia limpa", ligar_publico_no_github))
+CASOS.append(("28/12 seção 6: `--remoto git@github.com:...` público é perguntado por https sem login e não envia", ligar_publico_pelo_endereco_git_arroba))
+CASOS.append(("28/12 seção 6: `--remoto` para um GitLab público não envia (a pergunta vai sem o login do computador)", ligar_publico_no_gitlab))
+CASOS.append(("28/12 seção 6: `--remoto` para um Bitbucket público pelo `git@` não envia", ligar_publico_no_bitbucket))
+CASOS.append(("28/12 seção 6: `--remoto` para um público sem o gh logado não envia (a conferência é só pelo git)", ligar_publico_sem_gh))
+CASOS.append(("28/12 seção 6: `--remoto` com apelido do git (insteadOf) para um público não envia", ligar_publico_por_apelido_do_git))
+CASOS.append(("28/12 seção 6: `--remoto` com apelido do ssh para um público não envia", ligar_publico_por_apelido_do_ssh))
+CASOS.append(("28/12 seção 6: `--remoto` privado: pergunta sem login primeiro e envia", ligar_privado_pergunta_e_envia))
+CASOS.append(("28/12 seção 6: `--remoto git@` privado: pergunta por https sem login e envia pelo ssh", ligar_privado_pelo_ssh_pergunta_por_https))
+CASOS.append(("28/12 seção 6: `--remoto` sem internet continua dizendo que o remoto não responde (proteção)", ligar_sem_internet_continua_recusando))
+CASOS.append(("28/12 seção 6: entrega com o remoto que ficou público: ENTROU aqui, nada enviado, ALERTA com privado e cópia limpa", entrega_com_origem_publica_nao_envia))
+CASOS.append(("28/12 seção 6: entrega com o remoto privado: pergunta sem login antes do envio, e o envio sobe", entrega_com_origem_privada_pergunta_e_envia))
+CASOS.append(("28/12 seção 6: entrega sem internet: ENTROU e o ALERTA do envio que falhou, como hoje (proteção)", entrega_sem_internet_avisa_como_hoje))
+CASOS.append(("28/12 seção 6: remoto que é uma pasta deste computador envia sem a pergunta (proteção)", entrega_com_origem_local_nao_pergunta))
+CASOS.append(("28/12 seção 6: a cópia limpa a cada entrega: histórico próprio em linha, sem o que é do Delta-11 nem gravação antiga, código de agora", copia_limpa_a_cada_entrega))
+CASOS.append(("28/12 seção 6: a cópia limpa que não responde: ENTROU, com ALERTA da cópia limpa", copia_limpa_que_falha_avisa))
+
+
+# ---------------------------------------------------------------- 28/12 (v7.1.23), seção 7: consertos depois do ataque
+def pasta_pessoal_reconhecida(p: Path) -> tuple[bool, str]:
+    """7.7: `pasta_pessoal_na_linha(linha, casa) -> bool` (esteira.py). As duas barras, maiúsculas (no caminho do Windows), barra dobrada de
+    texto escapado, `/mnt/c/` e `/c/`; o nome termina ali (`/Users/ana` não é `/Users/anabela`; `/root` não é `/rootPath`)."""
+    casos = [
+        ("/Users/ana", "// salvo em /Users/ana/projetos/loja", True),
+        ("/Users/ana", "// fica em /Users/ana", True),
+        ("/Users/ana", 'const p = "/Users/ana";', True),
+        ("/Users/ana", "// importado de /Users/anabela/fotos no exemplo", False),
+        ("/root", "# o pip instala em /root/.local/bin dentro do container", True),
+        ("/root", "// /rootPath ver config", False),
+        ("/home/node", "# WORKDIR /home/node/app", True),
+        ("/home/node", "# WORKDIR /home/nodejs/app", False),
+        ("C:\\Users\\dev", "// copie para C:\\Users\\dev\\loja", True),
+        ("C:\\Users\\dev", "// copie para C:/Users/dev/loja", True),
+        ("C:\\Users\\dev", "// ver c:\\users\\dev\\loja", True),
+        ("C:\\Users\\dev", '// "C:\\\\Users\\\\dev\\\\loja"', True),
+        ("C:\\Users\\dev", "// /mnt/c/Users/dev/loja (WSL)", True),
+        ("C:\\Users\\dev", "// /c/Users/dev/loja (Git Bash)", True),
+        ("C:\\Users\\dev", "// C:\\Users\\DEV\\loja", True),
+        ("C:\\Users\\dev", "// C:\\Users\\developer\\loja", False),
+        ("C:\\Users\\dev", "// D:\\Users\\dev\\loja", False),
+    ]
+    corpo = "resultado = [e.pasta_pessoal_na_linha(l, c) for c, l, _ in %r]" % (casos,)
+    try:
+        achados = na_esteira(p, corpo)
+    except RuntimeError as erro:
+        return False, str(erro)[-300:]
+    errados = [(c, l, esperado) for (c, l, esperado), achado in zip(casos, achados) if achado != esperado]
+    return not errados, "errados: " + repr(errados)
+
+
+def docstring_com_aspas_simples_recusa(p: Path) -> tuple[bool, str]:
+    """7.7: a docstring vem do `tokenize` do Python: também a de três aspas simples."""
+    texto = "def somar(a, b):\n    '''Soma os dois, conforme combinado com o dono.'''\n    return a + b\n"
+    r = entregar_na_tela(p, texto, "src/telas/contas3.py")
+    return recusou(r, "o comentário fala da conversa"), r[1]
+
+
+def cerquilha_dentro_de_texto_do_python_entra(p: Path) -> tuple[bool, str]:
+    """7.7: um `#` dentro de um texto do Python não é comentário (o `tokenize` sabe), e o texto não é docstring: entra."""
+    texto = 'def total():\n    msg = "Total # conforme combinado no pedido"\n    return msg\n'
+    r = entregar_na_tela(p, texto, "src/telas/contas4.py")
+    return entrou(r), r[1]
+
+
+def cerquilha_no_texto_do_javascript_entra(p: Path) -> tuple[bool, str]:
+    """7.7: no JavaScript e no HTML, `#` não é comentário: o texto da tela com uma frase de conversa depois de `#` entra."""
+    r1 = entregar_na_tela(p, 'BOM 87\nconst msg = "Passo # 2 as discussed";\n')
+    r2 = entregar_na_tela(p, "<p>Pagamento conforme combinado # com o cliente</p>\n", "src/telas/pagamento.html")
+    return entrou(r1) and entrou(r2), r1[1] + r2[1]
+
+
+def chave_em_utf16_sem_bom_recusa_na_entrega(p: Path) -> tuple[bool, str]:
+    """7.6: a entrega lê UTF-16 em vez de pular o arquivo: uma chave com formato de fornecedor num arquivo UTF-16 LE sem BOM é recusada, sem o valor."""
+    chave = "ghp_" + valor_com_cara_de_chave()[:16] + "Ab12Cd34Ef56Gh78Ij90"
+    texto = f'const configuracao = {{ chave: "{chave}" }};\n'
+    arquivo = "src/telas/configuracao.js"
+    (p / arquivo).parent.mkdir(parents=True, exist_ok=True)
+    (p / arquivo).write_bytes(texto.encode("utf-16-le"))
+    base = git(p, "rev-parse", "HEAD")
+    with tempfile.TemporaryDirectory() as tmp:
+        ambiente = dict(AMBIENTE, GIT_INDEX_FILE=str(Path(tmp) / "indice"))
+        subprocess.run(["git", "read-tree", base], cwd=p, env=ambiente, capture_output=True, check=True)
+        subprocess.run(["git", "add", "-A", "--", arquivo], cwd=p, env=ambiente, capture_output=True, check=True)
+        arvore = subprocess.run(["git", "write-tree"], cwd=p, env=ambiente, capture_output=True, text=True, check=True).stdout.strip()
+    escrever(p, ".delta-11/quadro/camada-3/linhas/inspetor-90.md", f"Versão aprovada: {base}/{arvore}\n")
+    r = esteira(p, "front", arquivo)
+    return recusou(r, "") and "token do GitHub" in r[1] and chave not in r[1], r[1]
+
+
+def registro_continua_barrando_a_regra_fina(p: Path) -> tuple[bool, str]:
+    """7.2: o guardador do registro continua deixando fora a anotação com um valor escrito numa variável de segredo (a regra fina), sem o valor."""
+    ganchos = p / ".claude/hooks/delta-11"
+    for arquivo in ("guardar-registro.py", "motor.py", "segredos.py"):
+        shutil.copy2(MOTOR / "ganchos" / arquivo, ganchos / arquivo)
+    shutil.copytree(MOTOR / "ganchos" / "motores", ganchos / "motores", ignore=shutil.ignore_patterns("__pycache__"))
+    remoto_de(p)
+    valor = valor_com_cara_de_chave()
+    escrever(p, ".delta-11/estado/com-senha.md", f'senha = "{valor}"\n')
+    escrever(p, ".delta-11/estado/boa.md", "nada de segredo aqui\n")
+    g = subprocess.run([sys.executable, "-I", "-B", str(ganchos / "guardar-registro.py"), "claude-code"], input="{}", capture_output=True, text=True, cwd=p,
+                       env={**AMBIENTE, "CLAUDE_PROJECT_DIR": str(p)}, encoding="utf-8", errors="replace")
+    aviso_arquivo = p / ".delta-11/esteira/registro-sem-segredo.txt"
+    aviso = aviso_arquivo.read_text(encoding="utf-8") if aviso_arquivo.is_file() else ""
+    return (g.returncode == 0 and no_head(p, ".delta-11/estado/boa.md") == "nada de segredo aqui\n" and no_head(p, ".delta-11/estado/com-senha.md") is None
+            and ".delta-11/estado/com-senha.md, linha 1" in aviso and valor not in aviso), aviso + g.stderr[-300:]
+
+
+# 7.1, aviso com dono (28/12): a suspeita não impede; só avisa e pergunta ao dono se quer mudar, tirar ou manter.
+# Cada aviso da entrega vai também a `.delta-11/quadro/<quadro>/avisos.md`, uma linha `- <arquivo>, linha <n>: <o tipo>` (nunca o valor). O
+# Inspetor responde com uma linha `Aval: <arquivo>, linha <n> — <por quê>` no mesmo arquivo, ou tirando a linha do código. Aviso sem resposta
+# NUNCA recusa: no envio à cópia limpa (o repositório público) e no `laudo versao-final`, a esteira deixa passar, lista os que estão sem resposta
+# (arquivo e linha, sem o valor) e grava `.delta-11/avisos-sem-resposta.md` para o ATLAS perguntar ao dono se quer tirar ou trocar.
+AVISOS_SEM_RESPOSTA = ".delta-11/avisos-sem-resposta.md"
+
+
+def aviso_vai_ao_arquivo_do_quadro(p: Path) -> tuple[bool, str]:
+    """7.1: o aviso da entrega vai ao arquivo de avisos do quadro, com arquivo e linha, sem o valor."""
+    valor = valor_com_cara_de_chave()
+    r = entregar_na_tela(p, f'BOM 88\nconst SECRET_KEY = "{valor}";\n')
+    arquivo = p / ".delta-11/quadro/camada-3/avisos.md"
+    texto = arquivo.read_text(encoding="utf-8") if arquivo.is_file() else ""
+    linha = [l for l in texto.splitlines() if l.startswith("- ") and "src/telas/inicio.js, linha 2" in l]
+    return entrou(r) and bool(linha) and valor not in texto, r[1] + "\navisos.md: " + texto
+
+
+def aviso_sem_resposta_nao_barra_a_copia_limpa(p: Path) -> tuple[bool, str]:
+    """7.1: aviso sem resposta não recusa o envio à cópia limpa: ela é atualizada, a saída lista o aviso (arquivo e linha, sem o valor) e o ATLAS
+    tem o arquivo para perguntar ao dono. Depois do `Aval:` do Inspetor, o aviso sai da lista."""
+    ambiente, pasta, privado, publico, _ = com_copia_limpa(p)
+    valor = valor_com_cara_de_chave()
+    r1 = entregar_com(p, f'BOM 89\nconst SECRET_KEY = "{valor}";\n', ambiente)
+    na_copia = tem_ramo(publico) and git(publico, "show", "main:src/telas/inicio.js").startswith("BOM 89")
+    listado = [l for l in r1[1].splitlines() if "sem resposta" in l.lower() and "src/telas/inicio.js" in l and "linha 2" in l]
+    para_o_atlas = (p / AVISOS_SEM_RESPOSTA).read_text(encoding="utf-8") if (p / AVISOS_SEM_RESPOSTA).is_file() else ""
+    primeiro = (entrou(r1) and na_copia and bool(listado) and valor not in r1[1] and "src/telas/inicio.js" in para_o_atlas and "linha 2" in para_o_atlas
+                and valor not in para_o_atlas)
+    avisos = p / ".delta-11/quadro/camada-3/avisos.md"
+    avisos.parent.mkdir(parents=True, exist_ok=True)
+    with avisos.open("a", encoding="utf-8") as arquivo:
+        arquivo.write("Aval: src/telas/inicio.js, linha 2 — é o texto de exemplo da tela de configuração\n")
+    r2 = entregar_com(p, "outra\n", ambiente, "src/telas/outra.js")
+    depois = (p / AVISOS_SEM_RESPOSTA).read_text(encoding="utf-8") if (p / AVISOS_SEM_RESPOSTA).is_file() else ""
+    segundo = entrou(r2) and "src/telas/inicio.js, linha 2" not in depois and not [l for l in r2[1].splitlines() if "sem resposta" in l.lower() and "src/telas/inicio.js" in l]
+    return primeiro and segundo, r1[1] + r2[1] + "\npara o ATLAS: " + para_o_atlas + " | depois: " + depois
+
+
+CASOS.append(("28/12 7.7: `pasta_pessoal_na_linha` normaliza barras, maiúsculas, escapes, /mnt/c e /c, e o nome termina ali", pasta_pessoal_reconhecida))
+CASOS.append(("28/12 7.7: docstring de três aspas simples com frase de conversa é recusada (pelo tokenize)", docstring_com_aspas_simples_recusa))
+CASOS.append(("28/12 7.7: `#` dentro de um texto do Python não é comentário: entra", cerquilha_dentro_de_texto_do_python_entra))
+CASOS.append(("28/12 7.7: `#` no texto do JavaScript e do HTML não é comentário: entra", cerquilha_no_texto_do_javascript_entra))
+CASOS.append(("28/12 7.6: chave de fornecedor num arquivo UTF-16 LE sem BOM é recusada na entrega, sem o valor", chave_em_utf16_sem_bom_recusa_na_entrega))
+CASOS.append(("28/12 7.2: o guardador do registro continua deixando fora a anotação com valor escrito numa variável de segredo", registro_continua_barrando_a_regra_fina))
+CASOS.append(("28/12 7.1: o aviso da entrega vai a .delta-11/quadro/<quadro>/avisos.md, com arquivo e linha, sem o valor", aviso_vai_ao_arquivo_do_quadro))
+CASOS.append(("28/12 7.1: aviso sem resposta não barra a cópia limpa: lista o aviso e grava para o ATLAS; o Aval: do Inspetor o tira da lista", aviso_sem_resposta_nao_barra_a_copia_limpa))
+
+# ---------------------------------------------------------------- 28/12 (v7.1.23), seções 8 e 9: chaves públicas e iscas na entrega
+# Contrato em testar-env.py (CONTRATO, "Chaves públicas por desenho" e "Iscas e lista de liberação"). A esteira lê a lista com
+# segredos.ler_liberacoes(raiz) e passa a achar() e a possiveis_segredos() o arquivo entregue e as liberações. Valores montados na hora.
+def _sinais(n: int, letras: str = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789") -> str:
+    import secrets as _segredos
+    return "".join(_segredos.choice(letras) for _ in range(n))
+
+
+def entregar_no_servidor(p: Path, texto: str, arquivo: str) -> tuple[int, str]:
+    """No produto de ensaio, a pasta com território declarado é src/telas (do FRONT); o arquivo faz o papel da configuração do servidor."""
+    return entregar_na_tela(p, texto, arquivo)
+
+
+def isca_registrada_entra(p: Path) -> tuple[bool, str]:
+    """9: a isca da AWS registrada na lista de liberação (impressão do valor + o arquivo) entra; a mesma isca sem a lista é recusada."""
+    identificador = "AK" + "IA" + _sinais(16, "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567")
+    segredo = _sinais(40, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/+")
+    arquivo = "src/telas/aws.ini"
+    texto = "[default]\naws_access_key_id = %s\naws_secret_access_key = %s\n" % (identificador, segredo)
+    sem = entregar_no_servidor(p, texto, arquivo)
+    escrever(p, ".delta-11/liberacoes/liberacoes.txt", "".join("%s\t%s\tisca no servidor\t2026-12-28\tdono\n" % (
+        hashlib.sha256(v.encode("utf-8")).hexdigest(), arquivo) for v in (identificador, segredo)))
+    com = entregar_no_servidor(p, texto, arquivo)
+    return (recusou(sem, "chave da AWS") and entrou(com) and not avisos_do_arquivo(com, arquivo) and segredo not in sem[1] + com[1]
+            and identificador not in sem[1] + com[1]), sem[1] + com[1]
+
+
+def isca_registrada_para_outro_arquivo_recusa(p: Path) -> tuple[bool, str]:
+    """9: a liberação é do valor mais o arquivo: a mesma isca noutro arquivo é recusada."""
+    identificador = "AK" + "IA" + _sinais(16, "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567")
+    escrever(p, ".delta-11/liberacoes/liberacoes.txt", "%s\tsrc/telas/aws.ini\tisca\t2026-12-28\tdono\n" % hashlib.sha256(
+        identificador.encode("utf-8")).hexdigest())
+    r = entregar_no_servidor(p, "aws_access_key_id = %s\n" % identificador, "src/telas/outra.ini")
+    return recusou(r, "chave da AWS") and identificador not in r[1], r[1]
+
+
+def chave_do_google_avisa_na_entrega(p: Path) -> tuple[bool, str]:
+    """8: a `AIza` do Firebase entra com aviso (arquivo e linha, sem o valor), em vez de ser recusada."""
+    chave = "AI" + "za" + _sinais(35, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-")
+    r = entregar_na_tela(p, 'BOM 80\n  apiKey: "%s",\n' % chave)
+    return entrou(r) and avisou(r, "src/telas/inicio.js", 2) and chave not in r[1], r[1]
+
+
+def chave_publica_do_mapbox_entra_sem_aviso(p: Path) -> tuple[bool, str]:
+    """8: a `pk.` do Mapbox entra sem aviso; a `sk.` é recusada como chave secreta do Mapbox."""
+    import base64 as _b64, json as _json
+    meio = _b64.urlsafe_b64encode(_json.dumps({"u": "conta", "a": _sinais(25)}).encode()).rstrip(b"=").decode()
+    publica, secreta = "pk" + "." + meio + "." + _sinais(22), "sk" + "." + meio + "." + _sinais(22)
+    r1 = entregar_na_tela(p, 'BOM 81\n%s = "%s";\n' % ("mapboxgl.accessToken", publica))
+    r2 = entregar_na_tela(p, 'BOM 82\n%s = "%s";\n' % ("mapboxgl.accessToken", secreta))
+    return (entrou(r1) and not avisos_do_arquivo(r1, "src/telas/inicio.js") and recusou(r2, "chave secreta do Mapbox")
+            and secreta not in r2[1]), r1[1] + r2[1]
+
+
+CASOS.append(("28/12 seção 9: isca registrada na lista de liberação entra sem aviso; sem a lista, recusada (sem o valor)", isca_registrada_entra))
+CASOS.append(("28/12 seção 9: isca registrada para outro arquivo é recusada neste", isca_registrada_para_outro_arquivo_recusa))
+CASOS.append(("28/12 seção 8: a `AIza` do Firebase entra com aviso (arquivo e linha, sem o valor)", chave_do_google_avisa_na_entrega))
+CASOS.append(("28/12 seção 8: a `pk.` do Mapbox entra sem aviso e a `sk.` é recusada como chave secreta do Mapbox", chave_publica_do_mapbox_entra_sem_aviso))
+
 
 def main() -> int:
     if os.name == "nt":  # Junção do Windows: o que é só do Mac aparece como pulado, nunca como passou em silêncio

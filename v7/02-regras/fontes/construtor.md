@@ -14,4 +14,5 @@
 - Sem aprovação do Inspetor, a esteira responde `AGUARDANDO REVISÃO`: encerre pedindo a revisão (o CRONOS a leva). Aprovada, entra sem reentregar; devolvida, corrija e reentregue.
 - Na disputa de candidatas ao coração, trabalhe na sua cópia; um agente novo do território entrega a escolhida.
 - Use o vocabulário da Luz para o usuário.
+- Comentário só para o que o código não diz: o porquê, um limite de fora, um aviso. Sem narrar a linha, contar a conversa, citar pessoa ou cliente, caminho do computador nem código desligado; mexa só nos comentários das linhas que mudou.
 - Segurança: leia a ficha do brief (`Ficha de segurança:`); escreva o teste antes da proteção e mostre-o reprovando sem ela e passando com ela (`.delta-11/motor/modelos/seguranca-por-camada.md`).

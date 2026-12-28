@@ -1,0 +1,15 @@
+avisa	const DB_PASSWORD = "Loja@Bairro2024!{ALEATORIO:4}";
+avisa	db_password = "MinhaLoja#2024{ALEATORIO:4}"
+avisa	const PADDLE_KEY = "pdl_live_apikey_{ALEATORIO:40}";
+avisa	pagarme_api_key = "ak_live_{ALEATORIO:30}"
+avisa	const apiSecret = "{HEX:64}";
+avisa	DATABASE_URL = "postgres://admin:Loja2024forte{ALEATORIO:4}@db.prod.empresa.com.br:5432/app"
+avisa	url = "postgres://admin:Loja2024forte{ALEATORIO:4}@example.empresa.com.br/app"
+barra	const k = "{GITHUB}";
+barra	const configuracao = { valor: "{PYPI}" };
+barra	enviar_pacote("{PYPI}")
+barra	const configuracao = { valor: "{ATLAS}" };
+barra	ligar_ao_terraform("{ATLAS}")
+passa	const pacote = "{PYPI_CURTO}";
+passa	const nome = "{ATLAS_CURTO}";
+passa	AWS_SECRET_ACCESS_KEY = "{AWS_DE_EXEMPLO}"

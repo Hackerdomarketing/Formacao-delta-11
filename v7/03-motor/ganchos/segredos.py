@@ -32,7 +32,6 @@ FORMATOS_DE_SEGREDO = [
     ("token do GitHub", r"\b(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{40,})"),
     ("token do GitLab", r"\bglpat-[A-Za-z0-9_-]{20,}"),
     ("chave da AWS", r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b"),
-    ("chave do Google", r"\bAIza[0-9A-Za-z_-]{35}\b"),
     ("segredo de login do Google", r"\bGOCSPX-[A-Za-z0-9_-]{20,}"),
     ("chave do Stripe", r"\b[sr]k_live_[0-9A-Za-z]{20,}"),
     ("segredo de aviso do Stripe", r"\bwhsec_[A-Za-z0-9]{24,}"),
@@ -63,16 +62,23 @@ FORMATOS_DE_SEGREDO = [
     ("chave da Brevo", r"\bxkeysib-[a-f0-9]{64}-[A-Za-z0-9]{16}\b"),
     ("chave da Mailgun", r"\bkey-[0-9a-f]{32}\b"),
     ("chave do Mailchimp", r"\b[0-9a-f]{32}-us\d{1,2}\b"),
-    # 08/12: uma chave de um serviço fora desta lista, escrita direto no código, passou por tudo e só o Inspetor viu. Um valor escrito
-    # numa variável com nome de segredo (`RESEND_API_KEY = "re_..."`) também barra; ler do ambiente (`process.env.X`) não é valor escrito.
-    # 25/12: os repetidores destes dois têm limite: sem ele, o tempo cresce com o quadrado do tamanho (um pacote minificado parecia travar).
+    # 25/12: os repetidores têm limite: sem ele, o tempo cresce com o quadrado do tamanho (um pacote minificado parecia travar).
     # 27/12: os que faltavam no desenho do .env (a Cloudflare, a chave de teste do Stripe, a secreta da AWS).
     ("token da Cloudflare", r"\bcf(?:k|ut|at|oat)_[A-Za-z0-9_-]{30,}"),
     ("chave de teste do Stripe", r"\b[sr]k_test_[0-9A-Za-z]{20,}"),
     ("chave secreta da AWS", r"(?i:aws_?secret_?access_?key)[\"']?\s*[:=]\s*[\"']?[A-Za-z0-9/+]{40}(?![A-Za-z0-9/+])"),
-    ("valor escrito numa variável de segredo", r"\b[A-Za-z0-9_]{0,64}(?i:api_?key|secret|token|password|senha|chave)[A-Za-z0-9_]{0,64}[\"']?\s*[:=]\s*[\"']"
-                                              r"(?=[^\"']*\d)(?=[^\"']*[A-Z])(?=[^\"']*[a-z])[A-Za-z0-9_\-./+=]{20,}[\"']"),  # com dígito, maiúscula e minúscula: cara de chave
-    ("senha dentro de um endereço", r"\b[a-z][a-z0-9+.-]{0,31}://[^/\s:@'\"]+:[^/\s@'\"]{3,}@(?!localhost\b|127\.0\.0\.1\b|0\.0\.0\.0\b|example\.)[^\s/'\"]+"),
+    # 28/12: só formato de fornecedor, que é certeza. A suspeita (um valor com cara de chave, uma senha num endereço) só avisa.
+    ("token do PyPI", r"\bpypi-AgE[A-Za-z0-9_-]{50,}"),
+    ("token de organização do Sentry", r"\bsntrys_eyJ[A-Za-z0-9+/]{20,}={0,2}_[A-Za-z0-9+/=]{43,}"),
+    ("chave secreta do age", r"AGE-SECRET-KEY-1[QPZRY9X8GF2TVDW0S3JN54KHCE6MUA7L]{58}"),
+    ("token do GitLab", r"\bgloas-[0-9a-f]{64}\b"),
+    ("token do GitLab", r"\bgl(?:dt|rt)-[A-Za-z0-9_-]{20,}"),
+    ("token do Terraform", r"\b[a-z0-9]{14}\.atlasv1\.[A-Za-z0-9_=-]{60,}"),
+    ("chave secreta do Mapbox", r"(?<![A-Za-z0-9])sk\.eyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}"),
+    ("chave pessoal do PostHog", r"\bphx_[A-Za-z0-9]{40,}"),
+    ("chave da OneSignal", r"\bos_v2_app_[a-z2-7]{100,}"),
+    ("chave privada VAPID", r"(?i:vapid[A-Za-z0-9_]*private[A-Za-z0-9_]*|private[A-Za-z0-9_]*vapid[A-Za-z0-9_]*)[\"']?\s*[:=]\s*[\"']?"
+                            r"[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])"),
 ]
 # Um JWT (três partes em base64) cujo conteúdo diz `service_role`: a chave do Supabase que passa por cima das regras do banco. A chave
 # `anon` também é JWT e pode ir ao navegador (com as regras do banco ligadas): por isso se lê o conteúdo, não só o formato.
@@ -567,9 +573,19 @@ def valores_do_produto(raiz: Path | str, sem_os_publicos: bool = False) -> set[s
     pares = [(nome, valor) for nome, valor in pares if len(valor) >= VALOR_MIN]
     valores = {valor for _, valor in pares}
     if sem_os_publicos:
-        publicos = {valor for nome, valor in pares if nome.startswith(PREFIXOS_PUBLICOS) and not nome_publico_perigoso(nome)}
+        publicos = {valor for nome, valor in pares if nome.startswith(PREFIXOS_PUBLICOS) and
+                    (not nome_publico_perigoso(nome) or _publico_pelo_formato(valor))}
         valores -= publicos - {valor for nome, valor in pares if not nome.startswith(PREFIXOS_PUBLICOS) and any(p in nome for p in PALAVRAS_DE_SEGREDO)}
     return valores
+
+
+_DSN_DO_SENTRY = re.compile(r"https://[0-9a-f]{32}@[A-Za-z0-9.-]*\.?sentry\.io/[0-9]+")
+
+
+def _publico_pelo_formato(valor: str) -> bool:
+    """O valor se diz público pelo formato (Mapbox `pk.`, `phc_`, `pk_`, `sb_publishable_`, `AIza`, o DSN do Sentry)."""
+    return valor.startswith(("pk_", "pk.", "phc_", "sb_publishable_")) or bool(re.fullmatch(r"AIza[0-9A-Za-z_-]{35}", valor)) or bool(
+        _DSN_DO_SENTRY.fullmatch(valor))
 
 
 def pedacos(valores) -> set[str]:
@@ -623,44 +639,274 @@ def jwt_de_servico(linha: str) -> bool:
     return False
 
 
-# 27/12: o valor escrito, sem aspas ou com símbolos, num nome de segredo (`api_key: <hex>`, `secret = "a!#%b"`, `{"password": "..."}`).
-# O nome tem de terminar na palavra de segredo (`token_url` e `monkeyKeyboard` não terminam); o valor não pode ser uma referência
-# (`${X}`, `process.env.X`, uma chamada) nem vazio, e tem de ter dígito ou símbolo.
-VALOR_ATRIBUIDO = re.compile(r"(?i)(?<![A-Za-z0-9])[A-Za-z0-9_.-]{0,48}?(?:api_?key|access_?key|secret(?:_?key)?|token|password|passwd|pwd|senha|chave)"
-                             r"[\"']?[ \t]*[:=][ \t]*([\"']?)([^\s\"'`,;(){}\[\]<>$\\]{12,200})\1(?![A-Za-z0-9_\-./+=!#%&*@^~])")
+# O valor de exemplo das instruções (a chave `...EXAMPLE` da AWS, `xxxx`, `0000`, `your_key`, `changeme`) não é segredo. Olha-se só o
+# trecho que bateu com o formato: um comentário "example" na mesma linha não esconde a chave de verdade ao lado.
+_PALAVRAS_DE_EXEMPLO = re.compile(r"(?i)example|your_?key|changeme|replace_with")
 
 
-def _valor_atribuido(linha: str) -> bool:
-    for achado in VALOR_ATRIBUIDO.finditer(linha):
-        valor = achado.group(2)
-        if valor.lower().startswith(("http://", "https://", "env.", "process.", "os.", "import.")) or re.fullmatch(r"[A-Za-z_][\w]*(?:\.[\w]+)+", valor):
+def _de_exemplo(trecho: str) -> bool:
+    if _PALAVRAS_DE_EXEMPLO.search(trecho):
+        return True
+    fim = re.search(r"[A-Za-z0-9]{8,}$", trecho)
+    return bool(fim) and len(set(fim[0].lower())) <= 2
+
+
+def _formato_da_linha(linha: str) -> str:
+    for tipo, formato in COMPILADOS:
+        if any(not _de_exemplo(a[0]) for a in formato.finditer(linha)):
+            return tipo
+    return ""
+
+
+# A lista de liberação (seção 9 do plano de 28/12): a isca de senha que o dono pediu, registrada pelo valor exato e pelo arquivo. Fica
+# fora do cofre (o cofre conta como senha real) e fora do git. Nunca guarda o valor, só a impressão (SHA-256).
+ARQUIVO_DE_LIBERACOES = ".delta-11/liberacoes/liberacoes.txt"
+_SEPARADORES_DE_TRECHO = re.compile(r"[\s\"'`=,;:()\[\]{}<>]+")
+
+
+def impressao_do_valor(valor: str) -> str:
+    """O SHA-256 em hex do valor em UTF-8: o que a lista de liberação guarda no lugar do valor."""
+    return hashlib.sha256(valor.encode("utf-8")).hexdigest()
+
+
+def _impressoes_do_arquivo(arquivo, liberacoes) -> set[str]:
+    if not arquivo or not liberacoes:
+        return set()
+    return {imp for imp, liberado in liberacoes if liberado == arquivo}
+
+
+def _apagar_liberados(texto: str, impressoes: set[str]) -> str:
+    """Troca por espaços só o trecho cujo valor exato está liberado; o resto da linha continua sendo lido."""
+    def apagar_na_linha(linha: str) -> str:
+        trechos = [a for a in re.finditer(r"[^\s\"'`=,;:()\[\]{}<>]+", linha) if impressao_do_valor(a[0]) in impressoes]
+        trechos += [a for _, f in COMPILADOS for a in f.finditer(linha) if impressao_do_valor(a[0]) in impressoes]
+        for a in sorted(trechos, key=lambda a: a.start(), reverse=True):
+            linha = linha[:a.start()] + " " * (a.end() - a.start()) + linha[a.end():]
+        return linha
+    return "\n".join(apagar_na_linha(l) for l in texto.splitlines())
+
+
+def _caminho_liberavel(raiz: Path, arquivo: str) -> bool:
+    if not arquivo or not arquivo.strip() or any(c in arquivo for c in "*?[") or arquivo.endswith(("/", "\\")):
+        return False
+    caminho = arquivo.replace("\\", "/")
+    if caminho.startswith("/") or re.match(r"^[A-Za-z]:", caminho) or ".." in caminho.split("/"):
+        return False
+    return not (Path(raiz) / caminho).is_dir()
+
+
+def registrar_liberacao(raiz: Path | str, valor: str, arquivo: str, motivo: str, quem_aprovou: str) -> str:
+    """Registra uma isca (o valor exato num arquivo só) com o "sim" de quem aprovou; devolve a impressão. Recusa (ValueError, sem gravar)
+    valor do cofre ou do `.env`, quem aprovou vazio e arquivo largo (`*`, `?`, pasta, fora do produto)."""
+    import datetime
+    raiz = Path(raiz)
+    if not valor or not (quem_aprovou or "").strip():
+        raise ValueError("a liberação pede o valor e quem aprovou")
+    if not _caminho_liberavel(raiz, arquivo):
+        raise ValueError("a liberação vale para um arquivo só, dentro do produto (nunca pasta, tipo de arquivo ou `*`)")
+    if valor in valores_do_produto(raiz):
+        raise ValueError("este valor é um segredo do cofre ou do .env: nunca se libera")
+    limpo = lambda t: re.sub(r"[\t\r\n]+", " ", t).strip()
+    impressao = impressao_do_valor(valor)
+    lista = raiz / ARQUIVO_DE_LIBERACOES
+    lista.parent.mkdir(parents=True, exist_ok=True)
+    with open(lista, "a", encoding="utf-8", newline="\n") as saida:
+        saida.write("\t".join((impressao, limpo(arquivo), limpo(motivo or ""), datetime.date.today().isoformat(), limpo(quem_aprovou))) + "\n")
+    ignorar = raiz / ".gitignore"
+    atual = ignorar.read_text(encoding="utf-8") if ignorar.is_file() else ""
+    if ".delta-11/liberacoes/" not in atual.splitlines():
+        ignorar.write_text(atual + ("" if not atual or atual.endswith("\n") else "\n") + ".delta-11/liberacoes/\n", encoding="utf-8")
+    return impressao
+
+
+def ler_liberacoes(raiz: Path | str) -> frozenset:
+    """frozenset de (impressão, arquivo). Linha torta (impressão que não é SHA-256, `*`, pasta, sem quem aprovou) não libera nada."""
+    lista = Path(raiz) / ARQUIVO_DE_LIBERACOES
+    try:
+        texto = lista.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return frozenset()
+    pares = set()
+    for linha in texto.splitlines():
+        partes = linha.split("\t")
+        if len(partes) < 5 or not partes[4].strip():
             continue
-        if re.fullmatch(r"[a-z]+(?:[-_][a-z]+)+", valor):  # palavras com hífen (`coloque-aqui`): o lugar do valor, não um valor
-            continue
-        if re.search(r"[0-9]", valor) or re.search(r"[^A-Za-z0-9]", valor):
-            if not re.fullmatch(r"[A-Za-z_]+", valor):
-                return True
-    return False
+        impressao, arquivo = partes[0].strip(), partes[1].strip()
+        if re.fullmatch(r"[0-9a-f]{64}", impressao) and _caminho_liberavel(Path(raiz), arquivo):
+            pares.add((impressao, arquivo))
+    return frozenset(pares)
 
 
+def _com_liberacoes(achar_sem_lista):
+    """A lista de liberação vale só para o arquivo dela; a regra dos valores do cofre e do `.env` vem antes e não se libera."""
+    import functools
+
+    @functools.wraps(achar_sem_lista)
+    def achar(texto: str, valores=(), procurados: set[str] | None = None, *, arquivo=None, liberacoes=frozenset()):
+        impressoes = _impressoes_do_arquivo(arquivo, liberacoes)
+        if not impressoes:
+            return achar_sem_lista(texto, valores, procurados)
+        procurados = procurados_de(valores) if procurados is None else procurados
+        pelo_valor = {n for n, linha in enumerate(texto.splitlines(), 1) if any(v in linha for v in procurados)}
+        resto = {n: tipo for n, tipo in achar_sem_lista(_apagar_liberados(texto, impressoes), (), set())}
+        linhas = sorted(pelo_valor | set(resto))
+        return [(n, "um segredo do cofre ou do .env" if n in pelo_valor else resto[n]) for n in linhas]
+    return achar
+
+
+@_com_liberacoes
 def achar(texto: str, valores=(), procurados: set[str] | None = None) -> list[tuple[int, str]]:
-    """[(linha, o tipo)] dos segredos no texto: os valores do produto (também codificados) e os formatos conhecidos. Nunca devolve o segredo."""
+    """[(linha, o tipo)] dos segredos de certeza no texto: os valores do produto (também codificados) e os formatos de fornecedor. Nunca
+    devolve o segredo. A suspeita (um nome de segredo recebendo um valor, uma senha num endereço) só avisa: `possiveis_segredos`."""
     procurados = procurados_de(valores) if procurados is None else procurados
     achados = []
     for n, linha in enumerate(texto.splitlines(), 1):
         if any(v in linha for v in procurados):
             achados.append((n, "um segredo do cofre ou do .env"))
             continue
-        for tipo, formato in COMPILADOS:
-            if formato.search(linha):
-                achados.append((n, tipo))
-                break
-        else:
-            if "eyJ" in linha and jwt_de_servico(linha):
-                achados.append((n, "chave de serviço do Supabase (service_role)"))
-            elif len(linha) < 100000 and _valor_atribuido(linha):
-                achados.append((n, "valor escrito numa variável de segredo"))
+        if tipo := _formato_da_linha(linha):
+            achados.append((n, tipo))
+        elif "eyJ" in linha and jwt_de_servico(linha):
+            achados.append((n, "chave de serviço do Supabase (service_role)"))
     return achados
+
+
+# ---------------------------------------------------------------------------------------------------------------------------------------
+# A suspeita só avisa (28/12): pergunta ao dono se quer mudar, tirar ou manter, e nunca impede. Quem avisa diz o arquivo,
+# a linha e o tipo, nunca o valor.
+AVISO_GENERICO = "valor escrito numa variável de segredo"
+AVISO_DE_ENDERECO = "senha dentro de um endereço"
+AVISO_DO_GOOGLE = "chave do Google que pede restrição"
+AVISO_DO_ALGOLIA = "chave do Algolia que pede conferência"
+_CHAVE_DO_GOOGLE = re.compile(r"\bAIza[0-9A-Za-z_-]{35}\b")
+_HEX_32 = re.compile(r"(?<![0-9a-fA-F])[0-9a-f]{32}(?![0-9a-fA-F])")
+_ENDERECO_COM_SENHA = re.compile(r"\b[a-z][a-z0-9+.-]{0,31}://([^/\s:@'\"]+):([^/\s@'\"]{3,})@([^\s/'\"?#]+)")
+SENHAS_DE_ENFEITE = frozenset("password pass passwd pwd senha secret segredo changeme mypassword minhasenha suasenha xxx xxxx xxxxxx *** ****".split())
+DOMINIOS_DE_EXEMPLO = ("example.com", "example.org", "example.net")
+FINAIS_DE_EXEMPLO = (".example", ".test", ".invalid")
+
+# O nome tem de terminar na palavra de segredo (`token_url` e `monkeyKeyboard` não terminam); o valor não pode ser uma referência
+# (`${X}`, `process.env.X`, uma chamada, `a?.b`) nem vazio, e tem de ter dígito ou símbolo.
+VALOR_ATRIBUIDO = re.compile(r"(?i)(?<![A-Za-z0-9])([A-Za-z0-9_.-]{0,48}?(?:api_?key|access_?key|secret(?:_?key)?|token|password|passwd|pwd|senha|chave))"
+                             r"[\"']?[ \t]*[:=][ \t]*([\"']?)([^\s\"'`,;(){}\[\]<>$\\]{12,200})\2(?![A-Za-z0-9_\-./+=!#%&*@^~])")
+_REFERENCIA = re.compile(r"[A-Za-z_$][\w$]*(?:(?:\?\.|!\.|\.|::|->)[A-Za-z_$][\w$]*)+")
+_PEDACOS_DE_TESTE = frozenset("test teste testing exemplo example dummy fake mock sample placeholder changeme demo".split())
+_COMECOS_PUBLICOS = ("pk_", "pk.", "phc_", "sb_publishable_")
+# O `<fornecedor>_live_` sem formato conhecido (Paddle, Pagar.me) é chave de produção em qualquer nome de variável (`PADDLE_KEY`).
+_CHAVE_DE_PRODUCAO = re.compile(r"(?<![A-Za-z0-9])[a-z]{2,8}_live_[A-Za-z0-9_]{20,}")
+
+
+def _valor_suspeito(achado: re.Match, linha: str) -> bool:
+    nome, aspas, valor = achado.group(1), achado.group(2), achado.group(3)
+    depois = linha[achado.end():]
+    if valor.lower().startswith(("http://", "https://", "env.", "process.", "os.", "import.")):
+        return False
+    if valor.startswith(_COMECOS_PUBLICOS) or "mixpanel" in nome.lower():
+        return False
+    if JWT.fullmatch(valor) and not jwt_de_servico(valor):
+        return False
+    if not aspas:
+        if _REFERENCIA.fullmatch(valor) or valor.endswith("?.") or depois[:1] in ("(", "[", "<"):
+            return False
+        if valor.endswith("!") and depois[:1] in (";", ")", ",", "."):
+            return False
+    if re.fullmatch(r"[a-z]+(?:[-_][a-z]+)+", valor):  # palavras com hífen (`coloque-aqui`): o lugar do valor, não um valor
+        return False
+    if re.fullmatch(r"[a-z0-9]+(?:[-_][a-z0-9]+)*", valor) and _PEDACOS_DE_TESTE & set(re.split(r"[-_]", valor)):
+        return False
+    if re.search(r"[0-9]", valor) or re.search(r"[^A-Za-z0-9]", valor):
+        return not re.fullmatch(r"[A-Za-z_]+", valor)
+    maiusculas, minusculas = sum(c.isupper() for c in valor), sum(c.islower() for c in valor)
+    return len(valor) >= 20 and maiusculas * 4 >= len(valor) and minusculas * 4 >= len(valor)
+
+
+def _senha_de_endereco_suspeita(achado: re.Match) -> bool:
+    senha, hospedeiro = achado.group(2), achado.group(3)
+    if senha.startswith(("${", "{", "<", "%(", "$", "[")) or senha.lower() in SENHAS_DE_ENFEITE:
+        return False
+    hospedeiro = hospedeiro.rsplit(":", 1)[0].lower().rstrip(".") if ":" in hospedeiro else hospedeiro.lower().rstrip(".")
+    if any(hospedeiro == d or hospedeiro.endswith("." + d) for d in DOMINIOS_DE_EXEMPLO) or hospedeiro.endswith(FINAIS_DE_EXEMPLO):
+        return False
+    return True
+
+
+def _aviso_da_linha(linha: str) -> str:
+    if _CHAVE_DO_GOOGLE.search(linha):
+        return AVISO_DO_GOOGLE
+    if "algolia" in linha.lower() and _HEX_32.search(linha):
+        return AVISO_DO_ALGOLIA
+    if "://" in linha and any(_senha_de_endereco_suspeita(a) for a in _ENDERECO_COM_SENHA.finditer(linha)):
+        return AVISO_DE_ENDERECO
+    if any(_valor_suspeito(a, linha) for a in VALOR_ATRIBUIDO.finditer(linha)):
+        return AVISO_GENERICO
+    if any(not c[0].startswith(_COMECOS_PUBLICOS) for c in _CHAVE_DE_PRODUCAO.finditer(linha)):
+        return AVISO_GENERICO
+    return ""
+
+
+def possiveis_segredos(texto: str, *, arquivo=None, liberacoes=frozenset()) -> list[tuple[int, str]]:
+    """[(linha, o tipo)] do que parece segredo sem ser certeza: só avisa, nunca recusa. No máximo um aviso por linha; nunca o valor."""
+    impressoes = _impressoes_do_arquivo(arquivo, liberacoes)
+    if impressoes:
+        texto = _apagar_liberados(texto, impressoes)
+    avisos = []
+    for n, linha in enumerate(texto.splitlines(), 1):
+        if len(linha) < 100000 and (tipo := _aviso_da_linha(linha)):
+            avisos.append((n, tipo))
+    return avisos
+
+
+def achar_com_a_regra_fina(texto: str, procurados: set[str] | None = None) -> list[tuple[int, str]]:
+    """O de certeza mais o nome de segredo recebendo um valor: para um comando (os testes remotos) e o registro do Delta-11, onde não há
+    dono do produto a quem perguntar e o valor escrito ali nunca é código do produto."""
+    achados = dict(achar(texto, procurados=procurados))
+    for n, linha in enumerate(texto.splitlines(), 1):
+        if n not in achados and len(linha) < 100000 and any(_valor_suspeito(a, linha) for a in VALOR_ATRIBUIDO.finditer(linha)):
+            achados[n] = AVISO_GENERICO
+    return sorted(achados.items())
+
+
+AVISOS_SEM_RESPOSTA = ".delta-11/avisos-sem-resposta.md"
+_LINHA_DE_AVISO = re.compile(r"^-\s+(.+?), linha (\d+): (.+)$")
+_AVAL_DO_AVISO = re.compile(r"^\W*Aval\s*:\s*`?(.+?)`?, linha (\d+)\b", re.IGNORECASE)
+
+
+def avisos_sem_resposta(raiz: Path | str) -> list[tuple[str, int, str]]:
+    """[(arquivo, linha, tipo)] dos avisos dos quadros que o dono ainda não respondeu: a resposta é a linha `Aval: <arquivo>, linha <n>`
+    no mesmo `avisos.md` (manter de propósito); tirar ou mudar o trecho some com o aviso na entrega seguinte."""
+    quadro = Path(raiz) / ".delta-11" / "quadro"
+    arquivos = sorted(quadro.glob("*/avisos.md")) + [quadro / "avisos.md"] if quadro.is_dir() else []
+    pendentes = set()
+    for caminho in arquivos:
+        try:
+            linhas = caminho.read_text(encoding="utf-8", errors="replace").splitlines()
+        except OSError:
+            continue
+        avisos, respondidos = {}, set()
+        for linha in linhas:
+            if achado := _AVAL_DO_AVISO.match(linha.strip()):
+                respondidos.add((achado.group(1).strip(), int(achado.group(2))))
+            elif achado := _LINHA_DE_AVISO.match(linha.strip()):
+                avisos[(achado.group(1).strip(), int(achado.group(2)))] = achado.group(3).strip()
+        pendentes.update((a, n, tipo) for (a, n), tipo in avisos.items() if (a, n) not in respondidos)
+    unicos = {}
+    for a, n, tipo in sorted(pendentes):
+        unicos.setdefault((a, n), tipo)
+    return [(a, n, tipo) for (a, n), tipo in sorted(unicos.items())]
+
+
+def gravar_avisos_sem_resposta(raiz: Path | str, avisos) -> None:
+    """A lista que o ATLAS lê para perguntar ao dono se tira, muda ou mantém cada trecho. Sem aviso, a lista sai."""
+    caminho = Path(raiz) / AVISOS_SEM_RESPOSTA
+    if not avisos:
+        caminho.unlink(missing_ok=True)
+        return
+    caminho.parent.mkdir(parents=True, exist_ok=True)
+    corpo = ["# Avisos sem resposta", "",
+             "O ATLAS pergunta ao dono, um por um, se quer tirar, mudar ou manter o trecho. Manter: `Aval: <arquivo>, linha <n> — o motivo`"
+             " no avisos.md do quadro. Nenhum aviso trava a entrega.", ""]
+    corpo += ["- %s, linha %d: %s" % (a, n, tipo) for a, n, tipo in avisos]
+    caminho.write_text("\n".join(corpo) + "\n", encoding="utf-8")
 
 
 _CODIGO_DE_COR = re.compile(rb"\x1b\[[0-9;?]*[A-Za-z]")
@@ -749,11 +995,38 @@ def _git(raiz, *args: str, entrada: bytes | None = None, env=None) -> subprocess
     return subprocess.run(["git", *args], cwd=str(raiz), input=entrada, capture_output=True, env=env, timeout=600)
 
 
-def _texto_de(dados: bytes) -> str:
-    """O texto de um arquivo para a busca: UTF-16 com BOM, ou UTF-8 (o que não for, trocado)."""
+def _jeito_utf16(dados: bytes) -> str:
+    """"utf-16" (com BOM), "utf-16-le" ou "utf-16-be" (sem BOM, pelo zero alternado do texto comum), ou "" (não parece UTF-16)."""
     if dados[:2] in (b"\xff\xfe", b"\xfe\xff"):
-        return dados.decode("utf-16", "replace")
-    return dados.decode("utf-8", "replace")
+        return "utf-16"
+    amostra = dados[:8000]
+    pares = len(amostra) // 2
+    if pares < 2:
+        return ""
+    zeros_impares = amostra[1:pares * 2:2].count(0)
+    zeros_pares = amostra[0:pares * 2:2].count(0)
+    if zeros_impares >= pares * 0.6 and zeros_pares <= pares * 0.1:
+        return "utf-16-le"
+    if zeros_pares >= pares * 0.6 and zeros_impares <= pares * 0.1:
+        return "utf-16-be"
+    return ""
+
+
+def _texto_de(dados: bytes) -> str:
+    """O texto de um arquivo para a busca: UTF-16 (com ou sem BOM), ou UTF-8 (o que não for, trocado)."""
+    jeito = _jeito_utf16(dados)
+    return dados.decode(jeito, "replace") if jeito else dados.decode("utf-8", "replace")
+
+
+def _texto_ou_nada(dados) -> str | None:
+    """O texto exato do arquivo (UTF-8 ou UTF-16, com ou sem BOM), ou None quando ele não se lê: quem protege trata o ilegível como recusa."""
+    if isinstance(dados, str):
+        return dados
+    jeito = _jeito_utf16(dados)
+    try:
+        return dados.decode(jeito) if jeito else dados.decode("utf-8")
+    except UnicodeDecodeError:
+        return None
 
 
 def _no_binario(dados: bytes, procurados) -> bool:
@@ -761,10 +1034,10 @@ def _no_binario(dados: bytes, procurados) -> bool:
     return any(p.encode("utf-8") in dados or p.encode("utf-16-le") in dados for p in procurados if len(p) >= VALOR_MIN)
 
 
-def _achar_nos_dados(dados: bytes, procurados) -> list[tuple[int, str]]:
-    if b"\0" in dados[:8000] and dados[:2] not in (b"\xff\xfe", b"\xfe\xff"):
+def _achar_nos_dados(dados: bytes, procurados, arquivo=None, liberacoes=frozenset()) -> list[tuple[int, str]]:
+    if b"\0" in dados[:8000] and not _jeito_utf16(dados):
         return [(0, "um segredo do cofre ou do .env")] if _no_binario(dados, procurados) else []
-    return achar(_texto_de(dados), procurados=procurados)
+    return achar(_texto_de(dados), procurados=procurados, arquivo=arquivo, liberacoes=liberacoes)
 
 
 def _remotos(raiz, env) -> set[str]:
@@ -784,9 +1057,43 @@ def _contra_de_verdade(raiz, contra: str, env) -> list[str]:
     return [contra]
 
 
-def _proibido_no_historico(caminho: str) -> bool:
+# 28/12: os arquivos de credencial pelo nome, no envio ao GitHub. Não entram em `e_arquivo_de_segredo`: ela é a trava do caminho do agente.
+_NUNCA_NO_GIT_PELO_NOME = frozenset({".netrc", ".git-credentials", ".pypirc", ".envrc", ".dev.vars", "id_rsa", "id_ed25519", "id_ecdsa",
+                                     "id_dsa", "id_ed25519_sk", "keystore.properties", ".htpasswd", ".pgpass", ".my.cnf", "local.settings.json",
+                                     "terraform.tfvars", ".vault-token", ".s3cfg", "rclone.conf"})
+_NUNCA_NO_GIT_PELA_TERMINACAO = (".p8", ".p12", ".pfx", ".jks", ".keystore", ".tfstate", ".tfstate.backup", ".ppk", ".env", ".auto.tfvars",
+                                 ".kdbx")
+_NUNCA_NO_GIT_PELO_FIM_DO_CAMINHO = ((".aws", "credentials"), (".kube", "config"), (".streamlit", "secrets.toml"), (".docker", "config.json"))
+# O `.npmrc` e o `.yarnrc.yml` são configuração comum: só barram com o token escrito (o `${NPM_TOKEN}` lido do ambiente passa).
+_TOKEN_NO_NPMRC = re.compile(r"(?m)(?:_authToken|_auth|_password)\s*=\s*(?!\$\{)\S")
+_TOKEN_NO_YARNRC = re.compile(r"(?m)npmAuthToken\s*:\s*[\"']?(?!\$\{)[^\s\"']")
+
+
+def _proibido_no_historico(caminho: str, conteudo=None) -> bool:
+    """O arquivo nunca vai ao git? Pelo nome, e pelo conteúdo no `.pem` (só a chave privada; o ilegível também), no `.npmrc` e no
+    `.yarnrc.yml` (só com o token escrito). Sem o conteúdo, esses três barram."""
     partes = partes_estritas([caminho])
-    return bool(e_arquivo_de_segredo(partes) or (partes and partes[-1] == ".dev.vars") or set(partes) & PASTAS_DE_ESTADO_DA_HOSPEDAGEM)
+    if not partes:
+        return False
+    ultimo = partes[-1]
+    if ultimo.endswith(".pem"):
+        texto = None if conteudo is None else _texto_ou_nada(conteudo)
+        return texto is None or "PRIVATE KEY" in texto
+    if ultimo in (".npmrc", ".yarnrc.yml"):
+        texto = None if conteudo is None else _texto_ou_nada(conteudo)
+        return texto is None or bool((_TOKEN_NO_NPMRC if ultimo == ".npmrc" else _TOKEN_NO_YARNRC).search(texto))
+    if e_arquivo_de_segredo(partes) or set(partes) & PASTAS_DE_ESTADO_DA_HOSPEDAGEM or partes[:2] == (".delta-11", "liberacoes"):
+        return True
+    return (ultimo in _NUNCA_NO_GIT_PELO_NOME or ultimo.endswith(_NUNCA_NO_GIT_PELA_TERMINACAO)
+            or any(partes[-2:] == fim for fim in _NUNCA_NO_GIT_PELO_FIM_DO_CAMINHO))
+
+
+_DECIDIDOS_PELO_CONTEUDO = (".pem", ".npmrc", ".yarnrc.yml")
+
+
+def _decidido_pelo_conteudo(caminho: str) -> bool:
+    partes = partes_estritas([caminho])
+    return bool(partes) and partes[-1].endswith(_DECIDIDOS_PELO_CONTEUDO)
 
 
 def no_envio(raiz: Path | str, ate: str, valores=(), liberadas=frozenset(), contra: str = "--remotes=origin", env=None) -> list[tuple[str, int, str, str]]:
@@ -800,6 +1107,7 @@ def no_envio(raiz: Path | str, ate: str, valores=(), liberadas=frozenset(), cont
     if raso.stdout.strip() == b"true":
         raise OSError("a cópia é rasa: o histórico que iria ao remoto não está todo aqui para ser conferido")
     excluir = _contra_de_verdade(raiz, contra, env)
+    liberacoes = ler_liberacoes(raiz)
     faixa = [ate] + (["--not", *excluir] if excluir else [])
     lista = _git(raiz, "-c", "core.quotepath=false", "rev-list", "--objects", *faixa, env=env)
     if lista.returncode != 0:
@@ -840,7 +1148,7 @@ def no_envio(raiz: Path | str, ate: str, valores=(), liberadas=frozenset(), cont
             blobs.append(partes[0])
     for objeto, nomes in caminhos.items():
         for nome in nomes:
-            pelo_nome = _proibido_no_historico(nome)
+            pelo_nome = not _decidido_pelo_conteudo(nome) and _proibido_no_historico(nome)
             no_nome = achar(nome, procurados=procurados)
             if pelo_nome or no_nome:
                 marca = "nome:" + impressao(nome.encode())
@@ -856,11 +1164,14 @@ def no_envio(raiz: Path | str, ate: str, valores=(), liberadas=frozenset(), cont
         tamanho = int(cabecalho[2])
         dados = conteudos[fim_do_cabecalho + 1:fim_do_cabecalho + 1 + tamanho]
         posicao = fim_do_cabecalho + 1 + tamanho + 1
+        for nome in caminhos[cabecalho[0]]:
+            if _decidido_pelo_conteudo(nome) and _proibido_no_historico(nome, dados) and "nome:" + impressao(nome.encode()) not in liberadas:
+                achados.append((nome, 0, "arquivo que nunca vai ao git", "nome:" + impressao(nome.encode())))
         marca = impressao(dados)
         if marca in liberadas:
             continue
-        for linha, tipo in _achar_nos_dados(dados, procurados)[:1]:
-            for nome in caminhos[cabecalho[0]]:
+        for nome in caminhos[cabecalho[0]]:
+            for linha, tipo in _achar_nos_dados(dados, procurados, nome, liberacoes)[:1]:
                 achados.append((nome, linha, tipo, marca))
     return sorted(set(achados))
 
@@ -870,13 +1181,15 @@ def nos_arquivos(raiz: Path | str, arquivos: list[Path], valores=(), liberadas=f
     segredo. De qualquer tamanho, em UTF-8 ou UTF-16; o que não é texto (tem byte nulo) se procura só pelos valores. O que tem aval (pela
     impressão) passa, como no envio. Um arquivo que não se lê levanta OSError."""
     procurados = procurados_de(valores)
+    liberacoes = ler_liberacoes(raiz)
     achados = []
     for caminho in map(Path, arquivos):
         dados = caminho.read_bytes()
         if impressao(dados) in liberadas:
             continue
-        for linha, tipo in _achar_nos_dados(dados, procurados)[:1]:
-            achados.append((caminho.relative_to(raiz).as_posix(), linha, tipo, impressao(dados)))
+        relativo = caminho.relative_to(raiz).as_posix()
+        for linha, tipo in _achar_nos_dados(dados, procurados, relativo, liberacoes)[:1]:
+            achados.append((relativo, linha, tipo, impressao(dados)))
     return sorted(achados)
 
 
@@ -922,9 +1235,12 @@ def nome_publico_perigoso(nome: str) -> bool:
 # ---------------------------------------------------------------------------------------------------------------------------------------
 # O que nunca vai ao ar (27/12): em qualquer pasta da saída do build.
 _NUNCA_NO_AR_PELO_NOME = frozenset({".dev.vars", ".envrc", ".npmrc", ".pypirc", ".netrc", ".git-credentials", "credentials.json",
-                                    "keystore.properties", "id_rsa", "id_ed25519", "id_ecdsa"})
+                                    "keystore.properties", "id_rsa", "id_ed25519", "id_ecdsa", "id_ed25519_sk", "id_ecdsa_sk", "id_dsa",
+                                    ".htpasswd", ".pgpass", ".my.cnf", "local.settings.json", "terraform.tfvars", ".vault-token", ".s3cfg",
+                                    "rclone.conf"})
 _NUNCA_NO_AR_PELA_TERMINACAO = (".env", ".key", ".p8", ".p12", ".pfx", ".jks", ".keystore", ".tfstate", ".tfstate.backup", ".dump", ".map",
-                                ".sqlite-journal")
+                                ".sqlite-journal", ".auto.tfvars", ".kdbx", ".ppk")
+_NUNCA_NO_AR_PELO_FIM_DO_CAMINHO = ((".streamlit", "secrets.toml"), (".docker", "config.json"), (".aws", "credentials"), (".kube", "config"))
 _PASTAS_QUE_NUNCA_VAO_AO_AR = PASTAS_DE_ESTADO_DA_HOSPEDAGEM | {".git", ".delta-11", ".claude"}
 
 
@@ -937,10 +1253,14 @@ def proibido_no_ar(caminho, conteudo: bytes | None = None) -> bool:
     ultimo = partes[-1]
     if set(partes[:-1]) & _PASTAS_QUE_NUNCA_VAO_AO_AR or ultimo in _PASTAS_QUE_NUNCA_VAO_AO_AR:
         return True
-    if e_ambiente_com_valor(partes) or ultimo in _NUNCA_NO_AR_PELO_NOME or ultimo.endswith(_NUNCA_NO_AR_PELA_TERMINACAO):
+    minusculas = [p.lower() for p in partes]
+    if e_ambiente_com_valor(partes) or minusculas[-1] in _NUNCA_NO_AR_PELO_NOME or minusculas[-1].endswith(_NUNCA_NO_AR_PELA_TERMINACAO):
         return True
-    if ultimo.endswith(".pem"):
-        return conteudo is None or b"PRIVATE KEY" in conteudo
+    if any(tuple(minusculas[-len(fim):]) == fim for fim in _NUNCA_NO_AR_PELO_FIM_DO_CAMINHO):
+        return True
+    if minusculas[-1].endswith(".pem"):
+        texto = None if conteudo is None else _texto_ou_nada(conteudo)
+        return texto is None or "PRIVATE KEY" in texto
     return False
 
 
@@ -1074,9 +1394,30 @@ _CREDENCIAL_NO_COMANDO = re.compile(r"(?i)(?:^|\s)--?(?:token|auth|api-?key|pass
                                     r"(?:^|\s)--env(?:=|\s+)[A-Za-z_][A-Za-z0-9_]*=|(?:^|\s)-e\s+[A-Za-z_][A-Za-z0-9_]*=\S")
 
 
+_USUARIO_E_SENHA = re.compile(r"(?:^|\s)(?:-u|--user)(?:=|\s+)[^\s:-][^\s:]*:\S+")
+_SENHA_COLADA = re.compile(r"(?:^|\s)-p(?![0-9]+(?::[0-9]+)*(?:\s|$))[^\s-]\S*")
+_SSHPASS_COM_SENHA = re.compile(r"(?:^|[\s;&|])sshpass\s+(?:-\S+\s+)*?-p(?:\s+|(?=\S))(?!-)\S+")
+_PAR_NO_COMECO = re.compile(r"\s*([A-Za-z_][A-Za-z0-9_]*)=(\S*)")
+
+
+def _par_de_segredo_no_comeco(comando: str) -> bool:
+    posicao = 0
+    while par := _PAR_NO_COMECO.match(comando, posicao):
+        nome, valor = par.group(1), par.group(2)
+        if valor and (nome_de_credencial(nome) or any(p in nome.upper() for p in PALAVRAS_DE_SEGREDO)):
+            return True
+        posicao = par.end()
+    return False
+
+
 def comando_com_credencial(comando: str) -> bool:
-    """A linha de comando leva uma credencial (`--token X`, `--auth X`, `--env K=V`)? Ela ficaria na lista de processos e no registro."""
-    return bool(_CREDENCIAL_NO_COMANDO.search(comando))
+    """A linha de comando leva uma credencial (`--token X`, `--env K=V`, `curl -u usuario:senha`, `mysql -p<senha>`, `sshpass -p X`,
+    `PGPASSWORD=X psql`)? Ela ficaria na lista de processos e no registro."""
+    if _CREDENCIAL_NO_COMANDO.search(comando) or _USUARIO_E_SENHA.search(comando) or _SSHPASS_COM_SENHA.search(comando):
+        return True
+    if _SENHA_COLADA.search(comando) and re.search(r"(?:^|[\s;&|/])(?:mysql|mysqldump|mariadb|mariadb-dump)\b", comando):
+        return True
+    return any(_par_de_segredo_no_comeco(pedaco) for pedaco in re.split(r"&&|\|\||[;|]", comando))
 
 
 def _palavras_do_comando(comando: str) -> list[str]:
@@ -1101,7 +1442,7 @@ def comando_que_remonta(comando: str) -> bool:
 # ---------------------------------------------------------------------------------------------------------------------------------------
 # A varredura da pasta que vai ao ar (27/12): cada arquivo inteiro, de qualquer tamanho, dentro do `.zip` e do `.gz` também, e o atalho
 # que aponta para fora da pasta.
-def _dentro_do_pacote(nome: str, dados: bytes, procurados, achados: list, profundidade: int = 0) -> None:
+def _dentro_do_pacote(nome: str, dados: bytes, procurados, achados: list, profundidade: int = 0, liberacoes=frozenset(), prefixo="") -> None:
     import gzip
     import io
     import zipfile
@@ -1118,26 +1459,27 @@ def _dentro_do_pacote(nome: str, dados: bytes, procurados, achados: list, profun
                     if proibido_no_ar(membro.filename, conteudo):
                         achados.append((dentro, 0, "arquivo que nunca vai ao ar", impressao(conteudo)))
                         continue
-                    _dentro_do_pacote(dentro, conteudo, procurados, achados, profundidade + 1)
+                    _dentro_do_pacote(dentro, conteudo, procurados, achados, profundidade + 1, liberacoes, prefixo)
             return
         except (zipfile.BadZipFile, OSError, RuntimeError, ValueError, NotImplementedError):
             achados.append((nome, 0, "pacote que não se deixou abrir", impressao(dados)))
             return
     if dados[:2] == b"\x1f\x8b":
         try:
-            _dentro_do_pacote(nome, gzip.decompress(dados), procurados, achados, profundidade + 1)
+            _dentro_do_pacote(nome, gzip.decompress(dados), procurados, achados, profundidade + 1, liberacoes, prefixo)
             return
         except (OSError, EOFError, ValueError):
             achados.append((nome, 0, "pacote que não se deixou abrir", impressao(dados)))
             return
-    for linha, tipo in _achar_nos_dados(dados, procurados)[:1]:
+    for linha, tipo in _achar_nos_dados(dados, procurados, prefixo + nome, liberacoes)[:1]:
         achados.append((nome, linha, tipo, impressao(dados)))
 
 
-def varrer_a_pasta(pasta, valores=(), fora=()) -> list[tuple[str, int, str, str]]:
+def varrer_a_pasta(pasta, valores=(), fora=(), liberacoes=frozenset(), prefixo="") -> list[tuple[str, int, str, str]]:
     """[(arquivo, linha, tipo, impressão)] do que não pode ir ao ar na pasta de envio: o arquivo proibido pelo nome, o segredo no conteúdo
     (também dentro do `.zip` e do `.gz`, de qualquer tamanho, o binário pelos valores) e o atalho que sai da pasta. Nunca o segredo.
-    Pasta que não existe, vazia ou que não se deixa olhar levanta OSError: zero arquivos olhados nunca é verde."""
+    Pasta que não existe, vazia ou que não se deixa olhar levanta OSError: zero arquivos olhados nunca é verde. `liberacoes` valem pelo
+    caminho no produto: `prefixo` é a pasta de envio dentro dele (`dist/`)."""
     pasta = Path(pasta)
     if not pasta.is_dir():
         raise OSError(f"a pasta de envio não existe: {pasta}")
@@ -1167,7 +1509,7 @@ def varrer_a_pasta(pasta, valores=(), fora=()) -> list[tuple[str, int, str, str]
             if proibido_no_ar(relativo, dados):
                 achados.append((relativo, 0, "arquivo que nunca vai ao ar", impressao(dados)))
                 continue
-            _dentro_do_pacote(relativo, dados, procurados, achados)
+            _dentro_do_pacote(relativo, dados, procurados, achados, liberacoes=liberacoes, prefixo=prefixo)
     if erros:
         raise OSError(f"uma pasta da saída não se deixou olhar: {erros[0]}")
     if not olhados and not achados:

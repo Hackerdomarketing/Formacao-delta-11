@@ -687,6 +687,20 @@ def conferir_as_bibliotecas(raiz: Path) -> tuple[int, list[dict], list[str]]:
     return consultadas, avisos, travas
 
 
+def avisos_que_ficam(raiz: Path, arquivos, segredos) -> list[tuple[str, int, str]]:
+    """O aviso nunca barra a versão final (28/12): a suspeita no que vai ao ar e os avisos da entrega ainda sem `Aval:`, para o dono
+    decidir. Arquivo, linha e tipo; nunca o valor."""
+    liberacoes = segredos.ler_liberacoes(raiz)
+    achados = set(segredos.avisos_sem_resposta(raiz))
+    for caminho in map(Path, arquivos):
+        dados = caminho.read_bytes()
+        if b"\0" in dados[:8000] and not segredos._jeito_utf16(dados):
+            continue
+        relativo = caminho.relative_to(raiz).as_posix()
+        achados |= {(relativo, n, tipo) for n, tipo in segredos.possiveis_segredos(segredos._texto_de(dados), arquivo=relativo, liberacoes=liberacoes)}
+    return sorted(achados)
+
+
 def conferir_a_versao_final(raiz: Path) -> int:
     raiz = Path(raiz)
     resultado = raiz / PASTA_DO_LAUDO / "versao-final.json"
@@ -724,8 +738,17 @@ def conferir_a_versao_final(raiz: Path) -> int:
     if com_segredo or travas:
         print("VERSÃO FINAL NÃO PASSOU.")
         return 1
-    gravar(raiz, "versao-final.json", {"versao": versao, "segredos": 0, "pasta_publicada": pasta, "arquivos": len(arquivos), "bibliotecas": bibliotecas})
+    pendentes = avisos_que_ficam(raiz, arquivos, segredos)
+    for arquivo, linha, tipo in pendentes:
+        print(f"  aviso sem resposta: {arquivo}, linha {linha}: {tipo}")
+    final = {"versao": versao, "segredos": 0, "pasta_publicada": pasta, "arquivos": len(arquivos), "bibliotecas": bibliotecas}
+    if pendentes:
+        final["avisos_sem_resposta"] = [{"arquivo": a, "linha": n, "tipo": tipo} for a, n, tipo in pendentes]
+    segredos.gravar_avisos_sem_resposta(raiz, pendentes)
+    gravar(raiz, "versao-final.json", final)
     print(f"VERSÃO FINAL passou: gravada em {PASTA_DO_LAUDO}/versao-final.json.")
+    if pendentes:
+        print(f"  {len(pendentes)} aviso(s) sem resposta em {segredos.AVISOS_SEM_RESPOSTA}: o ATLAS pergunta ao dono se tira ou troca.")
     return 0
 
 

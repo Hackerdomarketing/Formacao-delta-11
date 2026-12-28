@@ -89,7 +89,7 @@ def tirar_os_segredos(aqui, antes: str, segredos) -> None:
         dados = bruto.stdout
         if bruto.returncode != 0 or len(dados) > segredos.TAMANHO_MAX or b"\0" in dados[:8000] or segredos.impressao(dados) in liberadas:
             continue
-        for linha, tipo in segredos.achar(dados.decode("utf-8", "replace"), procurados=procurados)[:1]:
+        for linha, tipo in segredos.achar_com_a_regra_fina(dados.decode("utf-8", "replace"), procurados=procurados)[:1]:
             achados.append("%s, linha %d, tem %s: ficou fora do registro (a versão de antes ficou); tire o segredo da anotação (o ATLAS o põe "
                            "no cofre)" % (arquivo, linha, tipo))
             if aqui("cat-file", "-e", "%s:%s" % (antes, arquivo)).returncode == 0:

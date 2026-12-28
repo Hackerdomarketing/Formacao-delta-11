@@ -1,5 +1,22 @@
 # CHANGELOG — Formação Δ-11
 
+# Delta-11 v7.1.23 (2026-12-28) — menos alarme falso de senha, aviso em vez de bloqueio
+
+### O que mudou na conferência de senhas
+
+- A esteira só recusa o que tem certeza de ser segredo: um valor igual ao do cofre ou do `.env` do produto, ou uma chave no formato conhecido de um fornecedor (Stripe, GitHub, AWS, OpenAI e outros). Nomes de variável como `AUTH_TOKEN_STORAGE_KEY`, textos de tela sobre senha e endereços montados com variáveis passam a entrar sem recusa.
+- O que só parece senha (um valor escrito numa variável chamada `password`, uma senha dentro de um endereço, a pasta pessoal num comentário) gera um aviso, com o arquivo e a linha, sem mostrar o valor. O ATLAS pergunta se você quer mudar, tirar ou manter. Um aviso sem resposta nunca impede a entrega; ele fica listado na versão final.
+- As chaves que são públicas por desenho passam sem aviso: a chave do manifesto de uma extensão do Chrome, as chaves `pk_` do Stripe e do Clerk, a chave anônima do Supabase, o identificador de login OAuth e outras. A chave do Firebase e do Google Maps (`AIza…`) tem o mesmo formato da chave secreta do Gemini: ela avisa uma vez e, depois que você confirma que é pública, passa a entrar sem aviso.
+- Passam a ser recusadas quatro chaves secretas que antes escapavam: a `sk.` do Mapbox, a `phx_` do PostHog, a `os_v2_app_` do OneSignal e a chave privada VAPID das notificações.
+
+### Repositório público
+
+- Antes de cada envio ao GitHub, a esteira confere se o repositório ficou público. Se ficou, ela não envia; o ATLAS explica e oferece voltar a privado ou publicar uma cópia limpa, sem as anotações internas do time (`.delta-11/`, `.claude/`, `CLAUDE.md` e as outras).
+
+### Iscas (opcional)
+
+- Se você pedir, o SHIELD pode pôr no servidor do produto uma senha falsa que avisa quando alguém tenta usá-la. Ela é registrada numa lista de liberação, fora do cofre e fora do GitHub, guardando só a impressão digital do valor. Uma senha que está no cofre ou no `.env` nunca pode ser registrada como isca.
+
 ## Delta-11 v7.1.22 (2026-12-28) — quadro de tarefas e testes em outra máquina
 
 ### Acompanhe as entregas pelo painel

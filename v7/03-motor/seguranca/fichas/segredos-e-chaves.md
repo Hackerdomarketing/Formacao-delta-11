@@ -32,5 +32,8 @@ Teste antes: reprova sem a proteção, passa com ela.
 - Servidor de teste redireciona para outro endereço ou para `http`: a credencial não chega lá.
 - Mesmo valor cifrado duas vezes difere; byte mudado ou valor de outro cliente: recusado.
 
+## Isca de senha (só a pedido do dono)
+Só quando o dono pedir e disser qual e-mail lê. A isca fica no servidor, nunca em aplicativo, programa instalado, extensão ou pacote publicado; ferramenta pronta: canarytokens.org. O valor exato vai à lista de liberação (`.delta-11/liberacoes/liberacoes.txt`, com o "sim" do dono). Testar o alarme uma vez na entrega.
+
 ## Quando encontrar um segredo
 Não repetir o valor: mostrar só o prefixo e os quatro últimos caracteres. Trocar, revogar o antigo, conferir uso e cobrança, só então limpar o histórico. Trocar em serviço real exige autorização do dono.

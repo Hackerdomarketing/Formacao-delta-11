@@ -531,6 +531,62 @@ def main() -> int:
         codigo, saida = rodar(laudo.conferir_a_versao_final, raiz)
         conferir("o valor do .env dentro do que se publica: sai 1, sem mostrar o valor", codigo == 1 and "dist/assets/app.js:1" in saida and VALOR_DO_ENV not in saida, saida)
 
+        # 28/12 (v7.1.23), 7.1, aviso com dono: a suspeita não impede; só avisa e pergunta ao dono se quer mudar, tirar ou manter.
+        # Aviso sem resposta NUNCA recusa a versão final: ela passa (sai 0 e grava versao-final.json), a saída lista os avisos
+        # ainda sem resposta (arquivo e linha, nunca o valor), o versao-final.json os guarda em `avisos_sem_resposta` (lista de
+        # {"arquivo", "linha", "tipo"}) e `.delta-11/avisos-sem-resposta.md` fica para o ATLAS perguntar ao dono se tira ou troca. Os avisos vêm
+        # de `.delta-11/quadro/<quadro>/avisos.md` (linhas `- <arquivo>, linha <n>: <tipo>`) e da própria pasta publicada; o que tem
+        # `Aval: <arquivo>, linha <n> — <por quê>` no mesmo avisos.md está respondido. Valor do cofre e do .env e formato de fornecedor seguem barrando.
+        import secrets as _segredos
+        parecido = "".join(_segredos.choice("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789") for _ in range(20)) + "7Qz"
+        para_o_atlas = lambda r: (r / ".delta-11/avisos-sem-resposta.md").read_text(encoding="utf-8") if (r / ".delta-11/avisos-sem-resposta.md").is_file() else ""
+        raiz = com_pasta_publicada(f'ok\nconst SECRET_KEY = "{parecido}";\n')
+        codigo, saida = rodar(laudo.conferir_a_versao_final, raiz)
+        feito = gravado(raiz, "versao-final.json")
+        pendentes = feito.get("avisos_sem_resposta") or []
+        conferir("28/12 7.1: valor numa variável de segredo, sem formato de fornecedor, na pasta publicada: a versão final passa e avisa com arquivo e linha, sem o valor",
+                 codigo == 0 and bool(feito) and "dist/assets/app.js" in saida and "2" in saida and parecido not in saida
+                 and any(a.get("arquivo") == "dist/assets/app.js" and a.get("linha") == 2 for a in pendentes) and parecido not in json.dumps(feito)
+                 and "dist/assets/app.js" in para_o_atlas(raiz) and parecido not in para_o_atlas(raiz), saida + json.dumps(feito))
+
+        raiz = com_pasta_publicada("ok\n")
+        escrever(raiz, ".delta-11/quadro/camada-3/avisos.md", "- src/telas/inicio.js, linha 3: valor escrito numa variável de segredo\n- src/telas/outra.js, linha 1: código desligado no comentário\n"
+                 "Aval: src/telas/outra.js, linha 1 — é o exemplo de uso da função\n")
+        codigo, saida = rodar(laudo.conferir_a_versao_final, raiz)
+        feito = gravado(raiz, "versao-final.json")
+        pendentes = feito.get("avisos_sem_resposta") or []
+        listado = [l for l in saida.splitlines() if "src/telas/inicio.js" in l and "3" in l]
+        conferir("28/12 7.1: aviso da entrega sem resposta: a versão final passa, lista o aviso (arquivo e linha) e grava para o ATLAS; o respondido com Aval: não aparece",
+                 codigo == 0 and bool(feito) and bool(listado) and "src/telas/outra.js" not in saida
+                 and [(a.get("arquivo"), a.get("linha")) for a in pendentes] == [("src/telas/inicio.js", 3)]
+                 and "src/telas/inicio.js" in para_o_atlas(raiz) and "src/telas/outra.js" not in para_o_atlas(raiz), saida + json.dumps(feito))
+
+        # 28/12 (v7.1.23), seção 8: a `AIza` (Firebase, Maps) no que vai ao ar avisa e não barra, também guardada numa variável pública do
+        # .env (o valor público pelo formato sai de valores_do_produto(sem_os_publicos=True)); registrada na lista de liberação
+        # (`.delta-11/liberacoes/liberacoes.txt`, impressão SHA-256 do valor + o arquivo), passa sem aviso. Contrato em testar-env.py.
+        import hashlib as _hashlib
+        chave_do_google = "AI" + "za" + "".join(_segredos.choice("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-") for _ in range(35))
+        raiz = com_pasta_publicada(f'ok\nconst firebaseConfig = {{ apiKey: "{chave_do_google}" }};\n')
+        escrever(raiz, ".env", f"VITE_FIREBASE_API_KEY={chave_do_google}\n")
+        codigo, saida = rodar(laudo.conferir_a_versao_final, raiz)
+        feito = gravado(raiz, "versao-final.json")
+        pendentes = feito.get("avisos_sem_resposta") or []
+        conferir("28/12 seção 8: a `AIza` no que vai ao ar (e no VITE_ do .env): a versão final passa e avisa com arquivo e linha, sem o valor",
+                 codigo == 0 and bool(feito) and chave_do_google not in saida and chave_do_google not in json.dumps(feito)
+                 and any(a.get("arquivo") == "dist/assets/app.js" and a.get("linha") == 2 for a in pendentes), saida + json.dumps(feito))
+        escrever(raiz, ".delta-11/liberacoes/liberacoes.txt", "%s\tdist/assets/app.js\trestrição conferida no console do Google\t2026-12-28\tdono\n"
+                 % _hashlib.sha256(chave_do_google.encode("utf-8")).hexdigest())
+        codigo, saida = rodar(laudo.conferir_a_versao_final, raiz)
+        feito = gravado(raiz, "versao-final.json")
+        conferir("28/12 seção 8: a `AIza` registrada na lista de liberação para aquele arquivo: a versão final passa sem aviso dela",
+                 codigo == 0 and bool(feito) and not [a for a in (feito.get("avisos_sem_resposta") or []) if a.get("arquivo") == "dist/assets/app.js"],
+                 saida + json.dumps(feito))
+
+        raiz = com_pasta_publicada("ok\n")
+        codigo, saida = rodar(laudo.conferir_a_versao_final, raiz)
+        conferir("28/12 7.1: sem aviso nenhum: a versão final passa, sem lista e sem arquivo para o ATLAS (proteção)",
+                 codigo == 0 and not (gravado(raiz, "versao-final.json").get("avisos_sem_resposta") or []) and not para_o_atlas(raiz), saida)
+
         for nome, palavra in (("lib-alta", "alta"), ("lib-critica", "crítica"), ("lib-maliciosa", "maliciosa")):
             raiz = com_pasta_publicada("ok\n", [lib(nome)])
             codigo, saida = rodar(laudo.conferir_a_versao_final, raiz)

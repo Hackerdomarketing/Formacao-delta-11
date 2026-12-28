@@ -64,6 +64,7 @@ PULSOS = [
     Pulso("testar-provedores-remotos", "v7/03-motor/ferramentas/testar-provedores-remotos.py"),
     Pulso("testar-publicar", "v7/03-motor/ferramentas/testar-publicar.py"),
     Pulso("testar-env", "v7/03-motor/ferramentas/testar-env.py", ambiente=(("DELTA11_ENV_COMPLETO", "1"),)),
+    Pulso("testar-codigo-real-sem-recusa", "v7/03-motor/ferramentas/testar-codigo-real-sem-recusa.py"),
     Pulso("testar-trava-ataque", "v7/03-motor/ferramentas/testar-trava-ataque.py"),
     Pulso("provar-automacao", "v7/03-motor/ferramentas/provar-automacao.py"),
     Pulso("testar-instalador", "v7/03-motor/ferramentas/testar-instalador.py", tempo_maximo=3600),

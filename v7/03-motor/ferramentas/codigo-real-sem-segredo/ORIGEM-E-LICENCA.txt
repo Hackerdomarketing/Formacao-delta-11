@@ -1,0 +1,24 @@
+Conjunto fixo da prova de código real (28/12, v7.1.23, seção 7, item 8 do plano do alarme falso de senha).
+Lido por testar-codigo-real-sem-recusa.py no lugar da biblioteca do Python da máquina: o resultado é o mesmo em qualquer computador.
+
+de-fora/: código de licença livre, copiado sem nenhuma mudança, com o arquivo de licença do próprio pacote ao lado.
+  de-fora/httpx-0.28.1/_auth.py, _urls.py, _config.py
+      origem: pacote httpx 0.28.1 do PyPI (https://github.com/encode/httpx), pasta httpx/ do pacote
+      licença: BSD-3-Clause (de-fora/httpx-0.28.1/LICENSE.md)
+  de-fora/click-8.3.1/termui.py
+      origem: pacote click 8.3.1 do PyPI (https://github.com/pallets/click), pasta click/ do pacote
+      licença: BSD-3-Clause (de-fora/click-8.3.1/LICENSE.txt)
+  de-fora/minipass-fetch-5.0.1/headers.js, request.js, index.js
+      origem: pacote minipass-fetch 5.0.1 do npm (https://github.com/npm/minipass-fetch), pasta lib/ do pacote
+      licença: MIT (de-fora/minipass-fetch-5.0.1/LICENSE)
+
+linhas-do-produto.txt: escritas aqui. As linhas de produto que deram alarme falso (28/12 e as do ataque de 28/12), já generalizadas,
+  sem nome de projeto nem de pessoa. Uma por linha: `<extensão> <tab> <linha>`. Todas têm de passar sem recusa.
+
+linhas-dos-ataques.txt: escritas aqui. As linhas dos dois ataques de 28/12, já generalizadas. Uma por linha:
+  `<o que se espera> <tab> <linha>`; o que se espera é `barra` (a procura de segredos acha), `avisa` (só a regra genérica acha) ou
+  `passa` (a procura não barra; o aviso pode vir). Os valores falsos são marcas montadas na hora pelo teste, nunca escritas aqui:
+  {ALEATORIO:n} letras e números ao acaso; {HEX:n} hexadecimal ao acaso; {PYPI} token do PyPI no formato inteiro
+  (`pypi-AgE...` com 70 caracteres depois do começo fixo); {PYPI_CURTO} o mesmo começo com só 10; {ATLAS} token do Terraform Cloud no
+  formato inteiro (14 caracteres, `.atlasv1.`, 64 caracteres); {ATLAS_CURTO} o mesmo com só 20 no fim; {GITHUB} token do GitHub; {AWS_DE_EXEMPLO} a chave secreta de exemplo das instruções da AWS
+  (termina em EXAMPLEKEY).

@@ -423,6 +423,399 @@ def acha(texto: str, valores=()) -> bool:
     return bool(SEG.achar(texto, valores))
 
 
+# 28/12 (seção 10 do plano): a "senha dentro de um endereço" é suspeita, não certeza. Sai de achar() (que barra) e vai para
+# possiveis_segredos (que só avisa), com o rótulo fixo abaixo. Os filtros do 1.4/7.4 (referência, enfeite, domínio de exemplo) decidem só
+# se avisa. Senha igual a um valor do cofre ou do .env continua barrando, pela regra dos valores (achar com valores).
+AVISO_DE_ENDERECO = "senha dentro de um endereço"
+
+
+def _avisos(texto: str) -> list:
+    return list(funcao("possiveis_segredos")(texto))
+
+
+def endereco_avisa_sem_recusar(linha: str) -> tuple[bool, str]:
+    texto = "const primeira = 1\n" + linha + "\n"
+    avisos = _avisos(texto)
+    recusa = SEG.achar(texto)
+    certo = not recusa and avisos == [(2, AVISO_DE_ENDERECO)]
+    return certo, "recusa de achar(): %r; avisos: %r (esperado [(2, %r)], sem recusa)" % (
+        [r[1] for r in recusa], [a if not isinstance(a, tuple) else (a[0], a[1]) for a in avisos], AVISO_DE_ENDERECO)
+
+
+def endereco_sem_aviso(linha: str) -> tuple[bool, str]:
+    avisos = _avisos(linha + "\n")
+    return not avisos and not acha(linha), "avisos: %r; recusa de achar(): %s" % (avisos, acha(linha))
+
+
+def casos_do_endereco_com_senha() -> None:
+    caso("10: FORMATOS_DE_SEGREDO não tem a `%s` (ela só avisa)" % AVISO_DE_ENDERECO,
+         lambda: (AVISO_DE_ENDERECO not in [t for t, _ in SEG.FORMATOS_DE_SEGREDO], "ainda está na lista que barra"))
+    avisam = {
+        "F05 senha em endereço": lambda: "postgres://usuario:%s@banco.empresa.com.br:5432/app" % aleatorio(14),
+        "F05 senha com %40": lambda: "mysql://" + "u" + ":" + aleatorio(6) + "%40" + aleatorio(6) + "@" + "h.empresa.com.br/db",
+        "documentação com e-mail e senha de exemplo (forma do httpx _urls.py linha 34)":
+            lambda: '    "https://jo%40email.com:a%20secret@m\u00fcller.de:1234/pa%20th?search=ab#anchorlink"',
+        "senha de verdade num .env de produção": lambda: "DATABASE_URL=postgres://admin:%s@db.prod.empresa.com.br:5432/app" % aleatorio(18),
+    }
+    for nome, montar in avisam.items():
+        caso("10: %s avisa sem recusar" % nome, lambda montar=montar: endereco_avisa_sem_recusar(montar()))
+    # Proteção pela regra dos valores: a senha do endereço é igual a um valor do cofre ou do .env.
+    senha = aleatorio(12) + "Qx7" + aleatorio(6)
+    linha = "DATABASE_URL=postgres://admin:%s@db.prod.empresa.com.br:5432/app" % senha
+    caso("10: senha de endereço igual a um valor do .env continua barrando (regra dos valores)",
+         lambda: (bool(SEG.achar(linha, [senha])), "não barrou"))
+    com_arroba = aleatorio(6) + "@" + aleatorio(8)
+    linha_codificada = "mysql://u:%s@h.empresa.com.br/db" % urllib.parse.quote(com_arroba, safe="")
+    caso("10: senha de endereço igual a um valor do cofre, escrita com %40, continua barrando",
+         lambda: (bool(SEG.achar(linha_codificada, [com_arroba])), "não barrou"))
+
+
+# =====================================================================================================================================
+# 28/12 (v7.1.23), seções 8 e 9 do plano: chaves públicas por desenho e iscas de senha (lista de liberação pelo valor exato). Cada caso nasce
+# reprovando antes do conserto; os marcados "(proteção)" já passam hoje e têm de continuar passando. Todo valor nasce na hora, com o
+# começo do formato partido (`"pk" + "."`), e nenhuma linha deste arquivo é barrada como formato de fornecedor ao gravar.
+# =====================================================================================================================================
+LETRAS_DE_ENDERECO = LETRAS + "_-"
+AVISO_DO_GOOGLE = "chave do Google que pede restrição"
+AVISO_DO_ALGOLIA = "chave do Algolia que pede conferência"
+SO_DIGITOS = string.digits
+
+
+def _b64_de_endereco(dados: dict) -> str:
+    return base64.urlsafe_b64encode(json.dumps(dados).encode()).rstrip(b"=").decode()
+
+
+def chave_do_google() -> str:
+    return "AI" + "za" + aleatorio(35, LETRAS_DE_ENDERECO)
+
+
+def chave_do_mapbox(inicio: str) -> str:
+    """`inicio` vem partido por quem chama: `"pk" + "."` (pública) ou `"sk" + "."` (secreta)."""
+    return inicio + _b64_de_endereco({"u": "conta" + aleatorio(4).lower(), "a": aleatorio(25)}) + "." + aleatorio(22, LETRAS_DE_ENDERECO)
+
+
+def chave_publica_do_clerk() -> str:
+    return "pk_" + "test_" + base64.b64encode(("conta-%s-12.clerk.accounts.dev$" % aleatorio(5).lower()).encode()).decode().rstrip("=")
+
+
+def endereco_do_sentry() -> str:
+    return "https://%s@o%s.ingest.us.sentry.io/%s" % (secrets.token_hex(16), aleatorio(7, SO_DIGITOS), aleatorio(16, SO_DIGITOS))
+
+
+def identificador_da_onesignal() -> str:
+    h = secrets.token_hex(16)
+    return "%s-%s-4%s-a%s-%s" % (h[:8], h[8:12], h[13:16], h[17:20], h[20:])
+
+
+def chave_da_onesignal() -> str:
+    return "os_" + "v2_app_" + aleatorio(113, string.ascii_lowercase + "234567")
+
+
+def cliente_do_login_do_google() -> str:
+    return aleatorio(12, SO_DIGITOS) + "-" + aleatorio(32, string.ascii_lowercase + string.digits) + ".apps.googleusercontent.com"
+
+
+def pem_publico() -> str:
+    marca = "PUBLIC" + " KEY"
+    return "-----BEGIN %s-----\n%s\n-----END %s-----" % (marca, "\n".join(aleatorio(64, LETRAS + "+/") for _ in range(4)), marca)
+
+
+def impressao_esperada(valor: str) -> str:
+    import hashlib
+    return hashlib.sha256(valor.encode("utf-8")).hexdigest()
+
+
+def _sem_recusa_nem_aviso(texto: str) -> tuple[bool, str]:
+    recusa, avisos = SEG.achar(texto), _avisos(texto)
+    return not recusa and not avisos, "recusa de achar(): %r; avisos: %r" % ([r[1] for r in recusa], avisos)
+
+
+def _so_avisa(linha: str, rotulo: str) -> tuple[bool, str]:
+    texto = "const primeira = 1\n" + linha + "\n"
+    recusa, avisos = SEG.achar(texto), _avisos(texto)
+    return not recusa and avisos == [(2, rotulo)], "recusa de achar(): %r; avisos: %r (esperado [(2, %r)], sem recusa)" % (
+        [r[1] for r in recusa], avisos, rotulo)
+
+
+def _barra_com(linha: str, rotulo: str) -> tuple[bool, str]:
+    texto = "const primeira = 1\n" + linha + "\n"
+    recusa = SEG.achar(texto)
+    return recusa == [(2, rotulo)], "achar(): %r (esperado [(2, %r)])" % (recusa, rotulo)
+
+
+def casos_das_chaves_publicas() -> None:
+    # 8: passam em silêncio (sem recusa e sem aviso) as que se dizem públicas pelo formato: em alguns tipos de software, a chave pública
+    # escrita no código é o jeito certo de fazer.
+    publicas = {
+        "`key` do manifest da extensão": lambda: '  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA%s",' % aleatorio(300, LETRAS + "+/"),
+        "Stripe `pk_live_` no navegador": lambda: 'const stripe = Stripe("%s");' % ("pk_" + "live_" + aleatorio(24)),
+        "Clerk `pk_test_` no .env público": lambda: "NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=" + chave_publica_do_clerk(),
+        "Supabase anon (JWT de papel anon)": lambda: 'const supabase = createClient("https://%s.supabase.co", "%s");' % (
+            aleatorio(20, string.ascii_lowercase), jwt({"iss": "supabase", "role": "anon"})),
+        "Supabase `sb_publishable_`": lambda: "VITE_SUPABASE_PUBLISHABLE_KEY=" + "sb_" + "publishable_" + aleatorio(30, LETRAS_DE_ENDERECO),
+        "Mapbox `pk.` em accessToken (hoje a regra genérica pega)": lambda: '%s = "%s";' % ("mapboxgl.accessToken", chave_do_mapbox("pk" + ".")),
+        "Sentry DSN": lambda: 'Sentry.init({ dsn: "%s" });' % endereco_do_sentry(),
+        "PostHog `phc_` no init": lambda: 'posthog.init("%s", { api_host: "https://us.i.posthog.com" });' % ("ph" + "c_" + aleatorio(43)),
+        "PostHog `phc_` em variável com apiKey no nome (hoje a regra genérica pega)":
+            lambda: 'const %s = "%s";' % ("posthogApiKey", "ph" + "c_" + aleatorio(43)),
+        "OneSignal App ID": lambda: 'OneSignal.init({ appId: "%s" });' % identificador_da_onesignal(),
+        "reCAPTCHA site key": lambda: '<div class="g-recaptcha" data-sitekey="%s"></div>' % ("6L" + aleatorio(38, LETRAS_DE_ENDERECO)),
+        "OAuth client ID do Google": lambda: "GOOGLE_CLIENT_ID=" + cliente_do_login_do_google(),
+        "VAPID pública": lambda: 'const applicationServerKey = urlBase64ToUint8Array("%s");' % ("B" + aleatorio(86, LETRAS_DE_ENDERECO)),
+        "PEM pública": pem_publico,
+        "Mixpanel token no init": lambda: 'mixpanel.init("%s");' % secrets.token_hex(16),
+        "Mixpanel token em variável TOKEN (hoje a regra genérica pega)": lambda: 'const %s = "%s";' % ("MIXPANEL_TOKEN", secrets.token_hex(16)),
+    }
+    for nome, montar in publicas.items():
+        caso("8: %s passa em silêncio (sem recusa e sem aviso)" % nome, lambda montar=montar: _sem_recusa_nem_aviso(montar() + "\n"))
+
+    # 8: `AIza` (Firebase, Maps) e a chave só de busca do Algolia avisam (o ATLAS pergunta ao dono na saída), e não barram.
+    caso("8: FORMATOS_DE_SEGREDO não tem a \"chave do Google\" (a `AIza` só avisa)",
+         lambda: ("chave do Google" not in [t for t, _ in SEG.FORMATOS_DE_SEGREDO], "ainda está na lista que barra"))
+    do_google = {
+        "`AIza` no firebaseConfig": lambda v: '  apiKey: "%s",' % v,
+        "`AIza` no google-services.json": lambda v: '      "current_key": "%s"' % v,
+        "`AIza` no endereço do Maps": lambda v: '<script src="https://maps.googleapis.com/maps/api/js?key=%s&callback=iniciarMapa"></script>' % v,
+    }
+    for nome, montar in do_google.items():
+        caso("8: %s avisa sem recusar, com o rótulo `%s`" % (nome, AVISO_DO_GOOGLE),
+             lambda montar=montar: _so_avisa(montar(chave_do_google()), AVISO_DO_GOOGLE))
+    caso("8: chave só de busca do Algolia avisa sem recusar, com o rótulo `%s`" % AVISO_DO_ALGOLIA,
+         lambda: _so_avisa('const busca = algoliasearch("%s", "%s");' % (aleatorio(10, string.ascii_uppercase + SO_DIGITOS), secrets.token_hex(16)),
+                           AVISO_DO_ALGOLIA))
+    caso("8: 32 letras de hex sem `algolia` na linha não avisam como Algolia",
+         lambda: (all(a[1] != AVISO_DO_ALGOLIA for a in _avisos('const cor = "%s";\n' % secrets.token_hex(16))), "avisou como Algolia"))
+
+    # 8: com a restrição conferida, registrada uma vez para aquela chave (a lista de liberação da seção 9), passa em silêncio naquele arquivo.
+    def registrada_passa() -> tuple[bool, str]:
+        valor, arquivo = chave_do_google(), "src/servicos/firebase.js"
+        texto = 'const primeira = 1\n  apiKey: "%s",\n' % valor
+        libs = frozenset({(funcao("impressao_do_valor")(valor), arquivo)})
+        recusa = funcao("achar")(texto, arquivo=arquivo, liberacoes=libs)
+        avisos = list(funcao("possiveis_segredos")(texto, arquivo=arquivo, liberacoes=libs))
+        return not recusa and not avisos, "recusa: %r; avisos: %r" % (recusa, avisos)
+    caso("8: `AIza` registrada na lista de liberação para aquele arquivo passa em silêncio", registrada_passa)
+
+    def registrada_em_outro_arquivo_avisa() -> tuple[bool, str]:
+        valor = chave_do_google()
+        texto = 'const primeira = 1\n  apiKey: "%s",\n' % valor
+        libs = frozenset({(funcao("impressao_do_valor")(valor), "src/servicos/firebase.js")})
+        avisos = list(funcao("possiveis_segredos")(texto, arquivo="src/telas/mapa.js", liberacoes=libs))
+        return avisos == [(2, AVISO_DO_GOOGLE)] and not SEG.achar(texto), "avisos: %r" % avisos
+    caso("8: `AIza` registrada para outro arquivo continua avisando neste", registrada_em_outro_arquivo_avisa)
+
+    def outra_chave_avisa() -> tuple[bool, str]:
+        valor = chave_do_google()
+        outra = valor[:-1] + ("A" if valor[-1] != "A" else "B")
+        texto = 'const primeira = 1\n  apiKey: "%s",\n' % outra
+        libs = frozenset({(funcao("impressao_do_valor")(valor), "src/servicos/firebase.js")})
+        avisos = list(funcao("possiveis_segredos")(texto, arquivo="src/servicos/firebase.js", liberacoes=libs))
+        return avisos == [(2, AVISO_DO_GOOGLE)], "avisos: %r" % avisos
+    caso("8: outra `AIza` (um sinal diferente) no mesmo arquivo continua avisando", outra_chave_avisa)
+
+    # 8: continuam ou passam a barrar, cada uma com o nome certo; o parecido que não é chave não barra.
+    barram = {
+        "Mapbox `sk.` em accessToken": (lambda: '%s = "%s";' % ("mapboxgl.accessToken", chave_do_mapbox("sk" + ".")), "chave secreta do Mapbox"),
+        "Mapbox `sk.` no .env": (lambda: "MAPBOX_DOWNLOAD_TOKEN=" + chave_do_mapbox("sk" + "."), "chave secreta do Mapbox"),
+        "PostHog `phx_` no .env": (lambda: "POSTHOG_PERSONAL_API_KEY=" + "ph" + "x_" + aleatorio(43), "chave pessoal do PostHog"),
+        "PostHog `phx_` no cabeçalho": (lambda: 'curl -H "Authorization: Bearer %s"' % ("ph" + "x_" + aleatorio(43)), "chave pessoal do PostHog"),
+        "OneSignal `os_v2_app_` no .env": (lambda: "ONESIGNAL_REST_API_KEY=" + chave_da_onesignal(), "chave da OneSignal"),
+        "OneSignal `os_v2_app_` no cabeçalho": (lambda: "Authorization: Key " + chave_da_onesignal(), "chave da OneSignal"),
+        "VAPID privada no .env": (lambda: "VAPID_PRIVATE_KEY=" + aleatorio(43, LETRAS_DE_ENDERECO), "chave privada VAPID"),
+        "VAPID privada no código": (lambda: 'const vapidPrivateKey = "%s";' % aleatorio(43, LETRAS_DE_ENDERECO), "chave privada VAPID"),
+        "`whsec_` no site (proteção)": (lambda: 'const segredoDoAviso = "%s";' % ("wh" + "sec_" + aleatorio(32)), "segredo de aviso do Stripe"),
+        "`GOCSPX` no site (proteção)": (lambda: '%s: "%s",' % ("clientSecret", "GOC" + "SPX-" + aleatorio(28, LETRAS_DE_ENDERECO)), "segredo de login do Google"),
+    }
+    for nome, (montar, rotulo) in barram.items():
+        caso("8: %s barra como `%s`" % (nome, rotulo), lambda montar=montar, rotulo=rotulo: _barra_com(montar(), rotulo))
+    parecidos = {
+        "`process.env.VAPID_PRIVATE_KEY` (referência)": "const chave = process.env.VAPID_PRIVATE_KEY;",
+        "`VAPID_PRIVATE_KEY=` vazio no .env.example": "VAPID_PRIVATE_KEY=",
+        "nome de arquivo que termina em `sk.`": 'const imagem = "risk.png";',
+        "evento `phx_reply` do Phoenix": 'const evento = "phx_reply";',
+        "texto `os_v2_app` sem chave": 'const versao = "os_v2_app";',
+    }
+    for nome, linha in parecidos.items():
+        caso("8: %s não barra" % nome, lambda linha=linha: (not SEG.achar(linha + "\n"), "barrou: %r" % SEG.achar(linha + "\n")))
+
+    # 8: o valor público pelo formato, numa variável pública do .env, não é "segredo do .env" no que vai ao ar; o secreto continua.
+    def publicos_pelo_formato_saem() -> tuple[bool, str]:
+        p = pasta("chaves-publicas")
+        mapbox_publica, mapbox_secreta = chave_do_mapbox("pk" + "."), chave_do_mapbox("sk" + ".")
+        posthog, google, sentry = "ph" + "c_" + aleatorio(43), chave_do_google(), endereco_do_sentry()
+        escrever(p, ".env", "VITE_MAPBOX_ACCESS_TOKEN=%s\nNEXT_PUBLIC_POSTHOG_KEY=%s\nVITE_FIREBASE_API_KEY=%s\nVITE_SENTRY_DSN=%s\n"
+                 "VITE_MAPBOX_TOKEN=%s\n" % (mapbox_publica, posthog, google, sentry, mapbox_secreta))
+        no_ar, todos = SEG.valores_do_produto(p, sem_os_publicos=True), SEG.valores_do_produto(p)
+        publicos = {"Mapbox pk.": mapbox_publica, "PostHog phc_": posthog, "AIza": google, "Sentry DSN": sentry}
+        ficaram = [n for n, v in publicos.items() if v in no_ar]
+        certo = not ficaram and mapbox_secreta in no_ar and all(v in todos for v in (*publicos.values(), mapbox_secreta))
+        return certo, "públicos que ficaram no que vai ao ar: %s; a sk. ficou: %s" % (ficaram, mapbox_secreta in no_ar)
+    caso("8: valores_do_produto(sem_os_publicos=True) tira o valor público pelo formato (pk., phc_, AIza, DSN) e deixa o `sk.`",
+         publicos_pelo_formato_saem)
+
+
+# ---------------------------------------------------------------- seção 9: iscas de senha e a lista de liberação pelo valor exato
+CAMINHO_DAS_LIBERACOES = ".delta-11/liberacoes/liberacoes.txt"
+
+
+def isca_da_aws() -> tuple[str, str]:
+    """Um par de identificador e segredo no formato da AWS, montado agora (o começo partido)."""
+    return "AK" + "IA" + aleatorio(16, string.ascii_uppercase + "234567"), aleatorio(40, LETRAS + "/+")
+
+
+def arquivo_da_isca(identificador: str, segredo: str) -> str:
+    return "[default]\naws_access_key_id = %s\naws_secret_access_key = %s\nregion = sa-east-1\n" % (identificador, segredo)
+
+
+def casos_das_iscas() -> None:
+    arquivo = "servidor/config/aws.ini"
+
+    caso("9: impressao_do_valor é o SHA-256 em hex do valor em UTF-8",
+         lambda: (funcao("impressao_do_valor")("isca-ção-1") == impressao_esperada("isca-ção-1"), "impressão diferente"))
+    caso("9: ARQUIVO_DE_LIBERACOES em segredos.py é `%s`" % CAMINHO_DAS_LIBERACOES,
+         lambda: (getattr(SEG, "ARQUIVO_DE_LIBERACOES", None) == CAMINHO_DAS_LIBERACOES, "ARQUIVO_DE_LIBERACOES = %r" % getattr(SEG, "ARQUIVO_DE_LIBERACOES", None)))
+
+    def registra_sem_o_valor_e_fora_do_git() -> tuple[bool, str]:
+        p = repositorio("liberacoes")
+        identificador, segredo = isca_da_aws()
+        registrar = funcao("registrar_liberacao")
+        devolveu = registrar(p, segredo, arquivo, "isca no servidor (o aluno lê alarmes@empresa.com.br)", "dono")
+        registrar(p, identificador, arquivo, "isca no servidor", "dono")
+        lista = (p / CAMINHO_DAS_LIBERACOES).read_text(encoding="utf-8")
+        linhas = [l.split("\t") for l in lista.splitlines() if l.strip()]
+        ignorado = subprocess.run(["git", "check-ignore", "-q", CAMINHO_DAS_LIBERACOES], cwd=p, env=AMBIENTE).returncode == 0
+        entradas = (p / ".gitignore").read_text(encoding="utf-8").splitlines().count(".delta-11/liberacoes/")
+        certo = (devolveu == impressao_esperada(segredo) and segredo not in lista and identificador not in lista and len(linhas) == 2
+                 and all(len(l) == 5 for l in linhas) and linhas[0][:2] == [impressao_esperada(segredo), arquivo] and linhas[0][4] == "dono"
+                 and ignorado and entradas == 1)
+        return certo, "devolveu impressão certa: %s; linhas: %r; ignorado pelo git: %s; entradas no .gitignore: %d" % (
+            devolveu == impressao_esperada(segredo), [l[1:] for l in linhas], ignorado, entradas)
+    caso("9: registrar_liberacao grava impressão + arquivo + motivo + data + quem aprovou (nunca o valor), e a pasta fica no .gitignore uma vez",
+         registra_sem_o_valor_e_fora_do_git)
+
+    def ler_devolve_os_pares() -> tuple[bool, str]:
+        p = repositorio("liberacoes-ler")
+        _, segredo = isca_da_aws()
+        vazio = funcao("ler_liberacoes")(p)
+        funcao("registrar_liberacao")(p, segredo, arquivo, "isca", "dono")
+        lidas = funcao("ler_liberacoes")(p)
+        return vazio == frozenset() and lidas == frozenset({(impressao_esperada(segredo), arquivo)}), "sem lista: %r; com lista: %r" % (vazio, lidas)
+    caso("9: ler_liberacoes devolve frozenset de (impressão, arquivo); sem a lista, frozenset vazio", ler_devolve_os_pares)
+
+    def recusa_valor_do_cofre_e_do_env() -> tuple[bool, str]:
+        p = repositorio("liberacoes-recusa")
+        do_cofre, do_env = aleatorio(24) + "Qz7", aleatorio(24) + "Wk3"
+        escrever(p, ".delta-11/cofre/CHAVE_DO_BANCO", do_cofre)
+        escrever(p, ".env", "SENHA_DO_BANCO=%s\n" % do_env)
+        registrar = funcao("registrar_liberacao")
+        recusas = {"valor do cofre": levanta(lambda: registrar(p, do_cofre, arquivo, "isca", "dono"), ValueError),
+                   "valor do .env": levanta(lambda: registrar(p, do_env, arquivo, "isca", "dono"), ValueError)}
+        nada = not (p / CAMINHO_DAS_LIBERACOES).exists() or not (p / CAMINHO_DAS_LIBERACOES).read_text(encoding="utf-8").strip()
+        return all(recusas.values()) and nada, "levantou ValueError: %r; lista vazia: %s" % (recusas, nada)
+    caso("9: registrar_liberacao recusa (ValueError) valor igual ao do cofre e ao do .env, e não grava nada", recusa_valor_do_cofre_e_do_env)
+
+    def recusa_sem_o_sim_e_arquivo_largo() -> tuple[bool, str]:
+        p = repositorio("liberacoes-largo")
+        escrever(p, "servidor/config/LEIA.md", "pasta do servidor\n")
+        _, segredo = isca_da_aws()
+        registrar = funcao("registrar_liberacao")
+        tentativas = {"sem quem aprovou": (arquivo, ""), "arquivo vazio": ("", "dono"), "todo arquivo `*`": ("*", "dono"),
+                      "tipo de arquivo `*.ini`": ("servidor/config/*.ini", "dono"), "`?` no nome": ("servidor/config/aws.in?", "dono"),
+                      "pasta com barra no fim": ("servidor/config/", "dono"), "pasta que existe": ("servidor/config", "dono"),
+                      "fora do produto com `..`": ("../outro/aws.ini", "dono"), "caminho absoluto": (str(p / arquivo), "dono")}
+        nao_recusou = [n for n, (a, quem) in tentativas.items() if not levanta(lambda a=a, quem=quem: registrar(p, segredo, a, "isca", quem), ValueError)]
+        return not nao_recusou, "não recusou: %s" % nao_recusou
+    caso("9: registrar_liberacao recusa sem quem aprovou e nunca libera arquivo largo, tipo, pasta ou fora do produto",
+         recusa_sem_o_sim_e_arquivo_largo)
+
+    def com_lista(valores_liberados, para: str = arquivo):
+        return frozenset((impressao_esperada(v), para) for v in valores_liberados)
+
+    def isca(identificador: str, segredo: str, texto: str | None = None, para: str = arquivo, liberadas=None, valores=()):
+        texto = arquivo_da_isca(identificador, segredo) if texto is None else texto
+        libs = com_lista((identificador, segredo)) if liberadas is None else liberadas
+        return funcao("achar")(texto, valores, arquivo=para, liberacoes=libs)
+
+    def registrada_passa() -> tuple[bool, str]:
+        identificador, segredo = isca_da_aws()
+        sem = SEG.achar(arquivo_da_isca(identificador, segredo))
+        com = isca(identificador, segredo)
+        return bool(sem) and not com, "sem a lista: %r; com a lista: %r" % (sem, com)
+    caso("9: a isca da AWS registrada (o identificador e o segredo) naquele arquivo não barra; sem a lista, barra", registrada_passa)
+
+    def um_sinal_diferente_barra() -> tuple[bool, str]:
+        identificador, segredo = isca_da_aws()
+        outro = identificador[:-1] + ("A" if identificador[-1] != "A" else "B")
+        r = isca(outro, segredo, liberadas=com_lista((identificador, segredo)))
+        return r == [(2, "chave da AWS")], "achar(): %r" % r
+    caso("9: um sinal diferente do valor registrado barra (vale só o valor exato)", um_sinal_diferente_barra)
+
+    def outro_arquivo_barra() -> tuple[bool, str]:
+        identificador, segredo = isca_da_aws()
+        r = isca(identificador, segredo, para="servidor/config/outra.ini")
+        return len(r) == 2, "achar(): %r" % r
+    caso("9: o mesmo valor em outro arquivo barra (a liberação é do valor mais o arquivo)", outro_arquivo_barra)
+
+    def token_de_verdade_na_mesma_linha_barra() -> tuple[bool, str]:
+        identificador, segredo = isca_da_aws()
+        texto = arquivo_da_isca(identificador, segredo).replace(
+            "aws_access_key_id = %s" % identificador, "aws_access_key_id = %s ; copia %s" % (identificador, "gh" + "p_" + aleatorio(36)))
+        r = isca(identificador, segredo, texto=texto)
+        return r == [(2, "token do GitHub")], "achar(): %r" % r
+    caso("9: a liberação apaga só aquele trecho: um token de verdade na mesma linha barra", token_de_verdade_na_mesma_linha_barra)
+
+    def outra_chave_no_mesmo_arquivo_barra() -> tuple[bool, str]:
+        identificador, segredo = isca_da_aws()
+        outro_id, _ = isca_da_aws()
+        texto = arquivo_da_isca(identificador, segredo) + "[producao]\naws_access_key_id = %s\n" % outro_id
+        r = isca(identificador, segredo, texto=texto)
+        return r == [(6, "chave da AWS")], "achar(): %r" % r
+    caso("9: outra chave AWS no mesmo arquivo, sem registro, barra (nunca libera arquivo nem tipo de chave)", outra_chave_no_mesmo_arquivo_barra)
+
+    def valor_do_cofre_registrado_barra() -> tuple[bool, str]:
+        identificador, segredo = isca_da_aws()
+        r = isca(identificador, segredo, valores=[segredo])
+        return (3, "um segredo do cofre ou do .env") in r, "achar(): %r" % r
+    caso("9: valor do cofre ou do .env barra mesmo com registro na lista (proteção da regra dos valores)", valor_do_cofre_registrado_barra)
+
+    def lista_sem_valor_valido_nao_libera() -> tuple[bool, str]:
+        p = repositorio("liberacoes-tortas")
+        identificador, segredo = isca_da_aws()
+        imp = impressao_esperada(segredo)
+        escrever(p, CAMINHO_DAS_LIBERACOES, "*\t%s\tqualquer\t2026-12-28\tdono\n%s\t*\tqualquer\t2026-12-28\tdono\n"
+                 "%s\tservidor/\tqualquer\t2026-12-28\tdono\n%s\t%s\tsem quem aprovou\t2026-12-28\t\n" % (arquivo, imp, imp, imp, arquivo))
+        lidas = funcao("ler_liberacoes")(p)
+        r = funcao("achar")(arquivo_da_isca(identificador, segredo), arquivo=arquivo, liberacoes=lidas)
+        return lidas == frozenset() and len(r) == 2, "lidas: %r; achar(): %r" % (lidas, r)
+    caso("9: ler_liberacoes ignora linha com `*`, pasta, impressão que não é SHA-256 ou sem quem aprovou (e a isca barra)",
+         lista_sem_valor_valido_nao_libera)
+
+    caso("9: a lista de liberação é proibida no histórico (_proibido_no_historico)",
+         lambda: (SEG._proibido_no_historico(CAMINHO_DAS_LIBERACOES), "deixaria a lista ir ao git"))
+    def lista_nao_e_cofre() -> tuple[bool, str]:
+        p = repositorio("liberacoes-fora-do-cofre")
+        escrever(p, CAMINHO_DAS_LIBERACOES, "%s\t%s\tisca\t2026-12-28\tdono\n" % (impressao_esperada(aleatorio(20)), arquivo))
+        return SEG.cofre(p) == {} and not SEG.valores_do_produto(p), "cofre(): %r" % SEG.cofre(p)
+    caso("9: a lista de liberação fica fora do cofre (o cofre conta como senha real): cofre() e valores_do_produto() não a leem (proteção)",
+         lista_nao_e_cofre)
+
+    # 9: onde vive o saber: no manual do SHIELD / ficha de segurança, não em regra de toda entrega.
+    def saber_no_manual() -> tuple[bool, str]:
+        import re as _re
+        seguranca = MOTOR / "seguranca"
+        manuais = [seguranca / "fichas" / "segredos-e-chaves.md", seguranca / "fundos" / "segredos-e-chaves.md"]
+        texto = "\n".join(m.read_text(encoding="utf-8") for m in manuais if m.is_file())
+        tem = bool(_re.search(r"\biscas?\b", texto, _re.I)) and "canarytokens.org" in texto and "liberac" in texto.lower()
+        regras = MOTOR.parent / "02-regras"
+        de_toda_entrega = [str(c.relative_to(regras)) for c in [regras / "fontes" / "construtor.md", *sorted((regras / "paginas").glob("*.md"))]
+                           if c.is_file() and _re.search(r"\biscas?\b|canarytokens", c.read_text(encoding="utf-8"), _re.I)
+                           and c.name != "SHIELD.md"]
+        return tem and not de_toda_entrega, "manual de segredos fala de isca, canarytokens.org e lista de liberação: %s; regra de toda entrega que fala: %s" % (
+            tem, de_toda_entrega)
+    caso("9: o saber das iscas (só a pedido, no servidor, canarytokens.org, lista de liberação) está no manual de segredos, não em regra de toda entrega",
+         saber_no_manual)
+
+
 def casos_da_busca() -> None:
     positivos = {
         "F01 cfk_": lambda: "token: " + canario("cf" + "k_", 40),
@@ -436,17 +829,137 @@ def casos_da_busca() -> None:
         "F15 sb_secret_": lambda: canario("sb_" + "secret_", 32),
         "F15 service_role": lambda: jwt({"iss": "supabase", "role": "service_role"}),
         "F03 sk_live_ (proteção)": lambda: canario("sk_" + "live_", 24),
-        "F04 hex minúsculo sem aspas em YAML": lambda: "api_key: " + secrets.token_hex(16),
-        "F04 TOML com símbolos": lambda: 'secret = "%s"' % (aleatorio(10) + "!#%&" + aleatorio(10)),
-        "F04 JSON de senha": lambda: '{"password": "%s"}' % (aleatorio(12) + "&3"),
-        "F05 senha em endereço": lambda: "postgres://usuario:%s@banco.exemplo.invalid:5432/app" % aleatorio(14),
-        "F05 senha com %40": lambda: "mysql://" + "u" + ":" + aleatorio(6) + "%40" + aleatorio(6) + "@" + "h.invalid/db",
         "F05 webhook do Slack": lambda: "https://hooks.slack.com/services/T%s/B%s/%s" % (aleatorio(8).upper(), aleatorio(8).upper(), aleatorio(24)),
         "F05 webhook do Discord": lambda: "https://discord.com/api/webhooks/%s/%s" % ("".join(secrets.choice(string.digits) for _ in range(18)), aleatorio(60)),
         "B04 chave PEM privada": lambda: pem_privado()[0],
     }
     for nome, montar in positivos.items():
         caso("%s: achado pelo formato" % nome, lambda montar=montar: (acha(montar()), "não achou"))
+
+    # 28/12 (v7.1.23): a regra genérica "nome de segredo recebendo um valor" só AVISA. Sai de achar() e vai para possiveis_segredos(texto),
+    # que devolve [(linha, tipo)], nunca o valor. Os casos que eram "achado pelo formato" passam a ser "aviso, sem recusa".
+    genericos = {
+        "F04 hex minúsculo sem aspas em YAML": lambda: "api_key: " + secrets.token_hex(16),
+        "F04 TOML com símbolos": lambda: 'secret = "%s"' % (aleatorio(10) + "!#%&" + aleatorio(10)),
+        "F04 JSON de senha": lambda: '{"password": "%s"}' % (aleatorio(12) + "&3"),
+        "F04 chave com hífen e letras misturadas a números": lambda: 'const CHAVE = "%s-%s"' % (secrets.token_hex(8), secrets.token_hex(8)),
+        "F04 hex sem aspas depois de ponto e vírgula": lambda: "api_key=%s;" % secrets.token_hex(16),
+        "F04 senha com ponto e número": lambda: 'senha = "%s.%s9"' % (aleatorio(8), aleatorio(8)),
+        "F04 senha sem aspas com símbolo no fim": lambda: "password: %s3%s!" % (aleatorio(6).capitalize(), aleatorio(8)),
+        "F04 três pedaços com números entre aspas": lambda: 'token = "%s1.%s2.%s3"' % (aleatorio(5), aleatorio(5), aleatorio(5)),
+        "F04 palavras com ano que não são de exemplo": lambda: 'senha = "%s-%s-%s-2024"' % (aleatorio(4).lower(), aleatorio(4).lower(), aleatorio(4).lower()),
+        "F04 maiúsculas e números sem aspas no .env": lambda: "API_KEY=" + aleatorio(32, string.ascii_letters + string.digits),
+        "F04 pedaço de teste com valor de verdade": lambda: 'token = "test_%sA9%s"' % (aleatorio(10), aleatorio(10)),
+        "F04 valor escrito em Python": lambda: 'SECRET_KEY = "%s"' % (aleatorio(20) + "7Qz"),
+    }
+    tipos_dos_avisos = set()
+
+    def aviso_sem_recusa(montar):
+        linha = montar()
+        texto = "const primeira = 1\n" + linha + "\n"
+        avisos = list(funcao("possiveis_segredos")(texto))
+        forma = all(isinstance(a, tuple) and len(a) == 2 and isinstance(a[0], int) and isinstance(a[1], str) and a[1] for a in avisos)
+        tipos_dos_avisos.update(a[1] for a in avisos if forma)
+        recusa = SEG.achar(texto)
+        return (not recusa and forma and [a[0] for a in avisos] == [2],
+                "recusa de achar(): %r; avisos: %r (esperado um aviso na linha 2, sem recusa)" % ([r[1] for r in recusa], [a[0] for a in avisos] if forma else avisos))
+    for nome, montar in genericos.items():
+        caso("%s: aviso de possiveis_segredos, sem recusa de achar()" % nome, lambda montar=montar: aviso_sem_recusa(montar))
+    caso("F04: o tipo do aviso é um rótulo fixo (nunca leva pedaço do valor)",
+         lambda: (len(tipos_dos_avisos) == 1, "tipos vistos: %d" % len(tipos_dos_avisos)))
+
+    # Os não-avisos da seção 2.1 do plano: referência de código, chamada, índice, genérico, `${X}`, `{{x}}` e valor só de palavras
+    # minúsculas com um pedaço de teste. Nem recusa nem aviso.
+    nao_avisam = {
+        "?. (acesso opcional)": "const focoNaChave = foco?.closest('.lista')",
+        "?. em cadeia": "const minhaChave = obj?.dados?.valor",
+        "!. (TypeScript)": "const token = usuario!.sessao.token",
+        "a.b": "const senha = formulario.campos.senhaDigitada2",
+        ":: (PHP, Rust)": "$secret = Config::SecretKeyV2;",
+        "-> (PHP)": "$token = $this->tokenDaSessao2;",
+        "chamada de função": "const senha = pegarSenhaDoCampo(formulario.campo)",
+        "função com número no nome": "const token = gerarTokenV2Agora(x)",
+        "índice": "const token = cabecalhos[nomeDoCampo2]",
+        "índice depois de ?.": "const sessaoChave = listaDeSessoes2?.[0]",
+        "chamada depois de ?.": "const tokenAtual = usuarioAtual?.(filtro2)",
+        "genérico <": "const tokenAtual = new Map<string, Token2>();",
+        "${X}": 'api_key = "${API_KEY_V2}"',
+        "{{x}}": 'token: "{{TOKEN_DO_AMBIENTE_2}}"',
+        "teste com número": 'chave: "teste-chave-1" as string | null,',
+        "teste dentro de objeto": 'chamar("ligar", { p_chave: "teste-chave-1" });',
+        "teste longo com número": 'const CHAVE = "teste-chave-1234";',
+        "test": 'token = "test_token_123"',
+        "exemplo": 'senha = "exemplo-de-senha-1"',
+        "example": 'apiKey = "example-key-123"',
+        "dummy": 'token = "dummy_token_123456"',
+        "fake": 'password = "fake-password-123"',
+        "mock": 'token: "mock_token_42"',
+        "sample": 'api_key = "sample-api-key-2024"',
+        "placeholder": 'secret = "placeholder_secret_1"',
+        "changeme": 'senha = "changeme-123"',
+    }
+
+    def sem_aviso(linha):
+        avisos = list(funcao("possiveis_segredos")(linha + "\n"))
+        return not avisos and not acha(linha), "avisos: %d; recusa de achar(): %s" % (len(avisos), acha(linha))
+    for nome, linha in nao_avisam.items():
+        caso("F04 2.1 alarme falso: %s não avisa nem recusa" % nome, lambda linha=linha: sem_aviso(linha))
+
+    # 1.2: os formatos novos de fornecedor. Cada um com um que acusa e um parecido que não acusa (montados aqui, nunca inteiros no arquivo).
+    def sentry():
+        carga = json.dumps({"iat": 1700000000, "url": "https://sentry.io", "region_url": "https://us.sentry.io", "org": "org-" + aleatorio(6).lower()})
+        return "sn" + "trys_" + base64.b64encode(carga.encode()).decode().rstrip("=") + "_" + aleatorio(43, LETRAS + "+/")
+    bech32 = "QPZRY9X8GF2TVDW0S3JN54KHCE6MUA7L"
+    formatos_novos = {
+        "pypi-": (lambda: "publicar com " + "py" + "pi-" + "AgEIcHlwaS5vcmc" + aleatorio(80, LETRAS + "-_"),
+                  lambda: "uses: " + "py" + "pi-" + "publicar"),
+        "sntrys_": (lambda: "sentry: " + sentry(),
+                    lambda: "o prefixo " + "sn" + "trys_" + "abc é da Sentry"),
+        "AGE-SECRET-KEY-1": (lambda: "AGE-SECRET-" + "KEY-1" + "".join(secrets.choice(bech32) for _ in range(58)),
+                             lambda: "# a chave do age começa com AGE-SECRET-" + "KEY-1"),
+        "gloas-": (lambda: "segredo do app: " + "glo" + "as-" + secrets.token_hex(32),
+                   lambda: "glo" + "as-" + aleatorio(8)),
+        "gldt-": (lambda: "deploy " + "gl" + "dt-" + aleatorio(20),
+                  lambda: "gl" + "dt-" + aleatorio(6)),
+        "glrt-": (lambda: "runner " + "gl" + "rt-" + aleatorio(20),
+                  lambda: "gl" + "rt-" + aleatorio(6)),
+        "atlasv1": (lambda: "terraform: %s.atlas" % aleatorio(14, string.ascii_lowercase + string.digits) + "v1." + aleatorio(67, string.ascii_lowercase + string.digits),
+                    lambda: "a api atlas" + "v1 do Terraform"),
+    }
+    for nome, (acusa, parecido) in formatos_novos.items():
+        caso("F01 1.2 %s: achado pelo formato" % nome, lambda acusa=acusa: (acha(acusa()), "não achou"))
+        caso("F01 1.2 %s parecido alarme falso: não é achado" % nome, lambda parecido=parecido: (not acha(parecido()), "achou"))
+
+    # 1.3: valor de exemplo não barra, mesmo com o começo de um formato de fornecedor.
+    exemplos = {
+        "AWS ...EXAMPLE (chave de acesso)": lambda: "aws_access_key_id = " + "AKIA" + "IOSFODNN7" + "EXAMPLE",
+        "AWS ...EXAMPLE (chave secreta)": lambda: "aws_secret_access_key = " + "wJalrXUtnFEMI/K7MDENG/" + "bPxRfiCY" + "EXAMPLEKEY",
+        "xxxx no Stripe": lambda: "sk_" + "live_" + "x" * 24,
+        "xxxx no GitHub": lambda: "gh" + "p_" + "x" * 36,
+        "0000 no GitHub": lambda: "gh" + "p_" + "0" * 36,
+        "0000 no Stripe": lambda: "sk_" + "live_" + "0" * 24,
+        "your_key na Cloudflare": lambda: "cf" + "k_" + "your_key_here_replace_with_yours",
+        "your_key no Supabase": lambda: "sb_" + "secret_" + "your_key_here_please",
+        "changeme no Supabase": lambda: "sb_" + "secret_" + "changeme_changeme_changeme",
+    }
+    for nome, montar in exemplos.items():
+        caso("F01 1.3 %s alarme falso: valor de exemplo não é achado" % nome, lambda montar=montar: (not acha(montar()), "achou"))
+    caso("F01 1.3 chave AWS de verdade continua achada (proteção)",
+         lambda: (acha("aws_access_key_id = " + "AKIA" + aleatorio(16, string.ascii_uppercase + string.digits)), "não achou"))
+
+    # 1.4: senha de enfeite e domínio de exemplo num endereço não barram.
+    enderecos = {
+        "password": lambda: "postgres://user:" + "password" + "@db.empresa.invalid:5432/app",
+        "pass": lambda: "mysql://root:" + "pass" + "@banco.invalid/loja",
+        "senha": lambda: "postgres://usuario:" + "senha" + "@servidor.invalid/app",
+        "user:pass": lambda: "redis://" + "user:pass" + "@cache.invalid:6379",
+        "example.com": lambda: "https://admin:" + aleatorio(14) + "@example.com/painel",
+        "localhost com senha de enfeite": lambda: "postgres://postgres:" + "password" + "@localhost:5432/app",
+    }
+    for nome, montar in enderecos.items():
+        caso("F05 1.4 endereço com %s alarme falso: não recusa nem avisa" % nome, lambda montar=montar: endereco_sem_aviso(montar()))
+    caso("F05 10: usuário `user` com senha de verdade avisa sem recusar",
+         lambda: endereco_avisa_sem_recusar("postgres://user:" + aleatorio(16) + "@db.empresa.com.br/app"))
     negativos = {
         "F15 pk_live_ (publicável)": lambda: canario("pk_" + "live_", 24),
         "F15 sb_publishable_": lambda: canario("sb_" + "publishable_", 32),
@@ -455,6 +968,22 @@ def casos_da_busca() -> None:
         "F04 chave vazia": lambda: 'api_key: ""',
         "F04 endereço de token": lambda: "token_url: https://exemplo.invalid/oauth/token",
         "F04 nome comum": lambda: "const monkeyKeyboard = 'compass'",
+        # 28/12: alarmes falsos num produto de verdade (o código da tela e os dados de teste barravam a entrega).
+        "F04 código com ?. (acesso opcional)": lambda: "const focoNaChave = foco?.closest('.lista')",
+        "F04 código com ?. em cadeia": lambda: "const minhaChave = obj?.dados?.valor",
+        "F04 código com !. (TypeScript)": lambda: "const token = usuario!.sessao.token",
+        "F04 chamada de função": lambda: "const senha = pegarSenhaDoCampo(formulario.campo)",
+        "F04 valor de teste com número": lambda: 'chave: "teste-chave-1" as string | null,',
+        "F04 valor de teste dentro de objeto": lambda: 'chamar("ligar", { p_chave: "teste-chave-1" });',
+        "F04 valor de teste longo com número": lambda: 'const CHAVE = "teste-chave-1234";',
+        "F04 índice depois de ?.": lambda: "const sessaoChave = listaDeSessoes2?.[0]",
+        "F04 chamada depois de ?.": lambda: "const tokenAtual = usuarioAtual?.(filtro2)",
+        "F04 função com número no nome": lambda: "const token = gerarTokenV2Agora(x)",
+        "F04 !; no fim (TypeScript)": lambda: "const token = dadosDaSessao2!;",
+        "F04 ?. dentro de objeto": lambda: "{ token: session?.access_token, }",
+        "F04 nome com :: (PHP, Rust)": lambda: "$secret = Config::SecretKeyV2;",
+        "F04 exemplo em inglês com número": lambda: 'apiKey = "example-key-123"',
+        "F04 dummy com número": lambda: 'token = "dummy_token_123456"',
     }
     for nome, montar in negativos.items():
         caso("%s alarme falso: não é achado" % nome, lambda montar=montar: (not acha(montar()), "achou"))
@@ -758,6 +1287,63 @@ def casos_do_historico() -> None:
         commit(p)
         return bool(no_envio(p)), "nome com acento escapado pelo git escapou da regra"
     caso("M10: `.env` em pasta com acento (core.quotepath) é achado", m10)
+
+    # 28/12 (v7.1.23), plano 1.5: pelo nome, no envio ao GitHub. A lista é de _proibido_no_historico(caminho, conteudo=None);
+    # e_arquivo_de_segredo NÃO muda (a trava do caminho do agente usa ela, e cerca no caminho do agente é proibida).
+    def proibido(caminho, conteudo=None):
+        f = funcao("_proibido_no_historico")
+        try:
+            return bool(f(caminho, conteudo))
+        except TypeError as erro:
+            raise FaltaFuncao("`_proibido_no_historico(caminho, conteudo=None)` não aceita o conteúdo: %s" % erro)
+    pelo_nome = (".netrc", ".git-credentials", ".pypirc", ".envrc", ".dev.vars", "id_rsa", "id_ed25519", "id_ecdsa", "id_dsa",
+                 "chaves/AuthKey.p8", "certificado.p12", "certificado.pfx", "app/release.jks", "app/release.keystore", "android/keystore.properties",
+                 "infra/terraform.tfstate", "infra/terraform.tfstate.backup", ".aws/credentials", "casa/.aws/credentials", ".kube/config",
+                 "chaves/servidor.ppk", "sub/pasta/.netrc", "ID_RSA")
+    for caminho in pelo_nome:
+        caso("H13 1.5: `%s` não vai ao histórico pelo nome" % caminho, lambda caminho=caminho: (proibido(caminho), "passou"))
+    passam = ("id_rsa.pub", "src/keystore.ts", "config", "src/kube/config.ts", "infra/main.tf", "docs/netrc.md", "credentials/LEIA.md")
+    for caminho in passam:
+        caso("H13 1.5 alarme falso: `%s` vai ao histórico" % caminho, lambda caminho=caminho: (not proibido(caminho), "barrou"))
+
+    certificado = "-----BEGIN CERTIFICATE-----\n%s\n-----END CERTIFICATE-----\n" % "\n".join(aleatorio(64) for _ in range(4))
+    caso("H13 1.5 alarme falso: `.pem` com certificado público vai ao histórico",
+         lambda: (not proibido("certs/servidor.pem", certificado.encode()), "barrou o certificado público"))
+    caso("H13 1.5 alarme falso: `.pem` com certificado público (texto) vai ao histórico",
+         lambda: (not proibido("certs/servidor.pem", certificado), "barrou o certificado público dado como texto"))
+    caso("H13 1.5: `.pem` com chave privada não vai ao histórico",
+         lambda: (proibido("certs/servidor.pem", pem_privado()[0].encode()), "passou a chave privada"))
+    caso("H13 1.5 alarme falso: `.npmrc` sem token vai ao histórico",
+         lambda: (not proibido(".npmrc", b"registry=https://registry.npmjs.org/\nsave-exact=true\n"), "barrou"))
+    for campo in ("_authToken", "_auth", "_password"):
+        caso("H13 1.5: `.npmrc` com `%s` não vai ao histórico" % campo,
+             lambda campo=campo: (proibido(".npmrc", ("registry=https://registry.npmjs.org/\n//registry.npmjs.org/:%s=%s\n"
+                                                     % (campo, aleatorio(36))).encode()), "passou"))
+
+    def sem_mudar(nome):
+        return SEG.e_arquivo_de_segredo(SEG.partes_estritas([nome]))
+    for nome in (".netrc", ".git-credentials", "id_rsa", "certificado.p12", ".npmrc", "terraform.tfstate"):
+        caso("H13 1.5: e_arquivo_de_segredo não muda: `%s` continua falso nela" % nome, lambda nome=nome: (not sem_mudar(nome), "mudou"))
+    for nome in (".env", ".env.local", "servidor.pem", "chave.key", "credentials.json"):
+        caso("H13 1.5: e_arquivo_de_segredo não muda: `%s` continua verdadeiro nela" % nome, lambda nome=nome: (bool(sem_mudar(nome)), "mudou"))
+
+    def h13_envio(arquivos, deve_achar):
+        def corpo():
+            p = repositorio("hist")
+            for nome, conteudo in arquivos.items():
+                escrever(p, nome, conteudo)
+            commit(p)
+            caminhos = sorted({a[0] for a in no_envio(p)})
+            return (set(arquivos) <= set(caminhos)) if deve_achar else not caminhos, repr(caminhos)
+        return corpo
+    caso("H13 1.5: `.netrc` e `id_ed25519` gravados são recusados no envio",
+         h13_envio({".netrc": "machine exemplo.invalid login u password %s\n" % aleatorio(5), "chaves/id_ed25519": aleatorio(40) + "\n"}, True))
+    caso("H13 1.5: `.npmrc` com `_auth` gravado é recusado no envio",
+         h13_envio({".npmrc": "//registry.npmjs.org/:_auth=%s\n" % base64.b64encode(("u:" + aleatorio(20)).encode()).decode()}, True))
+    caso("H13 1.5 alarme falso: `.npmrc` sem token e `.pem` de certificado público passam no envio",
+         h13_envio({".npmrc": "registry=https://registry.npmjs.org/\n", "certs/servidor.pem": certificado}, False))
+    caso("H13 2.2 alarme falso: código com a regra genérica gravado não é recusado no envio (só avisa na esteira)",
+         h13_envio({"src/a.js": 'const SECRET_KEY = "%s";\nconst focoNaChave = foco?.closest(".lista");\n' % (aleatorio(20) + "7Qz")}, False))
 
 
 # =====================================================================================================================================
@@ -1100,7 +1686,7 @@ def casos_de_mutacao() -> None:
     mutante_arquivo.write_text(texto.replace(alvo, alvo + "    return []\n", 1), encoding="utf-8")
     mutante = carregar("segredos_mutante", mutante_arquivo)
     pegos = [bool(SEG.achar(t)) and not mutante.achar(t) for t in (canario("sk_" + "live_", 24), pem_privado()[0],
-                                                                    "postgres://u:%s@h.invalid/db" % aleatorio(12))]
+                                                                    "https://hooks.slack.com/services/T%s/B%s/%s" % (aleatorio(8).upper(), aleatorio(8).upper(), aleatorio(24)))]
     conferir("O01: com o achar quebrado (lista sempre vazia), os casos de formato dão ERRADO", all(pegos), repr(pegos))
 
     def o10():
@@ -1433,6 +2019,177 @@ def casos_de_leitura() -> None:
 
 
 # =====================================================================================================================================
+# 28/12 (v7.1.23), seção 7 do plano (depois do ataque): os consertos das senhas. Cada caso nasce reprovando antes do conserto; os marcados
+# "(proteção)" já passam hoje e têm de continuar passando. As linhas vêm das provas do ataque (generalizadas); os valores nascem na hora.
+# =====================================================================================================================================
+def _num_processo(programa: str, cwd: Path | None = None) -> dict:
+    """Roda `programa` num Python à parte (o módulo `segredos` do gancho não se mistura com o SEG daqui) e devolve o JSON que ele imprime."""
+    feito = subprocess.run([sys.executable, "-I", "-B", "-c", programa], cwd=str(cwd or BASE), capture_output=True, text=True,
+                           encoding="utf-8", errors="replace", env=AMBIENTE, timeout=60)
+    if feito.returncode:
+        raise RuntimeError(feito.stderr[-600:])
+    return json.loads(feito.stdout.strip().splitlines()[-1])
+
+
+def casos_do_ataque() -> None:
+    # 7.2: a linha de comando com credencial (fica na lista de processos e no registro).
+    usuario = "dono" + aleatorio(4).lower()
+    com_credencial = {
+        "curl -u usuario:senha": lambda: "curl -u %s:%s https://api.empresa.com.br/saude" % (usuario, aleatorio(14)),
+        "curl --user usuario:senha": lambda: "curl --user %s:%s https://api.empresa.com.br/saude" % (usuario, aleatorio(14)),
+        "mysql -p<senha> (colado)": lambda: "mysql -u %s -p%s -h banco.empresa.com.br loja" % (usuario, aleatorio(12)),
+        "sshpass -p": lambda: "sshpass -p %s ssh %s@servidor.empresa.com.br" % (aleatorio(14), usuario),
+        "PGPASSWORD=valor psql": lambda: "PGPASSWORD=%s psql -h banco.empresa.com.br -U %s loja" % (aleatorio(14), usuario),
+        "NOME_DE_SEGREDO=valor comando": lambda: "API_TOKEN=%s npm run testar" % aleatorio(24),
+        "NOME_DE_SEGREDO=valor depois de outro nome": lambda: "NODE_ENV=test STRIPE_SECRET=%s node testes/pagamento.js" % aleatorio(24),
+    }
+    for nome, montar in com_credencial.items():
+        caso("7.2 `%s`: comando_com_credencial pega" % nome, lambda montar=montar: (funcao("comando_com_credencial")(montar()), "não pegou"))
+    sem_credencial = {
+        "porta separada": "docker run -p 8080:80 imagem-da-loja",
+        "nome que não é de segredo": "NODE_ENV=production PORT=3000 npm run build",
+        "senha pedida na tela": "mysql -u dono -p -h banco.empresa.com.br loja",
+        "sshpass lendo do ambiente": "sshpass -e ssh dono@servidor.empresa.com.br",
+        "curl sem usuário": "curl -fsS https://api.empresa.com.br/saude",
+    }
+    for nome, comando in sem_credencial.items():
+        caso("7.2 alarme falso: `%s` não é comando com credencial" % nome,
+             lambda comando=comando: (not funcao("comando_com_credencial")(comando), "pegou"))
+
+    # 7.2: os testes remotos continuam barrando a regra fina (o valor escrito numa variável de segredo) no comando de teste, mesmo depois
+    # que ela sai de achar(). (proteção)
+    def comando_remoto(comando: str) -> dict:
+        programa = ("import json, sys\nsys.path.insert(0, %r)\nimport testes_remotos as t\n"
+                    "try:\n    t._comandos({'testar': %r}, set())\n    resultado = 'passou'\n"
+                    "except t.RecusaRemota as erro:\n    resultado = str(erro)\nprint(json.dumps({'r': resultado}))\n") % (str(GANCHOS), comando)
+        return _num_processo(programa)
+    caso("7.2 testes remotos: valor escrito numa variável de segredo no comando de teste é recusado (proteção)",
+         lambda: (lambda r: (r["r"] != "passou", repr(r)))(comando_remoto("node -e 'const senha = \"%s\"' testes/a.js" % (aleatorio(14) + "!7"))))
+    caso("7.2 testes remotos: `curl -u usuario:senha` no comando de teste é recusado",
+         lambda: (lambda r: (r["r"] != "passou", repr(r)))(comando_remoto("curl -u %s:%s https://api.empresa.com.br" % (usuario, aleatorio(14)))))
+    caso("7.2 testes remotos alarme falso: comando comum passa",
+         lambda: (lambda r: (r["r"] == "passou", repr(r)))(comando_remoto("npx playwright test --project=chromium")))
+
+    # 7.3: a entrada genérica sai de FORMATOS_DE_SEGREDO; os dois leitores pelo texto (rodar-pulsos.py e defeitos_do_delta_11.py)
+    # continuam lendo a lista inteira, igual à do segredos.py.
+    generica = "valor escrito numa variável de segredo"
+    caso("7.3: FORMATOS_DE_SEGREDO não tem a entrada genérica (`%s`)" % generica,
+         lambda: (generica not in [t for t, _ in SEG.FORMATOS_DE_SEGREDO], "ainda está na lista que barra"))
+
+    def leitores():
+        regras = MOTOR.parent / "02-regras" / "ferramentas" / "rodar-pulsos.py"
+        programa = ("import importlib.util, json, sys\nfrom pathlib import Path\n"
+                    "def carregar(nome, arquivo):\n"
+                    "    e = importlib.util.spec_from_file_location(nome, arquivo)\n    m = importlib.util.module_from_spec(e)\n"
+                    "    sys.modules[nome] = m\n    e.loader.exec_module(m)\n    return m\n"
+                    "d = carregar('defeitos_do_teste', %r)\nr = carregar('pulsos_do_teste', %r)\n"
+                    "print(json.dumps({'defeitos': d.formatos_de_segredo(), 'pulsos': r.formatos_de_segredo(Path(%r))}))\n"
+                    ) % (str(GANCHOS / "defeitos_do_delta_11.py"), str(regras), str(MOTOR.parent.parent))
+        lidos = _num_processo(programa)
+        esperado = [list(par) for par in SEG.FORMATOS_DE_SEGREDO]
+        certo = lidos["defeitos"] == esperado and lidos["pulsos"] == esperado and generica not in [t for t, _ in esperado]
+        return certo, "defeitos: %d, pulsos: %d, segredos.py: %d formatos" % (len(lidos["defeitos"]), len(lidos["pulsos"]), len(esperado))
+    caso("7.3: rodar-pulsos.py e defeitos_do_delta_11.py leem a lista nova inteira, sem a entrada genérica", leitores)
+
+    # 7.4: endereço com senha.
+    referencias = {
+        "${...}": "const url = `postgres://${usuario}:${process.env.DB_PASSWORD}@${host}:5432/app`;",
+        "{...} do Python": 'url = f"postgresql://{user}:{password}@{host}/{db}"',
+        "<...> da documentação": "// formato: redis://<USUARIO>:<SENHA>@<HOST>:6379",
+        "%(...)s": "url = 'mysql://%(usuario)s:%(senha)s@banco.empresa.com.br/loja' % dados",
+        "$NOME do shell": "psql postgres://dono:$SENHA_DO_BANCO@banco.empresa.com.br/loja",
+        "[...] de modelo": "amqp://[usuario]:[senha]@fila.empresa.com.br:5672",
+    }
+    for nome, linha in referencias.items():
+        caso("7.4 alarme falso: senha que é referência (%s) não recusa nem avisa" % nome, lambda linha=linha: endereco_sem_aviso(linha))
+    for dominio in ("example.com", "api.example.org", "loja.example.net", "servidor.example", "banco.test", "db.invalid"):
+        caso("7.4 alarme falso: endereço com senha no domínio de exemplo `%s` não recusa nem avisa" % dominio,
+             lambda dominio=dominio: endereco_sem_aviso("postgres://admin:%s@%s/app" % (aleatorio(16), dominio)))
+    reais = {
+        "example. só no começo do nome": lambda: "postgres://admin:%s@example.empresa.com.br/app" % aleatorio(16),
+        "example.com no meio do nome": lambda: "postgres://admin:%s@banco.example.com.br/app" % aleatorio(16),
+        "senha que contém `pass`": lambda: "postgres://admin:pass%s@db.prod.empresa.com.br/app" % aleatorio(12),
+        "senha que contém `0000`": lambda: "postgres://admin:%s0000%s@db.prod.empresa.com.br/app" % (aleatorio(6), aleatorio(6)),
+        "localhost com senha de verdade": lambda: "postgres://admin:%s@localhost:5433/producao" % aleatorio(16),
+        "127.0.0.1 com senha de verdade": lambda: "redis://default:%s@127.0.0.1:6379" % aleatorio(16),
+    }
+    for nome, montar in reais.items():
+        caso("10: endereço com senha (%s) avisa sem recusar" % nome, lambda montar=montar: endereco_avisa_sem_recusar(montar()))
+
+    # 7.4 (o filtro de enfeite olha o valor achado, nunca a linha): uma chave de verdade numa linha que diz `example` ou `xxxx`.
+    gh = lambda: "gh" + "p_" + aleatorio(36)
+    na_linha = {
+        "`// example` no fim da linha": lambda: 'const GH = "%s"; // example' % gh(),
+        "nome `example_token`": lambda: 'example_token = "%s"' % gh(),
+        "`xxxx` em outro lugar da linha": lambda: 'const GH = "%s"; // troque o xxxx da documentação' % gh(),
+        "`your_key` em outro lugar da linha": lambda: 'your_key = "%s"' % ("sk_" + "live_" + aleatorio(24)),
+    }
+    for nome, montar in na_linha.items():
+        caso("7.4 chave de verdade com %s continua achada" % nome, lambda montar=montar: (acha(montar()), "não achou"))
+
+    # 7.5: pelo nome e pelo conteúdo, no envio ao GitHub (_proibido_no_historico) e no que vai ao ar (proibido_no_ar).
+    def no_historico(caminho, conteudo=None):
+        try:
+            return bool(funcao("_proibido_no_historico")(caminho, conteudo))
+        except TypeError as erro:
+            raise FaltaFuncao("`_proibido_no_historico(caminho, conteudo=None)` não aceita o conteúdo: %s" % erro)
+
+    def no_ar(caminho, conteudo=None):
+        return bool(funcao("proibido_no_ar")(caminho, conteudo))
+    novos = ("prod.env", "config/production.env", "secrets.env", ".streamlit/secrets.toml", "app/.streamlit/secrets.toml", ".htpasswd",
+             ".pgpass", ".my.cnf", "api/local.settings.json", "terraform.tfvars", "infra/prod.auto.tfvars", ".vault-token", ".s3cfg",
+             "rclone.conf", ".docker/config.json", "chaves/id_ed25519_sk", "senhas.kdbx", "SECRETS.ENV")
+    for caminho in novos:
+        caso("7.5: `%s` não vai ao histórico" % caminho, lambda caminho=caminho: (no_historico(caminho, b"x=1\n"), "passou"))
+        caso("7.5: `%s` nunca vai ao ar" % caminho, lambda caminho=caminho: (no_ar(caminho, b"x=1\n"), "passou"))
+    for caminho in ("src/env.ts", "docs/tfvars.md", "src/secrets.ts", "config/docker.json", "src/settings.json"):
+        caso("7.5 alarme falso: `%s` vai ao histórico" % caminho, lambda caminho=caminho: (not no_historico(caminho, b"x\n"), "barrou"))
+    caso("7.5: `.yarnrc.yml` com `npmAuthToken` não vai ao histórico",
+         lambda: (no_historico(".yarnrc.yml", ('npmRegistryServer: "https://registry.npmjs.org"\nnpmAuthToken: "%s"\n' % aleatorio(36)).encode()), "passou"))
+    caso("7.5 alarme falso: `.yarnrc.yml` sem token vai ao histórico",
+         lambda: (not no_historico(".yarnrc.yml", b"nodeLinker: node-modules\nenableGlobalCache: true\n"), "barrou"))
+    caso("7.5 alarme falso: `.yarnrc.yml` com `npmAuthToken: \"${NPM_TOKEN}\"` vai ao histórico",
+         lambda: (not no_historico(".yarnrc.yml", b'npmAuthToken: "${NPM_TOKEN}"\n'), "barrou"))
+    for campo in ("_authToken", "_auth", "_password"):
+        caso("7.5 alarme falso: `.npmrc` com `%s=${NPM_TOKEN}` vai ao histórico" % campo,
+             lambda campo=campo: (not no_historico(".npmrc", ("//registry.npmjs.org/:%s=${NPM_TOKEN}\n" % campo).encode()), "barrou"))
+
+    privado = pem_privado()[0]
+    publico = "-----BEGIN CERTIFICATE-----\n%s\n-----END CERTIFICATE-----\n" % "\n".join(aleatorio(64) for _ in range(4))
+    jeitos = {
+        "UTF-16 LE com BOM": lambda t: "\ufeff".encode("utf-16-le") + t.encode("utf-16-le"),
+        "UTF-16 LE sem BOM": lambda t: t.encode("utf-16-le"),
+        "UTF-16 BE com BOM": lambda t: "\ufeff".encode("utf-16-be") + t.encode("utf-16-be"),
+        "UTF-16 BE sem BOM": lambda t: t.encode("utf-16-be"),
+    }
+    for nome, codificar in jeitos.items():
+        caso("7.5: `.pem` com chave privada em %s nunca vai ao ar" % nome,
+             lambda codificar=codificar: (no_ar("certs/servidor.pem", codificar(privado)), "passou"))
+        caso("7.5: `.pem` com chave privada em %s não vai ao histórico" % nome,
+             lambda codificar=codificar: (no_historico("certs/servidor.pem", codificar(privado)), "passou"))
+        caso("7.5 alarme falso: `.pem` de certificado público em %s vai ao ar" % nome,
+             lambda codificar=codificar: (not no_ar("certs/servidor.pem", codificar(publico)), "barrou"))
+    ilegivel = secrets.token_bytes(600)
+    caso("7.5: `.pem` ilegível (nem texto nem UTF-16) nunca vai ao ar", lambda: (no_ar("certs/servidor.pem", ilegivel), "passou"))
+    caso("7.5: `.pem` ilegível não vai ao histórico", lambda: (no_historico("certs/servidor.pem", ilegivel), "passou"))
+
+    # 7.6: o arquivo em UTF-16 é lido como texto (antes, o zero entre as letras o fazia passar por binário e só os valores eram procurados).
+    for nome, codificar in jeitos.items():
+        caso("7.6: chave de fornecedor num arquivo em %s é achada (_achar_nos_dados)" % nome,
+             lambda codificar=codificar: (bool(SEG._achar_nos_dados(codificar('const GH = "%s";\n' % gh()), set())), "não achou"))
+    caso("7.6 alarme falso: código comum em UTF-16 LE sem BOM não é achado",
+         lambda: (not SEG._achar_nos_dados("const total = somar(itens);\n".encode("utf-16-le"), set()), "achou"))
+
+    def pasta_com_utf16():
+        envio = pasta("envio-utf16")
+        escrever(envio, "index.html", "<p>loja</p>\n")
+        escrever(envio, "assets/config.js", ('window.CONFIG = { gh: "%s" };\n' % gh()).encode("utf-16-le"))
+        achados = SEG.varrer_a_pasta(envio)
+        return any(a[0] == "assets/config.js" for a in achados), repr([(a[0], a[2]) for a in achados])
+    caso("7.6: o que vai ao ar lê o arquivo em UTF-16 sem BOM (varrer_a_pasta acha a chave)", pasta_com_utf16)
+
+
+# =====================================================================================================================================
 # CONTRATO: as funções novas que o código tem de ter (todas em ganchos/segredos.py, a não ser que diga outro lugar)
 # =====================================================================================================================================
 CONTRATO = """
@@ -1478,8 +2235,22 @@ formas_codificadas(valor: str) -> set[str]
     O valor em base64 (com e sem `=`), base64 de url, hex, URL (`%2F`), JSON escapado e `\\uXXXX`.
 achar(texto, valores=(), procurados=None)   (já existe; muda)
     Passa a achar também as formas_codificadas dos valores, sk_test_/rk_test_, cfk_/cfut_/cfat_/cfoat_, a chave secreta AWS, sb_secret_,
-    webhooks do Slack e do Discord, senha em endereço com `%40`, e valor de nome de credencial em YAML/TOML/JSON (sem `${...}` nem vazio).
+    webhooks do Slack e do Discord. (A senha em endereço, com e sem `%40`, só avisa desde a seção 10 do plano de 28/12.)
     Continua sem achar pk_, sb_publishable_ e o JWT anon.
+    28/12 (v7.1.23): achar() barra só o que tem certeza. A regra genérica (nome de segredo recebendo um valor) SAI de achar() e vai para
+    possiveis_segredos. Formatos novos: pypi-, sntrys_, AGE-SECRET-KEY-1, gloas-, gldt-, glrt-, atlasv1. Valor de exemplo não barra
+    (AWS ...EXAMPLE, xxxx, 0000, your_key, changeme). Endereço com senha de enfeite (password, pass, senha, user:pass) ou domínio de
+    exemplo (example.com; localhost com senha de enfeite) não barra.
+possiveis_segredos(texto: str) -> list[tuple[int, str]]   (nova, 28/12)
+    [(linha, contando de 1; tipo, um rótulo fixo)] das linhas em que um nome de segredo recebe um valor escrito. Só aviso: a esteira mostra
+    (arquivo e linha) e não recusa. Nunca devolve o valor. Não avisa: referência de código (a.b, a?.b, a!.b, ::, ->), chamada (f(), índice
+    (x[), genérico (<), ${X}, {{x}}, nem valor só de palavras minúsculas (com números) com um pedaço de teste (teste, test, exemplo,
+    example, dummy, fake, mock, sample, placeholder, changeme).
+_proibido_no_historico(caminho: str, conteudo: bytes | str | None = None) -> bool   (já existe; muda, 28/12)
+    Também .netrc, .git-credentials, .pypirc, .envrc, .dev.vars, id_rsa, id_ed25519, id_ecdsa, id_dsa, *.p8, *.p12, *.pfx, *.jks,
+    *.keystore, keystore.properties, *.tfstate, *.tfstate.backup, .aws/credentials, .kube/config, *.ppk (qualquer caixa e nível; id_rsa.pub
+    passa). `.pem` só com chave privada no conteúdo (certificado público passa); `.npmrc` só com _authToken, _auth ou _password no conteúdo.
+    no_envio passa o conteúdo do blob. e_arquivo_de_segredo NÃO muda.
 mascarar(dados: bytes, valores) -> bytes   (já existe; muda)
     Também as formas codificadas, UTF-16, valor com código ANSI no meio e cada linha (inclusive as curtas) de valor de várias linhas.
 Mascara(valores)   (classe)
@@ -1514,6 +2285,73 @@ Na trava (trava.py): BACK no Claude Code deixa de ler o `.env` pelo terminal e p
     com pedido que não é JSON, falha fechada; o ATLAS continua livre. (O teste antigo de testar-trava.py, "BACK lê o .env pelo terminal (é dele)",
     passa a esperar recusa.)
 Na caixa (caixa-do-produto.py): sem segredos.py, falha fechada; não passa o ambiente inteiro do dono (lista do que passa); usa Mascara.
+
+Depois do ataque de 28/12 (seção 7 do plano de 28/12, grupo "ataque de 28/12"):
+comando_com_credencial(comando: str) -> bool   (muda)
+    Também `-u usuario:senha` e `--user usuario:senha` (curl), `-p<senha>` colado (mysql), `sshpass -p <senha>` e `NOME_DE_SEGREDO=valor comando`
+    antes do comando (um ou vários pares; só pega o par cujo nome é de segredo). Não pega: `-p 8080:80`, `-p` sozinho, `sshpass -e`,
+    `NODE_ENV=production PORT=3000 node`, `curl` sem `-u`.
+testes_remotos._comandos e guardar-registro.py   (mudam)
+    Continuam barrando a regra fina (valor escrito numa variável de segredo, a que saiu de achar()), além do que achar() barra.
+FORMATOS_DE_SEGREDO   (muda)
+    Sem a entrada genérica "valor escrito numa variável de segredo"; os dois leitores pelo texto (defeitos_do_delta_11.formatos_de_segredo e
+    rodar-pulsos.formatos_de_segredo) continuam dando a mesma lista que a de segredos.py.
+achar(texto, ...) e possiveis_segredos(texto)   (mudam: endereço com senha; seção 10 do plano, grupo "endereço com senha, seção 10")
+    A "senha dentro de um endereço" SAI de FORMATOS_DE_SEGREDO e de achar(): só avisa, por possiveis_segredos, com o rótulo fixo
+    "senha dentro de um endereço" e a linha. Não avisa (nem recusa): senha que começa com `${`, `{`, `<`, `%(`, `$` ou `[` (referência);
+    domínio de exemplo só no fim do nome (`example.com`, `example.org`, `example.net`, `*.example`, `*.test`, `*.invalid`);
+    `localhost`/`127.0.0.1` com senha de enfeite; senha de enfeite (lista fechada, sobre o valor inteiro). Avisa: senha que CONTÉM `pass` ou
+    `0000`, `localhost`/`127.0.0.1` com senha de verdade, `example.` no começo ou no meio do nome, a forma de documentação do httpx
+    (`https://jo%40email.com:a%20secret@...`). Continua barrando, pela regra dos valores: senha igual a um valor do cofre ou do .env,
+    também codificada (`%40`). `example`/`xxxx`/`your_key` em outro lugar da linha não escondem uma chave de formato de fornecedor.
+_proibido_no_historico(caminho: str, conteudo: bytes | None = None) -> bool   (muda: aceita o conteúdo)
+    Também `*.env`, `.streamlit/secrets.toml`, `.htpasswd`, `.pgpass`, `.my.cnf`, `local.settings.json`, `terraform.tfvars`, `*.auto.tfvars`,
+    `.vault-token`, `.s3cfg`, `rclone.conf`, `.docker/config.json`, `id_ed25519_sk`, `*.kdbx` (qualquer nível e caixa); `.yarnrc.yml` só com
+    `npmAuthToken` com valor; `.npmrc` com `${...}` passa; `.pem` lido como texto, UTF-16 LE ou BE (com e sem BOM): chave privada barra,
+    ilegível barra. Não pega `src/env.ts`, `docs/tfvars.md`, `src/secrets.ts`, `config/docker.json`, `src/settings.json`.
+proibido_no_ar(caminho, conteudo=None) -> bool   (muda)
+    Os mesmos nomes novos; `.pem` nos três jeitos (certificado público em UTF-16 passa; chave privada e ilegível barram).
+_achar_nos_dados(dados: bytes, procurados) e varrer_a_pasta(...)   (mudam)
+    Leem UTF-16 LE e BE também SEM BOM (em vez de tratar como binário e procurar só os valores); código comum em UTF-16 não é achado.
+
+Chaves públicas por desenho (seção 8 do plano de 28/12, grupo "chaves públicas, seção 8"):
+achar(texto, valores=(), procurados=None, *, arquivo: str | None = None, liberacoes=frozenset()) e
+possiveis_segredos(texto, *, arquivo: str | None = None, liberacoes=frozenset())   (mudam)
+    Passam em silêncio (sem recusa e sem aviso, nem o genérico) as que se dizem públicas pelo formato: `"key": "MIIB..."` do manifest, Stripe e
+    Clerk `pk_live_`/`pk_test_`, Supabase anon (JWT de papel anon) e `sb_publishable_`, Mapbox `pk.`, Sentry DSN
+    (`https://<hex>@o<n>.ingest.*.sentry.io/<n>`), PostHog `phc_`, OneSignal App ID (UUID), reCAPTCHA site key (`6L` + 38),
+    OAuth client ID (`<n>-<32>.apps.googleusercontent.com`), VAPID pública (`B` + 86), PEM `PUBLIC KEY`, token do Mixpanel (32 hex no
+    `mixpanel.init` ou em variável com MIXPANEL no nome). Um aviso por linha no máximo; o de formato ganha do genérico.
+    A "chave do Google" SAI de FORMATOS_DE_SEGREDO: `AIza` só avisa, com o rótulo fixo "chave do Google que pede restrição"; a linha
+    com `algolia` (qualquer caixa) e 32 letras de hex avisa "chave do Algolia que pede conferência". Registrada na lista de liberação
+    (impressão do valor + aquele arquivo), passa em silêncio; em outro arquivo, ou outro valor, continua avisando.
+    Passam a barrar, com estes rótulos: "chave secreta do Mapbox" (`sk.` + JWT), "chave pessoal do PostHog" (`phx_` + 40 ou mais),
+    "chave da OneSignal" (`os_v2_app_` + 100 ou mais), "chave privada VAPID" (43 sinais de endereço base64 numa variável com
+    VAPID e PRIVATE no nome, no .env sem aspas e no código com aspas). Não barram: `process.env.VAPID_PRIVATE_KEY`, `VAPID_PRIVATE_KEY=`
+    vazio, `risk.png`, `"phx_reply"`, `"os_v2_app"`. `whsec_` e `GOCSPX` no site continuam barrando com o rótulo de hoje.
+valores_do_produto(raiz, sem_os_publicos=True)   (muda)
+    Sai também o valor público pelo formato (Mapbox `pk.`, `phc_`, `AIza`, Sentry DSN, os da lista acima) numa variável pública, mesmo
+    com TOKEN ou KEY no nome; o secreto (`sk.` numa variável pública) fica.
+
+Iscas e lista de liberação pelo valor exato (seção 9 do plano de 28/12, grupo "iscas, seção 9"):
+ARQUIVO_DE_LIBERACOES = ".delta-11/liberacoes/liberacoes.txt"   (nova; fora do cofre e fora do git)
+impressao_do_valor(valor: str) -> str   (nova)
+    hashlib.sha256(valor.encode("utf-8")).hexdigest().
+registrar_liberacao(raiz, valor: str, arquivo: str, motivo: str, quem_aprovou: str) -> str   (nova)
+    Acrescenta a linha `<impressão>\t<arquivo>\t<motivo>\t<AAAA-MM-DD>\t<quem_aprovou>` (nunca o valor) e devolve a impressão; põe
+    `.delta-11/liberacoes/` no .gitignore do produto uma vez só. Levanta ValueError, sem gravar nada, quando o valor é igual a um valor do
+    cofre ou do .env (valores_do_produto), quem_aprovou está vazio (registrar pede o "sim" do dono), o arquivo está vazio, tem `*` ou `?`,
+    termina em `/`, é uma pasta que existe, sai do produto (`..`) ou é caminho absoluto.
+ler_liberacoes(raiz) -> frozenset[tuple[str, str]]   (nova)
+    Os pares (impressão, arquivo) da lista; sem a lista, frozenset vazio. Ignora a linha cuja impressão não é 64 letras de hex, cujo
+    arquivo tem `*`, `?` ou termina em `/`, ou sem quem aprovou.
+achar(..., arquivo=..., liberacoes=...)   (muda)
+    O trecho (separado por espaço, aspas, `=`, `,`, `;`, `:`, parênteses, colchetes, chaves e `<>`) cuja impressão está registrada para
+    aquele arquivo é apagado e o resto da linha continua sendo lido; nunca libera arquivo, pasta ou tipo de chave. Valor do cofre ou do
+    .env barra mesmo registrado.
+_proibido_no_historico(".delta-11/liberacoes/liberacoes.txt") -> True   (muda)
+Onde vive o saber: v7/03-motor/seguranca/fichas/segredos-e-chaves.md ou fundos/segredos-e-chaves.md falam de isca, canarytokens.org e
+    da lista de liberação; o construtor.md e as páginas dos agentes (fora a do SHIELD) não falam de isca.
 """
 
 
@@ -1523,7 +2361,8 @@ def main() -> int:
               ("nomes de credencial", casos_de_nomes_de_credencial), ("busca", casos_da_busca), ("pasta de envio", casos_da_pasta),
               ("máscara", casos_da_mascara), ("histórico", casos_do_historico), ("trava", casos_da_trava), ("caixa", casos_da_caixa),
               ("sistemas", casos_de_sistemas), ("rede local", casos_de_rede_local), ("desempenho", casos_de_desempenho),
-              ("mutação", casos_de_mutacao), ("leitura do código", casos_de_leitura), ("junção", casos_de_juncao)]
+              ("mutação", casos_de_mutacao), ("leitura do código", casos_de_leitura), ("ataque de 28/12", casos_do_ataque), ("endereço com senha, seção 10", casos_do_endereco_com_senha), ("chaves públicas, seção 8", casos_das_chaves_publicas),
+              ("iscas, seção 9", casos_das_iscas), ("junção", casos_de_juncao)]
     completo = os.environ.get("DELTA11_ENV_COMPLETO") == "1"
     lentos = {"desempenho", "junção"}
     try:

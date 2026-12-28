@@ -1,0 +1,25 @@
+ts	export const AUTH_TOKEN_STORAGE_KEY = "minhaLoja-Auth-Token-v2";
+ts	const CSRF_TOKEN_HEADER = "X-Csrf-Token-V1-Header";
+ts	senhaFraca: "SenhaPrecisaTer8Caracteres",
+ts	passwordPlaceholder: "Digite1SenhaComLetrasEnumeros",
+ts	tokenEndpoint: "/oauth2/v1/Token/RefreshAccess",
+ts	i18n: { 'auth.password.forgot': 'EsqueceuSuaSenha2' }
+ts	chaveDoCache = "Produtos/Lista/Pagina2/Ordem"
+ts	chave: "teste-chave-1" as string | null,
+ts	const focoNaChave = foco?.closest(".lista")
+ts	const token = usuario!.sessao.token
+ts	chamar("ligar", { p_chave: "teste-chave-1" });
+ts	const url = `postgres://${user}:${process.env.DB_PASSWORD}@${host}:5432/app`;
+ts	const url = `mongodb+srv://${usuario}:${senha}@cluster0.mongodb.net/loja`;
+py	url = f"postgresql://{user}:{password}@{host}/{db}"
+ts	// formato: redis://<USUARIO>:<SENHA>@<HOST>:6379
+py	DATABASE_URL = "postgres://usuario:%(senha)s@banco.empresa.com.br/app"
+ts	const exemplo = "https://usuario:senha@example.com/app";
+ts	const local = "postgres://postgres:postgres@localhost:5432/app";
+yml	url: "postgres://app:${DB_PASSWORD}@db.empresa.com.br/app"
+npmrc	//registry.npmjs.org/:_authToken=${NPM_TOKEN}
+ts	const apiKey = "your_api_key";
+ts	const senha = "changeme";
+ts	const token = "xxxxxxxxxxxxxxxxxxxxxxxx";
+ts	const pacote = "pypi-package-name";
+ts	const regiao = "us-east-1.atlasv1.docs";

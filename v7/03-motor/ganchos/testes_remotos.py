@@ -235,7 +235,7 @@ def _comandos(comandos, procurados, quadro=False):
         for linha in itens:
             if not isinstance(linha, str) or not linha.strip() or "\0" in linha:
                 raise RecusaRemota("Falta um comando válido nos testes da entrega.")
-            if segredos.comando_com_credencial(linha) or segredos.achar(linha, procurados=procurados):
+            if segredos.comando_com_credencial(linha) or segredos.achar_com_a_regra_fina(linha, procurados=procurados):
                 raise RecusaRemota(SEGREDO)
         aprovados[etapa] = valor
     return aprovados

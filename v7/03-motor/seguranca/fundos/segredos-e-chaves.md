@@ -111,6 +111,13 @@ Nunca usar uma chave encontrada contra serviço real para "confirmar".
 - Twilio: `AC…` (conta) e `SK…` (chave) são identificadores; só abrem a conta com o Auth Token ou o segredo da chave, achados pelo nome da variável. Conferido em 2026-12-26; confira na documentação oficial.
 - Mercado Pago: `APP_USR-` está na chave pública e no Access Token secreto (cinco partes, com data e número do vendedor); separar pelo nome da variável e pelo lugar, não pelo prefixo, que nem distingue teste de produção. Conferido em 2026-12-26; confira na documentação oficial.
 
+## Isca de senha (opcional, só a pedido do dono)
+- Só quando o dono pedir, e depois de ele dizer qual e-mail lê: o alarme que ninguém lê não protege.
+- A isca fica no servidor, de preferência num registro ou num endereço falso; nunca dentro de aplicativo de celular, programa instalado, extensão ou pacote publicado, que vão ao aparelho de qualquer um e disparariam o alarme sem invasão.
+- Ferramenta pronta: canarytokens.org (gera a chave falsa e manda o e-mail quando alguém a usa).
+- A isca tem formato de chave de fornecedor e o detector a recusaria: registrar o valor exato na lista de liberação, `.delta-11/liberacoes/liberacoes.txt` (fora do cofre, que conta como senha real, e fora do git), com `registrar_liberacao` e o "sim" do dono. A lista guarda a impressão digital do valor e o arquivo onde ele pode estar; nunca libera arquivo, pasta ou tipo de chave, e recusa valor igual a um segredo do cofre ou do `.env`.
+- Testar o alarme uma vez na entrega: usar a isca e conferir que o e-mail chegou.
+
 A varredura não vê tudo: pastas de dependências, binários, arquivos grandes e histórico além do limite ficam de fora; dizer o que não foi olhado.
 
 ## Gravidade

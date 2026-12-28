@@ -49,7 +49,7 @@ MARCA_DO_INSTALADOR = "Delta-11: instalado"
 CAIXA = ".claude/hooks/delta-11/caixa-do-produto.py"
 MAPA = ".claude/hooks/delta-11/lugares.json"
 COMANDOS = "esteira-comandos.txt"
-CHAVES = ("instalar", "montar", "testar", "testes", "vermelho", "publicar", "fluxo-principal", "ambiente", "app", "atalho", "padronizar", "conferir-tipos", "capturas", "sistemas", "testar-pasta", "publicado", "chave-de-publicar")
+CHAVES = ("instalar", "montar", "testar", "testes", "vermelho", "publicar", "fluxo-principal", "ambiente", "app", "atalho", "padronizar", "conferir-tipos", "capturas", "sistemas", "testar-pasta", "publicado", "chave-de-publicar", "repositorio-publico")
 REPETIVEIS = ("ambiente", "padronizar", "conferir-tipos")  # uma linha por lugar; uma linha por padronizador; uma por conferidor de tipos (12/12: a
 # parte de cobrança em Deno tem o conferidor dela, e juntar dois com `&&` não roda igual no PowerShell)
 # Mudar um destes (ou tirar um padrão de `testes:`) pode apagar ou desligar testes na cópia: pede o aval.
@@ -58,7 +58,7 @@ FORMATO = ("o formato de esteira-comandos.txt (na raiz, do BACK; uma linha por c
            "`montar: <comando>` (opcionais), `testar: <comando que roda todos os testes>`, `testar-pasta: <comando que roda só os testes de uma pasta ou de um arquivo; a esteira põe o caminho no fim>`, `testes: <padrões dos arquivos de teste, ex.: tests/ *.test.js>`, "
            "e opcionais `vermelho: <comando que roda os testes com o sentinela, o teste que só falha com $DELTA11_VERMELHO, dizendo-a>`, "
            "`publicar: <comando>`, `publicado: <pasta que vai ao ar>` (a conferência da versão final do laudo de segurança procura chave nela), `fluxo-principal: <comando>`, `ambiente: <onde o app grava no Mac do dono>` (uma por lugar), "
-           "`app: <nome do app de Mac>` e `atalho: <a combinação global dele>`, `padronizar: <o padronizador da base, no modo que conserta sozinho; a esteira põe os arquivos entregues no fim>` (um por linha) e `conferir-tipos: <um conferidor de tipos por linha: o da base e o de cada outra parte de código, como a de Deno>` (os dois vêm do cardápio, campo `padrao`), e `capturas: <o teste que clica o fluxo e tira as fotos das telas em test-results/capturas/>` (numa porta livre que a esteira dá em $PORTA_DAS_CAPTURAS), e `sistemas: <para quais sistemas é o produto: linux, mac, windows, um ou mais>` (obrigatória); `#` começa um comentário")
+           "`app: <nome do app de Mac>` e `atalho: <a combinação global dele>`, `padronizar: <o padronizador da base, no modo que conserta sozinho; a esteira põe os arquivos entregues no fim>` (um por linha) e `conferir-tipos: <um conferidor de tipos por linha: o da base e o de cada outra parte de código, como a de Deno>` (os dois vêm do cardápio, campo `padrao`), e `capturas: <o teste que clica o fluxo e tira as fotos das telas em test-results/capturas/>` (numa porta livre que a esteira dá em $PORTA_DAS_CAPTURAS), e `sistemas: <para quais sistemas é o produto: linux, mac, windows, um ou mais>` (obrigatória), e `repositorio-publico: <endereço>` (opcional: a cópia limpa, o repositório público que recebe só o código a cada entrega); `#` começa um comentário")
 # `sistemas:` (05/12): para quais sistemas o produto é feito; o teste do GitHub roda uma máquina de cada. Obrigatória: sem ela, a esteira
 # recusa (não fica como anotação que se esquece). Tirar um sistema pede o aval; pôr um, não.
 MAQUINAS_DO_GITHUB = {"linux": "ubuntu-latest", "mac": "macos-latest", "windows": "windows-latest"}
@@ -2295,7 +2295,8 @@ def conferir_antes_de_entrar(copia, comandos):
                 if k not in ("PWD", "OLDPWD") and SEGREDOS.nome_de_credencial(k) and len(v) >= SEGREDOS.VALOR_MIN}
     procurados = SEGREDOS.procurados_de([v for v in valores if v])
     try:
-        achados = SEGREDOS.varrer_a_pasta(site, [v for v in valores if v], fora=fora)
+        achados = SEGREDOS.varrer_a_pasta(site, [v for v in valores if v], fora=fora, liberacoes=SEGREDOS.ler_liberacoes(RAIZ),
+                                          prefixo=publicado.strip("/") + "/" if publicado else "")
     except OSError:
         return
     achados = [a for a in achados if not any(p in PASTAS_DE_ESTADO_DA_HOSPEDAGEM for p in a[0].split("/")) and _barra_antes_de_entrar(site, a, procurados, not publicado)
@@ -2701,15 +2702,30 @@ def comando_publicar_depois(commit):
 # que fala da conversa e não do código, faz a entrega ser recusada, e nada sobe. Por programa, nunca por uma IA achando. A recusa diz o
 # arquivo e a linha, nunca o segredo. O SHIELD libera um arquivo de propósito (um teste com chave falsa) com `Aval: <arquivo> <impressão>`.
 FORMATOS_DE_SEGREDO = SEGREDOS.FORMATOS_DE_SEGREDO  # a lista mora no segredos.py (19/12): um lugar só
-# Só frases que falam da conversa com a IA, nunca do produto (um app de conversa diz "na conversa" no próprio código).
-FRASES_DE_CONVERSA = ("o dono pediu", "a dona pediu", "conforme combinado", "como combinado", "conforme conversado", "como conversamos",
-                      "como você pediu", "como voce pediu", "conforme você pediu", "nesta conversa", "as requested", "as discussed",
-                      "per our conversation", "as you asked", "per the user's request", "the user asked me")
-# Um comentário de verdade: a marca no começo da linha, ou depois de um espaço e antes de outro (`href="#"` não é comentário).
-COMENTARIO_DE_CODIGO = re.compile(r"^\s*(?:#|//|--|/\*|\*|<!--)|\s(?://|#|--)\s")
+# Só frases que falam da conversa com a IA, nunca do produto (um app de conversa diz "na conversa" no próprio código). "o dono pediu" e
+# "a dona pediu" só avisam: um app com donos diz isso no próprio assunto. "as requested" sozinho é inglês comum sobre o produto.
+FRASES_DE_CONVERSA = ("conforme combinado", "como combinado", "conforme conversado", "como conversamos", "como você pediu", "como voce pediu",
+                      "conforme você pediu", "nesta conversa", "as discussed", "per our conversation", "as you asked", "per the user's request",
+                      "the user asked me")
+FRASES_DE_QUEM_PEDIU = ("o dono pediu", "a dona pediu")
 EXTENSOES_DE_CODIGO = {".py", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", ".vue", ".svelte", ".swift", ".go", ".rs", ".java", ".kt", ".rb",
                        ".php", ".cs", ".c", ".h", ".cpp", ".css", ".scss", ".html", ".sh", ".sql", ".yml", ".yaml", ".toml"}
+# Cada marca de comentário só vale na linguagem onde ela é comentário: `#` no JavaScript ou no HTML é texto.
+COM_BARRAS = {".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", ".vue", ".svelte", ".swift", ".go", ".rs", ".java", ".kt", ".cs", ".c", ".h", ".cpp",
+              ".php", ".scss"}
+COM_BLOCO_DE_BARRA = COM_BARRAS | {".css", ".sql"}
+COM_BLOCO_DE_HTML = {".html", ".vue", ".svelte"}
+COM_CERQUILHA = {".py", ".sh", ".rb", ".yml", ".yaml", ".toml", ".php"}
+COM_DOIS_TRACOS = {".sql"}
+# Código desligado num comentário (a linha que alguém comentou para não rodar): só avisa.
+CODIGO_NO_COMENTARIO = re.compile(r"^\s*(?:(?:const|let|var)\s+[\w$]+\s*=|(?:if|for|while|switch)\s*\(.*\)\s*\{?\s*$|function\s+[\w$]+\s*\("
+                                  r"|def\s+\w+\s*\(.*\)\s*:|import\s+.+\s+from\s+['\"]|from\s+[\w.]+\s+import\s|return\b.*;\s*$"
+                                  r"|[\w$.]+\s*\(.*\)\s*;\s*$|[\w$.\[\]]+\s*=\s*.+;\s*$|[\w.]+\s*=\s*[\w.]+\(.*\)\s*$)")
+AVISO_DE_QUEM_PEDIU = "comentário que fala de quem pediu (tire ou diga o que o código faz)"
+AVISO_DE_CODIGO_DESLIGADO = "código desligado no comentário"
+AVISO_DA_PASTA_PESSOAL = "caminho da pasta pessoal deste computador"
 REPOSITORIO_PUBLICO = ".delta-11/esteira/repositorio-publico.md"
+AVISOS_DA_ENTREGA = []  # [(arquivo, linha, o tipo)]: a entrega avisa e entra; o aviso vai ao quadro para o dono responder
 
 
 def segredos_do_produto():
@@ -2722,9 +2738,100 @@ def achar_segredos(texto, valores=()):
     return SEGREDOS.achar(texto, valores)
 
 
+def pasta_pessoal_na_linha(linha, casa):
+    """A linha cita a pasta pessoal `casa` deste computador? As duas barras, a barra dobrada de texto escapado, `/mnt/c/` e `/c/` valem como
+    `C:/`; com letra de disco, sem diferença de maiúsculas. O nome termina ali: `/Users/ana` não é `/Users/anabela`."""
+    def normal(texto):
+        return re.sub(r"/{2,}", "/", texto.replace("\\", "/"))
+    casa = normal(casa or "").rstrip("/")
+    if len(casa) < 2:
+        return False
+    linha = normal(linha)
+    if re.match(r"[A-Za-z]:/", casa):
+        casa, linha = casa.lower(), linha.lower()
+        linha = re.sub(r"(?<![\w.-])/mnt/([a-z])/", r"\1:/", linha)
+        linha = re.sub(r"(?<![\w.:-])/([a-z])/", r"\1:/", linha)
+        antes = r"(?<![a-z])"
+    else:
+        antes = r"(?<![\w.-])"
+    return bool(re.search(antes + re.escape(casa) + r"(?=$|/|[\"'`\s])", linha))
+
+
+def _comentarios_do_python(texto):
+    """[(linha, texto, é docstring)] pelo `tokenize` (três aspas simples ou duplas; `#` dentro de texto não é comentário). None: não se lê."""
+    import io
+    import tokenize
+    try:
+        fichas = list(tokenize.generate_tokens(io.StringIO(texto).readline))
+    except (tokenize.TokenError, SyntaxError):
+        return None
+    achados = []
+    soltas = (tokenize.NL, tokenize.COMMENT)
+    significativas = [f for f in fichas if f.type not in soltas]
+    for i, ficha in enumerate(significativas):
+        if ficha.type != tokenize.STRING:
+            continue
+        antes = significativas[i - 1].type if i else None
+        depois = significativas[i + 1].type if i + 1 < len(significativas) else tokenize.ENDMARKER
+        if antes in (None, tokenize.NEWLINE, tokenize.INDENT, tokenize.DEDENT, tokenize.ENCODING) and depois in (tokenize.NEWLINE, tokenize.ENDMARKER):
+            for desvio, pedaco in enumerate(ficha.string.splitlines()):
+                achados.append((ficha.start[0] + desvio, pedaco, True))
+    achados += [(f.start[0], f.string[1:], False) for f in fichas if f.type == tokenize.COMMENT]
+    return sorted(achados)
+
+
+def comentarios_do_codigo(texto, extensao):
+    """[(linha, o texto do comentário, é docstring)]. Fora do Python, uma leitura por letra: o texto entre aspas não é comentário, e o
+    bloco `/* */` ou `<!-- -->` continua nas linhas seguintes."""
+    if extensao == ".py":
+        achados = _comentarios_do_python(texto)
+        if achados is not None:
+            return achados
+    barras, bloco_de_barra, bloco_de_html = extensao in COM_BARRAS, extensao in COM_BLOCO_DE_BARRA, extensao in COM_BLOCO_DE_HTML
+    cerquilha, tracos, com_aspas = extensao in COM_CERQUILHA, extensao in COM_DOIS_TRACOS, extensao != ".html"
+    achados, fim_do_bloco = [], None
+    for n, linha in enumerate(texto.splitlines(), 1):
+        pedacos, aspa, i = [], None, 0
+        while i < len(linha):
+            if fim_do_bloco:
+                fim = linha.find(fim_do_bloco, i)
+                pedacos.append(linha[i:] if fim < 0 else linha[i:fim])
+                if fim < 0:
+                    break
+                i, fim_do_bloco = fim + len(fim_do_bloco), None
+                continue
+            letra = linha[i]
+            if aspa:
+                i += 2 if letra == "\\" else 1
+                if letra == aspa:
+                    aspa = None
+                continue
+            if com_aspas and letra in "'\"`":
+                aspa, i = letra, i + 1
+            elif barras and linha.startswith("//", i) or tracos and linha.startswith("--", i):
+                pedacos.append(linha[i + 2:])
+                break
+            elif cerquilha and letra == "#" and (i == 0 or linha[i - 1].isspace()):
+                pedacos.append(linha[i + 1:])
+                break
+            elif bloco_de_barra and linha.startswith("/*", i):
+                fim_do_bloco, i = "*/", i + 2
+            elif bloco_de_html and linha.startswith("<!--", i):
+                fim_do_bloco, i = "-->", i + 4
+            else:
+                i += 1
+        if any(p.strip() for p in pedacos):
+            achados.append((n, " ".join(pedacos), False))
+    return achados
+
+
 def conferir_o_que_sobe(nomes, arquivos, fonte, head, valores):
-    """C1 e C2: segredo em qualquer arquivo entregue; comentário de conversa nas linhas novas do código. Com o aval, passa."""
+    """C1 e C2: segredo de certeza em qualquer arquivo entregue (recusa); comentário de conversa nas linhas novas do código (recusa). O que
+    é suspeita (um valor numa variável de segredo, a pasta pessoal, código desligado, quem pediu) só avisa: AVISOS_DA_ENTREGA."""
+    del AVISOS_DA_ENTREGA[:]
     com_aval = avais(nomes)
+    liberacoes = SEGREDOS.ler_liberacoes(RAIZ)
+    casa = os.path.expanduser("~")
     problemas = []
     for a in arquivos:
         caminho = os.path.join(fonte, a)
@@ -2733,25 +2840,70 @@ def conferir_o_que_sobe(nomes, arquivos, fonte, head, valores):
         dados = open(caminho, "rb").read()
         if com_o_aval(com_aval, a, dados):
             continue
-        if b"\0" in dados[:8000]:
+        if b"\0" in dados[:8000] and not SEGREDOS._jeito_utf16(dados):
             continue  # um arquivo que não é texto (uma imagem)
-        texto = dados.decode("utf-8", "replace")
-        for linha, tipo in achar_segredos(texto, valores)[:1]:
+        texto = SEGREDOS._texto_de(dados)
+        for linha, tipo in SEGREDOS.achar(texto, valores, arquivo=a, liberacoes=liberacoes)[:1]:
             problemas.append("%s, linha %d, tem %s: tire-o do arquivo (o ATLAS o põe no cofre; um teste com chave falsa de propósito passa com "
                              "`Aval: %s %s` na linha do SHIELD)" % (a, linha, tipo, a, impressao(dados)))
+        antigo = conteudo_no(head, a)
+        velho = set(SEGREDOS._texto_de(antigo).splitlines()) if antigo else set()
+        linhas = texto.splitlines()
+        avisos = {n: tipo for n, tipo in SEGREDOS.possiveis_segredos(texto, arquivo=a, liberacoes=liberacoes) if linhas[n - 1] not in velho}
         if os.path.splitext(a)[1].lower() in EXTENSOES_DE_CODIGO:
-            velho = set((conteudo_no(head, a) or b"").decode("utf-8", "replace").splitlines())
-            for n, linha in enumerate(texto.splitlines(), 1):
-                marca = COMENTARIO_DE_CODIGO.search(linha)
-                if linha in velho or not marca:
+            achou_conversa = False
+            for n, comentario, docstring in comentarios_do_codigo(texto, os.path.splitext(a)[1].lower()):
+                if n - 1 < len(linhas) and linhas[n - 1] in velho:
                     continue
-                comentario = linha[marca.start():].lower()
-                frase = next((f for f in FRASES_DE_CONVERSA if f in comentario), None)
-                if frase:
+                minusculo = comentario.lower()
+                frase = next((f for f in FRASES_DE_CONVERSA if f in minusculo), None)
+                if frase and not achou_conversa:
                     problemas.append("%s, linha %d: o comentário fala da conversa (\"%s\"), não do código; diga o que o código faz" % (a, n, frase))
-                    break
+                    achou_conversa = True
+                elif any(f in minusculo for f in FRASES_DE_QUEM_PEDIU):
+                    avisos.setdefault(n, AVISO_DE_QUEM_PEDIU)
+                elif pasta_pessoal_na_linha(comentario, casa):
+                    avisos.setdefault(n, AVISO_DA_PASTA_PESSOAL)
+                elif not docstring and CODIGO_NO_COMENTARIO.match(comentario):
+                    avisos.setdefault(n, AVISO_DE_CODIGO_DESLIGADO)
+        AVISOS_DA_ENTREGA.extend((a, n, tipo) for n, tipo in sorted(avisos.items()))
     if problemas:
         recusar("o que subiria ao GitHub não pode subir: " + "; ".join(problemas[:3]))
+
+
+def quadro_dos_avisos(arvore):
+    """O avisos.md do quadro cujo Inspetor aprovou esta versão; senão o da primeira camada aberta; senão o de .delta-11/quadro/."""
+    quadro = os.path.join(RAIZ, ".delta-11/quadro")
+    for aprovacao in sorted(str(c) for c in Path(quadro).glob("*/linhas/inspetor-*.md")):
+        try:
+            texto = open(aprovacao, encoding="utf-8", errors="replace").read()
+        except OSError:
+            continue
+        if re.search(r"vers[ãa]o aprovada\s*:.*/" + re.escape(arvore), texto, re.IGNORECASE):
+            return os.path.join(os.path.dirname(os.path.dirname(aprovacao)), "avisos.md")
+    abertas = camadas_abertas()
+    return os.path.join(quadro, abertas[0], "avisos.md") if abertas else os.path.join(quadro, "avisos.md")
+
+
+def registrar_avisos(arvore):
+    """Cada aviso da entrega na saída (arquivo, linha e tipo, nunca o valor) e no avisos.md do quadro, onde o Inspetor responde com
+    `Aval: <arquivo>, linha <n> — <por quê>` ou tirando a linha do código. Nenhum aviso recusa."""
+    if not AVISOS_DA_ENTREGA:
+        return
+    caminho = quadro_dos_avisos(arvore)
+    existente = open(caminho, encoding="utf-8", errors="replace").read() if os.path.isfile(caminho) else ""
+    novas = []
+    for a, n, tipo in AVISOS_DA_ENTREGA:
+        dizer("Aviso: %s, linha %d: %s. A entrega entrou; o dono decide se tira, muda ou mantém" % (a, n, tipo))
+        linha = "- %s, linha %d: %s" % (a, n, tipo)
+        if linha not in existente.splitlines() and linha not in novas:
+            novas.append(linha)
+    if novas:
+        os.makedirs(os.path.dirname(caminho), exist_ok=True)
+        cabeca = "" if existente else ("# Avisos da entrega\n\nNenhum aviso recusa. Para manter o trecho de propósito: `Aval: <arquivo>, linha <n> — <por quê>`;"
+                                       " para tirar, mude o código.\n\n")
+        with open(caminho, "a", encoding="utf-8") as arquivo:
+            arquivo.write(cabeca + ("" if not existente or existente.endswith("\n") else "\n") + "\n".join(novas) + "\n")
 
 
 def conferir_se_ficou_publico():
@@ -2848,6 +3000,115 @@ def acertar_pasta(commit, arquivos):
     git("reset", "-q", "--", *arquivos)
 
 
+# ---------------------------------------------------------------- o repositório que ficou público (28/12, seção 6 do plano)
+# Antes de cada envio ao origin de rede, a esteira pergunta ao endereço SEM login (nem o ajudante de senha do computador, nem o do gh) se ele
+# responde: quem responde a qualquer um é público, e nada vai. Vale para GitHub, GitLab, Bitbucket e qualquer outro, sem o gh.
+PEDIU_LOGIN = re.compile(r"could not read Username|terminal prompts disabled|Authentication failed|\b401\b|\b403\b|could not read Password", re.IGNORECASE)
+
+
+def forma_de_rede(url):
+    """(máquina, caminho sem .git) de um endereço de rede (https, `ssh://`, `git@máquina:caminho`; o apelido do ssh vira a máquina de
+    verdade por `ssh -G`), ou None para uma pasta deste computador."""
+    url = (url or "").strip()
+    achado = re.match(r"^https?://(?:[^/@]+@)?([^/:]+)(?::\d+)?/(.+?)(?:\.git)?/?$", url)
+    if achado:
+        return achado.group(1).lower(), achado.group(2)
+    achado = (re.match(r"^ssh://(?:[^@/]+@)?([^/:]+)(?::\d+)?/(.+?)(?:\.git)?/?$", url)
+              or re.match(r"^(?:[^@/:]+@)?([^/:\\]{2,}):(?!/)(.+?)(?:\.git)?/?$", url))
+    if not achado or re.match(r"^[A-Za-z]:[\\/]", url) or os.path.exists(url):
+        return None
+    maquina = achado.group(1).lower()
+    if shutil.which("ssh"):
+        try:
+            visto = subprocess.run(["ssh", "-G", maquina], capture_output=True, text=True, timeout=20, env=SEM_GIT)
+            dita = re.search(r"^hostname\s+(\S+)", visto.stdout or "", re.M)
+            if dita:
+                maquina = dita.group(1).lower()
+        except (OSError, subprocess.SubprocessError):
+            pass
+    return maquina, achado.group(2)
+
+
+def visibilidade_sem_login(url):
+    """"publico" (respondeu sem login), "privado" (pediu login) ou "" (não respondeu, ou é pasta deste computador)."""
+    forma = forma_de_rede(url)
+    if forma is None:
+        return ""
+    env = {k: v for k, v in SEM_GIT.items() if k not in ("GIT_ASKPASS", "SSH_ASKPASS", "GIT_CONFIG_COUNT")}
+    env["GIT_TERMINAL_PROMPT"] = "0"
+    codigo, saida = rodar(["git", "-c", "credential.helper=", "-c", "core.askPass=", "ls-remote", "https://%s/%s" % forma, "HEAD"],
+                          env=env, tempo=TEMPO_DO_REMOTO)
+    if codigo == 0:
+        return "publico"
+    return "privado" if PEDIU_LOGIN.search(saida) else ""
+
+
+FRASE_DO_PUBLICO = ("o repositório do produto (%s) está público: qualquer pessoa lê o código e as anotações dos agentes. Nada foi enviado. "
+                    "Volte-o a privado e entregue de novo; ou, para mostrar o código ao mundo, use a cópia limpa: o BACK põe em %s a linha "
+                    "`repositorio-publico: <endereço de outro repositório>`, que recebe só o código, sem .delta-11/ nem o histórico")
+
+
+# ---------------------------------------------------------------- a cópia limpa (28/12, seção 6): o repositório público de propósito
+FORA_DA_COPIA_LIMPA = (".delta-11/", ".claude/", ".codex/", "CLAUDE.md", "AGENTS.md", "esteira", COMANDOS)
+
+
+def atualizar_copia_limpa(novo):
+    """A cada entrega que entra: um commit novo no `main` do `repositorio-publico:`, filho só do commit anterior da própria cópia, com a
+    árvore de agora menos o que é do Delta-11. Depois, os avisos sem resposta, para o ATLAS perguntar ao dono. Nunca recusa."""
+    if ENSAIO:
+        return
+    codigo, texto = git("show", "%s:%s" % (novo, COMANDOS))
+    url = ler_comandos(texto, tolerante=True).get("repositorio-publico", "") if codigo == 0 else ""
+    if not url:
+        return
+    falha = _enviar_a_copia_limpa(novo, url)
+    if falha:
+        dizer("ALERTA: a cópia limpa (%s) não foi atualizada: %s. A entrega entrou aqui; a próxima entrega tenta de novo" % (url, falha))
+    pendentes = SEGREDOS.avisos_sem_resposta(RAIZ)
+    for a, n, tipo in pendentes:
+        dizer("Aviso sem resposta: %s, linha %d: %s. O ATLAS pergunta ao dono se tira, muda ou mantém" % (a, n, tipo))
+    SEGREDOS.gravar_avisos_sem_resposta(RAIZ, pendentes)
+
+
+def _enviar_a_copia_limpa(novo, url):
+    """Devolve o motivo da falha, ou ""."""
+    env = dict(SEM_GIT, GIT_INDEX_FILE=os.path.join(RODADA, "indice-da-copia-limpa"))
+    if git("read-tree", novo, env=env)[0] != 0:
+        return "não consegui ler o commit"
+    git("rm", "--cached", "-r", "-q", "-f", "--ignore-unmatch", "--", *[f.rstrip("/") for f in FORA_DA_COPIA_LIMPA], env=env)
+    codigo, arvore = git("write-tree", env=env)
+    with contextlib.suppress(OSError):
+        os.remove(env["GIT_INDEX_FILE"])
+    if codigo != 0:
+        return "não consegui montar a árvore da cópia"
+    arvore = arvore.strip()
+    codigo, saida = rodar(["git", "ls-remote", url, "refs/heads/main"], env=com_credencial(), tempo=TEMPO_DO_REMOTO)
+    if codigo != 0:
+        return "ela não responde (%s)" % ultima_linha(saida)
+    pai = (saida.split() or [""])[0] if re.match(r"^[0-9a-f]{40,64}\s", saida) else ""
+    if pai and git("cat-file", "-e", pai + "^{commit}")[0] != 0:
+        if rodar(["git", "fetch", "-q", url, "refs/heads/main"], env=com_credencial(), tempo=TEMPO_DO_REMOTO)[0] != 0:
+            return "não consegui trazer o main dela"
+    if pai and git("rev-parse", pai + "^{tree}")[1].strip() == arvore:
+        return ""
+    feito = subprocess.run(["git", "commit-tree", arvore] + (["-p", pai] if pai else []) + ["-m", "cópia limpa de %s" % novo[:10]],
+                           cwd=RAIZ, env=identidade(), capture_output=True, text=True, encoding="utf-8", errors="replace")
+    commit = (feito.stdout or "").strip()
+    if feito.returncode != 0 or not commit:
+        return "não consegui gravar o commit da cópia"
+    # Sem pai, a cópia inteira é conferida: um remoto de nome que não existe não esconde commit nenhum.
+    try:
+        achados = SEGREDOS.no_envio(RAIZ, commit, segredos_do_produto(), SEGREDOS.avais_de_todos_os_quadros(RAIZ),
+                                    contra=pai or "--remotes=copia-limpa-sem-pai", env=SEM_GIT)
+    except (OSError, ValueError, subprocess.SubprocessError) as erro:
+        return "não consegui conferir o que iria (%s)" % erro
+    if achados:
+        return SEGREDOS.frase_do_envio(achados)
+    if rodar(["git", "push", "-q", url, "%s:refs/heads/main" % commit], env=com_credencial(), tempo=TEMPO_DO_ENVIO)[0] != 0:
+        return "o envio falhou (sem internet ou sem acesso)"
+    return ""
+
+
 TENTATIVAS_DE_ENVIO = (0, 5, 15)  # segundos antes de cada tentativa: como as equipes profissionais, o envio que falha é tentado de novo
 
 
@@ -2869,6 +3130,9 @@ def enviar():
     if ENSAIO:
         dizer("ensaio: não envia ao remoto")
         return None
+    if visibilidade_sem_login(remoto()) == "publico":
+        dizer("ALERTA: " + FRASE_DO_PUBLICO % (remoto(), COMANDOS) + " (a mudança já entrou aqui)")
+        return False
     segredo = segredos_no_envio()
     if segredo:
         dizer("ALERTA: " + segredo + " (a mudança já entrou aqui)")
@@ -4781,11 +5045,14 @@ def entregar(nomes, arquivos, fonte, apagar=(), candidata=None, base=None, depen
         if apagar:
             ETAPA = "fechar as cópias de candidata"
             guardar_linhas_e_apagar(apagar)
+        registrar_avisos(arvore)
         ETAPA = "enviar ao remoto"
         enviado = enviar()
         if enviado:
             ETAPA = "conferir se o repositório ficou público"
             conferir_se_ficou_publico()
+        ETAPA = "atualizar a cópia limpa"
+        atualizar_copia_limpa(novo)
         if copia:
             ETAPA = "publicar"
             falta = falta_para_o_github(novo) if comandos.get("publicar") and not ENSAIO else ""
@@ -5229,6 +5496,8 @@ def ligar_o_remoto(endereco):
     git("remote", "set-url" if remoto() else "add", "origin", endereco)
     if ENSAIO:  # a issue #15: no ensaio só o endereço fica gravado; nada consulta, cria nem envia ao remoto
         dizer("ensaio: não consulta o remoto (o endereço ficou gravado; ele é conferido fora do ensaio)")
+    elif visibilidade_sem_login(remoto()) == "publico":
+        recusar(FRASE_DO_PUBLICO % (remoto(), COMANDOS), limite=700)
     elif rodar(["git", "ls-remote", "origin"], env=com_credencial(), tempo=TEMPO_DO_REMOTO)[0] != 0:
         achado = re.search(r"github\.com[:/]([^/\s]+)/([^/\s]+?)(?:\.git)?/?$", endereco)
         if achado and shutil.which("gh"):
