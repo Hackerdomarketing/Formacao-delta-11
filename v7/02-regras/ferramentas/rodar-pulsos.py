@@ -48,6 +48,7 @@ class Pulso:
     fora_de: str = ""  # não roda neste sistema
     sozinho: bool = False  # roda depois dos outros, sem ninguém ao lado
     tempo_maximo: int = TEMPO_MAXIMO  # segundos; o do instalador é maior (ele instala dezenas de produtos de mentira)
+    ambiente: tuple[tuple[str, str], ...] = ()  # variáveis a mais só para este pulso (o `testar-env` inteiro, com os casos longos)
 
 
 # A lista de todos os pulsos: a mesma no commit, no envio e nos três sistemas do GitHub. Um pulso cujo script não existe na cópia é pulado
@@ -59,12 +60,16 @@ PULSOS = [
     Pulso("montar-agentes", "v7/03-motor/ferramentas/montar-agentes.py", ("--conferir",)),
     Pulso("testar-trava", "v7/03-motor/ferramentas/testar-trava.py"),
     Pulso("testar-esteira", "v7/03-motor/ferramentas/testar-esteira.py"),
+    Pulso("testar-publicar", "v7/03-motor/ferramentas/testar-publicar.py"),
+    Pulso("testar-env", "v7/03-motor/ferramentas/testar-env.py", ambiente=(("DELTA11_ENV_COMPLETO", "1"),)),
+    Pulso("testar-trava-ataque", "v7/03-motor/ferramentas/testar-trava-ataque.py"),
     Pulso("provar-automacao", "v7/03-motor/ferramentas/provar-automacao.py"),
     Pulso("testar-instalador", "v7/03-motor/ferramentas/testar-instalador.py", tempo_maximo=3600),
     Pulso("testar-motores", "v7/03-motor/ferramentas/testar-motores.py"),
     Pulso("testar-servidor", "v7/03-motor/ferramentas/testar-servidor.py"),
     Pulso("testar-passagem", "v7/03-motor/ferramentas/testar-passagem.py"),
     Pulso("testar-pecas", "v7/03-motor/ferramentas/testar-pecas.py", fora_de="Windows"),  # ainda não lê os caminhos do Windows (com "\")
+    Pulso("testar-laudo", "v7/03-motor/ferramentas/testar-laudo.py"),
     Pulso("testar-amostra", "v7/03-motor/ferramentas/testar-amostra.py"),
     Pulso("testar-defeitos-do-delta-11", "v7/03-motor/ferramentas/testar-defeitos-do-delta-11.py"),
     Pulso("testar-cua-repl", "v7/03-motor/ferramentas/testar-cua-repl.py"),
@@ -177,7 +182,7 @@ def rodar_um(pulso: Pulso, raiz: Path, saidas: Path, ambiente: dict[str, str]) -
     inicio = time.monotonic()
     with open(saidas / f"{pulso.nome}.txt", "w", encoding="utf-8", errors="replace") as saida:
         try:
-            feito = subprocess.run([sys.executable, "-I", "-B", "-u", str(raiz / pulso.script), *pulso.argumentos], cwd=raiz, env=ambiente,
+            feito = subprocess.run([sys.executable, "-I", "-B", "-u", str(raiz / pulso.script), *pulso.argumentos], cwd=raiz, env={**ambiente, **dict(pulso.ambiente)},
                                    stdin=subprocess.DEVNULL, stdout=saida, stderr=subprocess.STDOUT, timeout=pulso.tempo_maximo)
             passou = feito.returncode == 0
         except subprocess.TimeoutExpired:

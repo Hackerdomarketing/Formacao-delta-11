@@ -35,6 +35,7 @@ from __future__ import annotations
 import base64
 import contextlib
 import ctypes
+import fnmatch
 import hashlib
 import json
 import os
@@ -125,7 +126,43 @@ def leitura_proibida(mapa: dict, raiz: Path | None = None, casa: Path | None = N
             saida.append(como_windows(Path(raiz) / lugar))
     for origem, caminho in LEITURA_PROIBIDA:
         saida.append(como_windows(lugares[origem] / caminho))
+    if raiz is not None:
+        saida.extend(como_windows(p) for p in segredos_no_produto(mapa, Path(raiz)))
     return sorted(set(saida), key=str.lower)
+
+
+def segredos_no_produto(mapa: dict, raiz: Path) -> list[Path]:
+    """Os arquivos de segredo que existem agora dentro do produto, pela lista `arquivos_de_segredo_que_o_terminal_nao_le` (`./**/.env`,
+    `./**/*.pem`...): o `srt-win` não entende o curinga `**` e cria um arquivo vazio no lugar que falta, então vai o caminho de cada um que existe.
+    O nome se compara sem maiúscula (`.ENV` é o `.env` no Windows); o atalho que leva a um segredo entra pelo nome dele e pelo arquivo a que leva.
+    Só a pasta `.git` fica de fora da busca (o git não guarda arquivo com esse nome solto)."""
+    nomes = [p.split("/")[-1].lower() for p in mapa["arquivos_de_segredo_que_o_terminal_nao_le"]]
+    casa = lambda nome: any(fnmatch.fnmatchcase(nome.lower(), n) for n in nomes)
+    achados: list[Path] = []
+    for pasta, subpastas, arquivos in os.walk(raiz, followlinks=False):
+        subpastas[:] = [d for d in subpastas if d.lower() != ".git"]
+        for nome in [*arquivos, *(d for d in subpastas if os.path.islink(os.path.join(pasta, d)))]:
+            caminho = Path(pasta) / nome
+            try:
+                real = Path(os.path.realpath(caminho))
+            except (OSError, ValueError):
+                real = caminho
+            if casa(nome) or casa(real.name):
+                achados.append(caminho)
+                if real != caminho:
+                    achados.append(real)
+    return achados
+
+
+def chaves_fora_do_cercado(mapa: dict) -> list[str]:
+    """As variáveis do ambiente que o terminal não recebe (`chaves_que_o_terminal_nao_recebe`: `ANTHROPIC_API_KEY`, `GITHUB_TOKEN`...)."""
+    return list(mapa["chaves_que_o_terminal_nao_recebe"])
+
+
+def ambiente_sem_as_chaves(chaves: list[str], ambiente: dict | None = None) -> dict:
+    """O ambiente do terminal sem as chaves proibidas. O Windows não diferencia maiúscula no nome da variável (`github_token` é a mesma)."""
+    fora = {c.upper() for c in chaves}
+    return {k: v for k, v in (os.environ if ambiente is None else ambiente).items() if k.upper() not in fora}
 
 
 def gravacao_proibida(mapa: dict, raiz: Path) -> list[Path]:
@@ -404,6 +441,7 @@ def configuracao_do_cercado(mapa: dict, raiz: Path, temporario: Path, *, dominio
             "denyWrite": [como_windows(p) for p in protegidos],
         },
     }
+    config[CHAVES_FORA] = chaves_fora_do_cercado(mapa)  # o Delta-11 tira do ambiente antes de rodar (`rodar_no_cercado`); não vai ao `srt`
     if cercado == "mxc":  # o `mxc` é reserva (ainda não provado num Windows de verdade); o README do cercado, "MXC backend": o `@microsoft/mxc-sdk` pede Node 24 ou mais novo
         config["windows"] = {"backend": "mxc"}
     if os.name == "nt":  # Descoberto na rodada 2: o `srt-win` cria um ARQUIVO vazio em cada lugar proibido que não existe; na casa do dono isso estragaria `~/.delta-11`
@@ -659,6 +697,9 @@ def comando_do_powershell(roteiro: str, temporario: Path | None = None, trocar_o
     return f"{programa} -NoProfile -NonInteractive -OutputFormat Text -ExecutionPolicy Bypass -EncodedCommand {codificado}"
 
 
+CHAVES_FORA = "delta11_chaves_que_o_terminal_nao_recebe"  # dentro da configuração do cercado; sai antes de o `srt` lê-la
+
+
 def rodar_no_cercado(comando: str, configuracao: dict, pasta: Path, tempo: int, *, ambiente: dict | None = None) -> tuple[int | None, str]:
     """Roda `comando` (uma linha para o `cmd`) dentro do cercado, na `pasta`. Devolve (código de saída, o que disse); código `None` se
     passou do tempo (e foi encerrado). Falha fechada: sem o pacote do cercado, levanta `RuntimeError`."""
@@ -666,6 +707,11 @@ def rodar_no_cercado(comando: str, configuracao: dict, pasta: Path, tempo: int, 
     programa = programa_do_cercado()
     if programa is None:
         raise RuntimeError(f"{SEM_CERCADO}: falta o pacote @anthropic-ai/sandbox-runtime {VERSAO_DO_CERCADO} (npm i -g @anthropic-ai/sandbox-runtime@{VERSAO_DO_CERCADO}).")
+    chaves = configuracao.get(CHAVES_FORA)
+    if chaves is None:  # falha fechada: sem a lista, nenhuma chave conhecida passa
+        raise RuntimeError(f"{SEM_CERCADO}: a configuração do cercado não diz as chaves que o terminal não recebe.")
+    ambiente = ambiente_sem_as_chaves(chaves, ambiente)
+    configuracao = {k: v for k, v in configuracao.items() if k != CHAVES_FORA}
     with tempfile.NamedTemporaryFile("w", suffix=".json", prefix="delta11-cercado-", delete=False, encoding="utf-8") as arquivo:
         json.dump(configuracao, arquivo)
     registro, marca = comecar_no_cercado(configuracao)

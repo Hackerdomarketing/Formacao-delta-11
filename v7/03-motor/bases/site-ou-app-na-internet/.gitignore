@@ -9,3 +9,4 @@ dist/
 credentials.json
 copias-de-seguranca/
 test-results/
+*.provisorio

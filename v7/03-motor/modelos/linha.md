@@ -3,11 +3,15 @@
 Situação: trabalhando | encerrado | espera o dono | BLOQUEIO (só pelo que é do seu território)
 Atualizado: <data e hora do aviso, da revisão ou do relato>. Escreva esta linha com a ferramenta de escrever, nunca pelo terminal (a caixa de areia não deixa o terminal gravar em `.delta-11/`). O motor acompanha a atividade enquanto o agente trabalha. Registre aqui os bloqueios que precisam de decisão, a revisão quando for sua tarefa e o resultado ao terminar.
 
+## Leitura da ordem (Construtor, antes do código)
+- Palpites de direção, ou `nada falta`:
+
 ## Aviso de produto (Construtor, ao terminar ou encerrar)
 - O que fiz:
+- Como conferi cada item do critério (o que rodei e o que apareceu). Item sem prova vai em "O que ficou sem fazer":
 - Onde está (arquivos):
 - O que ficou sem fazer:
-- O que a esteira respondeu (ENTROU ou RECUSOU, com o motivo):
+- O que a esteira respondeu (ENTROU, AGUARDANDO REVISÃO ou RECUSOU, com o motivo):
 - Numa mudança que só funciona junta com a de outro território, escreva aqui `Entrego junto:` e os seus arquivos.
 - Só o SHIELD: quando um teste que já existe pode mudar, escreva aqui a linha que a esteira mostra, `Aval: <teste> <impressão>`.
 
@@ -23,6 +27,13 @@ Para devolver, registre `Devolver para correção: <arquivo>` na sua linha. Mant
 
 ## Relato (Destruidor e Revisor)
 (cada quebra ou achado com onde e como repetir; ou "não consegui quebrar" / "usei sem travar")
+
+No ataque às regras do produto ou ao plano de tarefas (Destruidor):
+- Uma linha por item percorrido do roteiro: `Percorri: <endereço> — <o que achei>`. Nas regras, o endereço leva o rótulo (`R5`): cada regra tem a sua linha.
+- A contagem: `Percorridos: <quantos> de <quantos>`.
+- Um bloco por quebra: `Linha atingida:`, `Caso:` (de 1 a 6), `Como dá errado:`, `Como conferir:`. Sem um desses, é achado.
+- `Fora dos seis casos:` o que achou fora deles.
+- Nenhuma quebra: "não consegui quebrar", com os itens percorridos acima.
 
 ## Avisos
 PARA <PAPEL>: <o quê, onde, o que falta>

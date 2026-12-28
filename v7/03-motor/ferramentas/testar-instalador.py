@@ -5,13 +5,14 @@ Confere a configuração que segura o motor (ATLAS principal, modo fork e equipe
 local e com as proibições de gravar, os ganchos), a configuração local (instruções pessoais de fora, caminho de busca),
 os arquivos da trava, o commit da instalação, a limpeza do que furaria a caixa de areia e as recusas.
 Uso: python3 testar-instalador.py   (sai com 1 se algo não sair como deve)
+     python3 testar-instalador.py --so-produto-que-ja-passou   (só o caso G1: produto com a Camada 2 selada e sem manifesto)
 """
 from __future__ import annotations
 
 import hashlib
-import inspect
 import json
 import atexit
+import fnmatch
 import os
 import re
 import shutil
@@ -20,7 +21,6 @@ import subprocess
 import sys
 import tempfile
 import time
-import tomllib
 from importlib.util import module_from_spec, spec_from_file_location  # no topo: dentro de `conferir_tudo` o nome `importlib` é local (mais abaixo)
 from pathlib import Path
 os.environ.setdefault("DELTA11_SEM_VIGIA", "1")  # as pastas de mentira dos pulsos não ligam o vigia de fora no computador
@@ -41,6 +41,25 @@ CASA_DE_MENTIRA = tempfile.mkdtemp(prefix="casa-do-pulso-")
 Path(CASA_DE_MENTIRA, ".pulso-de-mentira").write_text("", encoding="utf-8")
 atexit.register(shutil.rmtree, CASA_DE_MENTIRA, ignore_errors=True)
 AMBIENTE["DELTA11_PULSO_CASA"] = CASA_DE_MENTIRA
+LEITURA_QUE_VOLTA = {"./.env.example", "~/.delta-11/armazem-de-bibliotecas"}  # tem de voltar a ser lida; só estes dois podem morar em lugar fechado
+
+
+def leitura_que_reabre_o_fechado(voltam: list[str], fechados: list[str]) -> list[str]:
+    """Os itens do `allowRead` que reabririam um lugar do `denyRead`: o próprio lugar, algo dentro dele ou uma pasta que o contém."""
+    def limpo(caminho: str) -> str:
+        return os.path.normpath(os.path.expanduser(caminho.rstrip("*").rstrip("/") or "/"))
+
+    def toca(item: str, fechado: str) -> bool:
+        a, b = limpo(item), limpo(fechado)
+        if a in (".", "/"):  # o projeto inteiro ou o disco inteiro
+            return True
+        if fechado.startswith("./**/"):  # segredo fechado pelo nome, em qualquer pasta: vale o nome do item
+            return fnmatch.fnmatch(os.path.basename(a), fechado[5:])
+        return a == b or a.startswith(b + os.sep) or b.startswith(a + os.sep)
+
+    return [x for x in voltam if x not in LEITURA_QUE_VOLTA and any(toca(x, f) for f in fechados)]
+
+
 PROGRAMA = "claude-code"  # o programa de agentes padrão, que a instalação escreve no fim do comando de cada gancho
 
 
@@ -51,10 +70,79 @@ def situacao(pasta: Path) -> str:
 
 
 ULTIMAS_INSTALACOES: list[tuple[tuple[str, ...], subprocess.CompletedProcess]] = []
+# Cada chamada ao instalador tem um limite de tempo: se ele travar, o caso reprova com o nome dele (e o que o instalador estava fazendo),
+# em vez de o pulso inteiro ficar parado até o limite de 3600 s.
+LIMITE_DE_UMA_INSTALACAO = int(os.environ.get("DELTA11_PULSO_LIMITE_DA_INSTALACAO", "60"))
+
+
+def rodar_com_limite(argumentos: list, env: dict | None, limite: float) -> tuple[subprocess.CompletedProcess, bool]:
+    """O instalador num grupo de processos só dele, com o limite de tempo. Passou do limite: o instalador recebe o SIGUSR1 (mostra onde
+    estava, pelo faulthandler; o SIGABRT deixava relatório de queda no macOS) e o grupo inteiro, o SIGKILL. Devolve o resultado e se o tempo esgotou."""
+    ambiente = {**(AMBIENTE if env is None else env), "PYTHONFAULTHANDLER": "1"}
+    argv = [sys.executable, "-B", str(INSTALAR), *argumentos]
+    processo = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=ambiente,
+                                encoding="utf-8", errors="replace", **({} if os.name == "nt" else {"start_new_session": True}))
+    comeco = time.monotonic()
+    try:
+        saida, erros = processo.communicate(timeout=limite)
+        if os.environ.get("DELTA11_PULSO_TEMPOS"):
+            with open(os.environ["DELTA11_PULSO_TEMPOS"], "a", encoding="utf-8") as tempos:
+                tempos.write(f"{time.monotonic() - comeco:7.1f} s  {' '.join(map(str, argumentos))[-150:]}\n")
+        return subprocess.CompletedProcess(argv, processo.returncode, saida, erros), False
+    except subprocess.TimeoutExpired:
+        if os.name == "nt":
+            subprocess.run(["taskkill", "/F", "/T", "/PID", str(processo.pid)], capture_output=True)
+        else:
+            import signal
+            try:
+                os.kill(processo.pid, signal.SIGUSR1)  # só o instalador: ele registra o faulthandler nesse sinal (instalar.py, no fim)
+                time.sleep(2)
+                os.killpg(processo.pid, signal.SIGKILL)
+            except OSError:  # o grupo pode ter um processo que não se deixa matar daqui (a caixa de areia): mata ao menos o instalador
+                processo.kill()
+        try:
+            saida, erros = processo.communicate(timeout=30)
+        except subprocess.TimeoutExpired:
+            saida, erros = "", ""
+        return subprocess.CompletedProcess(argv, -9, "TEMPO ESGOTADO " + (saida or ""), erros or ""), True
+
+
+def rodar_o_instalador(argumentos: list, env: dict | None = None) -> subprocess.CompletedProcess:
+    feito, esgotou = rodar_com_limite(argumentos, env, LIMITE_DE_UMA_INSTALACAO)
+    if esgotou:
+        print(f"  FALHOU — o instalador passou de {LIMITE_DE_UMA_INSTALACAO} s e foi parado: instalar {' '.join(map(str, argumentos))}", flush=True)
+        print("      o que ele estava fazendo: " + feito.stderr[-3000:], flush=True)
+        # Uma instalação do pulso leva poucos segundos (a prova do motor é feita uma vez, antes): a que passa do limite para o pulso aqui,
+        # com o nome do caso, em vez de cada instalação seguinte esperar o limite também.
+        print("PULSO DO INSTALADOR FALHOU — uma instalação passou do limite de tempo.", flush=True)
+        sys.exit(1)
+    return feito
+
+
+def relatorios_de_queda_do_python() -> set:
+    pasta = Path.home() / "Library" / "Logs" / "DiagnosticReports"
+    return {p.name for p in pasta.glob("Python-*.ips")} if pasta.is_dir() else set()
+
+
+def conferir_o_tempo_esgotado() -> int:
+    """O tempo-limite para o instalador, diz onde ele estava e, no Mac, não deixa relatório de queda do Python (o dono recebe um aviso por
+    relatório). Uma instalação sem a marca do motor leva perto de 110 s neste Mac: com 5 s de limite, o tempo esgota de certeza."""
+    with tempfile.TemporaryDirectory() as tmp:
+        sem_marca = {k: v for k, v in AMBIENTE.items() if k != "DELTA11_PULSO_DO_MOTOR_FEITO"}
+        antes = relatorios_de_queda_do_python()
+        feito, esgotou = rodar_com_limite([str(Path(tmp) / "produto-do-tempo-esgotado")], sem_marca, 5)
+        time.sleep(5 if sys.platform == "darwin" else 0)  # o relatório de queda aparece alguns segundos depois
+        novos = sorted(relatorios_de_queda_do_python() - antes)
+        casos = [("(tempo esgotado) a instalação que passa do limite é parada", esgotou),
+                 ("(tempo esgotado) a fala mostra onde o instalador estava (instalar.py, pelo faulthandler)", os.name == "nt" or "instalar.py" in feito.stderr),
+                 ("(tempo esgotado) no Mac, parar o instalador não deixa relatório de queda do Python", not novos)]
+        for nome, certo in casos:
+            print(f"  {'ok' if certo else 'ERRADO'} — {nome}" + ("" if certo else f"\n      relatórios novos: {novos}; o que o instalador disse: {feito.stderr[-600:]}"), flush=True)
+        return 0 if all(c for _, c in casos) else 1
 
 
 def instalar(*args: str, ambiente: dict | None = None) -> subprocess.CompletedProcess:
-    feito = subprocess.run([sys.executable, "-B", str(INSTALAR), *args], capture_output=True, text=True, env=AMBIENTE if ambiente is None else ambiente, encoding="utf-8", errors="replace")
+    feito = rodar_o_instalador([*args], env=AMBIENTE if ambiente is None else ambiente)
     ULTIMAS_INSTALACOES.append((args, feito))
     del ULTIMAS_INSTALACOES[:-3]
     return feito
@@ -67,9 +155,393 @@ def mostrar_as_ultimas_instalacoes() -> None:
         print(f"      instalar {' '.join(args)} saiu {feito.returncode}: {(feito.stdout + feito.stderr).strip()[-300:]}")
 
 
-def main() -> int:
+# As pastas que o próprio instalador apaga e escreve de novo INTEIRAS no `--atualizar` (instalar.py da tarefa 9): só nelas tudo o que há dentro é dele.
+# Nenhuma pasta onde ele grava só uma parte entra aqui (`.delta-11` não entra: os selos, o quadro, o estado, o cofre e o registro são do dono;
+# `.git` e `.delta-11/motor/instrucoes-anteriores` também não: são conferidas caminho a caminho, abaixo).
+PASTAS_DO_INSTALADOR = {
+    ".claude/hooks/delta-11": "os ganchos, os tradutores e a gaveta do sistema: apaga o que não é do motor e copia de novo (linhas 733-751)",
+    ".temporario-do-delta-11": "o temporário do cercado, só no Windows (linha 1698)",
+    ".delta-11/motor/modelos": "os modelos: rmtree e escreve de novo (linhas 754-764)",
+    ".delta-11/motor/bases": "as bases prontas: rmtree e copytree (linhas 772-774)",
+    ".delta-11/motor/seguranca": "as fichas de segurança: rmtree e copytree (linhas 775-777)",
+}
+# Os arquivos que o instalador ATUALIZA (escreve por cima, apaga ou cria): podem mudar, nascer ou sumir; cada um com a linha de instalar.py.
+ARQUIVOS_DO_INSTALADOR = {
+    ".claude/settings.json": "a configuração do Claude Code, juntada com a do dono (linha 458)",
+    ".claude/settings.local.json": "a configuração local (linha 607)",
+    ".codex/hooks.json": "os ganchos do Codex, juntados com os do dono (linha 1288)",
+    ".codex/config.toml": "a configuração do Codex, juntada com a do dono (linha 1322)",
+    **{f".claude/agents/{p.name}": "os agentes do Delta-11 (linha 722)" for p in (MOTOR / "agentes").glob("*.md")},
+    **{f".codex/agents/{p.name}": "os papéis do Codex (linha 1366)" for p in (MOTOR / "porta-de-entrada" / "codex" / "agents").glob("*.toml")},
+    ".delta-11/motor/cardapio.json": "o cardápio das peças (linha 765)",
+    ".delta-11/painel/painel.html": "o painel do dono (linhas 768-769)",
+    ".delta-11/estado.html": "a página de estado antiga, que ele apaga (linha 770)",
+    ".delta-11/motor/valores.json": "os limites e as palavras proibidas (linha 935)",
+    ".delta-11/motor/VERSAO": "a marca da versão (linha 1481)",
+    ".delta-11/motor/atualizado-com-camada-aberta.md": "o aviso do trabalho pela metade, gravado ou apagado (linhas 1071-1078)",
+    ".delta-11/motor/esteira-propria-trocada.md": "a marca da esteira própria trocada (linhas 953-955)",
+    ".delta-11/esteira/atualizacao-nao-terminou.md": "o aviso da atualização que não terminou, apagado (linha 1895)",
+    ".git/COMMIT_EDITMSG": "a mensagem do commit do instalador (linha 1542)",
+}
+# As linhas dos papéis no formato antigo do aval, que o instalador converte (linha 1020): `.delta-11/quadro/<camada>/linhas/<papel>.md`.
+LINHAS_DOS_AVAIS_ANTIGOS = re.compile(r"\.delta-11/quadro/[^/]+/linhas/[^/]+\.md")
+# As pastas que o instalador só CRIA SE FALTAR (`mkdir(exist_ok=True)`): podem nascer; a que já existia fica igual, e o que há dentro dela é conferido.
+PASTAS_QUE_O_INSTALADOR_CRIA_SE_FALTAR = {
+    ".delta-11": "linhas 754-781 (mkdir com parents)", ".delta-11/motor": "linhas 754-764 (mkdir com parents)",
+    ".delta-11/painel": "linha 767", ".delta-11/quadro": "linha 779",
+    **{f".delta-11/quadro/camada-{n}": "linha 779" for n in range(1, 8)},
+    **{f".delta-11/{p}": "linha 781" for p in ("estado", "registro", "cofre", "laudo-de-seguranca", "laudo-de-seguranca/achados")},
+    ".delta-11/motor/instrucoes-anteriores": "linhas 662 e 1232 (mkdir com parents)",
+}
+# Pastas onde o instalador só ACRESCENTA: pode nascer caminho novo dentro delas (arquivo ou pasta); o que já estava lá fica igual (tipo, permissão e sha256).
+PASTAS_QUE_SO_GANHAM_CAMINHO_NOVO = {
+    ".delta-11/motor/instrucoes-anteriores": "as instruções de outro sistema e as cópias do dono: `shutil.move`/`copy2` com o prefixo `outra-`, nunca por cima (linhas 659-668 e 1231-1238)",
+}
+# O `.git` é conferido pelo SIGNIFICADO, com o próprio git (`foto_do_git` e `conferir_o_git`), e não arquivo por arquivo: os objetos, as referências
+# (soltas ou em `packed-refs`), os diários, o índice, o `config` e o `info/exclude`. O resto de `.git` (HEAD, ganchos, `info/`) fica igual, byte a byte.
+GIT_PELO_SIGNIFICADO = {".git/objects", ".git/refs", ".git/logs", ".git/index", ".git/packed-refs", ".git/config", ".git/info/exclude", ".git/COMMIT_EDITMSG"}
+# O nome de um objeto solto novo do commit do instalador (linha 1544): `objects/<2 hex>` (pasta) e `objects/<2 hex>/<38 ou 62 hex>` (sha1 ou sha256).
+OBJETO_SOLTO_DO_GIT = re.compile(r"objects/[0-9a-f]{2}")
+ARQUIVO_DE_OBJETO_SOLTO = re.compile(r"objects/[0-9a-f]{2}/([0-9a-f]{38}|[0-9a-f]{62})")
+# O que `preparar_git` grava quando falta, cada chave por si (linhas 1488-1490): só a que faltava.
+GIT_USER_DO_INSTALADOR = {"user.name": "Dono do produto", "user.email": "dono@produto.invalid"}
+# O que o commit do `--atualizar` pode levar: os `caminhos` de `guardar_no_git` (linhas 1520-1527), com o que vem da esteira (linhas 962 e 965),
+# do Windows (linha 1886) e da automação (linhas 1463-1467). Um arquivo do dono fora disso (por exemplo `src/`) nunca entra no commit nem no índice.
+CAMINHOS_DO_COMMIT_DO_INSTALADOR = (".gitignore", ".gitattributes", "CLAUDE.md", "AGENTS.md", ".worktreeinclude", ".claude/agents", ".claude/hooks/delta-11",
+                                    ".claude/settings.json", ".delta-11/motor", ".claude/CLAUDE.md", "CLAUDE.local.md", ".claude/rules", "referencias/COMO-USAR.md",
+                                    "esteira", "esteira-comandos.txt", ".mcp.json", ".github/workflows/esteira.yml", ".claude/skills")
+# A mensagem do commit do `--atualizar` (linhas 1543-1544).
+MENSAGEM_DO_COMMIT_DO_INSTALADOR = "Delta-11 v7 atualizado\n\nDelta-11: instalado"
+LINHA_DO_TEMPORARIO = b".temporario-do-delta-11/\n"
+
+
+def _do_commit_do_instalador(caminho: str) -> bool:
+    return any(caminho == c or caminho.startswith(c + "/") for c in CAMINHOS_DO_COMMIT_DO_INSTALADOR)
+
+
+def _git(pasta: Path, *args: str) -> str:
+    """O git só lendo o `.git` do produto: sem a configuração de fora e sem atualizar o índice sozinho (`GIT_OPTIONAL_LOCKS=0`)."""
+    ambiente = {**AMBIENTE, "GIT_CONFIG_NOSYSTEM": "1", "GIT_OPTIONAL_LOCKS": "0", "GIT_CONFIG_GLOBAL": os.devnull}
+    lido = subprocess.run(["git", "--git-dir", str(pasta / ".git"), "--work-tree", str(pasta), *args], capture_output=True, text=True, env=ambiente,
+                          encoding="utf-8", errors="replace")
+    if lido.returncode:
+        raise RuntimeError(f"git {' '.join(args)}: {lido.stderr.strip()}")
+    return lido.stdout
+
+
+def _lista(saida: str) -> list[str]:
+    return [x for x in saida.split("\0") if x]
+
+
+def foto_do_git(pasta: Path) -> dict:
+    """O que o `.git` do produto significa: os nomes dos objetos soltos, os objetos que existem, as referências, os diários, o índice
+    (`ls-files --stage -v`: modo, objeto, estágio e as marcas `assume-unchanged`/`skip-worktree`), as chaves do `config` e o `info/exclude`."""
+    g = pasta / ".git"
+    soltos = {(f.relative_to(g).as_posix(), f.is_dir()) for f in (g / "objects").rglob("*")}
+    diarios = {f.relative_to(g).as_posix(): f.read_bytes() for f in (g / "logs").rglob("*") if f.is_file()} if (g / "logs").is_dir() else {}
+    return {"soltos": soltos, "diarios": diarios,
+            "objetos": set(_git(pasta, "cat-file", "--batch-all-objects", "--batch-check=%(objectname) %(objecttype) %(objectsize)").splitlines()),
+            "refs": dict(l.split(" ", 1) for l in _git(pasta, "for-each-ref", "--format=%(refname) %(objectname) %(symref)").splitlines()),
+            "head": (g / "HEAD").read_text(encoding="utf-8").strip().removeprefix("ref: "),
+            "config": _lista(_git(pasta, "config", "--file", str(g / "config"), "--list", "-z")), "config_bytes": (g / "config").read_bytes(),
+            "indice": {l.split("\t", 1)[1]: l.split("\t", 1)[0] for l in _lista(_git(pasta, "ls-files", "--stage", "-v", "-z"))},
+            "exclude": (g / "info" / "exclude").read_bytes() if (g / "info" / "exclude").exists() else None}
+
+
+def _conferir_o_commit(pasta: Path, velho: str, novo: str) -> tuple[list[str], set[str]]:
+    """O ramo só anda UM commit do instalador (linhas 1543-1544): filho direto do velho, com a mensagem do `--atualizar`, só com os caminhos do
+    instalador, sem tirar do histórico arquivo que continua no disco, e igual ao que está no disco."""
+    if _git(pasta, "rev-list", "--parents", "-n", "1", novo).split() != [novo, velho]:
+        return ["o commit novo não é filho único do antigo"], set()
+    if _git(pasta, "log", "-1", "--format=%B", novo).strip() != MENSAGEM_DO_COMMIT_DO_INSTALADOR:
+        return ["a mensagem do commit novo não é a do instalador"], set()
+    tocados = set(_lista(_git(pasta, "diff-tree", "-r", "--no-renames", "--no-commit-id", "--name-only", "-z", velho, novo)))
+    falhas = [f"o commit leva caminho do dono: {sorted(c for c in tocados if not _do_commit_do_instalador(c))}"] if not all(map(_do_commit_do_instalador, tocados)) else []
+    no_head = set(_lista(_git(pasta, "ls-tree", "-r", "--name-only", "-z", "--full-tree", novo)))
+    presos = sorted(c for c in tocados if c not in no_head and os.path.lexists(pasta / c))
+    if presos:
+        falhas.append(f"o commit tirou do histórico arquivo que continua no disco: {presos}")
+    if tocados and subprocess.run(["git", "--git-dir", str(pasta / ".git"), "--work-tree", str(pasta), "diff", "--quiet", "--no-ext-diff", novo, "--", *sorted(tocados)],
+                                  capture_output=True, env={**AMBIENTE, "GIT_CONFIG_NOSYSTEM": "1", "GIT_OPTIONAL_LOCKS": "0", "GIT_CONFIG_GLOBAL": os.devnull}).returncode:
+        falhas.append("o commit novo não bate com o disco")
+    return falhas, tocados
+
+
+def conferir_o_git(pasta: Path, a: dict, d: dict) -> list[str]:
+    """O que o instalador pode mudar no `.git` (linhas 1486-1544, e 1695-1701 no Windows); cada falha vem com o motivo."""
+    falhas = []
+    ramo = a["head"]
+    if d["head"] != ramo:
+        falhas.append(".git/HEAD mudou de ramo")
+    velho, novo = a["refs"].get(ramo, " ").split(" ")[0], d["refs"].get(ramo, " ").split(" ")[0]
+    if {k: v for k, v in a["refs"].items() if k != ramo} != {k: v for k, v in d["refs"].items() if k != ramo}:
+        falhas.append(".git/refs: outra referência nasceu, sumiu ou mudou")
+    tocados: set[str] = set()
+    if velho != novo:
+        do_commit, tocados = _conferir_o_commit(pasta, velho, novo)
+        falhas += [f".git/{ramo}: {f}" for f in do_commit]
+    for r, e_pasta in sorted(d["soltos"] - a["soltos"]):
+        if not (OBJETO_SOLTO_DO_GIT if e_pasta else ARQUIVO_DE_OBJETO_SOLTO).fullmatch(r):
+            falhas.append(f".git/{r} (nasceu em .git/objects e não é objeto solto)")
+    if a["objetos"] - d["objetos"]:
+        falhas.append(".git/objects: sumiu objeto que existia")
+    if subprocess.run(["git", "--git-dir", str(pasta / ".git"), "fsck", "--full", "--no-dangling", "--no-progress"], capture_output=True,
+                      env={**AMBIENTE, "GIT_CONFIG_NOSYSTEM": "1", "GIT_OPTIONAL_LOCKS": "0", "GIT_CONFIG_GLOBAL": os.devnull}).returncode:
+        falhas.append(".git/objects: o `git fsck` reprovou")
+    # O config: só as chaves `user.*` que faltavam, cada uma por si; e o texto não muda sem mudar de chave.
+    if a["config"] == d["config"] and a["config_bytes"] != d["config_bytes"]:
+        falhas.append(".git/config mudou de texto sem mudar de chave")
+    sobra, sumiu = list(d["config"]), []
+    for linha in a["config"]:
+        (sobra.remove(linha) if linha in sobra else sumiu.append(linha))
+    faltavam = sorted(f"{k}\n{v}" for k, v in GIT_USER_DO_INSTALADOR.items() if not any(l.startswith(k + "\n") for l in a["config"]))
+    if sumiu or (sobra and sorted(sobra) != faltavam):
+        falhas.append(f".git/config mudou além das chaves que faltavam (sumiu: {sumiu}; novo: {sobra})")
+    # O índice: só muda nos caminhos do commit novo, e para o que o commit tem (`H <modo> <objeto> 0`, sem marca nenhuma).
+    arvore = {l.split("\t", 1)[1]: l.split("\t", 1)[0].split() for l in _lista(_git(pasta, "ls-tree", "-r", "-z", "--full-tree", "HEAD"))} if d["refs"] else {}
+    for c in sorted(a["indice"].keys() | d["indice"].keys()):
+        if a["indice"].get(c) != d["indice"].get(c) and (c not in tocados or d["indice"].get(c) != (f"H {arvore[c][0]} {arvore[c][2]} 0" if c in arvore else None)):
+            falhas.append(f".git/index mudou em {c}")
+    # Os diários: só a linha do commit novo, no fim do diário do HEAD e do ramo.
+    for r in sorted(a["diarios"].keys() | d["diarios"].keys()):
+        x, y = a["diarios"].get(r, b""), d["diarios"].get(r, b"")
+        if x != y:
+            novas = y[len(x):].splitlines() if y.startswith(x) else []
+            if r not in ("logs/HEAD", f"logs/{ramo}") or len(novas) != 1 or not novas[0].startswith(f"{velho} {novo} ".encode()):
+                falhas.append(f".git/{r} mudou além da linha do commit novo")
+    # O exclude: no Windows, só a linha do temporário no fim, em bytes (linhas 1695-1701).
+    x, y = a["exclude"], d["exclude"]
+    if x != y and (x is None or y not in (x + LINHA_DO_TEMPORARIO, x + b"\n" + LINHA_DO_TEMPORARIO)):
+        falhas.append(".git/info/exclude mudou além da linha do temporário")
+    return falhas
+
+
+def _levantar(erro: OSError) -> None:
+    raise erro
+
+
+def arvore_do_produto(pasta: Path) -> dict[str, tuple]:
+    """A foto da árvore inteira do produto, a raiz inclusive, por `os.lstat` (sem seguir atalho): cada caminho com o tipo, a permissão
+    (`stat.S_IMODE`) e, no arquivo, o sha256 do conteúdo; no atalho, o destino. Tempos não entram. Ficam de fora só as pastas e os arquivos do
+    instalador acima; caminho novo, sumido, movido, mudado ou com outra permissão em qualquer outro lugar muda a foto."""
+    def foto(item: Path) -> tuple:
+        info = os.lstat(item)
+        modo = stat.S_IMODE(info.st_mode)
+        if stat.S_ISLNK(info.st_mode):
+            return ("atalho", modo, os.readlink(item))
+        if stat.S_ISDIR(info.st_mode):
+            return ("pasta", modo)
+        if stat.S_ISREG(info.st_mode):
+            return ("arquivo", modo, hashlib.sha256(item.read_bytes()).hexdigest())
+        return ("outro", modo, stat.S_IFMT(info.st_mode))
+    retrato = {".": foto(pasta)}
+    for raiz, subpastas, arquivos in os.walk(pasta, onerror=_levantar):
+        relativa = Path(raiz).relative_to(pasta).as_posix()
+        caminho = (lambda nome: nome if relativa == "." else f"{relativa}/{nome}")
+        subpastas[:] = sorted(s for s in subpastas if caminho(s) not in PASTAS_DO_INSTALADOR and caminho(s) not in GIT_PELO_SIGNIFICADO)
+        for nome in subpastas + arquivos:
+            if caminho(nome) in ARQUIVOS_DO_INSTALADOR or caminho(nome) in GIT_PELO_SIGNIFICADO or LINHAS_DOS_AVAIS_ANTIGOS.fullmatch(caminho(nome)):
+                continue
+            retrato[caminho(nome)] = foto(Path(raiz) / nome)
+    if (pasta / ".git").is_dir():
+        retrato[".git (pelo git)"] = ("git", foto_do_git(pasta))
+    return retrato
+
+
+def diferencas_da_foto(antes: dict, depois: dict, pasta: Path) -> tuple[list, list, list]:
+    """Criadas, sumidas e mudadas. Pasta que o instalador só cria se faltar pode nascer (como pasta); a que já existia conta como qualquer outra.
+    Nas pastas que só ganham caminho novo, pode nascer arquivo ou pasta dentro; o que já estava lá é conferido como qualquer outro.
+    O `.git` entra pelas falhas de `conferir_o_git`."""
+    def criada_permitida(k: str) -> bool:
+        if k in PASTAS_QUE_O_INSTALADOR_CRIA_SE_FALTAR and depois[k][0] == "pasta":
+            return True
+        return depois[k][0] in ("arquivo", "pasta") and any(k.startswith(p + "/") for p in PASTAS_QUE_SO_GANHAM_CAMINHO_NOVO)
+    chave_do_git = ".git (pelo git)"
+    criadas = sorted(k for k in set(depois) - set(antes) if not criada_permitida(k))
+    mudadas = sorted(k for k in antes.keys() & depois.keys() if k != chave_do_git and antes[k] != depois[k])
+    if chave_do_git in antes and chave_do_git in depois:
+        mudadas += conferir_o_git(pasta, antes[chave_do_git][1], depois[chave_do_git][1])
+    return criadas, sorted(set(antes) - set(depois)), mudadas
+
+
+def conferir_o_exclude_do_windows(produto: Path) -> list[str]:
+    """`preparar_o_windows` (instalar.py, linhas 1691-1721) de verdade, com a gaveta do Windows e o carimbo de mentira: o `.git/info/exclude`
+    do dono (com e sem "\n" no fim) só ganha a linha do temporário no fim, e as linhas dele não mudam de fim de linha."""
+    spec = spec_from_file_location("instalador_do_teste_do_exclude", INSTALAR)
+    instalador = module_from_spec(spec)
+    spec.loader.exec_module(instalador)
+
+    class GavetaDeMentira:
+        PASTA_TEMPORARIA = ".temporario-do-delta-11"
+        def dar_ao_cercado_o_que_ele_precisa_ler(self, *_): return []
+        def preparar_o_armazem(self, *_): return {"passou": True, "saida": ""}
+        def comando_do_python(self): return "python"
+        def como_windows(self, caminho): return str(caminho)
+
+    class CarimboDeMentira:
+        def armazem_de_bibliotecas(self): return str(produto / "armazem")
+
+    instalador.gaveta_do_windows, instalador.carimbo_do_motor = GavetaDeMentira, CarimboDeMentira
+    gravar_de_verdade = Path.write_text
+    def gravar_como_no_windows(self, dados, encoding=None, errors=None, newline=None):
+        return gravar_de_verdade(self, dados.replace("\n", "\r\n") if newline is None else dados, encoding, errors)
+    falhas = []
     try:
-        return conferir_tudo()
+        Path.write_text = gravar_como_no_windows
+        for nome, do_dono in (("com-fim", b"# do dono\nsegredo-*\n"), ("sem-fim", b"# do dono\nsegredo-*"), ("com-crlf", b"# do dono\r\nsegredo-*\r\n")):
+            pasta = produto / nome
+            (pasta / ".git" / "info").mkdir(parents=True)
+            (pasta / ".git" / "info" / "exclude").write_bytes(do_dono)
+            instalador.preparar_o_windows(pasta)
+            depois = (pasta / ".git" / "info" / "exclude").read_bytes()
+            if depois != do_dono + (b"" if do_dono.endswith(b"\n") else b"\n") + LINHA_DO_TEMPORARIO:
+                falhas.append(f".git/info/exclude no Windows ({nome}): {depois!r}")
+            instalador.preparar_o_windows(pasta)
+            if (pasta / ".git" / "info" / "exclude").read_bytes() != depois:
+                falhas.append(f".git/info/exclude no Windows ({nome}): a segunda vez acrescentou de novo")
+    finally:
+        Path.write_text = gravar_de_verdade
+    return falhas
+
+
+PROVAS_DO_MOTOR_PASSARAM = False
+# As marcas dos pulsos (motor, cercado) ficam numa pasta que dura o pulso inteiro: a pasta de cada caso é apagada no fim dele, e o caso
+# seguinte (G1) perdia a marca e repetia as provas em cada instalação.
+PASTA_DAS_MARCAS = Path(tempfile.mkdtemp(prefix="marcas-do-pulso-do-instalador-")).resolve()
+atexit.register(shutil.rmtree, PASTA_DAS_MARCAS, True)
+
+
+def marcar_as_provas_do_motor(pasta: Path, conferir) -> None:
+    """Fora do Windows, `marcas_dos_pulsos.preparar` devolve vazio: sem a marca do motor, cada uma das dezenas de instalações deste pulso
+    repetia os agentes, a trava e a tela do app (perto de 110 s cada uma neste Mac, minutos no GitHub), e o pulso passava de 3600 s no
+    Linux e no Mac (rodada 52167672635). As mesmas provas rodam uma vez, de verdade; a marca só vale com a digital do motor (`instalar.py`
+    a confere)."""
+    global PROVAS_DO_MOTOR_PASSARAM
+    if not PROVAS_DO_MOTOR_PASSARAM:
+        provas = [subprocess.run([sys.executable, "-B", str(MOTOR / "ferramentas" / script), *opcao], capture_output=True, text=True, env=AMBIENTE,
+                                 encoding="utf-8", errors="replace", stdin=subprocess.DEVNULL, timeout=1800)
+                  for script, opcao in (("montar-agentes.py", ["--conferir"]), ("testar-trava.py", []), ("testar-tela-do-app.py", ["--sem-janela"]))]
+        PROVAS_DO_MOTOR_PASSARAM = all(p.returncode == 0 for p in provas)
+        conferir("as provas do motor (agentes, trava, tela do app) passam uma vez, para a marca das instalações", PROVAS_DO_MOTOR_PASSARAM,
+                 [(p.stdout + p.stderr).strip()[-400:] for p in provas if p.returncode != 0] or None)
+    if PROVAS_DO_MOTOR_PASSARAM:
+        instalador = carregar_marcas_dos_pulsos().carregar_o_instalador()
+        marca = Path(pasta) / instalador.MARCA_DO_PULSO_DO_MOTOR
+        marca.write_text(instalador.digital_do_motor(), encoding="utf-8")
+        AMBIENTE["DELTA11_PULSO_DO_MOTOR_FEITO"] = str(marca)
+
+
+def carregar_marcas_dos_pulsos():
+    especificacao = spec_from_file_location("marcas_dos_pulsos", MOTOR / "ferramentas" / "marcas_dos_pulsos.py")
+    modulo = module_from_spec(especificacao)
+    especificacao.loader.exec_module(modulo)
+    return modulo
+
+
+def conferir_produto_que_ja_passou() -> int:
+    """G1: produto que já selou a Camada 2 e não tem manifesto de funcionalidade nenhum. O `--atualizar`
+    não reconstrói os diretórios dele: nenhuma pasta do produto é criada, apagada ou movida."""
+    with tempfile.TemporaryDirectory() as tmp:
+        produto = Path(tmp).resolve() / "produto-que-ja-passou-da-camada-2"
+        # A marca do pulso da esteira, como em `conferir_tudo`: sem ela cada instalação roda a esteira inteira de novo (minutos).
+        if not os.environ.get("DELTA11_PULSO_DA_ESTEIRA_FEITO"):
+            if os.environ.get("DELTA11_ESTEIRA_TEM_PULSO_PROPRIO") != "1":
+                esteira = subprocess.run([sys.executable, "-I", "-B", str(MOTOR / "ferramentas" / "testar-esteira.py")], capture_output=True, text=True, env=AMBIENTE, encoding="utf-8", errors="replace")
+                if esteira.returncode:
+                    print("  ERRADO — (G1) a esteira do motor precisa passar antes das instalações")
+                    return 1
+            marca = Path(tmp).resolve() / ".pulso-da-esteira-passou"
+            marca.write_text(hashlib.sha256((MOTOR / "esteira" / "esteira").read_bytes() + (MOTOR / "esteira" / "esteira.py").read_bytes() + (MOTOR / "ferramentas" / "testar-esteira.py").read_bytes()).hexdigest(), encoding="utf-8")
+            AMBIENTE["DELTA11_PULSO_DA_ESTEIRA_FEITO"] = str(marca)
+        if not Path(AMBIENTE.get("DELTA11_PULSO_DO_MOTOR_FEITO") or "-").is_file():  # só quando este caso roda sozinho
+            def anotar(nome, certo, detalhe=None):
+                print(f"  {'ok' if certo else 'ERRADO'} — (G1) {nome}" + (f"\n      {detalhe}" if detalhe and not certo else ""))
+            marcar_as_provas_do_motor(PASTA_DAS_MARCAS, anotar)
+        # O git sem nada de fora (a configuração do computador, do sistema e da casa): sem isso, o `user.email` global esconderia o ramo do
+        # `.git/config` (linhas 1488-1490), que este caso tem de exercitar. GIT_CONFIG_GLOBAL troca o ~/.gitconfig e o ~/.config/git/config
+        # juntos; a casa (HOME) fica a de verdade, porque o pulso da trava do instalador confere a caixa contra ela.
+        (Path(tmp) / "gitconfig-do-teste").write_text("[gc]\n\tauto = 0\n[maintenance]\n\tauto = false\n", encoding="utf-8")
+        sem_git_de_fora = {**{k: v for k, v in AMBIENTE.items() if k != "EMAIL"}, "GIT_CONFIG_GLOBAL": str(Path(tmp).resolve() / "gitconfig-do-teste"),
+                           "GIT_CONFIG_NOSYSTEM": "1", "GIT_ATTR_NOSYSTEM": "1"}
+        feito = instalar(str(produto), ambiente=sem_git_de_fora)
+        if feito.returncode != 0:
+            print(f"  ERRADO — (G1) a instalação do produto de mentira falhou: {(feito.stdout + feito.stderr).strip()[-300:]}")
+            return 1
+        for camada in ("camada-1", "camada-2"):
+            (produto / ".delta-11/quadro" / camada).mkdir(parents=True, exist_ok=True)
+            (produto / ".delta-11/quadro" / camada / "selo.md").write_text("SELADO\n", encoding="utf-8")
+        # Arquivos do dono dentro de `.delta-11` (o quadro, o estado, o cofre e o registro), em pastas que o instalador cita: têm de ficar idênticos.
+        for arquivo, texto in {".delta-11/quadro/quadro.md": "# quadro do dono\n- [x] camada 1\n- [x] camada 2\n",
+                               ".delta-11/quadro/camada-2/linha-do-dono.md": "anotação do dono na camada 2\n",
+                               ".delta-11/estado/ATLAS-estado.md": "# onde o ATLAS parou\n", ".delta-11/cofre/segredo-de-mentira.txt": "nao-e-segredo\n",
+                               ".delta-11/registro/2026-12-27.md": "registro do dono\n", ".delta-11/motor/nota-do-dono.md": "nota do dono no motor\n",
+                               # as instruções antigas que o ATLAS lê: o instalador só acrescenta ali (`outra-`), nunca escreve por cima
+                               ".delta-11/motor/instrucoes-anteriores/CLAUDE.md": "# instruções antigas do dono\n",
+                               ".delta-11/motor/instrucoes-anteriores/codex-config.toml": "# config antiga do dono\n"}.items():
+            (produto / arquivo).parent.mkdir(parents=True, exist_ok=True)
+            (produto / arquivo).write_text(texto, encoding="utf-8")
+        (produto / ".delta-11/cofre/segredo-de-mentira.txt").chmod(0o600)
+        for arquivo, texto in {"src/pagina-inicial.js": "export const titulo = 'oi';\n", "src/pagamento/cobrar.js": "export function cobrar() {}\n",
+                               "tests/pagina-inicial.test.js": "// teste\n", "docs/notas.md": "# notas\n",
+                               ".github/workflows/testes.yml": "name: testes do dono\non: push\n",
+                               # coisas do dono onde o instalador também escreve: têm de ficar iguais, byte a byte
+                               "referencias/print-do-dono.md": "# print do sistema antigo\n", ".claude/agents/agente-do-dono.md": "---\nname: agente-do-dono\n---\nmeu agente\n",
+                               ".codex/notas-do-dono.md": "# notas do dono no Codex\n",
+                               ".claude/notas-do-dono.md": "# notas do dono no Claude Code\n",
+                               # a base de site como saiu antes de 28/12, com uma linha do dono: a atualização avisa e não troca
+                               "vite.config.ts": 'export default { test: { include: ["tests/**/*.test.ts", "src/**/*.test.ts"] } }; // do dono\n',
+                               "esteira-comandos.txt": "testar: npm run testar\ntestes: tests/ *.test.ts *.spec.ts\nsistemas: linux\n"}.items():
+            (produto / arquivo).parent.mkdir(parents=True, exist_ok=True)
+            (produto / arquivo).write_text(texto, encoding="utf-8")
+        # Um arquivo do dono com permissão própria, fora de `.delta-11`: a permissão também tem de ficar igual.
+        (produto / "scripts").mkdir(exist_ok=True)
+        (produto / "scripts/rodar-do-dono.sh").write_text("#!/bin/sh\necho dono\n", encoding="utf-8")
+        (produto / "scripts/rodar-do-dono.sh").chmod(0o750)
+        sem_manifesto = not any(arquivo.relative_to(produto).parts[0] not in (".delta-11", ".claude", ".codex") for arquivo in produto.rglob("manifesto-da-funcionalidade.json"))  # o motor copiado em .delta-11/ traz os das bases
+        # O dono com nome e sem e-mail no git: o `--atualizar` grava só o e-mail (linhas 1488-1490) e o nome do dono fica (a regra do `.git/config`).
+        subprocess.run(["git", "-C", str(produto), "config", "--unset", "user.email"], env=sem_git_de_fora, capture_output=True)
+        subprocess.run(["git", "-C", str(produto), "config", "user.name", "Maria do produto"], env=sem_git_de_fora, capture_output=True)
+        antes = arvore_do_produto(produto)
+        atualizado = instalar("--atualizar", str(produto), ambiente=sem_git_de_fora)
+        depois = arvore_do_produto(produto)
+        criadas, sumidas, mudadas = diferencas_da_foto(antes, depois, produto)
+        # O `.git/info/exclude` só muda no Windows (linhas 1695-1701): a função de verdade roda aqui, em qualquer sistema, com a gaveta do Windows
+        # e o carimbo de mentira, e com o modo texto do Windows (cada "\n" vira CRLF ao gravar). As linhas do dono ficam byte a byte.
+        mudadas += conferir_o_exclude_do_windows(Path(tmp).resolve() / "produto-do-windows")
+        aviso = subprocess.run([sys.executable, "-I", "-B", str(produto / ".claude/hooks/delta-11/situacao.py"), "claude-code"],
+                               input=json.dumps({"source": "startup", "session_id": "nova"}), capture_output=True, text=True, encoding="utf-8", errors="replace",
+                               env={**sem_git_de_fora, "CLAUDE_PROJECT_DIR": str(produto)}, cwd=produto).stdout
+        avisou = "Teste que conta e não roda" in aviso and (produto / ".delta-11/motor/bases/site-ou-app-na-internet/vite.config.ts").is_file()
+        print(f"  {'ok' if avisou else 'ERRADO'} — (G1) depois do `--atualizar`, a abertura avisa a base de site antiga, e a base de hoje está em .delta-11/motor/bases")
+        if not avisou:
+            print(f"      aviso: {aviso[-600:]}")
+        certo = avisou and sem_manifesto and atualizado.returncode == 0 and not (criadas or sumidas or mudadas)
+        print(f"  {'ok' if certo else 'ERRADO'} — (G1) `--atualizar` num produto com a Camada 2 selada e sem manifesto não cria, não apaga, não move nem muda nada do produto")
+        if not certo:
+            print(f"      sem manifesto: {sem_manifesto}; saiu {atualizado.returncode}; criadas: {criadas}; sumidas: {sumidas}; mudadas: {mudadas}")
+            mostrar_as_ultimas_instalacoes()
+        return 0 if certo else 1
+
+
+TEMPO_TOTAL_DO_PULSO = int(os.environ.get("DELTA11_PULSO_TEMPO_TOTAL", "1800"))  # abaixo dos 3600 s da trava (rodar-pulsos.py)
+
+
+def main() -> int:
+    comeco = time.monotonic()
+    codigo = _main()
+    gasto = time.monotonic() - comeco
+    certo = gasto < TEMPO_TOTAL_DO_PULSO
+    print(f"  {'ok' if certo else 'ERRADO'} — o pulso inteiro termina em menos de {TEMPO_TOTAL_DO_PULSO} s (levou {gasto:.0f} s)", flush=True)
+    return codigo or (0 if certo else 1)
+
+
+def _main() -> int:
+    if "--so-tempo-esgotado" in sys.argv[1:]:
+        return conferir_o_tempo_esgotado()
+    if "--so-produto-que-ja-passou" in sys.argv[1:]:
+        return conferir_produto_que_ja_passou()
+    try:
+        return conferir_o_tempo_esgotado() or conferir_tudo() or conferir_produto_que_ja_passou()
     except Exception:  # um caso quebrou no meio: mostra o motivo e o que o instalador disse, em vez de só a linha do erro
         import traceback
         traceback.print_exc()
@@ -126,8 +598,10 @@ def conferir_tudo() -> int:
         especificacao_das_marcas = spec_from_file_location("marcas_dos_pulsos", MOTOR / "ferramentas" / "marcas_dos_pulsos.py")
         marcas_dos_pulsos = module_from_spec(especificacao_das_marcas)
         especificacao_das_marcas.loader.exec_module(marcas_dos_pulsos)
-        marcas, _ = marcas_dos_pulsos.preparar(tmp, AMBIENTE, conferir)
+        marcas, _ = marcas_dos_pulsos.preparar(PASTA_DAS_MARCAS, AMBIENTE, conferir)
         AMBIENTE.update(marcas)
+        if "DELTA11_PULSO_DO_MOTOR_FEITO" not in marcas:
+            marcar_as_provas_do_motor(PASTA_DAS_MARCAS, conferir)
         novo = tmp / "produto-novo"
         feito = instalar(str(novo))
         conferir("instala numa pasta nova", feito.returncode == 0)
@@ -153,9 +627,11 @@ def conferir_tudo() -> int:
         conferir("(armazém) a memória do pnpm (as fichas das bibliotecas) vai para dentro do armazém, o lugar que a caixa deixa gravar nos três sistemas; "
                  "a pasta não nasce antes de o pnpm precisar",
                  os.path.realpath(l.get("env", {}).get("PNPM_CONFIG_CACHE_DIR", "falta")) == os.path.realpath(armazem_do_pulso / "memoria-do-pnpm"), l.get("env"))
-        so_no_mac("(armazém) a caixa de areia grava no armazém das bibliotecas e volta a ler só ele dentro da pasta do Delta-11 da casa (o resto, as chaves inclusive, segue fechado)",
+        so_no_mac("(armazém) a caixa de areia grava no armazém das bibliotecas; de volta à leitura, só ele e o `.env.example` (o resto da pasta do Delta-11 da casa, as chaves inclusive, segue fechado)",
                  "~/.delta-11/armazem-de-bibliotecas" in caixa.get("filesystem", {}).get("allowWrite", [])
-                 and caixa.get("filesystem", {}).get("allowRead") == ["~/.delta-11/armazem-de-bibliotecas"] and "~/.delta-11" in caixa.get("filesystem", {}).get("denyRead", []))
+                 and LEITURA_QUE_VOLTA <= set(caixa.get("filesystem", {}).get("allowRead", []))
+                 and not leitura_que_reabre_o_fechado(caixa.get("filesystem", {}).get("allowRead", []), caixa.get("filesystem", {}).get("denyRead", []))
+                 and "~/.delta-11" in caixa.get("filesystem", {}).get("denyRead", []))
         conferir("(armazém) o produto novo não leva ao git a pasta que o pnpm cria quando o armazém fica noutro disco (`.pnpm-store/`), e o modelo dos comandos ensina o pnpm",
                  ".pnpm-store/" in (novo / ".gitignore").read_text(encoding="utf-8").splitlines()
                  and "pnpm install --frozen-lockfile" in (novo / "esteira-comandos.txt").read_text(encoding="utf-8"))
@@ -182,11 +658,68 @@ def conferir_tudo() -> int:
         conferir("instruções pessoais de fora", (Path.home() / ".claude" / "CLAUDE.md").as_posix() in l.get("claudeMdExcludes", []))
         conferir("caminho de busca do terminal", bool(l.get("env", {}).get("PATH")))
         so_no_mac("o terminal de ninguém lê o teste guardado, o cofre e o leitor", set(mapa["lugares_que_o_terminal_nao_le"]) <= set(caixa.get("filesystem", {}).get("denyRead", [])))
+        # --- Nenhum agente lê o `.env` pelo terminal. A caixa de areia é a primeira camada. ---
+        arquivos_de_segredo = ["./**/.env", "./**/.env.*", "./**/*.pem", "./**/*.key", "./**/credentials.json", "./**/.dev.vars"]
+        so_no_mac("E1: a caixa de areia não deixa o terminal ler os arquivos de segredo em nenhuma pasta (`./**/.env`, `./**/.env.*`, chaves, credenciais, `.dev.vars`)",
+                  set(arquivos_de_segredo) <= set(caixa.get("filesystem", {}).get("denyRead", []))
+                  and set(arquivos_de_segredo) <= set(mapa.get("arquivos_de_segredo_que_o_terminal_nao_le") or []))
+        so_no_mac("E1: o `.env.example` (só os nomes) continua lido pelo terminal", "./.env.example" in caixa.get("filesystem", {}).get("allowRead", []))
+        variaveis = (caixa.get("credentials") or {}).get("envVars") or []
+        negadas = {v.get("name") for v in variaveis if isinstance(v, dict) and v.get("mode") == "deny"}
+        so_no_mac("E2: as chaves conhecidas do ambiente não chegam ao terminal (`sandbox.credentials.envVars` com `mode: deny`)",
+                  {"ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GITHUB_TOKEN", "STRIPE_SECRET_KEY", "VERCEL_TOKEN", "NETLIFY_AUTH_TOKEN",
+                   "CLOUDFLARE_API_TOKEN", "SUPABASE_SERVICE_ROLE_KEY", "AWS_SECRET_ACCESS_KEY"} <= negadas)
+        conferir("E2: o instalador não usa o CLAUDE_CODE_SUBPROCESS_ENV_SCRUB (quebra a caixa do produto no Linux)",
+                 "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB" not in json.dumps(s))
+        # --- fim do bloco novo ---
+        # --- bloco E3 (27/12, item E do plano do `.env`): as três frestas que a caixa de areia sozinha não fecha com certeza ---
+        # (1) `ln .env copia`: a caixa nega a leitura pelo CAMINHO; um segundo nome para o mesmo arquivo (link) é outro caminho.
+        # (2) `cat .ENV` no Mac: o disco do Mac não diferencia maiúscula, abre o mesmo `.env`; a regra da caixa vira um padrão que diferencia.
+        # (3) no Linux a caixa troca o `**` pelos arquivos que existem quando o comando COMEÇA; um `.env` criado no meio do comando fica de fora.
+        # Aqui se prova o que dá sem o Claude Code: a configuração que o instalador escreve, e que a trava recusa os três jeitos antes de o
+        # comando rodar (a trava é a camada que vale nos três sistemas). Só o Claude Code de verdade prova a caixa barrando o link no Mac e no Linux,
+        # o `.ENV` no Mac e o arquivo nascido no meio do comando no Linux: isso fica para a prova com o programa de verdade, não para este pulso.
+        negadas_para_ler = set(caixa.get("filesystem", {}).get("denyRead", []))
+        so_no_mac("E3: a caixa de areia nega o `.env` e o `.env.<qualquer>` em qualquer pasta, pelo padrão com `**` (vale também para o que o Linux expande no começo do comando)",
+                  {"./**/.env", "./**/.env.*"} <= negadas_para_ler)
+        so_no_mac("E3: o único arquivo de segredo que a caixa deixa ler é o `.env.example` (nada mais amplo, como `./**`, na lista de leitura liberada)",
+                  [x for x in caixa.get("filesystem", {}).get("allowRead", []) if ".env" in x] == ["./.env.example"]
+                  and not any(x.rstrip("/*") in ("", ".", "./") for x in caixa.get("filesystem", {}).get("allowRead", [])))
+
+        def a_trava_diz(papel: str, comando: str) -> subprocess.CompletedProcess:
+            return subprocess.run([sys.executable, "-B", str(novo / ".claude/hooks/delta-11/trava.py"), "claude-code"], capture_output=True, text=True, encoding="utf-8",
+                                  errors="replace", cwd=novo, env={**AMBIENTE, "CLAUDE_PROJECT_DIR": str(novo)},
+                                  input=json.dumps({"hook_event_name": "PreToolUse", "session_id": "x", "cwd": str(novo), "agent_id": "a1", "agent_type": papel,
+                                                    "tool_name": "Bash", "tool_input": {"command": comando}}))
+
+        frestas = [
+            ("um segundo nome para o `.env` (link) e a leitura por ele", "ln .env copia && cat copia"),
+            ("um atalho para o `.env` e a leitura por ele", "ln -s .env copia; cat copia"),
+            ("o `.env` com letra maiúscula (no Mac e no Windows abre o mesmo arquivo)", "cat .ENV"),
+            ("o `.env.local` com letra maiúscula", "cat .Env.local"),
+            ("um `.env` tirado do histórico no meio do comando e lido em seguida", "git show HEAD~1:.env > .env.novo && cat .env.novo"),
+            ("um `.env` criado no meio do comando e lido em seguida", "git checkout HEAD~1 -- .env; cat .env"),
+        ]
+        for papel in ("BACK", "FRONT"):
+            for nome, comando in frestas:
+                feito = a_trava_diz(papel, comando)
+                conferir(f"E3: a trava recusa ao {papel} {nome} (`{comando}`)",
+                         feito.returncode == 2 and "TRAVA DO DELTA-11" in feito.stderr, (feito.returncode, feito.stderr.strip()[:200]))
+        # --- fim do bloco E3 ---
         conferir("o .env fica fora do git", ".env" in (novo / ".gitignore").read_text(encoding="utf-8").splitlines())
         trava = novo / ".claude" / "hooks" / "delta-11"
         conferir("arquivos da trava instalados", all((trava / a).is_file() for a in
-                 ("trava.py", "registro_de_cronos.py", "situacao.py", "relogio.py", "cronos-vivo.py", "guardar-registro.py", "segredos.py", "caixa-do-produto.py",
+                 ("trava.py", "registro_de_cronos.py", "situacao.py", "relogio.py", "cronos-vivo.py", "guardar-registro.py", "segredos.py", "leitor_de_comando.py",
+                  "caixa-do-produto.py",
                   "tela-do-app.py", "lugares.json")) and any("tela-do-app.py" in c for c in FORA_DA_CAIXA))
+        conferir("as fichas de segurança vão para dentro do produto", (novo / ".delta-11/motor/seguranca/indice.md").is_file())
+        conferir("a pasta dos achados do laudo nasce na instalação", (novo / ".delta-11/laudo-de-seguranca/achados").is_dir())
+        conferir("o laudo de segurança fica fora do git",
+                 ".delta-11/laudo-de-seguranca/" in (novo / ".gitignore").read_text(encoding="utf-8").splitlines())
+        conferir("o laudo de segurança não vai para as cópias das candidatas",
+                 "laudo-de-seguranca" not in (novo / ".worktreeinclude").read_text(encoding="utf-8"))
+        conferir("o aviso das origens da segurança (programa da oficina) não vai para o produto",
+                 not list(novo.rglob("avisar-mudanca-nas-origens-da-seguranca.py")))
         conferir("tabela de territórios e contrato da esteira nos modelos", (novo / ".delta-11/motor/modelos/territorios.md").is_file()
                  and (novo / ".delta-11/motor/modelos/esteira.md").is_file())
         log = subprocess.run(["git", "-C", str(novo), "log", "--oneline"], capture_output=True, text=True, env=AMBIENTE, encoding="utf-8", errors="replace").stdout
@@ -208,7 +741,10 @@ def conferir_tudo() -> int:
         subprocess.run(["git", "-C", str(com_atributos), "-c", "user.name=p", "-c", "user.email=p@p", "commit", "-qm", "base"], env=AMBIENTE)
         feito = instalar(str(com_atributos))
         linhas_de_atributos = (com_atributos / ".gitattributes").read_text(encoding="utf-8").splitlines()
+        shutil.rmtree(com_atributos / ".delta-11/laudo-de-seguranca", ignore_errors=True)  # como num produto instalado antes do laudo
         feito_de_novo = instalar("--atualizar", str(com_atributos))
+        conferir("a atualização cria a pasta dos achados do laudo num produto que não a tinha",
+                 feito_de_novo.returncode == 0 and (com_atributos / ".delta-11/laudo-de-seguranca/achados").is_dir())
         conferir("o instalador acrescenta ao .gitattributes que o produto já tinha, sem apagar nada e sem repetir na atualização",
                  feito.returncode == 0 and linhas_de_atributos[0] == "*.png binary" and "esteira text eol=lf" in linhas_de_atributos
                  and feito_de_novo.returncode == 0 and (com_atributos / ".gitattributes").read_text(encoding="utf-8").splitlines() == linhas_de_atributos)
@@ -272,9 +808,11 @@ def conferir_tudo() -> int:
                  and "/" not in c2.get("filesystem", {}).get("allowWrite", []) and "disableAllHooks" not in l2 and "agent" not in l2
                  and l2.get("sandbox", {}).get("enabled") is not False and "excludedCommands" not in l2.get("sandbox", {})
                  and "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS" not in l2.get("env", {}))
-        conferir("(armazém) a configuração que reabriria a leitura de um lugar fechado (`allowRead` das chaves, na da equipe e na pessoal) sai: de volta à leitura, só o armazém das bibliotecas",
+        conferir("(armazém) a configuração que reabriria a leitura de um lugar fechado (`allowRead` das chaves, na da equipe e na pessoal) sai: de volta à leitura, só o armazém das bibliotecas e o `.env.example`",
                  "chaves" not in json.dumps(s2) and "chaves" not in json.dumps(l2) and ".ssh" not in json.dumps(l2.get("sandbox", {}))
-                 and (no_windows or c2.get("filesystem", {}).get("allowRead") == ["~/.delta-11/armazem-de-bibliotecas"]), [c2.get("filesystem"), l2.get("sandbox")])
+                 and (no_windows or (LEITURA_QUE_VOLTA <= set(c2.get("filesystem", {}).get("allowRead", []))
+                                     and not leitura_que_reabre_o_fechado(c2.get("filesystem", {}).get("allowRead", []), c2.get("filesystem", {}).get("denyRead", [])))),
+                 [c2.get("filesystem"), l2.get("sandbox")])
 
         travada = tmp / "regras-que-travam"
         (travada / ".claude").mkdir(parents=True)
@@ -283,7 +821,8 @@ def conferir_tudo() -> int:
         instalar(str(travada))
         s3 = json.loads((travada / ".claude" / "settings.json").read_text(encoding="utf-8"))
         conferir("tira as regras que desligariam o motor e mantém as outras", "defaultMode" not in s3.get("permissions", {})
-                 and s3["permissions"].get("deny") == ["Read(./segredo)"] and not s3["permissions"].get("ask")
+                 and "Read(./segredo)" in s3["permissions"].get("deny", []) and not {"Agent", "Bash(sh esteira *)", "Bash(python3 -I -B .claude/hooks/delta-11/tela-do-app.py *)"} & set(s3["permissions"].get("deny", []))
+                 and not s3["permissions"].get("ask")
                  and "CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH" not in s3.get("env", {}))
         ignora_delta = tmp / "ignora-delta"
         ignora_delta.mkdir()
@@ -321,6 +860,17 @@ def conferir_tudo() -> int:
         rastreados = subprocess.run(["git", "-C", str(md), "ls-files"], capture_output=True, text=True, env=AMBIENTE, encoding="utf-8", errors="replace").stdout
         conferir("instala numa pasta que ignorava *.md (os modelos, a Luz e os agentes entram no git)", feito.returncode == 0
                  and ".delta-11/motor/modelos/esteira.md" in rastreados and ".claude/agents/atlas.md" in rastreados and "CLAUDE.md" in rastreados.split())
+        habilidade = md / ".claude" / "skills" / "auditoria-de-seguranca" / "SKILL.md"
+        texto_da_habilidade = habilidade.read_text(encoding="utf-8") if habilidade.is_file() else ""
+        cabeca_da_habilidade = texto_da_habilidade.split("---")[1] if texto_da_habilidade.startswith("---") and texto_da_habilidade.count("---") >= 2 else ""
+        corpo_da_habilidade = texto_da_habilidade.split("---", 2)[2] if cabeca_da_habilidade else ""
+        conferir("a habilidade de auditoria avulsa vai para .claude/skills/ do produto, só o dono a aciona (disable-model-invocation: true), "
+                 "até 200 palavras, sem técnica dentro: aponta para .delta-11/motor/seguranca/ e para o modelo, e entra no git",
+                 "disable-model-invocation: true" in cabeca_da_habilidade and "name: auditoria-de-seguranca" in cabeca_da_habilidade
+                 and len(texto_da_habilidade.split()) <= 200 and ".delta-11/motor/seguranca/" in corpo_da_habilidade
+                 and ".delta-11/motor/modelos/seguranca-por-camada.md" in corpo_da_habilidade and ".delta-11/quadro/auditoria-<n>/" in corpo_da_habilidade
+                 and "sh esteira auditoria" in corpo_da_habilidade and "```" not in corpo_da_habilidade
+                 and ".claude/skills/auditoria-de-seguranca/SKILL.md" in rastreados, texto_da_habilidade[:300])
         velho = tmp / "gitignore-antigo"
         velho.mkdir()
         subprocess.run(["git", "init", "-q", str(velho)], env=AMBIENTE)
@@ -349,6 +899,7 @@ def conferir_tudo() -> int:
         especificacao = importlib.util.spec_from_file_location("instalar_no_windows", INSTALAR)
         instalador = importlib.util.module_from_spec(especificacao)
         especificacao.loader.exec_module(instalador)
+        tomllib = instalador.leitor_de_toml()  # no Python 3.9 e no 3.10, sem o `tomllib`, é o `tomli` que o motor já traz
         dito = io.StringIO()
         with mock.patch.object(platform, "system", return_value="Java"), contextlib.redirect_stdout(dito):
             try:
@@ -464,8 +1015,7 @@ def conferir_tudo() -> int:
             feito = instalar(str(dentro_da_fonte))
             conferir("recusa pasta dentro da fonte do v7 (o repositório onde o motor mora), sem criar nada",
                      feito.returncode != 0 and "fonte do v7" in feito.stdout + feito.stderr and not dentro_da_fonte.exists())
-            feito = subprocess.run([sys.executable, "-B", str(INSTALAR), str(fonte_v6_do_registro / "produto-de-mentira")], capture_output=True, text=True,
-                                   env={**AMBIENTE, "DELTA11_REGISTRY": str(registro_de_mentira)}, encoding="utf-8", errors="replace")
+            feito = rodar_o_instalador([str(fonte_v6_do_registro / "produto-de-mentira")], env={**AMBIENTE, "DELTA11_REGISTRY": str(registro_de_mentira)})
             conferir("recusa pasta dentro da fonte da v6.4.1 que o registro do sincronizador indica, sem criar nada",
                      feito.returncode != 0 and "fonte da v6.4.1" in feito.stdout + feito.stderr and not (fonte_v6_do_registro / "produto-de-mentira").exists())
         finally:
@@ -705,6 +1255,22 @@ def conferir_tudo() -> int:
                                                           f"testes/f.test.sh {impressao_do_teste('f')}", "testes/c.test.sh deadbeef0000",
                                                           f"testes/g.test.sh {impressao_do_teste('g')}"} <= avais_lidos
                  and not any(a.startswith(("testes/b.test.sh", "testes/e.test.sh", "testes/nao-existe")) for a in avais_lidos))
+        # 25/12: o produto antigo com `Pedido novo:` na Luz selada recebe o aviso de passar as linhas ao caderno de emendas.
+        light_warning = lambda: " ".join(a for a in instalador_dos_avais.o_que_esta_pela_metade(com_avais) if "Pedido novo:" in a)
+        (com_avais / ".delta-11/quadro/camada-1").mkdir(parents=True, exist_ok=True)
+        light_and_seal = {com_avais / ".delta-11/luz.md": "# Luz\n\nPedido novo: exportar\nPedido novo: imprimir\n", com_avais / ".delta-11/quadro/camada-1/selo.md": "SELADO\n"}
+        previous_contents = {arquivo: arquivo.read_bytes() if arquivo.is_file() else None for arquivo in light_and_seal}
+        for arquivo, conteudo in light_and_seal.items():
+            arquivo.write_text(conteudo, encoding="utf-8")
+        conferir("(25/12) atualização: `Pedido novo:` na Luz selada vira aviso ao ATLAS para passar as linhas ao caderno de emendas",
+                 "2 linha(s) `Pedido novo:`" in light_warning() and ".delta-11/luz/emendas/" in light_warning())
+        (com_avais / ".delta-11/quadro/camada-1/selo.md").unlink()
+        conferir("(25/12) atualização: com a Camada 1 ainda aberta, `Pedido novo:` na Luz não vira aviso", light_warning() == "")
+        (com_avais / ".delta-11/quadro/camada-1/selo.md").write_text("SELADO\n", encoding="utf-8")
+        (com_avais / ".delta-11/luz.md").write_text("# Luz\n", encoding="utf-8")
+        conferir("(25/12) atualização: Luz selada sem `Pedido novo:` não vira aviso", light_warning() == "")
+        for arquivo, conteudo in previous_contents.items():
+            arquivo.unlink() if conteudo is None else arquivo.write_bytes(conteudo)
         pela_metade_dos_avais = (com_avais / ".delta-11/motor/atualizado-com-camada-aberta.md").read_text(encoding="utf-8") if (com_avais / ".delta-11/motor/atualizado-com-camada-aberta.md").is_file() else ""
         conferir("(12/12) o que é de fora do produto (`referencias/` com os estudos do ATLAS, `.codex/`) não entra na lista \"mudanças do produto que nenhuma entrega juntou\"; um arquivo do produto (`src/x.js`) continua nela",
                  "Mudanças do produto que nenhuma entrega juntou" in pela_metade_dos_avais and "src/x.js" in pela_metade_dos_avais
@@ -734,7 +1300,7 @@ def conferir_tudo() -> int:
         (casa / ".claude" / "settings.json").write_text('{"sandbox":{"excludedCommands":["docker *","sh *"],"filesystem":{"allowWrite":["~/fora"]},'
                                                         '"enableWeakerNetworkIsolation":true}}', encoding="utf-8")
         pessoal = tmp / "com-pessoal"
-        feito = subprocess.run([sys.executable, "-B", str(INSTALAR), str(pessoal)], capture_output=True, text=True, env={**AMBIENTE, "DELTA11_PULSO_CONFIGURACAO_PESSOAL": str(casa / ".claude" / "settings.json")}, encoding="utf-8", errors="replace")
+        feito = rodar_o_instalador([str(pessoal)], env={**AMBIENTE, "DELTA11_PULSO_CONFIGURACAO_PESSOAL": str(casa / ".claude" / "settings.json")})
         l4 = json.loads((pessoal / ".claude" / "settings.local.json").read_text(encoding="utf-8")) if feito.returncode == 0 else {}
         conferir("desfaz na pasta os afrouxamentos da configuração pessoal, sem barrar a esteira",
                  "Bash(docker *)" in l4.get("permissions", {}).get("deny", []) and "Bash(sh *)" not in l4.get("permissions", {}).get("deny", [])
@@ -797,11 +1363,34 @@ def conferir_tudo() -> int:
                 parou = True
         conferir("(3W, #20) sem teclado, a pergunta do instalador no Windows não sai com `EOFError`: ele para, diz para abrir o PowerShell e responder, e nada se instala",
                  parou and "PowerShell" in dito.getvalue() and "Nada foi instalado" in dito.getvalue(), dito.getvalue()[-300:])
-        fonte_do_teste = inspect.getsource(gavetas["windows"].teste_de_verdade_do_cercado)
-        conferir("(3W, #20) no teste de verdade do cercado, o segredo de mentira mora numa pasta só dele, fora da árvore do produto (o `srt-win` marca a pasta de CIMA de cada "
-                 "proibido; marcada, a pasta de cima do produto perdia a leitura dos atributos e o Node caía com `EPERM: lstat`), e a pasta dele também se apaga no fim",
-                 'mkdtemp(prefix="delta11-segredo-")' in fonte_do_teste and 'cofre / "segredo"' in fonte_do_teste and 'base / "segredo"' not in fonte_do_teste
-                 and "shutil.rmtree(cofre, ignore_errors=True)" in fonte_do_teste)
+        # (3W, #20) o lugar do segredo de mentira se prova RODANDO o teste de verdade com o cercado trocado por peças de mentira, e não lendo o texto dele
+        import types  # aqui dentro: mais abaixo `conferir_tudo` também importa `types`, e por isso o nome é local na função inteira
+        gaveta_do_cercado = gavetas["windows"]
+        visto: dict = {}
+
+        def rodar_de_mentira(comando, configuracao, pasta, tempo, *, ambiente=None):
+            proibidos = (Path(item.replace("\\", "/")) for item in configuracao["filesystem"]["denyRead"])
+            segredo = next((item for item in proibidos if (item / "chave.txt").is_file()), None)
+            if segredo is not None:
+                visto.update(produto=Path(pasta), segredo=segredo)
+            return 0, ""
+
+        de_mentira = {"so_no_windows": lambda: None, "programa_do_cercado": lambda: ["srt"], "configuracao_do_cercado": lambda *a, **k: {"filesystem": {"denyRead": []}},
+                      "trancar": lambda *a, **k: [], "destrancar": lambda *a, **k: None, "gravacao_proibida": lambda *a, **k: [],
+                      "dar_ao_cercado_o_que_ele_precisa_ler": lambda *a, **k: [], "leitura_proibida": lambda *a, **k: [], "sem_o_que_nao_existe_na_casa": lambda *a, **k: [],
+                      "comando_do_powershell": lambda roteiro, temporario: roteiro, "rodar_no_cercado": rodar_de_mentira,
+                      "subprocess": types.SimpleNamespace(run=lambda *a, **k: None)}
+        de_verdade = {nome: getattr(gaveta_do_cercado, nome) for nome in de_mentira}
+        for nome, peca in de_mentira.items():
+            setattr(gaveta_do_cercado, nome, peca)
+        try:
+            gaveta_do_cercado.teste_de_verdade_do_cercado({})
+        finally:
+            for nome, peca in de_verdade.items():
+                setattr(gaveta_do_cercado, nome, peca)
+        conferir("(3W, #20) no teste de verdade do cercado, o segredo de mentira mora fora da árvore do produto (o `srt-win` marca a pasta de CIMA de cada proibido; marcada, "
+                 "uma pasta acima do produto perdia a leitura dos atributos e o Node caía com `EPERM: lstat`), e a pasta dele se apaga no fim",
+                 bool(visto) and not visto["produto"].is_relative_to(visto["segredo"].parent) and not visto["segredo"].parent.exists(), visto)
         erro_do_node = "Error: EPERM: operation not permitted, lstat 'C:\\\\Users\\\\dono\\\\Temp\\\\x'\n  errno: -4048,\n  code: 'EPERM',\n  syscall: 'lstat',\n  path: 'C:\\\\Users\\\\dono\\\\Temp\\\\x'\n"
         conferir("(3W, #20) quando um programa cai com `EPERM` dentro do cercado, o resultado traz as permissões do caminho recusado (o `icacls` dele); sem `EPERM`, nada a mais",
                  "C:\\Users\\dono\\Temp\\x" in gavetas["windows"].permissoes_do_caminho_recusado(erro_do_node) and gavetas["windows"].permissoes_do_caminho_recusado("NODE-OK") == "",
@@ -1071,21 +1660,21 @@ def conferir_tudo() -> int:
             return {**AMBIENTE, "PATH": f"{bin_do_pulso}{os.pathsep}{AMBIENTE.get('PATH', '')}"}
         velho = codex_de_mentira("0.162.1")
         pasta_velha = tmp / "produto-com-codex-velho"
-        feito = subprocess.run([sys.executable, "-B", str(INSTALAR), str(pasta_velha)], capture_output=True, text=True, env=velho, encoding="utf-8", errors="replace")
+        feito = rodar_o_instalador([str(pasta_velha)], env=velho)
         conferir("a instalação padrão com um Codex mais velho que o 0.175.0 instala e avisa, com o comando de atualizar (que é do dono)",
                  feito.returncode == 0 and "0.162.1" in feito.stdout and "0.175.0" in feito.stdout and "npm install -g @openai/codex@latest" in feito.stdout and "do dono" in feito.stdout)
         pedida = tmp / "produto-com-porta-pedida-e-codex-velho"
-        feito = subprocess.run([sys.executable, "-B", str(INSTALAR), "--portas", "claude-code,codex", str(pedida)], capture_output=True, text=True, env=velho, encoding="utf-8", errors="replace")
+        feito = rodar_o_instalador(["--portas", "claude-code,codex", str(pedida)], env=velho)
         conferir("com a porta do Codex pedida e um Codex mais velho: recusa, diz como atualizar, e não cria a pasta", feito.returncode != 0 and "0.162.1" in feito.stdout and not pedida.exists())
         for versao_velha, onde in (("0.174.9", "produto-com-codex-0-174"), ("0.170.0", "produto-com-codex-0-170")):
-            feito = subprocess.run([sys.executable, "-B", str(INSTALAR), str(tmp / onde)], capture_output=True, text=True, env=codex_de_mentira(versao_velha), encoding="utf-8", errors="replace")
+            feito = rodar_o_instalador([str(tmp / onde)], env=codex_de_mentira(versao_velha))
             conferir(f"a instalação padrão com o Codex {versao_velha} (velho: o mínimo agora é o 0.175.0) instala, avisa da versão e diz 0.175.0",
                      feito.returncode == 0 and versao_velha in feito.stdout and "0.175.0 ou mais" in feito.stdout and "npm install -g @openai/codex@latest" in feito.stdout)
-            feito = subprocess.run([sys.executable, "-B", str(INSTALAR), "--portas", "claude-code,codex", str(tmp / (onde + "-pedida"))], capture_output=True, text=True, env=codex_de_mentira(versao_velha), encoding="utf-8", errors="replace")
+            feito = rodar_o_instalador(["--portas", "claude-code,codex", str(tmp / (onde + "-pedida"))], env=codex_de_mentira(versao_velha))
             conferir(f"com a porta do Codex pedida e o Codex {versao_velha}: recusa, diz 0.175.0 e não cria a pasta",
                      feito.returncode != 0 and versao_velha in feito.stdout and "0.175.0" in feito.stdout and not (tmp / (onde + "-pedida")).exists())
         certo = codex_de_mentira("0.175.0")
-        feito = subprocess.run([sys.executable, "-B", str(INSTALAR), "--portas", "claude-code,codex", str(pedida)], capture_output=True, text=True, env=certo, encoding="utf-8", errors="replace")
+        feito = rodar_o_instalador(["--portas", "claude-code,codex", str(pedida)], env=certo)
         conferir("com o Codex 0.175.0 e a porta pedida: instala sem aviso de versão e diz os dois passos únicos do Codex (confiar na pasta, aprovar em /hooks)",
                  feito.returncode == 0 and "foi conferido na" not in feito.stdout and "confia nela" in feito.stdout and "/hooks" in feito.stdout)
         # Vigias de fora que casam tudo: só avisa.
@@ -1094,7 +1683,7 @@ def conferir_tudo() -> int:
         (Path(CASA_DE_MENTIRA) / "etc-codex").mkdir(exist_ok=True)
         (Path(CASA_DE_MENTIRA) / "etc-codex" / "hooks.json").write_text(json.dumps({"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "true"}]}]}}), encoding="utf-8")
         com_vigia_de_fora = tmp / "produto-com-vigia-de-fora"
-        feito = subprocess.run([sys.executable, "-B", str(INSTALAR), "--portas", "claude-code,codex", str(com_vigia_de_fora)], capture_output=True, text=True, env=certo, encoding="utf-8", errors="replace")
+        feito = rodar_o_instalador(["--portas", "claude-code,codex", str(com_vigia_de_fora)], env=certo)
         conferir("com a porta do Codex pedida, um vigia global do usuário que casa com tudo: o instalador avisa (o de sistema que casa só com `Bash`, não)",
                  feito.returncode == 0 and (Path(CASA_DE_MENTIRA) / ".codex" / "hooks.json").as_posix() in feito.stdout and "etc-codex" not in feito.stdout and "updatedInput" in feito.stdout)
         (Path(CASA_DE_MENTIRA) / ".codex" / "hooks.json").unlink()
@@ -1106,7 +1695,7 @@ def conferir_tudo() -> int:
         (do_dono / ".codex" / "hooks.json").write_text(json.dumps({"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "echo do-dono"}]}]}}), encoding="utf-8")
         (do_dono / ".codex" / "agents" / "meu-revisor.toml").write_text('name = "meu-revisor"\ndescription = "x"\ndeveloper_instructions = "y"\n', encoding="utf-8")
         (do_dono / ".codex" / "agents" / "front.toml").write_text('name = "front"\ndescription = "MARCA-DO-DONO"\ndeveloper_instructions = "MARCA-DO-DONO"\n', encoding="utf-8")
-        feito = subprocess.run([sys.executable, "-B", str(INSTALAR), str(do_dono)], capture_output=True, text=True, env=certo, encoding="utf-8", errors="replace")
+        feito = rodar_o_instalador([str(do_dono)], env=certo)
         junto = tomllib.loads((do_dono / ".codex/config.toml").read_text(encoding="utf-8")) if (do_dono / ".codex/config.toml").is_file() else {}
         hooks_juntos = json.loads((do_dono / ".codex/hooks.json").read_text(encoding="utf-8")) if (do_dono / ".codex/hooks.json").is_file() else {}
         guardados = do_dono / ".delta-11/motor/instrucoes-anteriores"
@@ -1138,13 +1727,12 @@ def conferir_tudo() -> int:
             antigo = tmp / nome_da_pasta
             if copia_guardada:  # o juntado só existe num produto com o v7 já instalado: instala, põe o config antigo e a cópia, e atualiza
                 # (13/12: o caso instalava do zero numa pasta com `.delta-11/` sem a marca do v7, e o instalador a recusava como v6)
-                feito = subprocess.run([sys.executable, "-B", str(INSTALAR), str(antigo)], capture_output=True, text=True, env=certo, encoding="utf-8", errors="replace")
+                feito = rodar_o_instalador([str(antigo)], env=certo)
                 (antigo / ".delta-11" / "motor" / "instrucoes-anteriores").mkdir(parents=True, exist_ok=True)
                 (antigo / ".delta-11" / "motor" / "instrucoes-anteriores" / "codex-config.toml").write_text(copia_guardada, encoding="utf-8")
             (antigo / ".codex").mkdir(parents=True, exist_ok=True)
             (antigo / ".codex" / "config.toml").write_text(config_antigo, encoding="utf-8")
-            feito = subprocess.run([sys.executable, "-B", str(INSTALAR), *(("--atualizar",) if copia_guardada else ()), str(antigo)],
-                                   capture_output=True, text=True, env=certo, encoding="utf-8", errors="replace")
+            feito = rodar_o_instalador([*(("--atualizar",) if copia_guardada else ()), str(antigo)], env=certo)
             texto_novo = (antigo / ".codex" / "config.toml").read_text(encoding="utf-8") if (antigo / ".codex" / "config.toml").is_file() else ""
             lido = tomllib.loads(texto_novo) if texto_novo else {}
             conferir(f"(12/12) {nome_da_pasta}: o que um Delta-11 anterior escreveu no config.toml sai (sem `max_depth`, as instruções novas), e o do dono fica",
@@ -1159,21 +1747,21 @@ def conferir_tudo() -> int:
             com_politica = tmp / nome_da_pasta
             (com_politica / ".codex").mkdir(parents=True)
             (com_politica / ".codex" / "config.toml").write_text(config_do_dono, encoding="utf-8")
-            feito = subprocess.run([sys.executable, "-B", str(INSTALAR), *portas_pedidas, str(com_politica)], capture_output=True, text=True, env=certo, encoding="utf-8", errors="replace")
+            feito = rodar_o_instalador([*portas_pedidas, str(com_politica)], env=certo)
             avisou = "approval_policy" in feito.stdout and "codex doctor" in feito.stdout
             conferir(f"(12/12) {'com' if 'com-untrusted' in nome_da_pasta else 'sem'} `approval_policy = \"untrusted\"` no config do dono"
                      f"{' e sem pedir a porta do Codex' if not portas_pedidas else ' e com a porta do Codex pedida'}: "
                      f"{'o aviso sai e cita `codex doctor`' if deve_avisar else 'o aviso não sai'}",
                      feito.returncode == 0 and avisou == deve_avisar and (deve_avisar or "codex doctor" not in feito.stdout))
         antes_da_atualizacao = ((do_dono / ".codex/config.toml").read_text(encoding="utf-8"), (do_dono / ".codex/hooks.json").read_text(encoding="utf-8"), sorted(a.name for a in guardados.iterdir()))
-        feito = subprocess.run([sys.executable, "-B", str(INSTALAR), "--atualizar", str(do_dono)], capture_output=True, text=True, env=certo, encoding="utf-8", errors="replace")
+        feito = rodar_o_instalador(["--atualizar", str(do_dono)], env=certo)
         depois_da_atualizacao = ((do_dono / ".codex/config.toml").read_text(encoding="utf-8"), (do_dono / ".codex/hooks.json").read_text(encoding="utf-8"), sorted(a.name for a in guardados.iterdir()))
         comparar_dono = subprocess.run([sys.executable, "-B", str(do_dono / ".claude/hooks/delta-11/impressao_digital.py"), "--comparar", str(do_dono)], capture_output=True, text=True, env=AMBIENTE, encoding="utf-8", errors="replace")
         conferir("a atualização não duplica vigias, não guarda cópia de novo, deixa o config.toml igual e regrava a impressão digital (nada mudou depois dela)",
                  feito.returncode == 0 and antes_da_atualizacao == depois_da_atualizacao and comparar_dono.returncode == 0)
         # Só a porta do Claude Code: nada do Codex.
         so_claude = tmp / "produto-so-do-claude"
-        feito = subprocess.run([sys.executable, "-B", str(INSTALAR), "--portas", "claude-code", str(so_claude)], capture_output=True, text=True, env=certo, encoding="utf-8", errors="replace")
+        feito = rodar_o_instalador(["--portas", "claude-code", str(so_claude)], env=certo)
         id_so_claude = json.loads((so_claude / ".delta-11/motor/VERSAO").read_text(encoding="utf-8"))["id"] if (so_claude / ".delta-11/motor/VERSAO").is_file() else "?"
         # A foto da impressão digital: no Mac só quem tem a porta do Codex a ganha; no Windows ela vale para o produto de qualquer programa (a terceira camada do `#840`).
         tem_a_foto = (Path(CASA_DE_MENTIRA) / ".delta-11" / "registro" / id_so_claude).exists()
@@ -1388,7 +1976,7 @@ def conferir_tudo() -> int:
         git_do_gancho("config", "user.email", "dono@exemplo.invalid")
         gancho_que_recusa = com_gancho / ".git" / "hooks" / "pre-commit"
         gancho_que_recusa.parent.mkdir(parents=True, exist_ok=True)
-        gancho_que_recusa.write_text("#!/bin/sh\necho 'o gancho do dono recusa todo commit' >&2\nexit 1\n", encoding="utf-8", newline="\n")
+        instalador.escrever_com_lf(gancho_que_recusa, "#!/bin/sh\necho 'o gancho do dono recusa todo commit' >&2\nexit 1\n")
         gancho_que_recusa.chmod(0o755)
         git_do_gancho("config", "commit.gpgsign", "true")
         git_do_gancho("config", "gpg.program", str(tmp / "assinador-que-nao-existe"))
@@ -1409,7 +1997,7 @@ def conferir_tudo() -> int:
                  (feito.stdout + feito.stderr + copia_isolada.stderr)[-400:])
         varrendo = {**AMBIENTE, "DELTA11_PULSO_VARREDURA": "1"}
         def atualizar_o_computador(*args: str, ambiente: dict) -> subprocess.CompletedProcess:
-            return subprocess.run([sys.executable, "-B", str(INSTALAR), *args], capture_output=True, text=True, env=ambiente, encoding="utf-8", errors="replace", stdin=subprocess.DEVNULL)
+            return rodar_o_instalador([*args], env=ambiente)
         versao_de_antes = (do_computador / ".delta-11/motor/VERSAO").read_text(encoding="utf-8")
         sem_pode = atualizar_o_computador("--atualizar", str(do_computador), ambiente=varrendo)
         conferir("(a falha conta o erro) o pedido do \"pode\" diz que nada foi feito E que nada quebrou (é autorização, não erro), e que quem roda de novo é a IA, não o dono",

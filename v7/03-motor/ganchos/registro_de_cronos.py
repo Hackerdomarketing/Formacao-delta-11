@@ -18,6 +18,8 @@ import hashlib
 import os
 import re
 import time
+import unicodedata
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import motor
@@ -26,6 +28,7 @@ PASTA = Path(__file__).resolve().parent / "vivos"
 SONO = PASTA / "sono" / "historico.json"  # fora de vivos/*.json, que são os registros de CRONOS
 ARQUITETOS = PASTA / "arquitetos"
 QUADRO_NA_MENSAGEM = re.compile(r"\.delta-11/quadro/([A-Za-z0-9-]+)/")
+QUADRO_DE_EQUIPE = re.compile(r"funcionalidade-[a-z0-9]+(?:-[a-z0-9]+)*")  # o quadro da equipe de uma funcionalidade (Camada 5)
 QUADRO_CONDUZIDO = re.compile(r"\bconduz\w*\s*:?\s*[`'\"]?\.delta-11/quadro/([A-Za-z0-9-]+)/", re.IGNORECASE)
 
 
@@ -174,10 +177,20 @@ def esteiras_rodando(raiz: Path | None = None) -> list[tuple[list[str], list[str
     return achadas
 
 
+def quadros_conduzidos(registro: dict, raiz: Path) -> list[str]:
+    """Os quadros que este CRONOS conduz: o dele, os que ele escreveu e, na Camada 5, o de toda equipe aberta (um CRONOS só conduz
+    todas, mesmo a equipe em cujo quadro ele ainda não escreveu)."""
+    conduzidos = {registro.get("quadro"), *registro.get("quadros", [])} - {None, ""}
+    pasta = raiz / ".delta-11" / "quadro"
+    if pasta.is_dir() and alcanca_a_quinta(registro.get("quadro") or ""):
+        conduzidos |= {p.name for p in pasta.iterdir() if QUADRO_DE_EQUIPE.fullmatch(p.name) and quadro_aberto(raiz, p.name)}
+    return sorted(conduzidos)
+
+
 def quadro_se_mexe(registro: dict, raiz: Path) -> bool:
     """Algo nos quadros deste CRONOS mudou há menos de `travado_max` (Mac acordado): o `quadro.md`, uma linha, uma esteira."""
     limite = int(mapa()["travado_max_minutos"]) * 60
-    quadros = {registro.get("quadro"), *registro.get("quadros", [])} - {None, ""}
+    quadros = set(quadros_conduzidos(registro, raiz))
     if any(set(dela) & quadros for _, dela in esteiras_rodando(raiz)):
         return True
     for quadro in quadros:
@@ -225,8 +238,14 @@ def registros() -> list[dict]:
     for arquivo in sorted(PASTA.glob("*.json")):
         try:
             dado = json.loads(arquivo.read_text(encoding="utf-8"))
-        except ValueError:
+        except (ValueError, FileNotFoundError):  # estragado, ou apagado por outra conversa entre a lista e a leitura
             continue
+        if not isinstance(dado, dict):
+            continue
+        if not isinstance(dado.get("quadro", ""), str):  # campo estragado é campo que falta
+            dado["quadro"] = ""
+        if "quadros" in dado:
+            dado["quadros"] = [q for q in dado["quadros"] if isinstance(q, str)] if isinstance(dado["quadros"], list) else []
         dado["_arquivo"] = str(arquivo)
         achados.append(dado)
     return achados
@@ -397,8 +416,9 @@ def registro_do_agente_codex(agente: str, sessao: str = "", conversa: str = "") 
 
 def trabalhando_em(quadro: str) -> list[dict]:
     """CRONOS desse quadro que estão trabalhando agora, numa conversa que ainda roda."""
-    return [r for r in registros() if (r.get("quadro") == quadro or quadro in r.get("quadros", [])) and r.get("trabalhando")
-            and conversa_roda(r) and ativo(r)]
+    equipe = QUADRO_DE_EQUIPE.fullmatch(quadro)
+    return [r for r in registros() if (r.get("quadro") == quadro or quadro in r.get("quadros", [])
+            or (equipe and alcanca_a_quinta(r.get("quadro") or ""))) and r.get("trabalhando") and conversa_roda(r) and ativo(r)]
 
 
 def velho(registro: dict) -> bool:
@@ -428,6 +448,95 @@ def quadro_aberto(raiz: Path, quadro: str) -> bool:
     m = re.search(r"situa[cç][aã]o\W*:\W*([^\n|]+)", texto, re.IGNORECASE)
     valor = m.group(1).strip().strip("*_ ").lower() if m else ""
     return not (valor.startswith(("selad", "encerrad", "feit")) or re.match(r"parada\b", valor))
+
+
+CREATED_BY_THE_SYSTEM = {"thumbs.db", "desktop.ini"}  # e os que começam com ponto (.DS_Store): não são de quem escreve o caderno
+
+
+def read_amendments(root: Path) -> list[dict]:
+    """O caderno de emendas da Luz (tudo o que está em `.delta-11/luz/emendas/`, menos os arquivos ocultos), para a trava e para a conferência. Um campo por linha, no começo da linha.
+    `is_amendment`: arquivo comum (pasta, ligação simbólica e arquivo ilegível não são) com o nome `<AAAA-MM-DD>-<nome-curto>.md`; o que não é
+    vem sem texto e não vale para nada, só para a conferência o acusar; `luz` ou `emendas` que não é pasta comum (ligação simbólica, mesmo quebrada, junção do Windows, arquivo) ou que não se consegue olhar também, e nada dela se lê.
+    `has_text`: o `Acrescenta:` ou o `Troca:` preenchido na própria linha; `contradiction`: os campos do texto que não combinam (`both_texts`, os dois juntos; `text_in_wrong_field`, o trecho trocado com o texto no `Acrescenta:`; `no_old_excerpt`, o `Troca:` sem o trecho trocado), ou vazio. `situation`: uma de `AMENDMENT_SITUATIONS`, ou vazio se falta, se é outra palavra ou se há duas diferentes; `open` e `done`: aberta e feita;
+    `approved`: o `Sim do dono:` com data e hora que existem e já chegaram; `awaiting_approval`: a linha do sim está lá, vazia; `changes_light`: o
+    `Trecho da Luz trocado:` preenchido, que vem em `old_excerpt` (o `Troca:`, em `new_excerpt`); `counts_words`: feita que só acrescenta e ainda não entrou na Luz; `layer`: a camada mais baixa
+    atingida (0 sem número de 1 a 7). A substituída e a recusada não valem para nada. Pasta ausente e arquivo ilegível não derrubam."""
+    found = []
+
+    def named(entries: list[Path], name: str) -> list[Path]:
+        # em qualquer tamanho de letra: a resposta é a mesma no disco que diferencia maiúsculas e no que não
+        return [entry for entry in entries if entry.name.lower() == name]
+
+    def open_folder(folder: Path) -> list[Path]:
+        """O que há na pasta comum. O que tem o nome dela e não é pasta comum, ou não se consegue olhar, entra na lista só com o nome, para a conferência o acusar."""
+        import laudo  # só quando a pasta existe: é dele a forma de reconhecer a junção do Windows, que o `is_symlink` não vê
+        try:
+            if not laudo.e_ponto_de_atalho(os.lstat(folder)):
+                return sorted(folder.iterdir())  # num arquivo comum, também é `OSError`
+        except OSError:
+            pass  # o que não se consegue olhar não vale
+        found.append({"name": folder.name, "is_amendment": False, "text": "", **amendment_state("")})
+        return []
+
+    try:
+        project_entries = sorted((root / ".delta-11").iterdir())
+    except OSError:
+        return []
+    for light in named(project_entries, "luz"):
+        for folder in named(open_folder(light), "emendas"):
+            for item in open_folder(folder):
+                if item.name.startswith(".") or item.name.lower() in CREATED_BY_THE_SYSTEM:
+                    continue
+                text = ""
+                try:
+                    is_amendment = bool(re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}-.+\.md", item.name)) and item.is_file() and not item.is_symlink()
+                    if is_amendment:
+                        text = unicodedata.normalize("NFC", item.read_text(encoding="utf-8", errors="replace")).lstrip("\ufeff")
+                except OSError:
+                    is_amendment = False
+                found.append({"name": item.name, "is_amendment": is_amendment, "text": text, **amendment_state(text)})
+    return found
+
+
+AMENDMENT_SITUATIONS = ("aberta", "feita", "substituída", "recusada")
+
+
+def is_real_date(value: str, pattern: str, date_format: str) -> bool:
+    """O valor tem o formato pedido e é uma data que existe e já chegou (com um dia de folga, por causa do fuso)."""
+    try:
+        return bool(re.fullmatch(pattern, value)) and datetime.strptime(value, date_format) <= datetime.now() + timedelta(days=1)
+    except ValueError:  # o formato certo com uma data que não existe
+        return False
+
+
+def amendment_state(text: str) -> dict:
+    text = re.sub(r"(?ms)^[ \t]*(```|~~~).*?(?:^[ \t]*\1[^\n]*$|\Z)", "", text)  # um exemplo em bloco de código não é campo
+
+    def values(field: str) -> list[str]:
+        return [line[len(field):].strip() for line in text.splitlines() if line.lower().startswith(field.lower())]
+
+    def is_filled(field: str) -> bool:
+        # o molde sem preencher (`<o trecho velho>`) e o "nenhum" de quem não troca nada não são valor
+        value = (values(field) or [""])[0]
+        return bool(re.search(r"\w", value)) and not re.fullmatch(r"<[^>]*>|nenhum[.]?|não[.]?", value, re.IGNORECASE)
+
+    situations = {value.rstrip(".").lower() for value in values("Situação:")}
+    situation = situations.pop() if len(situations) == 1 else ""
+    situation = situation if situation in AMENDMENT_SITUATIONS else ""
+    approvals = values("Sim do dono:")
+    entered_light = any(is_real_date(value, r"[0-9]{4}-[0-9]{2}-[0-9]{2}", "%Y-%m-%d") for value in values("Entrou na Luz:"))
+    adds, replaces, changes_light = is_filled("Acrescenta:"), is_filled("Troca:"), is_filled("Trecho da Luz trocado:")
+    contradiction = ("both_texts" if adds and replaces else "text_in_wrong_field" if adds and changes_light
+                     else "no_old_excerpt" if replaces and not changes_light else "")
+    layer = re.match(r"[1-7]\b", (values("Camada mais baixa atingida:") or [""])[0])
+    return {"situation": situation, "open": situation == "aberta", "done": situation == "feita",
+            "approved": bool(approvals) and is_real_date(approvals[0], r"[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}", "%Y-%m-%d %H:%M"),
+            "awaiting_approval": bool(approvals) and not any(approvals),
+            "has_text": adds or replaces, "contradiction": contradiction,
+            "changes_light": changes_light,
+            "old_excerpt": (values("Trecho da Luz trocado:") or [""])[0], "new_excerpt": (values("Troca:") or [""])[0],
+            "counts_words": situation == "feita" and adds and not replaces and not entered_light,
+            "layer": int(layer.group()) if layer else 0}
 
 
 CAMADA_1 = re.compile(r"^(?:camadas?|bloco)-1(?:-|$)", re.IGNORECASE)  # a Camada 1, sozinha, num bloco (`camada-1-2`) ou reaberta (`camada-1-r1`)
@@ -510,17 +619,146 @@ def frase_do_trabalho(quadros: list[str]) -> str:
     return " ".join(f"Trabalho do time em {q}: {trabalho(q) // 60} min." for q in quadros)
 
 
+CAMADAS = PASTA / "camadas"  # a camada original em que cada agente (fora o CRONOS) escreveu a própria linha
+CAMADA_GUARDADA_DIAS = 30  # um agente de conversa antiga não volta: a anotação dele sai sozinha
+
+
+def anotacao_do_agente(pedido: dict) -> dict:
+    """O que o motor guardou de um agente (fora o CRONOS): a camada ou a equipe em que escreveu a própria linha (`camada`), o quadro em que
+    nasceu (`nascimento`) e o nome da linha dele ali (`linha`, como `destruidor-1`). No Codex o nome do agente pode se repetir entre conversas: lá só vale a mesma conversa."""
+    if not pedido.get("agente_id"):
+        return {}
+    try:
+        anterior = json.loads((CAMADAS / nome_do_registro(pedido["agente_id"])).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(anterior, dict) or (pedido.get("motor") == "codex" and anterior.get("sessao") != pedido.get("sessao")):
+        return {}
+    if not all(isinstance(anterior.get(campo, ""), str) for campo in ("camada", "nascimento", "linha")):
+        return {}  # um campo estragado derruba a anotação inteira: a metade que sobra faria o agente de uma equipe passar por alguém de fora
+    camada, nascimento = anterior.get("camada", "").lower(), anterior.get("nascimento", "").lower()
+    if camada and not (re.fullmatch(r"camada-\d+", camada) or QUADRO_DE_EQUIPE.fullmatch(camada)):
+        return {}  # só a camada original e a equipe se gravam em `camada`: esta foi mexida
+    if nascimento.startswith("funcionalidade-") and camada != nascimento:
+        return {}  # nascido numa equipe e sem dizer que é dela: a gravação põe os dois juntos, então esta foi mexida
+    return anterior
+
+
+def anotacao_estragada(pedido: dict) -> bool:
+    """A anotação deste agente existe e não diz de que quadro ele é (cortada, ou com um campo estragado): não se sabe se ele é de uma equipe."""
+    if not pedido.get("agente_id") or (pedido.get("papel") or "") == "cronos":
+        return False
+    try:
+        guardada = json.loads((CAMADAS / nome_do_registro(pedido["agente_id"])).read_text(encoding="utf-8"))
+    except OSError:  # não há anotação
+        return False
+    except ValueError:
+        return True
+    if not isinstance(guardada, dict):
+        return True
+    if pedido.get("motor") == "codex" and guardada.get("sessao") != pedido.get("sessao"):
+        return False  # é de outra conversa
+    meu = anotacao_do_agente(pedido)
+    return not (meu.get("camada") or meu.get("nascimento"))
+
+
+def gravar_anotacao_do_agente(pedido: dict, campos: dict) -> None:
+    CAMADAS.mkdir(parents=True, exist_ok=True)
+    for velha in CAMADAS.glob("*.json"):
+        try:
+            if time.time() - velha.stat().st_mtime > CAMADA_GUARDADA_DIAS * 86400:
+                velha.unlink()
+        except OSError:
+            pass  # outra conversa apagou primeiro
+    provisorio = CAMADAS / f".camada-{os.getpid()}-{time.time_ns()}.tmp"
+    provisorio.write_text(json.dumps({**campos, "sessao": pedido.get("sessao") or "", "quando": time.time()}), encoding="utf-8")
+    os.replace(provisorio, CAMADAS / nome_do_registro(pedido["agente_id"]))
+
+
+def anotar_camada_do_agente(pedido: dict, camada: str, linha: str) -> str:
+    """Um papel por agente, entre camadas: o agente que escreveu a própria linha numa camada original não escreve a de outra
+    (a regra do CRONOS em `anotar_quadros`, para os outros papéis). Reaberturas, pedidos e o alarme não chegam aqui.
+    Devolve o motivo da recusa, ou "". No Codex o nome do agente pode se repetir entre conversas: lá só vale a mesma conversa."""
+    anterior = anotacao_do_agente(pedido)
+    if anterior.get("camada") and anterior["camada"] != camada:
+        return (f"um papel por agente: este agente trabalhou em {anterior['camada']}, e cada papel de {camada} é um agente novo. "
+                "Avise quem chamou você e encerre; ele põe outro agente.")
+    if not anterior.get("camada"):
+        nascido = anterior.get("nascimento")
+        gravar_anotacao_do_agente(pedido, {"camada": camada, "nascimento": nascido or camada, "linha": anterior.get("linha", "") if nascido else linha})
+    return ""
+
+
+def anotar_nascimento(pedido: dict, quadro: str, linha: str) -> None:
+    """Todo agente fica anotado no quadro em que nasceu: o da primeira linha própria que escreveu. Só a primeira vez grava."""
+    anterior = anotacao_do_agente(pedido)
+    if not anterior.get("nascimento") and not anterior.get("camada"):
+        gravar_anotacao_do_agente(pedido, {"nascimento": quadro, "linha": linha})
+
+
+def registro_do_cronos(pedido: dict) -> dict | None:
+    agente = pedido.get("agente_id") or ""
+    if not agente:
+        return None
+    if pedido.get("motor") == "codex":
+        return registro_do_agente_codex(agente, conversa=pedido.get("conversa") or "")
+    return next((r for r in registros() if r.get("agente") == agente), None)
+
+
+def registro_estragado(pedido: dict) -> bool:
+    """O registro deste CRONOS existe e não diz que quadro ele conduz (cortado, ou sem o quadro). Todo registro nasce com o quadro: sem ele, o
+    CRONOS de outra camada passaria pelo CRONOS da Camada 5 nos quadros das equipes."""
+    if not pedido.get("agente_id"):
+        return False
+    meu = registro_do_cronos(pedido)
+    if meu is not None:
+        return not meu.get("quadro")
+    try:
+        json.loads((PASTA / nome_do_registro(pedido["agente_id"])).read_text(encoding="utf-8"))
+    except OSError:  # não há registro
+        return False
+    except ValueError:
+        return True
+    return True  # há registro, e ele não é o de um CRONOS
+
+
+def quadro_de_nascimento(pedido: dict) -> str:
+    """O quadro em que o agente nasceu: o do registro, para o CRONOS; o da primeira linha própria, para os outros. Sem anotação, ""."""
+    if (pedido.get("papel") or "") == "cronos":
+        return ((registro_do_cronos(pedido) or {}).get("quadro") or "").lower()
+    anterior = anotacao_do_agente(pedido)
+    return (anterior.get("nascimento") or anterior.get("camada") or "").lower()
+
+
+def equipe_do_agente(pedido: dict) -> str:
+    """O quadro da equipe de funcionalidade (`funcionalidade-<nome>`) a que o agente pertence, ou "", pela própria linha escrita no quadro da
+    equipe. O CRONOS não é de equipe nenhuma: o da camada conduz todas (26/12)."""
+    if (pedido.get("papel") or "") == "cronos":
+        return ""
+    quadro = (anotacao_do_agente(pedido).get("camada") or "").lower()
+    return quadro if QUADRO_DE_EQUIPE.fullmatch(quadro) else ""
+
+
+def alcanca_a_quinta(quadro: str) -> bool:
+    """O quadro da Camada 5, de uma reaberta dela ou da pasta antiga que junta camadas e a inclui (`camada-5`, `camada-5-r1`, `camada-4-5-r1`),
+    como em `conferencia.alcanca_a_quinta`, sem os quadros das equipes."""
+    achado = re.fullmatch(r"camada-([1-7](?:-[1-7])*)(?:-r[1-9][0-9]*)?", quadro.lower())
+    camadas = [int(n) for n in achado.group(1).split("-")] if achado else []
+    return bool(camadas) and min(camadas) <= 5 <= max(camadas)
+
+
 def anotar_quadros(pedido: dict, quadros: set[str]) -> str:
     """Confere a atribuição antes de registrar as reaberturas de uma mesma escrita."""
-    agente = pedido["agente_id"]
-    if pedido.get("motor") == "codex":
-        r = registro_do_agente_codex(agente, conversa=pedido.get("conversa") or "")
-    else:
-        r = next((r for r in registros() if r.get("agente") == agente), None)
+    r = registro_do_cronos(pedido)
     if r is None:
         return ""
     origem = r.get("quadro", "")
     for quadro in sorted(quadros):
+        if QUADRO_DE_EQUIPE.fullmatch(quadro) and quadro != origem:
+            if alcanca_a_quinta(origem):
+                continue  # um CRONOS só, o da camada, conduz todas as equipes (26/12)
+            return (f"este CRONOS conduz {origem}: o quadro de uma equipe de funcionalidade é do CRONOS da Camada 5 (ou de uma reaberta que "
+                    "a alcança). Leve o recado a ele.")
         if re.fullmatch(r"camada-\d+", quadro) and quadro != origem:
             return f"este CRONOS conduz {origem}. Para conduzir {quadro}, o ATLAS chama um CRONOS novo com os dois últimos estados disponíveis."
     anteriores = set(r.get("quadros", []))
@@ -569,7 +807,7 @@ def papel_da_linha(linha: Path) -> str:
 
 def substituida(linha: Path) -> bool:
     """O CRONOS anotou no quadro dele que o agente desta linha foi substituído: uma linha do `quadro.md` cita o nome desta linha (`front-3`)
-    e diz `substituído` (a Situação do brief, ou a seção "Briefs devolvidos e agentes substituídos"). Decisão do dono de 12/12: quem fecha a
+    e diz `substituído` (a Situação do brief, ou a seção "Briefs devolvidos e agentes substituídos"). Quem fecha a
     linha de quem caiu é o CRONOS, no quadro, que é dele; ninguém escreve na linha de outro. Antes, a linha de quem caiu dizia "trabalhando"
     para sempre (no painel, os falsos travados; no vigia, o falso trabalho parado), e a primeira tentativa adivinhava pela hora de uma linha
     mais nova do mesmo papel: com dois agentes do mesmo papel trabalhando juntos, o que caía sumia dos alarmes sem ninguém no lugar dele."""
@@ -581,7 +819,14 @@ def substituida(linha: Path) -> bool:
     # O nome logo depois de "substituído por" é o substituto, que segue trabalhando: ele não conta (antes, `front-3 substituído por
     # front-4` tirava dos alarmes também o front-4).
     substituto = re.compile(r"substitu[ií]\w*\s+(?:por|pel[oa])\s+\S+", re.IGNORECASE)
-    return any(re.search(r"substitu[ií]", l, re.IGNORECASE) and cita.search(substituto.sub(" ", l)) for l in texto.splitlines())
+    # A tabela "Pedidos dos agentes" cita a linha de quem pediu ao lado do pedido, que pode dizer "substituir" sem ninguém ter caído.
+    linhas, nos_pedidos = [], False
+    for l in texto.splitlines():
+        if l.startswith("## "):
+            nos_pedidos = l[3:].strip().lower().startswith("pedidos dos agentes")
+        elif not nos_pedidos:
+            linhas.append(l)
+    return any(re.search(r"substitu[ií]", l, re.IGNORECASE) and cita.search(substituto.sub(" ", l)) for l in linhas)
 
 
 def roda_por_ela(linha: Path, rodando: list[tuple[list[str], list[str]]]) -> bool:
@@ -589,7 +834,9 @@ def roda_por_ela(linha: Path, rodando: list[tuple[list[str], list[str]]]) -> boo
     (a caixa não sabe de quem é o comando: enquanto ela roda, nenhuma linha daquele quadro conta como caída). Uma conta só, a do vigia e a
     do painel."""
     papel, quadro = papel_da_linha(linha), linha.parent.parent.name
-    return any(papel in nomes or (nomes == ["caixa"] and quadro in dela) for nomes, dela in rodando)
+    # Na equipe, só a esteira daquele quadro vale: o BACK de pagamento entregando não é sinal do BACK de agenda.
+    equipe = QUADRO_DE_EQUIPE.fullmatch(quadro)
+    return any((papel in nomes and (not equipe or quadro in dela)) or (nomes == ["caixa"] and quadro in dela) for nomes, dela in rodando)
 
 
 def travados(registro: dict, raiz: Path) -> list[str]:
@@ -599,13 +846,13 @@ def travados(registro: dict, raiz: Path) -> list[str]:
     nada no quadro se mexe: nem o `quadro.md`, nem a linha de um agente, nem uma esteira (ele espera os que chamou)."""
     limite, comeco = int(mapa()["travado_max_minutos"]) * 60, registro.get("mudou", 0)
     rodando = esteiras_rodando(raiz)
-    achados = []
-    for quadro in sorted({registro.get("quadro"), *registro.get("quadros", [])} - {None, ""}):
+    achados, se_mexe = [], quadro_se_mexe(registro, raiz)
+    for quadro in quadros_conduzidos(registro, raiz):
         pasta = raiz / ".delta-11" / "quadro" / quadro
-        linhas = sorted((pasta / "linhas").glob("*.md"))
-        sinais = [a.stat().st_mtime for a in [pasta / "quadro.md", *linhas] if a.is_file()]
-        quadro_vivo = bool(sinais and acordado_desde(max(sinais)) <= limite) or any(quadro in dela for _, dela in rodando)
-        for linha in linhas:
+        # Equipe que já fechou não tem mais ninguém trabalhando: linha velha dela não é agente travado.
+        if QUADRO_DE_EQUIPE.fullmatch(quadro) and (pasta / "quadro.md").is_file() and not quadro_aberto(raiz, quadro):
+            continue
+        for linha in sorted((pasta / "linhas").glob("*.md")):
             try:
                 quando = linha.stat().st_mtime
             except OSError:
@@ -613,7 +860,7 @@ def travados(registro: dict, raiz: Path) -> list[str]:
             if not trabalhando_na_linha(linha) or comeco > quando or acordado_desde(quando) <= limite or substituida(linha):
                 continue
             papel = papel_da_linha(linha)
-            if (papel == "cronos" and quadro_vivo) or roda_por_ela(linha, rodando):
+            if (papel == "cronos" and se_mexe) or roda_por_ela(linha, rodando):
                 continue
             achados.append(f"{quadro}/linhas/{linha.name}")
     return achados

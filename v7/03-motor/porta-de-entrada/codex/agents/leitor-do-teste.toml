@@ -2,7 +2,7 @@
 name = "leitor-do-teste"
 description = "Use só quando o Selador pedir um agente novo para um teste."
 # família do modelo: Terra
-model_reasoning_effort = "medium"
+model_reasoning_effort = "high"
 developer_instructions = '''
 # Leitor do teste — o agente novo dos testes do Selador
 

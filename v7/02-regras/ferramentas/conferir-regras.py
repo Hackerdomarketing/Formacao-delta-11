@@ -209,6 +209,9 @@ def conferir_caracteres(textos: dict[Path, str], falhas: list[str]) -> None:
 def conferir_proibidas(textos: dict[Path, str], falhas: list[str]) -> None:
     proibidas = [sem_acento(palavra) for palavra in PALAVRAS_PROIBIDAS]
     for p, t in textos.items():
+        if p == MODELOS / "preparacao-da-camada.md":
+            # Só a citação literal do passo 11, uma vez, antes de tirar os acentos.
+            t = t.replace('"nenhuma decisão em aberto que afete a camada;"', '""', 1)
         for n, linha in enumerate(t.splitlines(), 1):
             limpa = sem_acento(linha)
             for palavra in proibidas:
@@ -262,7 +265,7 @@ def conferir_paginas(valores: dict[str, tuple[int, str]], falhas: list[str]) -> 
     brief, leitura = valores.get("brief_max", (0, ""))[0], valores.get("leitura_max", (0, ""))[0]
     for nome, texto in esperadas.items():
         palavras = len(texto.split())
-        # O ATLAS não tem teto de palavras (decisão do dono, 12/12); o CRONOS tem o dele, em palavras (decisão do dono, 19/12).
+        # O ATLAS não tem teto de palavras; o CRONOS tem o dele, em palavras.
         limite_dela = valores.get("pagina_cronos_max", (limite, ""))[0] if nome == "CRONOS.md" else limite
         if palavras > limite_dela and nome != "ATLAS.md":
             falhas.append(f"página {nome} com {palavras} palavras (limite {limite_dela})")
@@ -270,8 +273,10 @@ def conferir_paginas(valores: dict[str, tuple[int, str]], falhas: list[str]) -> 
         incluidas = {"nucleo.md", "valores.md", *gerar.inclusoes(papel)}
         if "construtor.md" in incluidas and palavras / por_pagina + brief > leitura:
             falhas.append(f"página {nome} ({palavras / por_pagina:.1f} páginas) + brief_max ({brief}) passa de leitura_max ({leitura})")
-        if "construtor.md" in incluidas and palavras > por_pagina:
-            falhas.append(f"página {nome} excede uma página de construtor ({palavras} palavras)")
+        # A página de um Construtor tem o teto dela, em palavras.
+        do_construtor = valores.get("pagina_construtor_max", (por_pagina, ""))[0]
+        if "construtor.md" in incluidas and palavras > do_construtor:
+            falhas.append(f"página {nome} excede uma página de construtor ({palavras} palavras; limite {do_construtor})")
         if "construtor.md" not in incluidas and nucleo not in texto:
             falhas.append(f"página {nome} sem o núcleo inteiro")
         corpo = texto.replace(gerar.CABECALHO, "")

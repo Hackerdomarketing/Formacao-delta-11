@@ -109,7 +109,7 @@ def papel_de(texto: str) -> str:
 
 
 def nome_da_camada(nome: str) -> str:
-    m = re.fullmatch(r"camadas?-(\d+)(?:-(\d+))?(?:-r(\d+))?", nome)
+    m = re.fullmatch(r"camadas?-(\d+)(?:-(\d+))?(?:-r([1-9][0-9]*))?", nome)
     if m:
         primeira, ultima, reaberta = int(m.group(1)), int(m.group(2) or m.group(1)), m.group(3)
         if primeira == ultima:
@@ -130,10 +130,47 @@ def mexido_em(pasta: Path) -> float:
     return max([mudou_em(pasta / "quadro.md"), mudou_em(pasta / "abertura.md"), *(mudou_em(l) for l in (pasta / "linhas").glob("*.md"))])
 
 
+QUADRO_DE_EQUIPE = re.compile(r"funcionalidade-[a-z0-9]+(?:-[a-z0-9]+)*")
+
+
+def nome_da_equipe(pasta: Path) -> str:
+    """`funcionalidade-lembrete-do-horario` -> "lembrete do horario" (a pasta é sem acento, 02-regras/modelos/equipes-por-funcionalidade.md)."""
+    return pasta.name[len("funcionalidade-"):].replace("-", " ")
+
+
+def palavras_do_dono(texto: str) -> str:
+    """O nome cru da pasta de uma equipe (`funcionalidade-agenda`) vira "equipe agenda" no que o dono lê."""
+    return re.sub(r"\bfuncionalidade-([a-z0-9]+(?:-[a-z0-9]+)*)", lambda m: "equipe " + m.group(1).replace("-", " "), texto or "", flags=re.IGNORECASE)
+
+
+def grupo_da_camada(raiz: Path, pasta: Path, reg) -> list[Path]:
+    """Os quadros das equipes que andam junto com `pasta`: só quando ela alcança a Camada 5 (`reg.alcanca_a_quinta`). Na primeira passagem
+    entram as equipes abertas e as fechadas (as fechadas contam como feitas); numa reaberta (`-rN`), só as abertas."""
+    if not reg.alcanca_a_quinta(pasta.name):
+        return []
+    quadros = raiz / ".delta-11" / "quadro"
+    equipes = [p for p in sorted(quadros.iterdir()) if p.is_dir() and QUADRO_DE_EQUIPE.fullmatch(p.name)] if quadros.is_dir() else []
+    if re.search(r"-r[1-9][0-9]*$", pasta.name):
+        equipes = [p for p in equipes if reg.quadro_aberto(raiz, p.name)]
+    return equipes
+
+
 def camada_aberta(raiz: Path, reg) -> Path | None:
-    """A camada ou o pedido aberto que o time mexeu por último (um quadro velho, que ficou sem selar, não passa na frente)."""
+    """Onde o time está. Com uma reabertura aberta e sem selo, é ela (a da camada mais baixa), mesmo que outro quadro receba escrita
+    depois: o recado atrasado de um agente de cima não muda o lugar do trabalho. Sem reabertura, o quadro aberto que o time mexeu por
+    último (um quadro velho, que ficou sem selar, não passa na frente). Um quadro de equipe (`funcionalidade-*`) nunca é o lugar: ele anda
+    com a camada que alcança a 5, e o "mexido por último" dela é o maior entre ela e as equipes abertas dela."""
     abertos = quadros_abertos(raiz, reg)
-    return max(abertos, key=mexido_em) if abertos else None
+    reabertas = [(camada, pasta) for camada, (reabertura, pasta) in pasta_mais_nova_de_cada_camada(raiz).items()
+                 if reabertura and pasta in abertos and not SELADO.search(ler(pasta / "selo.md"))]
+    if reabertas:
+        return min(reabertas)[1]
+    equipes_abertas = [p for p in abertos if QUADRO_DE_EQUIPE.fullmatch(p.name)]
+    lugares = [p for p in abertos if not QUADRO_DE_EQUIPE.fullmatch(p.name)]
+
+    def ultimo_passo(pasta: Path) -> float:
+        return max([mexido_em(pasta), *(mexido_em(e) for e in equipes_abertas if reg.alcanca_a_quinta(pasta.name))])
+    return max(lugares, key=ultimo_passo) if lugares else None
 
 
 def tabela_de_briefs(texto: str) -> list[dict]:
@@ -229,25 +266,63 @@ def linhas_vivas(pasta: Path, reg) -> set[str]:
     return vivas - set(cronos[:-1])
 
 
-def revisoes_pendentes(raiz: Path, pasta: Path) -> list[dict]:
+def devolvida_ao_autor(pedido: Path, versao: str, arquivos: list[str], devolucoes: list[tuple[float, str]]) -> bool:
+    """Como na esteira, só a nova devolução de um arquivo do pedido tira da fila a versão que aguarda revisão."""
+    quando = []
+    for hora, texto in devolucoes:
+        citados = []
+        for arquivo in sorted(arquivos, key=len, reverse=True):  # arquivos_devolvidos da esteira: nome inteiro, com ou sem motivo
+            if re.search(r"(?:^|[\s,;(*_`])" + re.escape(arquivo) + r"`?(?=$|[\s,;:.)(*_`—–-])", texto):
+                if not any(arquivo in maior for maior in citados):
+                    citados.append(arquivo)
+                    quando.append(hora)
+    if not quando:
+        return False
+    # Ao receber uma correção, a esteira guarda a contagem antiga. Ela continua na linha do Inspetor.
+    try:
+        entrega = json.loads(ler(pedido.with_suffix(".entrega.json")) or "{}")
+    except ValueError:
+        entrega = {}
+    if isinstance(entrega, dict) and entrega.get("versao") == versao and isinstance(entrega.get("devolucoes"), int):
+        return len(quando) > entrega["devolucoes"]
+    return max(quando) >= mudou_em(pedido)  # pedido sem a contagem guardada
+
+
+def revisoes_pendentes(raiz: Path, pasta: Path, do_grupo: list[Path] | None = None) -> list[dict]:
     """Os pedidos de revisão da esteira para esta camada, sobre a base de agora (o HEAD), que nenhum Inspetor dela aprovou nem devolveu."""
     pedidos = raiz / ".delta-11" / "esteira" / "revisao"
     cabeca = commit_de_agora(raiz)
     if not pedidos.is_dir() or not cabeca:
         return []
-    dos_inspetores = "\n".join(ler(l) for l in (pasta / "linhas").glob("inspetor-*.md"))
+    # Só a decisão na linha do Inspetor. O comentário sobre a versão não é a aprovação.
+    aprovadas, devolucoes = set(), []
+    for quadro in do_grupo or [pasta]:
+        for ficha in (quadro / "linhas").glob("inspetor-*.md"):
+            if not re.fullmatch(r"inspetor-\d+\.md", ficha.name):
+                continue
+            for linha in ler(ficha).splitlines():
+                aprovou = re.match(r"^\W*versão aprovada\s*:(.*)$", linha.strip(), re.I)
+                if aprovou:
+                    aprovadas.add((quadro.name, aprovou[1].strip().strip("`")))
+                devolveu = re.match(r"^\W*devolver para corre[cç][aã]o[\s*_]*:(.*)$", linha.strip(), re.I)
+                if devolveu:
+                    devolucoes.append((quadro.name, mudou_em(ficha), devolveu[1].strip()))
     achados = []
     for pedido in sorted(pedidos.glob("*.md"), key=mudou_em):
         texto = ler(pedido)
         versao = re.search(r"^Versão:\s*(\S+)", texto, re.MULTILINE)
         camadas = re.search(r"^Camada:\s*(.+)$", texto, re.MULTILINE)
         autor = re.search(r"^Autor:\s*(.+)$", texto, re.MULTILINE)
-        if not (versao and camadas and autor) or pasta.name not in [c.strip() for c in camadas.group(1).split(",")]:
+        if not (versao and camadas and autor):
             continue
-        base, _, arvore = versao.group(1).partition("/")
-        if base != cabeca or arvore[:12] in dos_inspetores:
+        citadas = {c.strip() for c in camadas.group(1).split(",")}
+        if pasta.name not in citadas or not versao[1].startswith(cabeca + "/"):
             continue
-        arquivos = re.findall(r"^- (.+)$", texto, re.MULTILINE)
+        if any((q, versao[1]) in aprovadas for q in citadas):
+            continue
+        arquivos = re.findall(r"^- (.+)$", texto.partition("\nDevoluções de pé")[0], re.MULTILINE)
+        if devolvida_ao_autor(pedido, versao[1], arquivos, [(hora, t) for q, hora, t in devolucoes if q in citadas]):
+            continue
         for nome in [a.strip() for a in autor.group(1).split(",") if a.strip()]:
             achados.append({"id": pedido.stem, "desc": f"Revisão do código: {len(arquivos)} arquivo(s)", "por": nome.upper(), "revisor": "INSPETOR",
                             "resumo_humano": f"Entrega pronta, esperando o Inspetor revisar ({len(arquivos)} arquivo(s))"})
@@ -270,8 +345,9 @@ def commit_de_agora(raiz: Path) -> str:
     return ""
 
 
-def tarefas(raiz: Path, pasta: Path, reg) -> dict:
-    """As colunas do painel (a_fazer por papel, fazendo, revisao, concluido, bloqueado) a partir do quadro e das linhas da camada."""
+def tarefas(raiz: Path, pasta: Path, reg, ultimo_passo: float | None = None, do_grupo: list[Path] | None = None) -> dict:
+    """As colunas do painel (a_fazer por papel, fazendo, revisao, concluido, bloqueado) a partir do quadro e das linhas da camada.
+    `ultimo_passo`: o passo mais recente do grupo da Camada 5 (o quadro dela e os das equipes), o começo do CRONOS que conduz a camada."""
     a_fazer: dict[str, list] = {p.upper(): [] for p in PAPEIS}
     colunas: dict[str, list] = {"fazendo": [], "revisao": [], "concluido": [], "bloqueado": []}
     texto = ler(pasta / "quadro.md")
@@ -342,7 +418,7 @@ def tarefas(raiz: Path, pasta: Path, reg) -> dict:
             resumo = f"Conduz a {pasta.name}: {primeira_frase(da_linha)}"
         tarefa = {"id": arquivo.stem, "desc": limpo(da_linha, 240), "resumo_humano": resumo}
         if estado == "fazendo":  # o CRONOS conduz a camada inteira: o começo dele é o último passo do time (o quadro ou uma linha que mudou)
-            inicio = mexido_em(pasta) if papel == "cronos" else mudou_em(arquivo)
+            inicio = max(mexido_em(pasta), ultimo_passo or 0) if papel == "cronos" else mudou_em(arquivo)
             colunas["fazendo"].append({**tarefa, "agente": papel.upper(), "inicio": iso(inicio), "linha": arquivo.relative_to(raiz).as_posix()})
         elif estado == "bloqueado":
             colunas["bloqueado"].append({**tarefa, "agente": papel.upper(), "motivo": limpo(da_linha), "precisa": "CRONOS" if calado else "ATLAS", "caiu": calado})
@@ -352,8 +428,58 @@ def tarefas(raiz: Path, pasta: Path, reg) -> dict:
         papel = papel_de(f"briefs/{brief.name}")
         if papel and f"briefs/{brief.name}" not in texto:
             a_fazer[papel.upper()].append({"id": brief.stem, "desc": f"briefs/{brief.name}", "resumo_humano": resumo_do_brief(pasta, brief.name) or brief.stem})
-    colunas["revisao"] = revisoes_pendentes(raiz, pasta)
+    colunas["revisao"] = revisoes_pendentes(raiz, pasta, do_grupo)
     return {"a_fazer": a_fazer, **colunas}
+
+
+def vista_do_grupo(raiz: Path, pasta: Path, equipes: list[Path], reg) -> dict:
+    """As colunas da camada e as das equipes dela numa vista só. Cada cartão de equipe leva `equipe` (o nome sem o prefixo) e um `id` com o
+    nome do quadro na frente (dois `back-1` de equipes diferentes são dois cartões). De equipe fechada só vale o que acabou. Uma linha citada
+    em dois quadros vira um cartão só: o do quadro dono do arquivo. O nome cru da pasta de uma equipe vira "equipe x" no que o dono lê."""
+    abertos = [pasta, *(e for e in equipes if reg.quadro_aberto(raiz, e.name))]
+    ultimo_passo = max(mexido_em(p) for p in abertos)
+    vista = tarefas(raiz, pasta, reg, ultimo_passo, abertos)
+    for equipe in equipes:
+        dela = tarefas(raiz, equipe, reg, do_grupo=abertos)
+        aberta = equipe in abertos
+        nome = nome_da_equipe(equipe)
+
+        def marcar(cartao: dict) -> dict:
+            return {**cartao, "id": f"{equipe.name}/{cartao.get('id')}", "equipe": nome}
+        if aberta:
+            for papel, lista in dela["a_fazer"].items():
+                vista["a_fazer"].setdefault(papel, []).extend(marcar(c) for c in lista)
+            for coluna_do_painel in ("fazendo", "revisao", "bloqueado"):
+                vista[coluna_do_painel].extend(marcar(c) for c in dela[coluna_do_painel])
+        vista["concluido"].extend(marcar(c) for c in dela["concluido"])
+    def quadro_do_cartao(cartao: dict) -> str:
+        primeiro = str(cartao.get("id") or "").split("/", 1)[0]
+        return primeiro if cartao.get("equipe") else pasta.name
+
+    def dono_da_linha(linha: str) -> str:  # .delta-11/quadro/<quadro>/linhas/<linha>.md
+        partes = linha.split("/")
+        return partes[2] if len(partes) > 3 else ""
+    for coluna_do_painel in ("fazendo", "revisao"):
+        unicos: list[dict] = []
+        por_chave: dict[tuple, int] = {}
+        for cartao in vista[coluna_do_painel]:
+            linha = cartao.get("linha") or ""
+            chave = ("linha", linha) if linha else ("revisao", cartao.get("id", "").rsplit("/", 1)[-1], cartao.get("por")) if coluna_do_painel == "revisao" else None
+            if chave is None or chave not in por_chave:
+                if chave is not None:
+                    por_chave[chave] = len(unicos)
+                unicos.append(cartao)
+            elif linha and quadro_do_cartao(cartao) == dono_da_linha(linha):
+                unicos[por_chave[chave]] = cartao  # vale o cartão do quadro dono do arquivo da linha
+        vista[coluna_do_painel] = unicos
+    if equipes:
+        for coluna_do_painel, lista in vista.items():
+            cartoes = [c for l in lista.values() for c in l] if isinstance(lista, dict) else lista
+            for cartao in cartoes:
+                for campo in ("desc", "resumo_humano", "motivo"):
+                    if isinstance(cartao.get(campo), str):
+                        cartao[campo] = palavras_do_dono(cartao[campo])
+    return vista
 
 
 def sinais(raiz: Path, reg, fazendo: list[dict]) -> dict:
@@ -410,7 +536,11 @@ def alertas(achados: dict[str, str], agora: float, reg=None) -> list[dict]:
                 carimbo = float(resto.rsplit(":", 1)[1])
             except (IndexError, ValueError):
                 carimbo = agora
-            lista.append({"tipo": "travado", "agente": papel, "silencio_min": int(max(0, reg.acordado_desde(carimbo, agora)) / 60), "mensagem": frase})
+            alerta = {"tipo": "travado", "agente": papel, "silencio_min": int(max(0, reg.acordado_desde(carimbo, agora)) / 60), "mensagem": frase}
+            quadro = linha.partition("/")[0]
+            if QUADRO_DE_EQUIPE.fullmatch(quadro):
+                alerta["equipe"] = nome_da_equipe(Path(quadro))
+            lista.append(alerta)
         elif tipo == "parado":
             m = re.search(r":\s*([a-z]+)-\d+\.md", frase)
             lista.append({"tipo": "orfa", "agente": m.group(1).upper() if m else "", "mensagem": frase})
@@ -463,16 +593,17 @@ def resumo_das_medidas(medidas: dict) -> dict:
     return resumo
 
 
-CAMADA = re.compile(r"camadas?-(\d+)(?:-(\d+))?(?:-r(\d+))?")
-SELADO = re.compile(r"\bSELADO\b|^\s*[*_]*decis[aã]o[*_]*\s*:\s*[*_ ]*selad[oa]\b", re.IGNORECASE | re.MULTILINE)
+CAMADA = re.compile(r"camadas?-(\d+)(?:-(\d+))?(?:-r([1-9][0-9]*))?")
+SELADO = re.compile(r"\bSELADO\b|^\s*[*_]*(?i:decis[aã]o)[*_]*\s*:\s*[*_ ]*(?i:selad[oa])\b", re.MULTILINE)
 
 
-def camadas_seladas(raiz: Path) -> list[int]:
-    """As camadas seladas agora. De cada camada vale a pasta mais nova (a reabertura de número maior): selada se o `selo.md` dela diz
-    SELADO. Uma reabertura ainda aberta tira o selo das camadas de cima dela, porque o time vai conferi-las de novo."""
+def pasta_mais_nova_de_cada_camada(raiz: Path) -> dict[int, tuple[int, Path]]:
+    """De cada camada com quadro, o número da reabertura mais nova (0: a original) e a pasta dela."""
     quadros = raiz / ".delta-11" / "quadro"
     mais_nova: dict[int, tuple[int, Path]] = {}
-    for pasta in (sorted(quadros.iterdir()) if quadros.is_dir() else []):
+    # no empate de reabertura, a pasta de uma camada só vale mais que a antiga que junta camadas: por isso essas vêm primeiro
+    juntas_primeiro = lambda p: (not re.match(r"camadas?-\d+-\d+-r", p.name), p.name)
+    for pasta in (sorted(quadros.iterdir(), key=juntas_primeiro) if quadros.is_dir() else []):
         m = CAMADA.fullmatch(pasta.name) if pasta.is_dir() else None
         if not m:
             continue
@@ -480,6 +611,13 @@ def camadas_seladas(raiz: Path) -> list[int]:
         for camada in range(int(m.group(1)), int(m.group(2) or m.group(1)) + 1):
             if camada not in mais_nova or reabertura >= mais_nova[camada][0]:
                 mais_nova[camada] = (reabertura, pasta)
+    return mais_nova
+
+
+def camadas_seladas(raiz: Path) -> list[int]:
+    """As camadas seladas agora. De cada camada vale a pasta mais nova (a reabertura de número maior): selada se o `selo.md` dela diz
+    SELADO. Uma reabertura ainda aberta tira o selo das camadas de cima dela, porque o time vai conferi-las de novo."""
+    mais_nova = pasta_mais_nova_de_cada_camada(raiz)
     seladas = {camada for camada, (_, pasta) in mais_nova.items() if SELADO.search(ler(pasta / "selo.md"))}
     reabertas = [camada for camada, (reabertura, _) in mais_nova.items() if reabertura and camada not in seladas]
     if reabertas:
@@ -501,16 +639,25 @@ def gravar(raiz: Path, achados: dict[str, str] | None = None, agora: float | Non
     pasta = camada_aberta(raiz, reg)
     texto = ler(pasta / "quadro.md") if pasta else ""
     fala = situacao(texto)
-    colunas = tarefas(raiz, pasta, reg) if pasta else {"a_fazer": {p.upper(): [] for p in PAPEIS}, "fazendo": [], "revisao": [], "concluido": [], "bloqueado": []}
+    equipes = grupo_da_camada(raiz, pasta, reg) if pasta else []
+    colunas = vista_do_grupo(raiz, pasta, equipes, reg) if pasta else {"a_fazer": {p.upper(): [] for p in PAPEIS}, "fazendo": [], "revisao": [], "concluido": [], "bloqueado": []}
+    perguntas = [fala] if fala.lower().startswith("esperando o dono") else []
+    for equipe in equipes:  # a pergunta ao dono de cada equipe aberta também aparece, com o nome dela
+        dela = situacao(ler(equipe / "quadro.md"))
+        if dela.lower().startswith("esperando o dono") and reg.quadro_aberto(raiz, equipe.name):
+            perguntas.append(f"equipe {nome_da_equipe(equipe)}: {dela}")
     kanban = {
         "projeto": projeto(raiz),
         "fase_atual": nome_da_camada(pasta.name) if pasta else "Nenhuma camada aberta",
         "ultima_atualizacao": iso(agora),
         "agente_atualizador": "motor do Delta-11 (o vigia de fora)",
-        "mensagem_cronos": {"texto": f"Situação: {fala}" if fala else "", "timestamp": iso(mudou_em(pasta / "quadro.md")) if pasta else None,
-                            "precisa_comandante": fala if fala.lower().startswith("esperando o dono") else None},
+        "mensagem_cronos": {"texto": f"Situação: {fala}" if fala else "",
+                            "timestamp": iso(max(mudou_em(p / "quadro.md") for p in [pasta, *equipes])) if pasta else None,
+                            "precisa_comandante": palavras_do_dono(" · ".join(perguntas)) or None},
         **colunas,
     }
+    if equipes:
+        kanban["equipes"] = [nome_da_equipe(e) for e in equipes]
     destino = raiz / PASTA
     gravar_js(destino / "kanban-data.js", "KANBAN_DATA", kanban)
     gravar_js(destino / "pulsos-data.js", "D11_PULSOS", sinais(raiz, reg, colunas["fazendo"]))

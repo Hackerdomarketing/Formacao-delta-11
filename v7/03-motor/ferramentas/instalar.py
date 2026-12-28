@@ -71,6 +71,7 @@ VAI_PARA_AS_COPIAS = [".env", ".env.local", ".delta-11/pecas/"]  # as peças pre
 IGNORAR_NO_GIT = [".claude/worktrees/", ".codex/", ".claude/settings.local.json", ".claude/settings.json.antes-do-delta-11", ".claude/hooks/delta-11/vivos/",
                   *(l + "/" for l in json.loads((MOTOR / "agentes" / "lugares.json").read_text(encoding="utf-8"))["lugares_que_o_terminal_nao_le"]
                     if not l.startswith("~")), ".delta-11/esteira/", ".delta-11/painel/", ".rascunho/", "test-results/", "playwright-report/", "coverage/", ".pnpm-store/", *VAI_PARA_AS_COPIAS,
+                  ".delta-11/luz/amostras/*.tranca",  # a tranca que sobra quando um processo morre com ela na mão (o sorteio)
                   ".env.*", "!.env.example", "*.pem", "*.key", "credentials.json"]
 # Chaves que, na configuração local (que vale mais que a do projeto), desligariam a trava, a caixa de areia ou o ATLAS.
 LOCAL_QUE_DESLIGA = ["disableAllHooks", "agent", "outputStyle", "worktree"]
@@ -479,7 +480,12 @@ def juntar_configuracao(destino: Path) -> None:
     arquivos["allowRead"] = list(base["sandbox"]["filesystem"]["allowRead"])  # só o armazém das bibliotecas volta a ser lido (23/12)
     mapa = json.loads((MOTOR / "agentes" / "lugares.json").read_text(encoding="utf-8"))
     arquivos["denyWrite"] = sorted(set(arquivos.get("denyWrite") or []) | set(mapa["lugares_que_o_terminal_nao_grava"]))
-    arquivos["denyRead"] = sorted(set(arquivos.get("denyRead") or []) | set(mapa["lugares_que_o_terminal_nao_le"]))
+    arquivos["denyRead"] = sorted(set(arquivos.get("denyRead") or []) | set(mapa["lugares_que_o_terminal_nao_le"]) | set(mapa["arquivos_de_segredo_que_o_terminal_nao_le"]))
+    arquivos["allowRead"] = sorted(set(arquivos["allowRead"]) | set(mapa["exemplo_que_o_terminal_le"]))  # o `.env.example` só tem os nomes
+    credenciais = dict(caixa.get("credentials") or {})
+    alheias = [v for v in (credenciais.get("envVars") or []) if isinstance(v, dict) and v.get("name") not in mapa["chaves_que_o_terminal_nao_recebe"]]
+    credenciais["envVars"] = alheias + [{"name": n, "mode": "deny"} for n in mapa["chaves_que_o_terminal_nao_recebe"]]
+    caixa["credentials"] = credenciais  # nunca o CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: quebra a caixa do produto no Linux
     caixa["filesystem"] = arquivos
     rede = dict(caixa.get("network") or {})
     rede["allowedDomains"] = sorted(set(rede.get("allowedDomains") or []) | set(base["sandbox"]["network"]["allowedDomains"]))
@@ -525,7 +531,8 @@ def tirar_o_que_fura_a_caixa(config: dict, qual: str) -> None:
             fracos += [c for c in ("allowUnixSockets", "allowAllUnixSockets", "httpProxyPort", "socksProxyPort") if rede.pop(c, None) is not None]
         if isinstance(arquivos, dict) and set(arquivos.pop("allowWrite", None) or []) - set(base["filesystem"]["allowWrite"]):
             fracos.append("allowWrite")
-        if isinstance(arquivos, dict) and set(arquivos.pop("allowRead", None) or []) - set(base["filesystem"]["allowRead"]):
+        if isinstance(arquivos, dict) and set(arquivos.pop("allowRead", None) or []) - set(base["filesystem"]["allowRead"]) - set(
+                json.loads((MOTOR / "agentes" / "lugares.json").read_text(encoding="utf-8"))["exemplo_que_o_terminal_le"]):
             fracos.append("allowRead")  # reabriria a leitura de um lugar fechado (as chaves, por exemplo)
         if fracos:
             avisos.append(f"A configuração {qual} afrouxava a caixa de areia ({', '.join(fracos)}); tirei.")
@@ -686,6 +693,15 @@ def conferir_antes_de_mexer(destino: Path, atualizar: bool, ignorar_mudancas_sem
                  "antes de instalar: depois ninguém seria dono delas.")
 
 
+def instalar_habilidades(destino: Path) -> None:
+    """As habilidades do motor (`porta-de-entrada/skills/<nome>/SKILL.md`) vão para `.claude/skills/` do produto; a atualização as troca.
+    Só o dono as aciona (`disable-model-invocation: true` em cada uma). Hoje: a auditoria de segurança avulsa (25/12)."""
+    for origem in sorted((MOTOR / "porta-de-entrada" / "skills").glob("*/SKILL.md")):
+        alvo = destino / ".claude" / "skills" / origem.parent.name / "SKILL.md"
+        alvo.parent.mkdir(parents=True, exist_ok=True)
+        escrever_com_lf(alvo, origem.read_text(encoding="utf-8"))
+
+
 def instalar_agentes(destino: Path, atualizar: bool) -> int:
     pasta = destino / ".claude" / "agents"
     manifesto = destino / ".claude" / "hooks" / "delta-11" / "agentes-instalados.txt"
@@ -771,9 +787,12 @@ def instalar_ganchos_e_modelos(destino: Path) -> None:
     bases = destino / ".delta-11" / "motor" / "bases"  # as bases prontas por tipo de produto: o BACK as entrega pela esteira na Camada 2
     shutil.rmtree(bases, ignore_errors=True)
     shutil.copytree(MOTOR / "bases", bases)
+    seguranca = destino / ".delta-11" / "motor" / "seguranca"  # as fichas de segurança (curtas) e os fundos (só de quem audita)
+    shutil.rmtree(seguranca, ignore_errors=True)
+    shutil.copytree(MOTOR / "seguranca", seguranca)
     for camada in range(1, 8):
         (destino / ".delta-11" / "quadro" / f"camada-{camada}").mkdir(parents=True, exist_ok=True)
-    for pasta in ("estado", "registro", "cofre"):
+    for pasta in ("estado", "registro", "cofre", "laudo-de-seguranca/achados"):  # a do laudo nasce pasta: no Windows, o cercado poria um arquivo vazio no lugar que falta
         (destino / ".delta-11" / pasta).mkdir(parents=True, exist_ok=True)
     referencias = destino / "referencias"  # o dono solta aqui o que quer mostrar ao ATLAS; a Luz cita o que ele escolheu vendo
     if not referencias.exists():
@@ -1033,7 +1052,7 @@ def o_aval_antigo_vale(destino: Path, raiz_do_produto: Path, nome: str, quando: 
 
 def o_que_esta_pela_metade(destino: Path) -> list[str]:
     """Antes de trocar o motor: as camadas abertas, as mudanças do produto sem commit (o que nenhuma entrega juntou) e as
-    entregas sem fim (o relato da esteira sem ENTROU nem RECUSOU). Vazio: nada aberto."""
+    entregas sem fim (o relato da esteira cortado, sem a resposta final na última linha). Vazio: nada aberto."""
     quadro = destino / ".delta-11" / "quadro"
     abertas = []
     for pasta in sorted(p for p in quadro.iterdir() if p.is_dir()) if quadro.is_dir() else []:
@@ -1049,13 +1068,19 @@ def o_que_esta_pela_metade(destino: Path) -> list[str]:
     sem_fim = []
     for relato in sorted((destino / ".delta-11" / "esteira").glob("*.log"), key=lambda r: r.stat().st_mtime):  # a mais nova por último
         linhas = [l for l in relato.read_text(encoding="utf-8", errors="replace").splitlines() if l.strip()]
-        if linhas and not linhas[-1].startswith(("ENTROU", "RECUSOU", "MOSTROU")):  # MOSTROU: o `--impressao`, que só mostra a linha do aval
+        if linhas and not linhas[-1].startswith(("ENTROU", "AGUARDANDO REVISÃO", "RECUSOU", "MOSTROU", "PASSOU:", "REPROVOU:")):
+            # MOSTROU: o `--impressao`, que só mostra a linha do aval; PASSOU e REPROVOU: o `--testar-quadro`
             sem_fim.append(relato.name)
-    if not (abertas or soltos or sem_fim):
+    light, seal = destino / ".delta-11" / "luz.md", quadro / "camada-1" / "selo.md"
+    old_requests = []  # 25/12: o pedido novo do dono mora no caderno de emendas; as linhas antigas no fim da Luz valem até o ATLAS as passar
+    if light.is_file() and seal.is_file() and re.search(r"\bSELADO\b", seal.read_text(encoding="utf-8", errors="replace")):
+        old_requests = [l for l in light.read_text(encoding="utf-8", errors="replace").splitlines() if l.startswith("Pedido novo:")]
+    if not (abertas or soltos or sem_fim or old_requests):
         return []
     return (([f"Camadas abertas: {', '.join(abertas)}."] if abertas else ["Nenhuma camada aberta."])
             + ([f"Mudanças do produto que nenhuma entrega juntou ({len(soltos)}): {', '.join(soltos[:12])}{' e mais' if len(soltos) > 12 else ''}."] if soltos else [])
-            + ([f"Entregas sem fim (o relato não diz ENTROU nem RECUSOU): {', '.join(sem_fim[-6:])}."] if sem_fim else []))
+            + ([f"Entregas sem fim (o relato foi cortado, sem a resposta final): {', '.join(sem_fim[-6:])}."] if sem_fim else [])
+            + ([f"A Luz selada tem {len(old_requests)} linha(s) `Pedido novo:`: continuam valendo, e o ATLAS as passa para `.delta-11/luz/emendas/` na primeira emenda que ajustar a Luz."] if old_requests else []))
 
 
 def registrar_o_que_esta_pela_metade(destino: Path, achados: list[str]) -> None:
@@ -1120,8 +1145,8 @@ def versao_do_codex() -> tuple[str, tuple[int, ...] | None]:
 
 
 def conferir_o_codex(pediu_a_porta: bool) -> None:
-    """A versão mínima. Sem o Codex instalado, só avisa (a porta fica pronta). Mais velho que o mínimo: recusa quando o dono PEDIU a porta (`--portas ...codex`);
-    na instalação padrão só avisa, para não travar quem usa só o Claude Code por causa de um Codex velho que nem usa."""
+    """Sem o Codex instalado, a porta fica pronta e o instalador avisa. Uma versão antiga impede a instalação
+    somente quando a opção `--portas` inclui o Codex explicitamente. Na instalação padrão, o instalador apenas avisa."""
     onde, versao = versao_do_codex()
     minima = ".".join(str(x) for x in VERSAO_MINIMA_DO_CODEX)
     if not onde:
@@ -1474,10 +1499,12 @@ def marcar_versao(destino: Path, atualizar: bool, programa: str, ia: str, portas
 def preparar_git(destino: Path) -> None:
     if not (destino / ".git").exists():
         rodar("git", "init", "-q", "-b", "main", pasta=destino)
-    if not rodar("git", "config", "user.email", pasta=destino).stdout.strip():
-        rodar("git", "config", "user.name", "Dono do produto", pasta=destino)
-        rodar("git", "config", "user.email", "dono@produto.invalid", pasta=destino)
-        avisos.append("O git deste computador não tem nome e e-mail; usei 'Dono do produto' só nesta pasta.")
+    # Só o que falta (27/12): o dono que já tem nome e não tem e-mail fica com o nome dele; o instalador nunca troca o que o dono pôs.
+    faltaram = [chave for chave, valor in (("user.name", "Dono do produto"), ("user.email", "dono@produto.invalid"))
+                if not rodar("git", "config", chave, pasta=destino).stdout.strip() and rodar("git", "config", chave, valor, pasta=destino).returncode == 0]
+    if faltaram:
+        avisos.append("O git deste computador não tinha " + " nem ".join("nome" if c == "user.name" else "e-mail" for c in faltaram)
+                      + "; usei o do 'Dono do produto' só nesta pasta, sem tocar no que você já tinha.")
     ignorar = destino / ".gitignore"
     atuais = ignorar.read_text(encoding="utf-8").splitlines() if ignorar.exists() else []
     # Pasta que já ignorava .delta-11/ ou .claude/: o motor e o registro precisam entrar no git (as exceções vêm antes do bloco do Delta-11).
@@ -1507,6 +1534,7 @@ def preparar_git(destino: Path) -> None:
 def guardar_no_git(destino: Path, atualizar: bool, da_esteira: list[str]) -> None:
     # Na atualização, só o motor: o trabalho em andamento no quadro não entra com a mensagem da instalação.
     caminhos = [".gitignore", ".gitattributes", "CLAUDE.md", "AGENTS.md", ".worktreeinclude", ".claude/agents", ".claude/hooks/delta-11", ".claude/settings.json",
+                *[".claude/skills/" + h.parent.name for h in sorted((MOTOR / "porta-de-entrada" / "skills").glob("*/SKILL.md"))],  # só as do motor; as do dono ficam com ele
                 *da_esteira, ".delta-11/motor" if atualizar else ".delta-11"]
     for nome in ("CLAUDE.md", "AGENTS.md", ".claude/CLAUDE.md", "CLAUDE.local.md", ".claude/rules"):
         if rodar("git", "ls-files", "--error-unmatch", nome, pasta=destino).returncode == 0:
@@ -1682,9 +1710,11 @@ def preparar_o_windows(destino: Path) -> None:
     win = gaveta_do_windows()
     exclusao = destino / ".git" / "info" / "exclude"
     if exclusao.parent.is_dir():
-        atual = exclusao.read_text(encoding="utf-8") if exclusao.exists() else ""
-        if win.PASTA_TEMPORARIA not in atual:
-            exclusao.write_text(atual + ("" if atual.endswith("\n") or not atual else "\n") + win.PASTA_TEMPORARIA + "/\n", encoding="utf-8")
+        # Em bytes, só acrescentando no fim (27/12): o modo texto do Windows trocaria o fim de linha de cada linha do dono por CRLF.
+        atual = exclusao.read_bytes() if exclusao.exists() else b""
+        if win.PASTA_TEMPORARIA.encode("utf-8") not in atual:
+            with exclusao.open("ab") as f:
+                f.write((b"" if atual.endswith(b"\n") or not atual else b"\n") + win.PASTA_TEMPORARIA.encode("utf-8") + b"/\n")
     (destino / win.PASTA_TEMPORARIA).mkdir(exist_ok=True)
     # O caminho até o produto: a conta do cercado lê só os atributos de cada pasta dele (o Node pede isso; sem isso, `EPERM: lstat`), nunca o que elas guardam.
     mapa = json.loads((MOTOR / "agentes" / "lugares.json").read_text(encoding="utf-8"))
@@ -1856,6 +1886,7 @@ def main() -> int:
     quantos = instalar_agentes(destino, atualizar)
     instalar_ganchos_e_modelos(destino)
     instalar_instrucoes_neutras(destino)
+    instalar_habilidades(destino)
     passos_do_codex = []
     if "codex" in portas:  # Etapa 1 — Codex
         instalar_a_configuracao_do_codex(destino)
@@ -1901,6 +1932,12 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    # Quem para o instalador por tempo (o pulso) manda o SIGUSR1 antes do SIGKILL: ele mostra onde estava, sem o relatório de queda que o
+    # SIGABRT deixa no macOS. O Windows não tem o SIGUSR1 (lá o pulso para com o taskkill).
+    import faulthandler
+    import signal
+    if hasattr(signal, "SIGUSR1"):
+        faulthandler.register(signal.SIGUSR1, all_threads=True)
     try:
         codigo = main()
     except Exception:  # uma recusa sai por `erro` (SystemExit); isto é um defeito do próprio instalador, e ele também conta o que houve

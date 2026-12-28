@@ -1,6 +1,6 @@
 {
  "conferido_em": "2026-11-28",
- "como_ler": "Uma base por tipo de produto. 'base' entra em todo produto daquele tipo; 'quando_precisar' entra só quando a Luz pede aquela parte. 'ja_vem' é da própria linguagem: não se instala. 'context7' vazio: o programa de preparação acha o identificador e o guarda no produto. A versão é exata; trocá-la é mudar o cardápio. 'padrao' é o padronizador (que conserta sozinho) e o conferidor de tipos da base: o BACK os copia para esteira-comandos.txt (`padronizar:` e `conferir-tipos:`). O cardápio é a lista mínima, não o limite (decisão do dono, 2026-11-29): peça de fora entra pela porta de fora do programa de preparação (<território>:<nome>), com os números de 'porta_de_fora'; 'fora' é a lista das barradas.",
+ "como_ler": "Uma base por tipo de produto. 'base' entra em todo produto daquele tipo; 'quando_precisar' entra só quando a Luz pede aquela parte. 'ja_vem' é da própria linguagem: não se instala. 'context7' vazio: o programa de preparação acha o identificador e o guarda no produto. A versão é exata; trocá-la é mudar o cardápio. 'padrao' é o padronizador (que conserta sozinho) e o conferidor de tipos da base: o BACK os copia para esteira-comandos.txt (`padronizar:` e `conferir-tipos:`). O cardápio é a lista mínima, não o limite: peça de fora entra pela porta de fora do programa de preparação (<território>:<nome>), com os números de 'porta_de_fora'; 'fora' é a lista das barradas.",
  "porta_de_fora": {
   "espera_dias": 7,
   "baixadas_por_semana_min": 5000,
@@ -306,6 +306,7 @@
      "npx biome check --write --no-errors-on-unmatched"
     ],
     "conferir-tipos": "npx tsc --noEmit",
+    "testar-pasta": "npx vitest run",
     "para": "o código escrito sempre do mesmo jeito (Biome, consertando sozinho) e o erro de tipo achado antes de rodar (TypeScript). O Biome entrou em 2026-11-28 antes de ser testado, por ordem de quem mantém o Delta-11 (implementar tudo e testar depois). Uma parte do produto com outro conferidor de tipos, como uma função em Deno (a cobrança no Supabase), ganha a linha dela em esteira-comandos.txt: `conferir-tipos: deno check --no-remote <o arquivo de entrada da função>`"
    }
   },
@@ -397,6 +398,7 @@
      "ruff check --fix --exit-zero"
     ],
     "conferir-tipos": "mypy .",
+    "testar-pasta": "pytest",
     "para": "o código escrito sempre do mesmo jeito (ruff) e o erro de tipo achado antes de rodar (mypy); obrigatórios desde 2026-11-28"
    }
   }

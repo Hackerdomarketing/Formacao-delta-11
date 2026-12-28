@@ -71,15 +71,17 @@ def quedas(reg, raiz: Path) -> dict[str, str]:
         else:
             for linha in reg.travados(r, raiz):  # o CRONOS está vivo: é ele quem põe outro agente no lugar (e fecha a linha dele, no quadro)
                 nome = linha.rpartition("/")[2].removesuffix(".md")
+                da_linha = linha.partition("/")[0]
+                onde = f"na {painel.palavras_do_dono(da_linha)}" if painel.QUADRO_DE_EQUIPE.fullmatch(da_linha) else f"em {quadro}"
                 achadas[f"travado:{linha}:{int((raiz / '.delta-11' / 'quadro' / linha).stat().st_mtime)}"] = (
-                    f"Um agente caiu em {quadro} ({nome}): a anotação dele diz que trabalha, mas não muda há mais de "
+                    f"Um agente caiu {onde} ({nome}): a anotação dele diz que trabalha, mas não muda há mais de "
                     f"{reg.mapa()['travado_max_minutos']} minutos. O CRONOS põe outro no lugar; você não precisa fazer nada.")
     for frase in reg.parados_no_meio(raiz):
         if "sem nenhum CRONOS vivo" in frase:
             quadro, nomes = frase.split(" dizem trabalhando", 1)[0].split(": ", 1)
             paradas = [raiz / ".delta-11" / "quadro" / quadro / "linhas" / nome for nome in nomes.split(", ")]
             quando = max((int(l.stat().st_mtime) for l in paradas if l.is_file()), default=0)  # só as linhas paradas: outra que anda não é fato novo
-            achadas[f"parado:{frase}:{quando}"] = f"Trabalho parado no meio: {frase}. Abra a conversa e peça ao ATLAS para retomar."
+            achadas[f"parado:{frase}:{quando}"] = f"Trabalho parado no meio: {painel.palavras_do_dono(frase)}. Abra a conversa e peça ao ATLAS para retomar."
     return achadas
 
 
@@ -108,7 +110,8 @@ def esperas_do_dono(raiz: Path) -> dict[str, str]:
     for pasta in sorted(p for p in quadro.iterdir() if p.is_dir()) if quadro.is_dir() else []:
         situacao = situacao_de(pasta)
         if situacao.startswith("esperando o dono"):
-            achadas[f"dono:{pasta.name}:{situacao}"] = f"O time espera você em {pasta.name}: abra a conversa do ATLAS para responder."
+            onde = f"na {painel.palavras_do_dono(pasta.name)}" if painel.QUADRO_DE_EQUIPE.fullmatch(pasta.name) else f"em {pasta.name}"
+            achadas[f"dono:{pasta.name}:{situacao}"] = f"O time espera você {onde}: abra a conversa do ATLAS para responder."
     return achadas
 
 

@@ -382,6 +382,15 @@ def main() -> int:
         if not certo:
             falhas.append(nome)
 
+    # Que nome é segredo na passagem: a resposta é a da função única do motor (`segredos.py`), com os modelos sem valor que o v6 usava.
+    molde = importlib.util.spec_from_file_location("passagem_do_pulso", INSTALAR.with_name("passagem_do_v6.py"))
+    passagem = importlib.util.module_from_spec(molde)
+    molde.loader.exec_module(passagem)
+    segredos = [".env", "a/.ENV.Local", "a/chave.pem", "a/CHAVE.KEY", "a/Credentials.json", "a/chave.pem.", ".env ", ".env\u200d"]
+    livres = [".env.example", ".env.sample", "a/.env.template", ".ENV.DIST", "node_modules/x/chave.pem", "ambiente.env", "env~1.txt", "a/chave.pem.md"]
+    errados = [n for n in segredos if not passagem.e_segredo(n)] + [n for n in livres if passagem.e_segredo(n)]
+    conferir("que nome é segredo na passagem: em qualquer caixa e com o que o Windows ignora no fim; o modelo sem valor e o que é de biblioteca, não", not errados, repr(errados))
+
     def seguro(nome: str, funcao) -> None:
         try:
             funcao()

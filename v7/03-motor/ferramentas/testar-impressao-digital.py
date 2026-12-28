@@ -11,6 +11,8 @@ Uso: python3 testar-impressao-digital.py   (sai com 1 se algum caso der o result
 """
 from __future__ import annotations
 
+import errno
+import hashlib
 import importlib.util
 import json
 import os
@@ -19,6 +21,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 if os.name == "nt":  # o `python -I` ignora o PYTHONUTF8: sem isto a saída iria na página de códigos do Windows e um `\ufffd` derrubaria o pulso
@@ -46,6 +49,480 @@ CARIMBO = SERVIDOR_DO_PULSO.CARIMBO
 
 def patch(*linhas: str) -> str:
     return "*** Begin Patch\n" + "\n".join(linhas) + "\n*** End Patch"
+
+
+def disco_cheio_no_meio(nome: str):
+    """Troca as escritas do `Path` por outras que, no arquivo `nome`, gravam só a metade e falham por falta de espaço. Devolve como desfazer."""
+    texto_de_verdade, bytes_de_verdade = Path.write_text, Path.write_bytes
+
+    def escrever_bytes(caminho, dados):
+        if caminho.name != nome:
+            return bytes_de_verdade(caminho, dados)
+        bytes_de_verdade(caminho, dados[:len(dados) // 2])
+        raise OSError(errno.ENOSPC, "sem espaço no disco")
+
+    def escrever_texto(caminho, dados, *a, **k):
+        return escrever_bytes(caminho, dados.encode("utf-8")) if caminho.name == nome else texto_de_verdade(caminho, dados, *a, **k)
+
+    Path.write_text, Path.write_bytes = escrever_texto, escrever_bytes
+
+    def desfazer():
+        Path.write_text, Path.write_bytes = texto_de_verdade, bytes_de_verdade
+    return desfazer
+
+
+def casos_da_tranca_e_da_troca(conferir, base: Path) -> None:
+    """25/12: a tranca é do sistema (o dono que morre a solta, e o dono lento não a perde), cada arquivo é lido uma vez só, a marca é a dos bytes lidos
+    ou gravados, e a gravação entra inteira ou não entra. Cada corrida é provocada no ponto exato, sem depender de sorte."""
+    if str(GANCHOS) not in sys.path:
+        sys.path.insert(0, str(GANCHOS))
+    import impressao_digital as digital
+    sorteio = carregar("sorteio_do_pulso_da_digital", GANCHOS / "sorteio.py")
+    p = base / "produto-da-tranca"
+    for rel, texto in ((".delta-11/motor/VERSAO", json.dumps({"id": "ensaio-da-tranca", "portas": ["claude-code", "codex"]})), (".codex/hooks.json", "{}\n"),
+                       (".delta-11/estado/a.md", "um\n"), (".delta-11/estado/b.md", "um\n"), (".delta-11/luz.md", "# Luz\n")):
+        (p / rel).parent.mkdir(parents=True, exist_ok=True)
+        (p / rel).write_text(texto, encoding="utf-8")
+    a, b, foto = p / ".delta-11/estado/a.md", p / ".delta-11/estado/b.md", digital.caminho_do_registro(p)
+    marca = lambda arquivo: hashlib.sha256(arquivo.read_bytes()).hexdigest()
+    digital.gravar_base(p)
+    digital.registrar_gravados_pelo_motor(p, {a: marca(a), b: marca(b)})
+    espera_de_verdade, do_dono_de_verdade = digital.ESPERA_DA_TRANCA, digital.so_do_dono
+    notas = p / digital.PASTA_DAS_APROVACOES
+    notas.mkdir(parents=True)
+
+    def aprovar_com_troca_no_meio(nome: str, texto_da_nota: str, no_meio) -> list[str]:
+        """`so_do_dono` é chamada depois da comparação e antes de a foto ser regravada: ali acontece o que `no_meio` faz, uma vez só."""
+        nota, feito = notas / nome, []
+        nota.write_text(texto_da_nota, encoding="utf-8")
+        digital.registrar_gravados_pelo_motor(p, {nota: marca(nota)})
+
+        def no_ponto(aviso):
+            if not feito:
+                feito.append(1)
+                no_meio(nota)
+            return do_dono_de_verdade(aviso)
+
+        digital.so_do_dono = no_ponto
+        try:
+            return digital.aprovar_pelo_time(p)
+        finally:
+            digital.so_do_dono = do_dono_de_verdade
+
+    # Conferir e depois usar.
+    a.write_text("dois\n", encoding="utf-8")
+    ditas = aprovar_com_troca_no_meio("1.md", "Aprovo .delta-11/estado/a.md", lambda _: a.write_text("trocado depois de conferido\n", encoding="utf-8"))
+    conferir("aprovação do time: o arquivo trocado depois da comparação não entra na foto como aprovado",
+             "o time aprovou" in " ".join(ditas) and digital.comparar(p) == [".delta-11/estado/a.md mudou"], f"{ditas} {digital.comparar(p)}")
+    digital.gravar_base(p)
+    a.write_text("três\n", encoding="utf-8")
+
+    def outro_programa_registra(_):
+        b.write_text("dois\n", encoding="utf-8")
+        digital.registrar_gravados_pelo_motor(p, {b: marca(b)})
+
+    ditas = aprovar_com_troca_no_meio("2.md", "Aprovo .delta-11/estado/a.md", outro_programa_registra)
+    conferir("aprovação do time: o que outro programa registrou no meio dela continua na foto", digital.comparar(p) == [], f"{ditas} {digital.comparar(p)}")
+    a.write_text("quatro\n", encoding="utf-8")
+    ditas = aprovar_com_troca_no_meio("3.md", "Não cito nada.", lambda nota: nota.write_text("Aprovo .delta-11/estado/a.md", encoding="utf-8"))
+    conferir("aprovação do time: a nota trocada depois de conferida não aprova nada (vale o texto que foi conferido)",
+             "não cita" in " ".join(ditas) and any("a.md mudou" in m for m in digital.comparar(p)), f"{ditas} {digital.comparar(p)}")
+    digital.gravar_base(p)
+
+    # A tranca.
+    def tentar(alvo: Path, prazo: float) -> tuple[str, float]:
+        digital.ESPERA_DA_TRANCA, inicio = prazo, time.monotonic()
+        try:
+            with digital.Tranca(alvo):
+                return "entrou", time.monotonic() - inicio
+        except OSError as erro:
+            return type(erro).__name__, time.monotonic() - inicio
+        finally:
+            digital.ESPERA_DA_TRANCA = espera_de_verdade
+
+    segurar = ("import sys, time; sys.path.insert(0, sys.argv[1]); import impressao_digital as d; from pathlib import Path\n"
+               "with d.Tranca(Path(sys.argv[2])):\n    print('com a tranca', flush=True); time.sleep(120)\n")
+
+    def outro_processo_segura(alvo: Path) -> subprocess.Popen:
+        outro = subprocess.Popen([sys.executable, "-I", "-B", "-c", segurar, str(GANCHOS), str(alvo)], stdout=subprocess.PIPE)
+        outro.stdout.readline()
+        return outro
+
+    outro = outro_processo_segura(foto)
+    try:
+        barrado = tentar(foto, 0)
+        tranca = digital.Tranca(foto).caminho
+        os.utime(tranca, (time.time() - 60, time.time() - 60))
+        ainda_barrado = tentar(foto, 0.3)
+    finally:
+        outro.kill()
+        outro.wait()
+        outro.stdout.close()
+    conferir("a tranca: com outro processo dentro, o segundo não entra", barrado[0] == "TimeoutError", barrado)
+    conferir("a tranca: o dono que demora mais de 10 segundos não a perde (nunca há dois donos)", ainda_barrado[0] == "TimeoutError", ainda_barrado)
+    outro = outro_processo_segura(foto)
+    outro.kill()
+    outro.wait()
+    outro.stdout.close()
+    depois_da_morte = tentar(foto, 1)
+    conferir("a tranca: o dono que morre a solta, e o seguinte entra na hora", depois_da_morte[0] == "entrou" and depois_da_morte[1] < 0.5, depois_da_morte)
+    if os.name != "nt" and os.geteuid() != 0:
+        fechada = base / "pasta-sem-escrita"
+        fechada.mkdir()
+        fechada.chmod(0o500)
+        sem_permissao = tentar(fechada / "x", 5)
+        fechada.chmod(0o700)
+        conferir("a tranca: sem permissão de escrita, diz isso na hora em vez de esperar", sem_permissao[0] == "PermissionError" and sem_permissao[1] < 1, sem_permissao)
+    if hasattr(digital, "fcntl"):  # o caminho do Windows, com um `msvcrt` de mentira: só no Windows de verdade ele é provado de verdade
+        class MsvcrtDeMentira:
+            LK_NBLCK, LK_UNLCK, presos, pedidos = 2, 0, [], []
+
+            def locking(self, descritor, modo, tamanho):
+                self.pedidos.append((modo, os.lseek(descritor, 0, os.SEEK_CUR), tamanho))
+                quem = os.fstat(descritor).st_ino
+                if modo == self.LK_UNLCK:
+                    self.presos.remove(quem)
+                elif quem in self.presos:
+                    raise PermissionError(errno.EACCES, "Permission denied")
+                else:
+                    self.presos.append(quem)
+
+        fcntl_de_verdade, msvcrt_de_verdade, de_mentira = digital.fcntl, digital.msvcrt, MsvcrtDeMentira()
+        digital.fcntl, digital.msvcrt = None, de_mentira
+        try:
+            with digital.Tranca(foto):
+                segundo = tentar(foto, 0.1)
+            terceiro = tentar(foto, 0.1)
+        finally:
+            digital.fcntl, digital.msvcrt = fcntl_de_verdade, msvcrt_de_verdade
+        conferir("a tranca pelo caminho do Windows (com um msvcrt de mentira): barra o segundo, solta ao sair, sempre no primeiro byte",
+                 segundo[0] == "TimeoutError" and terceiro[0] == "entrou" and not de_mentira.presos and {q[1:] for q in de_mentira.pedidos} == {(0, 1)}, f"{segundo} {terceiro}")
+    else:
+        conferir("a tranca pelo caminho do Windows (com um msvcrt de mentira)", False, "a tranca não é a do sistema")
+    registrar_25 = ("import sys; sys.path.insert(0, sys.argv[1]); import impressao_digital as d; from pathlib import Path\n"
+                    "p, n = Path(sys.argv[2]), sys.argv[3]; d.ESPERA_DA_TRANCA = 60\n"
+                    "for i in range(25):\n    d.registrar_gravados_pelo_motor(p, {p / f'.delta-11/estado/muitos-{n}-{i}.md': 'x'})\n")
+    juntos = [subprocess.Popen([sys.executable, "-I", "-B", "-c", registrar_25, str(GANCHOS), str(p), str(n)]) for n in range(8)]
+    codigos = [q.wait(timeout=120) for q in juntos]
+    muitos = [r for r in digital.ler_registro(p)["arquivos"] if "/muitos-" in r]
+    conferir("8 processos com 25 registros cada um: os 200 ficam na foto", codigos == [0] * 8 and len(muitos) == 200, f"{codigos} {len(muitos)}")
+    digital.gravar_base(p)
+
+    # A gravação: entra inteira ou não entra.
+    indice = digital.indice_da_pasta(p)
+    antes, desfazer, caiu = indice.read_bytes(), disco_cheio_no_meio(indice.name), ""
+    try:
+        digital.gravar_base(p)
+    except OSError as erro:
+        caiu = str(erro)
+    finally:
+        desfazer()
+    conferir("o índice da pasta, com o disco cheio no meio da gravação: o de antes fica inteiro, e nada sobra ao lado",
+             "sem espaço" in caiu and indice.read_bytes() == antes and [x.name for x in indice.parent.iterdir() if x.name.startswith("." + indice.name)] == [], caiu)
+    troca_de_verdade, windows_de_verdade, tentativas = os.replace, digital.no_windows, []
+
+    def recusar(origem, alvo):
+        tentativas.append(1)
+        raise PermissionError(errno.EACCES, "Permission denied")
+
+    os.replace, digital.no_windows, inicio = recusar, lambda: False, time.monotonic()
+    try:
+        digital.gravar_registro(p, digital.ler_registro(p))
+    except PermissionError:
+        pass
+    finally:
+        os.replace, digital.no_windows = troca_de_verdade, windows_de_verdade
+    conferir("fora do Windows, a troca sem permissão falha na hora (esperar não resolve)", len(tentativas) == 1 and time.monotonic() - inicio < 1, f"{len(tentativas)} tentativas")
+
+    # O sorteio.
+    do_sorteio = p / ".delta-11/luz/amostras/sorteio.md"
+    do_sorteio.parent.mkdir(parents=True)
+    primeira = sorteio.sortear(p, "clara")
+    outro = outro_processo_segura(do_sorteio)
+    try:
+        inicio = time.monotonic()
+        de_novo = sorteio.sortear(p, "clara")
+        demora = time.monotonic() - inicio
+        digital.ESPERA_DA_TRANCA = 0.2
+        outra_direcao = sorteio.sortear(p, "escura")
+    finally:
+        digital.ESPERA_DA_TRANCA = espera_de_verdade
+        outro.kill()
+        outro.wait()
+        outro.stdout.close()
+    conferir("sorteio: com outro sorteio segurando a tranca, a direção já sorteada é mostrada na hora",
+             primeira[0] == 0 and de_novo[0] == 0 and "já sorteada" in de_novo[1] and demora < 1, f"{demora:.1f} s {de_novo}")
+    conferir("sorteio: com outro sorteio segurando a tranca, a direção nova espera e pede para repetir",
+             outra_direcao[0] == 1 and "outro sorteio" in outra_direcao[1], outra_direcao)
+    antes, desfazer = do_sorteio.read_bytes(), disco_cheio_no_meio("sorteio.md")
+    try:
+        cheio = sorteio.sortear(p, "cheia")
+    finally:
+        desfazer()
+    conferir("sorteio: com o disco cheio no meio da gravação, o `sorteio.md` de antes fica inteiro, e nada sobra ao lado",
+             cheio[0] == 1 and do_sorteio.read_bytes() == antes and [x.name for x in do_sorteio.parent.iterdir()] == ["sorteio.md"], f"{cheio}")
+    do_sorteio.write_bytes(antes)
+    marcas_de_verdade = digital.marcas_da_foto
+
+    def desfazer_a_mudanca_no_meio(raiz):
+        do_sorteio.write_bytes(antes)
+        return marcas_de_verdade(raiz)
+
+    do_sorteio.write_bytes(antes + b"- torta: mudada por fora\n")
+    digital.marcas_da_foto = desfazer_a_mudanca_no_meio
+    try:
+        enganado = sorteio.sortear(p, "enganada")
+    finally:
+        digital.marcas_da_foto = marcas_de_verdade
+    conferir("sorteio: o texto mudado por fora, e desfeito entre a leitura e a conferência, não ganha a marca de aprovado",
+             "não registrei" in enganado[1] and digital.comparar(p) != [], f"{enganado} {digital.comparar(p)}")
+    do_sorteio.write_bytes(antes)
+
+    # A troca de modelo dos papéis do Codex.
+    codex = carregar("codex_do_pulso_da_digital", GANCHOS / "motores" / "codex.py")
+    papel = p / ".codex/agents/cronos.toml"
+    papel.parent.mkdir(parents=True)
+    papel.write_text('name = "cronos"\nmodel = "velho"\ndeveloper_instructions = "x"\n', encoding="utf-8")
+    digital.gravar_base(p)
+    codex.versao_da_conversa, codex.catalogo_do_codex, codex.versao_da_lista = (lambda *_: "1.0.0"), (lambda *_: {}), (lambda *_: "")
+    codex.modelos_recusados, codex.modelos_do_catalogo = (lambda *_: set()), (lambda *_: {"familia": "novo"})
+    codex._MARCA_DA_FAMILIA = codex.re.compile("(velho)")
+    codex.papel_com_modelo = lambda texto, _: texto.replace("velho", "novo") if "velho" in texto else None
+
+    def trocar_e_mexer_logo_depois(origem, alvo):
+        troca_de_verdade(origem, alvo)
+        if Path(alvo).name == papel.name:
+            with open(alvo, "ab") as fim:
+                fim.write(b"# mexido logo depois\n")
+
+    os.replace = trocar_e_mexer_logo_depois
+    try:
+        frases = codex.ajustar_modelos_dos_papeis(p, base)
+    finally:
+        os.replace = troca_de_verdade
+    conferir("modelo dos papéis do Codex: a foto recebe a marca do que o motor gravou, não a do que alguém mudou logo depois",
+             bool(frases[0]) and digital.comparar(p) == [".codex/agents/cronos.toml mudou"], f"{frases} {digital.comparar(p)}")
+    papel.write_text('name = "cronos"\nmodel = "velho"\ndeveloper_instructions = "x"\n', encoding="utf-8")
+    digital.gravar_base(p)
+    bom = papel.read_bytes()
+    papel.write_bytes(bom + b"# mudado por fora\n")
+    papel_com_modelo = codex.papel_com_modelo
+
+    def desfazer_no_meio(texto, modelo):
+        papel.write_bytes(bom)
+        return papel_com_modelo(texto, modelo)
+
+    codex.papel_com_modelo = desfazer_no_meio
+    codex.ajustar_modelos_dos_papeis(p, base)
+    conferir("modelo dos papéis do Codex: o texto mudado por fora, e desfeito entre a leitura e a conferência, não é lavado",
+             b"mudado por fora" not in papel.read_bytes(), papel.read_text(encoding="utf-8"))
+    papel.write_bytes(bom)
+    digital.gravar_base(p)
+    no_meio: list[str] = []
+
+    def tentar_a_foto_no_meio(texto, modelo):
+        no_meio.append(tentar(foto, 0)[0])
+        return papel_com_modelo(texto, modelo)
+
+    codex.papel_com_modelo = tentar_a_foto_no_meio
+    codex.ajustar_modelos_dos_papeis(p, base)
+    conferir("modelo dos papéis do Codex: a foto fica trancada da conferência do papel até ele ser gravado e registrado", no_meio == ["TimeoutError"], no_meio)
+    papel.write_bytes(b'name = "cronos"\rmodel = "velho"\r')
+    digital.gravar_base(p)
+    vistos: list[str] = []
+    codex.papel_com_modelo = lambda texto, _: vistos.append(texto)
+    codex.ajustar_modelos_dos_papeis(p, base)
+    conferir("modelo dos papéis do Codex: a quebra de linha antiga (só o \\r) também vira \\n, como quando o arquivo é aberto como texto",
+             vistos == ['name = "cronos"\nmodel = "velho"\n'], vistos)
+
+
+def casos_do_provisorio_e_de_quem_le(conferir, base: Path) -> None:
+    """25/12: o provisório de uma gravação não aparece para quem confere a foto, nem quando quem grava morre no meio."""
+    if str(GANCHOS) not in sys.path:
+        sys.path.insert(0, str(GANCHOS))
+    import impressao_digital as digital
+    p = base / "produto-do-provisorio"
+    papel = p / ".codex/agents/cronos.toml"
+    for rel, texto in ((".delta-11/motor/VERSAO", json.dumps({"id": "ensaio-do-provisorio", "portas": ["claude-code", "codex"]})), (".codex/hooks.json", "{}\n"),
+                       (".codex/agents/cronos.toml", "um\n"), (".delta-11/regras/a.md", "um\n")):
+        (p / rel).parent.mkdir(parents=True, exist_ok=True)
+        (p / rel).write_text(texto, encoding="utf-8")
+    digital.gravar_base(p)
+    comeco = "import os, sys; sys.path.insert(0, sys.argv[1]); import impressao_digital as d; from pathlib import Path; alvo = Path(sys.argv[2]); dados = alvo.read_bytes()\n"
+
+    # Um grava sem parar os mesmos bytes; o outro confere: nada mudou, então nada pode ser dito.
+    gravador = subprocess.Popen([sys.executable, "-I", "-B", "-c", comeco + "print('gravando', flush=True)\nwhile True:\n    d.gravar_inteiro(alvo, dados)\n",
+                                 str(GANCHOS), str(papel)], stdout=subprocess.PIPE)
+    gravador.stdout.readline()
+    quedas, avisos, vezes, limite = [], set(), 0, time.monotonic() + 3
+    try:
+        while time.monotonic() < limite:
+            vezes += 1
+            try:
+                avisos.update(digital.comparar(p))
+            except OSError as erro:
+                quedas.append(type(erro).__name__)
+        vivo = gravador.poll() is None
+    finally:
+        gravador.kill()
+        gravador.wait()
+        gravador.stdout.close()
+    conferir("um programa grava um papel do Codex enquanto outro confere a foto: a conferência não cai nem vê arquivo novo",
+             vivo and vezes > 5 and not quedas and not avisos, f"vezes {vezes}, quedas {len(quedas)}, avisos {sorted(avisos)[:3]}, gravador vivo {vivo}")
+
+    # Quem grava morre entre escrever o provisório e trocar.
+    for sobra in papel.parent.glob(".*.novo"):  # o que a prova de cima deixou ao matar o gravador
+        shutil.rmtree(sobra)
+    digital.gravar_base(p)
+    novos = lambda: sorted(a.relative_to(p).as_posix() for a in p.rglob("*.novo"))
+    de_antes = set(novos())
+    subprocess.run([sys.executable, "-I", "-B", "-c", comeco + "os.replace = lambda *_: os._exit(9)\nd.gravar_inteiro(alvo, b'dois')\n", str(GANCHOS), str(papel)])
+    sobras = [s for s in novos() if s not in de_antes]
+    conferir("quem grava morre no meio: o papel fica como estava e a conferência da foto não acusa nada",
+             papel.read_text(encoding="utf-8") == "um\n" and len(sobras) == 1 and digital.comparar(p) == [], f"{sobras} {digital.comparar(p)}")
+    digital.gravar_inteiro(papel, papel.read_bytes())
+    conferir("a sobra recente fica (pode ser de quem ainda está gravando)", set(sobras) <= set(novos()), novos())
+    for sobra in novos():
+        os.utime(p / sobra, (time.time() - 7200, time.time() - 7200))
+    alheia = (p / sobras[0]).parent / ".nota-de-alguem.novo" if sobras else p / ".nota-de-alguem.novo"
+    alheia.mkdir()
+    os.utime(alheia, (time.time() - 7200, time.time() - 7200))
+    digital.gravar_inteiro(papel, papel.read_bytes())
+    conferir("a gravação seguinte apaga a sobra velha, e só ela", novos() == [alheia.relative_to(p).as_posix()], novos())
+    alheia.rmdir()
+    (p / ".codex/agents/.escondido.novo").write_text("x", encoding="utf-8")
+    conferir("um arquivo `.novo` posto por fora na pasta vigiada continua sendo aviso", any(".escondido.novo" in m for m in digital.comparar(p)), digital.comparar(p))
+    (p / ".codex/agents/.escondido.novo").unlink()
+
+    # O Windows recusa a leitura enquanto o arquivo está sendo trocado; e um arquivo pode sumir entre ser listado e ser lido.
+    ler_de_verdade, no_windows_de_verdade, vezes_da_recusa = Path.read_bytes, digital.no_windows, []
+
+    def recusar_uma_vez(arquivo):
+        if arquivo.name == papel.name and not vezes_da_recusa:
+            vezes_da_recusa.append(1)
+            raise PermissionError(13, "o arquivo está sendo trocado")
+        return ler_de_verdade(arquivo)
+
+    def ja_sumiu(arquivo):
+        if arquivo.name == papel.name:
+            raise FileNotFoundError(2, "sumiu")
+        return ler_de_verdade(arquivo)
+
+    def comparar_lendo_com(leitura):
+        Path.read_bytes = leitura
+        try:
+            return digital.comparar(p)
+        except OSError as erro:
+            return type(erro).__name__
+        finally:
+            Path.read_bytes = ler_de_verdade
+
+    digital.no_windows = lambda: True
+    try:
+        dito = comparar_lendo_com(recusar_uma_vez)
+    finally:
+        digital.no_windows = no_windows_de_verdade
+    conferir("no Windows (imitado), a recusa passageira ao ler um arquivo vigiado se repete em vez de derrubar a conferência", dito == [] and vezes_da_recusa == [1], dito)
+    dito = comparar_lendo_com(ja_sumiu)
+    conferir("o arquivo que some entre ser listado e ser lido é dito como sumido, sem queda",
+             isinstance(dito, list) and len(dito) == 1 and dito[0].startswith(".codex/agents/cronos.toml"), dito)
+
+    # A tranca: a frase diz o arquivo, e dois arquivos nunca dividem a mesma.
+    espera_de_verdade, frases = digital.ESPERA_DA_TRANCA, []
+    for alvo in (p / ".delta-11/luz.md", digital.caminho_do_registro(p)):
+        with digital.Tranca(alvo):
+            digital.ESPERA_DA_TRANCA = 0
+            try:
+                with digital.Tranca(alvo):
+                    pass
+            except TimeoutError as erro:
+                frases.append(str(erro))
+            finally:
+                digital.ESPERA_DA_TRANCA = espera_de_verdade
+    conferir("a tranca ocupada diz qual arquivo está ocupado", len(frases) == 2 and "luz.md" in frases[0] and "impressão digital" not in frases[0]
+             and "a foto da impressão digital está ocupada" in frases[1], frases)
+    lugar = digital.lugar_da_tranca
+    conferir("dois caminhos que só diferem na barra e no traço não dividem a tranca", lugar(p / ".delta-11/a/b-c") != lugar(p / ".delta-11/a-b/c"), lugar(p / ".delta-11/a/b-c"))
+    conferir("o mesmo arquivo escrito com outra caixa ou outra forma do acento tem uma tranca só",
+             lugar(p / ".delta-11/Luz/caf\u00e9.md").name.casefold().split(".")[-2] == lugar(p / ".delta-11/luz/cafe\u0301.md").name.casefold().split(".")[-2],
+             lugar(p / ".delta-11/Luz/caf\u00e9.md").name)
+    if os.name != "nt":
+        gravar_no_disco, pastas = os.fsync, []
+
+        def anotar(descritor):
+            if stat.S_ISDIR(os.fstat(descritor).st_mode):
+                pastas.append(os.fstat(descritor).st_ino)
+            return gravar_no_disco(descritor)
+
+        os.fsync = anotar
+        try:
+            digital.gravar_inteiro(papel, papel.read_bytes())
+        finally:
+            os.fsync = gravar_no_disco
+        conferir("depois da troca, a pasta do arquivo também é mandada para o disco", papel.parent.stat().st_ino in pastas, pastas)
+
+    # Quem grava pode não ter licença para escrever na pasta dos provisórios (a caixa de areia de um agente): o provisório nasce então ao lado do destino.
+    if os.name != "nt" and os.geteuid() != 0:
+        fechado = base / "provisorios-fechados"
+        provisorios = fechado / ".delta-11" / "esteira" / "provisorios"
+        provisorios.mkdir(parents=True)
+        nota = fechado / ".delta-11" / "nota.md"
+        nota.write_bytes(b"antes")
+        provisorios.chmod(0o500)
+        try:
+            digital.gravar_inteiro(nota, b"depois")
+            disse = ""
+        except OSError as erro:
+            disse = repr(erro)
+        finally:
+            provisorios.chmod(0o700)
+        conferir("sem licença na pasta dos provisórios, a gravação acontece do mesmo jeito e nada sobra",
+                 nota.read_bytes() == b"depois" and not list(fechado.rglob("*.novo")), disse)
+        # Sem a pasta do produto, o provisório nasce ao lado do destino (nada do produto é escrito fora dele): quem lê vê o de antes ou o novo, inteiro.
+        regra = fechado / ".delta-11" / "regras" / "regra.md"
+        regra.parent.mkdir()
+        regra.write_bytes(b"antes")
+        trocar_de_verdade, vistos = os.replace, []
+
+        def espiar(de, para):
+            vistos.append((Path(de).parent.parent, Path(para).read_bytes(), Path(de).read_bytes()))
+            return trocar_de_verdade(de, para)
+
+        os.replace = espiar
+        try:
+            digital.gravar_inteiro(regra, b"com licenca")
+            provisorios.chmod(0o500)
+            digital.gravar_inteiro(regra, b"sem licenca")
+            provisorios.chmod(0o700)
+            provisorios.rmdir()
+            provisorios.symlink_to(base)  # um atalho no lugar da pasta: recusado
+            digital.gravar_inteiro(regra, b"com um atalho")
+        finally:
+            os.replace = trocar_de_verdade
+        conferir("sem a pasta dos provisórios do produto, o provisório nasce ao lado do destino e a troca é de um arquivo inteiro por outro",
+                 vistos == [(provisorios, b"antes", b"com licenca"), (regra.parent, b"com licenca", b"sem licenca"), (regra.parent, b"sem licenca", b"com um atalho")], vistos)
+        # Com os provisórios noutro disco, o sistema recusa a troca (EXDEV): a gravação segue ao lado do destino.
+        provisorios.unlink()
+        provisorios.mkdir()
+        vistos.clear()
+
+        def noutro_disco(de, para):
+            if Path(de).parent.parent == provisorios:
+                vistos.append("recusada")
+                raise OSError(errno.EXDEV, "noutro disco")
+            return espiar(de, para)
+
+        os.replace, disse = noutro_disco, ""
+        try:
+            digital.gravar_inteiro(regra, b"noutro disco")
+        except OSError as erro:
+            disse = str(erro)
+        finally:
+            os.replace = trocar_de_verdade
+        conferir("com os provisórios noutro disco, a gravação acontece ao lado do destino, inteira",
+                 vistos == ["recusada", (regra.parent, b"com um atalho", b"noutro disco")], disse or vistos)
+        conferir("sem a pasta dos provisórios do produto, a gravação acontece e nada sobra",
+                 regra.read_bytes() == b"noutro disco" and not list(base.rglob("*.novo")), regra.read_bytes())
 
 
 def main() -> int:
@@ -246,6 +723,106 @@ def main() -> int:
         conferir("esse arquivo não entra na foto: o aviso fica até o dono regravar", any("do-front.md apareceu" in a for a in digital.comparar(p)))
         (p / ".delta-11" / "regras" / "do-front.md").unlink()
         conferir("apagado, a comparação volta a ser vazia", digital.comparar(p) == [])
+        # Com a Camada 1 selada, o relógio confere DEPOIS da escrita: com emenda aberta que traz o sim do dono, a Luz mudada não é aviso; sem ela, é.
+        luz = p / ".delta-11" / "luz.md"
+        antes_da_luz = "# Luz\n\nO critério um.\n"
+        linha = "Pedido novo: exportar o relatório\n"
+        luz.write_text(antes_da_luz, encoding="utf-8")
+        relogio("", "mcp__delta11__escrever", {"caminho": ".delta-11/luz.md", "conteudo": antes_da_luz})
+        selo = p / ".delta-11" / "quadro" / "camada-1"
+        selo.mkdir(parents=True, exist_ok=True)
+        (selo / "selo.md").write_text("SELADO\n", encoding="utf-8")
+        emenda = p / ".delta-11" / "luz" / "emendas" / "2026-12-25-relatorio.md"
+        emenda.parent.mkdir(parents=True)
+
+        def por_a_emenda() -> None:
+            emenda.write_text("Troca: exportar\nTrecho da Luz trocado: O critério um.\nSim do dono: 2026-12-25 10:30\nSituação: aberta\nCamada mais baixa atingida: 5\n", encoding="utf-8")
+            digital.gravar_base(p)
+
+        def tirar_a_emenda() -> None:
+            emenda.unlink()
+            digital.gravar_base(p)
+
+        por_a_emenda()
+        for nome_do_caso, ferramenta, entrada, novo in (
+                ("escrever", "mcp__delta11__escrever", {"caminho": ".delta-11/luz.md", "conteudo": antes_da_luz + linha}, antes_da_luz + linha),
+                ("editar", "mcp__delta11__editar", {"caminho": ".delta-11/luz.md", "antigo": "um.\n" + linha, "novo": "um.\n" + linha * 2}, antes_da_luz + linha * 2)):
+            luz.write_text(novo, encoding="utf-8")
+            feito = relogio("", ferramenta, entrada)
+            conferir(f"Luz selada mudada com emenda aberta ({nome_do_caso}): o relógio não acusa, e o hash novo entra na foto",
+                     "sem a trava ter liberado" not in contexto(feito) and "IMPRESSÃO DIGITAL" not in contexto(feito) and digital.comparar(p) == [], f"{contexto(feito)[-300:]} {digital.comparar(p)}")
+        tirar_a_emenda()
+        for nome_do_caso, mudado in (("pedido novo no fim, sem emenda", antes_da_luz + linha * 3), ("texto antigo trocado", "# Luz\n\nOutro critério.\n" + linha), ("parágrafo a mais", antes_da_luz + linha * 2 + "solto\n")):
+            guardado = luz.read_text(encoding="utf-8")
+            luz.write_text(mudado, encoding="utf-8")
+            feito = relogio("", "mcp__delta11__escrever", {"caminho": ".delta-11/luz.md", "conteudo": mudado})
+            conferir(f"Luz selada escrita mesmo assim ({nome_do_caso}): o relógio diz que foi sem a trava ter liberado", "sem a trava ter liberado" in contexto(feito), contexto(feito)[-300:])
+            luz.write_text(guardado, encoding="utf-8")
+        # Achado 8 da revisão: duas conversas acrescentam antes da primeira conferência; o disco já tem os dois pedidos quando cada uma confere.
+        primeiro, segundo = antes_da_luz + linha, antes_da_luz + linha + "Pedido novo: outro\n"
+
+        def duas_conversas(no_disco: str) -> list[str]:
+            luz.write_text(antes_da_luz, encoding="utf-8")
+            digital.gravar_base(p)
+            luz.write_text(no_disco, encoding="utf-8")
+            return [contexto(relogio("", "mcp__delta11__escrever", {"caminho": ".delta-11/luz.md", "conteudo": primeiro})),
+                    contexto(relogio("", "mcp__delta11__editar", {"caminho": ".delta-11/luz.md", "antigo": linha, "novo": linha + "Pedido novo: outro\n"}))]
+
+        por_a_emenda()
+        ditos = duas_conversas(segundo)
+        conferir("duas conversas mudam a Luz com emenda aberta antes da primeira conferência: nenhuma é acusada, e a foto fica em dia",
+                 not any("sem a trava ter liberado" in d for d in ditos) and digital.comparar(p) == [], f"{ditos[-1][-300:]} {digital.comparar(p)}")
+        tirar_a_emenda()
+        ditos = duas_conversas(segundo.replace("um", "UM"))
+        conferir("duas conversas mudam a Luz selada sem emenda: as duas conferências acusam, e a comparação continua avisando",
+                 all("sem a trava ter liberado" in d for d in ditos) and any("luz.md mudou" in a for a in digital.comparar(p)), f"{ditos} {digital.comparar(p)}")
+
+        # Re-revisão: o arquivo muda enquanto a conferência de uma conversa corre. O que ninguém conferiu não entra na foto.
+        def corrida(no_disco: str, no_meio: str) -> list[str]:
+            """A conferência da primeira conversa libera e, antes de ela registrar, o arquivo vira `no_meio`."""
+            luz.write_text(antes_da_luz, encoding="utf-8")
+            digital.gravar_base(p)
+            luz.write_text(no_disco, encoding="utf-8")
+
+            def conferir_e_a_outra_grava(pedido, raiz_do_produto, novos=frozenset()):
+                luz.write_text(no_meio, encoding="utf-8")
+                return None
+
+            return digital.registrar_escritas(p, {"arquivos": [str(luz)]}, conferir_e_a_outra_grava)
+
+        def a_outra_confere() -> str:
+            return contexto(relogio("", "mcp__delta11__editar", {"caminho": ".delta-11/luz.md", "antigo": linha, "novo": linha}))
+
+        corrida(primeiro, primeiro.replace("um", "UM"))
+        dito = a_outra_confere()
+        conferir("corrida: o texto selado trocado entre a conferência e o registro é acusado pela outra conversa, e a comparação avisa",
+                 "sem a trava ter liberado" in dito and any("luz.md mudou" in a for a in digital.comparar(p)), f"{dito[-200:]} {digital.comparar(p)}")
+        corrida(primeiro.replace("um", "UM"), primeiro)
+        luz.write_text(primeiro.replace("um", "UM"), encoding="utf-8")
+        conferir("corrida: o texto que estava no disco antes da conferência, e que ela não leu, não entra na foto",
+                 any("luz.md mudou" in a for a in digital.comparar(p)), str(digital.comparar(p)))
+        por_a_emenda()
+        ditos = corrida(primeiro, segundo)
+        dito = a_outra_confere()
+        conferir("corrida: com emenda aberta, a outra conversa muda a Luz durante a conferência; ninguém é acusado, e a foto fica em dia",
+                 ditos == [] and "sem a trava ter liberado" not in dito and digital.comparar(p) == [], f"{ditos} {dito[-200:]} {digital.comparar(p)}")
+        luz.write_text(antes_da_luz, encoding="utf-8")
+        digital.gravar_base(p)
+        luz.write_text(primeiro, encoding="utf-8")
+        ditos = []
+
+        def a_outra_termina_antes(pedido, raiz_do_produto, novos=frozenset()):
+            luz.write_text(segundo, encoding="utf-8")
+            ditos.append(a_outra_confere())
+            return None
+
+        digital.registrar_escritas(p, {"arquivos": [str(luz)]}, a_outra_termina_antes)
+        conferir("corrida: com emenda aberta, a outra conversa muda a Luz e registra antes; a primeira não põe o resumo velho por cima",
+                 "sem a trava ter liberado" not in ditos[0] and digital.comparar(p) == [], f"{ditos[0][-200:]} {digital.comparar(p)}")
+        luz.unlink()
+        shutil.rmtree(selo)
+        shutil.rmtree(emenda.parent.parent)
+        digital.gravar_base(p)
         # Seis escritas liberadas ao mesmo tempo entram todas na foto (a tranca da foto).
         arquivos = [p / ".delta-11" / "estado" / f"p{i}.md" for i in range(6)]
         for a in arquivos:
@@ -265,9 +842,9 @@ def main() -> int:
         registrados = json.loads(destino.read_text(encoding="utf-8"))["arquivos"]
         conferir("seis escritas liberadas ao mesmo tempo entram todas na foto (ninguém sobrescreve ninguém)", all(f".delta-11/estado/{a.name}" in registrados for a in arquivos) and digital.comparar(p) == [],
                  f"{sorted(registrados)} {digital.comparar(p)} {[e for e in erros_das_seis if e]}")
-        conferir("a tranca da foto não ficou para trás", not list(destino.parent.glob("*.tranca")) and not list(destino.parent.glob("*.novo")))
+        conferir("a tranca da foto fica livre, e nenhum provisório sobra", not list(destino.parent.glob("*.novo")) and not list(destino.parent.glob(".*.novo")))
         # 23/12: no Windows a troca da foto é recusada enquanto outra conversa a lê. A gravação espera a leitura acabar (não perde a escrita) e, se não der, não deixa o provisório.
-        troca_de_verdade, espera_de_verdade, recusas = digital.os.replace, digital.ESPERA_DA_TRANCA, []
+        troca_de_verdade, espera_de_verdade, recusas = digital.os.replace, digital.ESPERA_DA_TROCA, []
 
         def troca_recusada_duas_vezes(origem, alvo):
             if len(recusas) < 2:
@@ -278,23 +855,24 @@ def main() -> int:
         def troca_sempre_recusada(origem, alvo):
             raise PermissionError(13, "o arquivo está aberto por outro processo")
 
-        foto_de_antes = digital.ler_registro(p)
+        foto_de_antes, windows_de_verdade = digital.ler_registro(p), digital.no_windows
+        digital.no_windows = lambda: True  # só no Windows a recusa passa logo; a prova vale em qualquer sistema
         try:
             digital.os.replace = troca_recusada_duas_vezes
             digital.gravar_registro(p, {**foto_de_antes, "prova-da-troca": "entrou"})
             conferir("a troca da foto recusada duas vezes (outra conversa lendo): a gravação espera e entra, sem deixar provisório",
-                     len(recusas) == 2 and digital.ler_registro(p).get("prova-da-troca") == "entrou" and not list(destino.parent.glob("*.novo")), f"{recusas}")
-            digital.os.replace, digital.ESPERA_DA_TRANCA, caiu = troca_sempre_recusada, 0.3, ""
+                     len(recusas) == 2 and digital.ler_registro(p).get("prova-da-troca") == "entrou" and not list(destino.parent.glob("*.novo")) and not list(destino.parent.glob(".*.novo")), f"{recusas}")
+            digital.os.replace, digital.ESPERA_DA_TROCA, caiu = troca_sempre_recusada, 0.3, ""
             try:
                 digital.gravar_registro(p, {**foto_de_antes, "prova-da-troca": "não devia entrar"})
             except PermissionError as erro:
                 caiu = str(erro)
             conferir("a troca recusada até o limite: a gravação desiste dizendo o erro, a foto fica a de antes e o provisório não fica para trás",
-                     bool(caiu) and digital.ler_registro(p).get("prova-da-troca") == "entrou" and not list(destino.parent.glob("*.novo")), caiu)
+                     bool(caiu) and digital.ler_registro(p).get("prova-da-troca") == "entrou" and not list(destino.parent.glob("*.novo")) and not list(destino.parent.glob(".*.novo")), caiu)
         finally:
-            digital.os.replace, digital.ESPERA_DA_TRANCA = troca_de_verdade, espera_de_verdade
+            digital.os.replace, digital.ESPERA_DA_TROCA = troca_de_verdade, espera_de_verdade
         digital.gravar_registro(p, foto_de_antes)
-        leitura_de_verdade, recusas_da_leitura = Path.read_text, []
+        leitura_de_verdade, recusas_da_leitura = Path.read_bytes, []
 
         def leitura_recusada_duas_vezes(caminho, *a, **k):
             if Path(caminho) == destino and len(recusas_da_leitura) < 2:
@@ -303,10 +881,10 @@ def main() -> int:
             return leitura_de_verdade(caminho, *a, **k)
 
         try:
-            Path.read_text = leitura_recusada_duas_vezes
+            Path.read_bytes = leitura_recusada_duas_vezes
             lida = digital.ler_registro(p)
         finally:
-            Path.read_text = leitura_de_verdade
+            Path.read_bytes, digital.no_windows = leitura_de_verdade, windows_de_verdade
         conferir("a leitura da foto recusada duas vezes (outra conversa trocando a foto): a leitura espera e devolve a foto, em vez de dizer que não há foto",
                  len(recusas_da_leitura) == 2 and lida == foto_de_antes, f"{recusas_da_leitura}")
         conferir("depois da prova da troca, a foto é a de antes e a comparação continua vazia", digital.ler_registro(p) == foto_de_antes and digital.comparar(p) == [], digital.comparar(p))
@@ -383,6 +961,8 @@ def main() -> int:
                      not erro and "o time aprovou" in contexto(aprovado) and digital.comparar(p) == [], f"{texto} {contexto(aprovado)[-300:]} {digital.comparar(p)}")
         finally:
             do_servidor.encerrar()
+        casos_da_tranca_e_da_troca(conferir, raiz)
+        casos_do_provisorio_e_de_quem_le(conferir, raiz)
         # Sem o `.codex`, de novo (o produto só do Claude Code): nada é escrito na casa.
         shutil.rmtree(casa / ".delta-11" / "registro")
         shutil.move(str(p / ".codex"), str(raiz / "codex-guardado"))

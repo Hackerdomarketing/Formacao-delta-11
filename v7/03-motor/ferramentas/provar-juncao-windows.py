@@ -9,6 +9,8 @@ Instala o motor num produto descartável de nome difícil (`Meu Produto Açaí`:
   3. o servidor do Delta-11 como o `.mcp.json` o abre: o pedido carimbado pelo vigia entra uma vez só (repetido, adulterado ou sem carimbo, não), escreve um arquivo com
      acento, e o terminal roda no PowerShell dentro do cercado;
   4. a esteira sem `sh`: o servidor a roda pelo Python, e uma entrega pequena (escrever, entregar, montar a cópia limpa, testar pelo PowerShell, entrar) acaba em ENTROU;
+     e, com as Camadas 3 a 5 seladas e a 6 aberta, o CRONOS pede a auditoria da camada pelo servidor (o pedido grava com o `Versão:` do commit de agora e
+     o git não anda), e o BACK pedindo o mesmo é barrado pela trava;
   5. a impressão digital: a foto existe para o produto do Claude Code, e renomear `.delta-11` DE FORA é percebido pelo aviso de abertura e pelo relógio;
 Só roda no Windows; nos outros sistemas diz que pulou e sai com 0 (as partes que são texto puro estão nos pulsos do Mac).
 Uso: python provar-juncao-windows.py   (sai com 1 se algum caso der o resultado errado)
@@ -54,7 +56,7 @@ def main() -> int:
     falhas: list[str] = []
 
     def conferir(nome: str, certo: bool, detalhe: str = "") -> None:
-        print(f"  {'ok' if certo else 'ERRADO'} — {nome}" + ("" if certo else f" ({str(detalhe)[:700]})"), flush=True)
+        print(f"  {'ok' if certo else 'ERRADO'} — {nome}" + ("" if certo else f" ({str(detalhe)[:2500]})"), flush=True)
         if not certo:
             falhas.append(nome)
 
@@ -292,6 +294,54 @@ def main() -> int:
                      (antes_da_esteira, depois, texto[-300:], relato[-400:]))
             codigo, _, erro = rodar_o_vigia(trava, antes("Bash", {"command": "python .claude/hooks/delta-11/esteira.py back src/ola.txt"}))
             conferir("a trava continua barrando a esteira chamada fora do jeito `sh esteira ...` (só o servidor a roda pelo Python)", codigo == 2, (codigo, erro[-200:]))
+
+            # O item 4 (26/12): a entrega que espera o Inspetor fica guardada; aprovada, o CRONOS a põe para dentro pelo servidor
+            # (`--entrar-aprovadas`), sem o BACK entregar de novo, com os testes rodando no PowerShell.
+            (produto / "src" / "ola.txt").write_text("olá, açaí 2\n", encoding="utf-8")
+            passou, dado = liberado("mcp__delta11__esteira", {"argumentos": ["back", "src/ola.txt"]})
+            resposta = cliente.pedir("tools/call", {"name": "esteira", "arguments": dado.get("updatedInput", {})})["result"] if passou else {"isError": True, "content": []}
+            esperando = "".join(c.get("text", "") for c in resposta.get("content", []))
+            guardadas = sorted((produto / ".delta-11" / "esteira" / "revisao").glob("*.entrega.json"))
+            antes_da_aprovada = git(produto, "rev-parse", "HEAD")
+            git(produto, "read-tree", antes_da_aprovada, ambiente=do_inspetor)
+            git(produto, "add", "--", "src/ola.txt", ambiente=do_inspetor)
+            (camada / "linhas" / "inspetor-2.md").write_text(f"Versão aprovada: {antes_da_aprovada}/{git(produto, 'write-tree', ambiente=do_inspetor)}\n", encoding="utf-8")
+            passou, dado = liberado("mcp__delta11__esteira", {"argumentos": ["cronos", "--entrar-aprovadas"]}, "cronos")
+            resposta = cliente.pedir("tools/call", {"name": "esteira", "arguments": dado.get("updatedInput", {})})["result"] if passou else {"isError": True, "content": []}
+            texto = "".join(c.get("text", "") for c in resposta.get("content", []))
+            conferir("a entrega que esperou o Inspetor fica guardada; aprovada, o CRONOS a põe para dentro pelo servidor (`--entrar-aprovadas`): o commit é do BACK e a guardada sai",
+                     "AGUARDANDO REVISÃO" in esperando and len(guardadas) == 1 and passou and not resposta.get("isError") and "PRONTO: 1 entraram" in texto
+                     and git(produto, "rev-parse", "HEAD^") == antes_da_aprovada and git(produto, "log", "-1", "--format=%B").startswith("back:")
+                     and git(produto, "show", "HEAD:src/ola.txt").replace("\r\n", "\n") == "olá, açaí 2"  # 27/12: o `git()` daqui corta o fim da linha (`.strip()`), como na conferência da linha 293
+                     and not list((produto / ".delta-11" / "esteira" / "revisao").glob("*.entrega.json")),
+                     (esperando[-400:], len(guardadas), dado if not passou else texto[-900:],
+                      # o que cada condição de baixo viu, para o erro dizer qual caiu
+                      {"HEAD^": git(produto, "rev-parse", "HEAD^"), "antes_da_aprovada": antes_da_aprovada,
+                       "log": git(produto, "log", "-3", "--format=%h %s"), "ola": git(produto, "show", "HEAD:src/ola.txt"),
+                       "guardadas_que_ficaram": [a.name for a in (produto / ".delta-11" / "esteira" / "revisao").glob("*.entrega.json")]}))
+
+            # O pedido de auditoria da camada (25/12), no mesmo produto: as Camadas 3 a 5 seladas, a 6 aberta e a mesa limpa (o arquivo com acento
+            # da parte 3 nunca foi entregue e sai). O CRONOS pede pelo servidor; o pedido fica no `.delta-11/esteira/revisao/` e o git não anda.
+            shutil.rmtree(produto / "src" / "açaí")
+            for selada in ("camada-3", "camada-4", "camada-5"):
+                (produto / ".delta-11" / "quadro" / selada).mkdir(parents=True, exist_ok=True)
+                (produto / ".delta-11" / "quadro" / selada / "quadro.md").write_text("# Quadro\n\nSituação: selado\n", encoding="utf-8")
+                (produto / ".delta-11" / "quadro" / selada / "selo.md").write_text("SELADO\n", encoding="utf-8")
+            (produto / ".delta-11" / "quadro" / "camada-6").mkdir(parents=True, exist_ok=True)
+            (produto / ".delta-11" / "quadro" / "camada-6" / "quadro.md").write_text("# Quadro\n\nSituação: trabalhando\n", encoding="utf-8")
+            antes_da_auditoria = git(produto, "rev-parse", "HEAD")
+            passou, dado = liberado("mcp__delta11__esteira", {"argumentos": ["auditoria"]}, "cronos")
+            resposta = cliente.pedir("tools/call", {"name": "esteira", "arguments": dado.get("updatedInput", {})})["result"] if passou else {"isError": True, "content": []}
+            texto = "".join(c.get("text", "") for c in resposta.get("content", []))
+            ultima = [l for l in texto.splitlines() if l.strip()][-1] if texto.strip() else ""
+            pedidos = sorted((produto / ".delta-11" / "esteira" / "revisao").glob("auditoria-*.md"))
+            versao_do_pedido = next((l[len("Versão: "):].strip() for l in pedidos[0].read_text(encoding="utf-8").splitlines() if l.startswith("Versão: ")), "") if pedidos else ""
+            conferir("o CRONOS pede a auditoria da camada pelo servidor (Camada 6 aberta, mesa limpa): MOSTROU com o pedido gravado, o `Versão:` dele é o commit de agora e o git não andou",
+                     passou and not resposta.get("isError") and ultima.startswith("MOSTROU: nada entrou; pedido de auditoria em .delta-11/esteira/revisao/auditoria-")
+                     and versao_do_pedido == antes_da_auditoria and git(produto, "rev-parse", "HEAD") == antes_da_auditoria,
+                     (dado if not passou else (texto[-700:], versao_do_pedido, antes_da_auditoria)))
+            codigo, _, erro = rodar_o_vigia(trava, antes("mcp__delta11__esteira", {"argumentos": ["auditoria"]}))
+            conferir("o BACK pedindo a auditoria da camada é barrado pela trava (quem pede é o CRONOS)", codigo == 2 and "TRAVA DO DELTA-11" in erro, (codigo, erro[-300:]))
         finally:
             cliente.encerrar()
 
@@ -316,7 +366,8 @@ def main() -> int:
         finally:
             os.rename(renomeada, produto / ".delta-11")
         volta = subprocess.run([sys.executable, "-I", "-B", str(ganchos / "impressao_digital.py"), "--comparar", str(produto)], capture_output=True, text=True, encoding="utf-8", errors="replace", env=ambiente)
-        conferir("com o nome de volta, a comparação não vê mais a ausência de `.delta-11`", ".delta-11 sumiu" not in volta.stdout, volta.stdout[-400:])
+        conferir("com o nome de volta, a comparação não vê mais a ausência de `.delta-11`", volta.returncode == 0 and "Nada mudou" in volta.stdout,
+                 (volta.returncode, volta.stdout[-400:], volta.stderr[-300:]))
 
 
     print(f"\n{len(falhas)} caso(s) errado(s); {time.monotonic() - inicio:.0f} s")

@@ -9,6 +9,7 @@ Uso: python3 testar-vigia.py   (sai com 1 se alguma quebra passar)
 from __future__ import annotations
 
 import codecs
+import importlib.util
 import json
 import os
 import shutil
@@ -156,8 +157,8 @@ QUEBRAS_NAS_FONTES.update({
     "jeito de adiar: fica de lado até a reabertura": acrescentar("fontes/papeis/VAULT.md", "Isso fica de lado até a reabertura."),
     "marca TODO numa página de papel": acrescentar("fontes/papeis/FRONT.md", "TODO: revisar."),
     # 12/12, a lei "Pulso": a lei que roda sem dizer o teste que a provoca, o caso que saiu do teste e o teste que a gravação deixou de rodar.
-    "lei que roda sem o teste que a provoca": trocar("fontes/leis-do-processo.md", " `testar-trava.py` — `Paralelo: as vagas somam a camada e o pedido pequeno` |", " |"),
-    "lei cujo caso saiu do teste": trocar("../03-motor/ferramentas/testar-trava.py", '"Paralelo: as vagas somam a camada e o pedido pequeno"', '"as vagas somam"'),
+    "lei que roda sem o teste que a provoca": trocar("fontes/leis-do-processo.md", " `testar-trava.py` — `Destruidor conserta o código` |", " |"),
+    "lei cujo caso saiu do teste": trocar("../03-motor/ferramentas/testar-trava.py", '"Destruidor conserta o código"', '"conserta o código"'),
     "lei cujo teste a gravação não roda": trocar("ferramentas/rodar-pulsos.py", '    Pulso("testar-vigia-de-fora"', '    # Pulso("testar-vigia-de-fora"'),
     # 13/12: o gancho de commit que deixou de chamar quem roda os pulsos (nenhum teste rodaria na gravação).
     "gancho de commit que não chama os pulsos": criar("ferramentas/ganchos/pre-commit", "#!/bin/sh\nexit 0\n"),
@@ -397,8 +398,37 @@ def testar_chave_sem_marca(pasta: Path, ambiente: dict[str, str]) -> bool:
     return git("commit", "-q", "-m", "teste").returncode != 0
 
 
+def casos_da_citacao_do_passo_11() -> list[tuple[str, bool, str]]:
+    """A citação literal do passo 11 só vale no modelo de preparação da camada."""
+    spec = importlib.util.spec_from_file_location("vigia", RAIZ / "ferramentas/conferir-regras.py")
+    vigia = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(vigia)
+    modelo = RAIZ / "modelos/preparacao-da-camada.md"
+    citacao = '"nenhuma decisão em aberto que afete a camada;"'
+    passo = next((l for l in modelo.read_text(encoding="utf-8").splitlines() if l.startswith("**Passo 11.")), "")
+    resultados = [("o passo 11 traz a citação literal do plano", citacao in passo, passo or "passo ausente")]
+    for nome, arquivo, texto, proibidas in [
+        ("o vigia aceita a citação literal na preparação", modelo, citacao, ()),
+        ("a frase sem aspas continua proibida", modelo, citacao.strip('"'), ("em aberto",)),
+        ("uma citação alterada continua proibida", modelo, citacao.replace("a camada", "o produto"), ("em aberto",)),
+        ("a mesma citação em outro modelo continua proibida", RAIZ / "modelos/brief.md", citacao, ("em aberto",)),
+        ("o mesmo nome fora dos modelos não basta", RAIZ / "fontes" / modelo.name, citacao, ("em aberto",)),
+        ("outra ocorrência na mesma linha continua proibida", modelo, citacao + " Ficou em aberto.", ("em aberto",)),
+        ("as outras palavras entre aspas continuam proibidas", modelo, citacao + ' “dívida” e "ressalva".', ("divida", "ressalva")),
+    ]:
+        falhas = []
+        vigia.conferir_proibidas({arquivo: texto}, falhas)
+        certo = len(falhas) == len(proibidas) and all(any(f"palavra proibida '{p}'" in f for f in falhas) for p in proibidas)
+        resultados.append((nome, certo, " | ".join(falhas) or "nenhuma palavra barrada"))
+    return resultados
+
+
 def main() -> int:
     falhas = []
+    for nome, certo, detalhe in casos_da_citacao_do_passo_11():
+        print(f"  {'ok' if certo else 'FALHOU'} — {nome}" + ("" if certo else f" ({detalhe})"))
+        if not certo:
+            falhas.append(nome)
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
         registro = tmp / "registro.json"

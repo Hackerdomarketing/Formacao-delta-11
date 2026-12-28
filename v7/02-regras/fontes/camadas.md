@@ -10,4 +10,4 @@
 | 4 | Ritmo: os ciclos que mantêm o produto funcionando sem manutenção, e o aviso quando algo sai do ritmo |
 | 5 | O resto das funcionalidades vive sobre o coração |
 | 6 | O produto governa quem pode o quê e melhora com dados de uso real |
-| 7 | O automático ligado |
+| 7 | Lançamento oficial: o automático ligado, sem construção nova |

@@ -6,7 +6,7 @@
 
 ## Decidido não fazer
 
-(Indique a camada em que cada decisão vale.)
+(Comece cada item com `nunca`, `só nesta camada` ou `é da Camada N`. Nada da Luz entra como recusa. O item `é da Camada N` entra inteiro.)
 
 ## Para a próxima camada
 

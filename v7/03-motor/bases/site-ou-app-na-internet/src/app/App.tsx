@@ -1,14 +1,25 @@
-import { Botao } from "../components/Botao";
+import { BrowserRouter, Route, Routes } from "react-router";
+import type { Pessoa } from "../chaves/chaves";
+import { type Funcionalidade, funcionalidades, telasVisiveis } from "./funcionalidades";
+import { TelaNaoEncontrada } from "./TelaNaoEncontrada";
 
-// A tela de começo da base: cada tela tem a sua marca (data-tela, a mesma de tests/telas.json) e uma ação principal
-// (data-acao-principal), que o teste das telas procura com a tecla Tab.
+// As rotas do produto, montadas pelos manifestos das funcionalidades: cada tela visível ganha o endereço que o
+// manifesto dela declara. Produto com login passa a pessoa que entrou, para a chave por pessoa ou grupo.
+export function Rotas({ lista = funcionalidades, pessoa }: { lista?: Funcionalidade[]; pessoa?: Pessoa }) {
+  return (
+    <Routes>
+      {telasVisiveis(lista, pessoa).map(({ caminho, Componente }) => (
+        <Route key={caminho} path={caminho} element={<Componente />} />
+      ))}
+      <Route path="*" element={<TelaNaoEncontrada />} />
+    </Routes>
+  );
+}
+
 export function App() {
   return (
-    <main data-tela="inicio" className="min-h-screen p-8">
-      <h1 className="text-2xl font-semibold">Produto</h1>
-      <Botao tipo="principal" data-acao-principal className="mt-6">
-        Começar
-      </Botao>
-    </main>
+    <BrowserRouter>
+      <Rotas />
+    </BrowserRouter>
   );
 }

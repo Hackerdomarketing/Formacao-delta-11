@@ -9,17 +9,19 @@ Como ler: `<X>` é a pasta da camada ou do pedido (`camada-3`, `pedido-12`); `<n
 | `.delta-11/luz.md` | a Luz do produto | atlas | todos menos revisor |
 | `.delta-11/nome-do-produto.txt` | o nome curto do painel; mudá-lo não reabre a Camada 1 | atlas | todos |
 | `.delta-11/luz/amostras/` | direções que o dono vê, cópias da base | atlas, pixel | todos menos revisor |
+| `.delta-11/luz/emendas/` | o caderno de emendas da Luz: um arquivo por emenda, `<AAAA-MM-DD>-<nome-curto>.md` | atlas | todos menos revisor |
 | `.delta-11/regras/enderecos.txt` | a pasta de cada território, uma por linha: `<nome> <pasta>/` | cronos, arquiteto | todos |
 | `.delta-11/regras/` | as regras do produto (Camada 2) | cronos, arquiteto | todos menos revisor |
 | `.delta-11/estado/` | o arquivo de estado de cada camada selada (`camada-<N>.md`) | documentador | todos menos revisor |
 | `.delta-11/licoes.md` | as lições do produto | documentador | todos menos revisor, destruidor |
 | `.delta-11/quadro/<X>/abertura.md` | o critério da camada e o decidido não fazer | cronos | todos menos revisor |
-| `.delta-11/quadro/<X>/inimigos.md` | os inimigos da camada, um de cada tipo (na Camada 3, também o componente mais crítico) | cronos | todos menos revisor |
+| `.delta-11/quadro/<X>/inimigos.md` | um inimigo de cada tipo (na Camada 3, também o componente mais crítico) | cronos | todos menos revisor |
+| `.delta-11/quadro/<X>/plano-de-tarefas.md` | o plano de tarefas | cronos | todos menos revisor |
 | `.delta-11/quadro/<X>/linhas/<nome>-<n>.md` | a linha de cada agente: bloqueios, revisão, aviso final e relato | o dono da linha | todos menos revisor, destruidor |
 | `.delta-11/quadro/<X>/selo.md` | a decisão do Selador | selador | todos menos revisor, destruidor |
 | `.delta-11/quadro/<X>/escolha.md` | a candidata do coração que o Selador escolheu (Camada 3), e por quê | selador | todos menos revisor, destruidor |
 | `.delta-11/quadro/<X>/candidatas/` | as linhas das candidatas, trazidas das cópias pela esteira antes de apagá-las (`<cópia>-<nome>-<n>.md`) | ninguém | todos menos revisor, destruidor |
-| `.delta-11/quadro/<X>/` | o quadro (`quadro.md`: briefs, quem faz, dependências, avisos, descobertas, devolvidos, substituídos) e os briefs (`briefs/`) | cronos | todos menos revisor, destruidor |
+| `.delta-11/quadro/<X>/` | o quadro (`quadro.md`: briefs, quem faz, dependências, avisos, descobertas, devolvidos, substituídos) e `briefs/` | cronos | todos menos revisor, destruidor |
 | `.delta-11/teste-guardado/` | o teste das Camadas 1 e 2, um arquivo por Destruidor (`<X>-destruidor-<n>.md`) | destruidor | só destruidor, selador |
 | `.delta-11/leitor/` | o que o teste deixa o agente novo ler, numa pasta nova por teste (`<X>-<n>/`), e `atual.txt`, com o nome da pasta do teste em curso | selador | só selador |
 | `.delta-11/cofre/` | os segredos entregues pelo dono (fora do git) | atlas | só back, atlas |
@@ -30,6 +32,11 @@ Como ler: `<X>` é a pasta da camada ou do pedido (`camada-3`, `pedido-12`); `<n
 | `.delta-11/motor/modelos/testes-do-fruto.md` | o modelo dos testes (o Revisor usa a linha da camada dele) | ninguém | todos |
 | `.delta-11/motor/modelos/linha.md` | o modelo da linha de cada agente | ninguém | todos |
 | `.delta-11/pedidos-das-leis/` | o que uma lei pede ao ATLAS (fora o alarme) e `<pedido>.tratado`, que ele escreve ao encaminhar | atlas | todos |
+| `.delta-11/laudo-de-seguranca/achados/<X>-inspetor-<n>.md` | os achados de segurança do INSPETOR, um arquivo por quadro auditado | inspetor | só atlas, cronos, inspetor, selador |
+| `.delta-11/laudo-de-seguranca/achados/<X>-destruidor-<n>.md` | os achados de segurança do DESTRUIDOR, um arquivo por quadro auditado | destruidor | só atlas, cronos, destruidor, inspetor, selador |
+| `.delta-11/laudo-de-seguranca/decisoes.md` | decisões do laudo | atlas, cronos | só atlas, cronos, inspetor, selador |
+| `.delta-11/laudo-de-seguranca/` | o laudo de segurança, sigiloso (fora do git); só o programa que o monta escreve o resto | ninguém | só atlas, cronos, inspetor, selador |
+| `.delta-11/motor/seguranca/fundos/` | os fundos das fichas de segurança, só para quem audita | ninguém | só inspetor, destruidor |
 | `.delta-11/motor/` | os outros modelos (com os números), que contam como o produto é feito, e a versão instalada | ninguém | todos menos revisor |
 | `.delta-11/tela-liberada.md` | até quando o dono liberou a tela | atlas | todos |
 | `.delta-11/publicar-sem-github.md` | a liberação do dono | atlas | todos |
@@ -47,14 +54,14 @@ Como ler: `<X>` é a pasta da camada ou do pedido (`camada-3`, `pedido-12`); `<n
 | `CLAUDE.local.md` | instruções locais de outro sistema | ninguém | todos |
 | `.mcp.json` | ferramentas de fora ligadas à pasta | ninguém | todos |
 | `.worktreeinclude` | o que vai para as cópias das candidatas (do instalador) | ninguém | todos |
-| `.env` | os segredos que a estrutura do cofre gera para o produto rodar aqui (fica fora do git; a caixa o lê para os testes) | back | só back, atlas |
-| `.env.local` | os segredos locais do produto, como o `.env` (fica fora do git; a caixa o lê para os testes) | back | só back, atlas |
+| `.env` | os segredos que a estrutura do cofre gera para o produto rodar aqui (fica fora do git; a caixa o lê para os testes) | back | só atlas |
+| `.env.local` | os segredos locais do produto, como o `.env` (fica fora do git; a caixa o lê para os testes) | back | só atlas |
 | `.env.example` | o modelo do `.env`: só os nomes das variáveis, sem os valores (vai ao git) | os Construtores do território, scout | todos |
-| `.env.<X>` | os outros segredos do produto, como o `.env` (`.env.producao`, `.env.test`...; fora do git; a caixa os lê para os testes; 19/12) | back | só back, atlas |
+| `.env.<X>` | os outros segredos do produto, como o `.env` (`.env.producao`, `.env.test`...; fora do git; a caixa os lê para os testes; 19/12) | back | só atlas |
 | `.gitignore` | o que fica fora do git; as linhas do Delta-11 não saem | back, scout, os Construtores sem territórios | todos |
 | `esteira` | o programa da esteira, do motor: um `sh` curto na raiz que chama o programa em Python, `.claude/hooks/delta-11/esteira.py` (o instalador põe e troca os dois; com defeito, é achado para o Delta-11); os comandos do produto ficam em `esteira-comandos.txt`, código do BACK (sem territórios, de qualquer Construtor) | ninguém | todos |
 | `.git/` | o histórico do git (só a esteira e os ganchos mexem) | ninguém | todos menos revisor, destruidor |
 | `.rascunho/` | os roteiros de ataque e de teste de quem confere, um arquivo novo por roteiro (fora do git; nada do produto os usa) | destruidor, inspetor, revisor, selador | todos |
 | `referencias/estudos/` | os estudos feitos com o dono (skills de pesquisa) | atlas | todos menos revisor |
-| `referencias/` | o que o dono solta para mostrar (prints, PDFs, planilhas) | ninguém | todos menos revisor |
+| `referencias/` | o que o dono solta para mostrar (prints, PDFs, planilhas); o ATLAS guarda o que o dono traz, a pedido dele | atlas | todos menos revisor |
 | o código do produto | todo o resto da pasta | os Construtores do território, scout | todos |

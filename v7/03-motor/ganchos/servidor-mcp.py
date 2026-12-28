@@ -162,7 +162,8 @@ def ferramentas_do_servidor(com_carimbo: bool, no_mac: bool) -> list[dict]:
                                             "A trava confere o comando como confere o Bash.", "annotations": muda,
          "inputSchema": esquema({"comando": {"type": "string"}, "pasta": PASTA, "tempo_limite": {"type": "integer", "description": f"segundos (padrão {TEMPO_PADRAO}, no máximo {TEMPO_MAXIMO}; a esteira e a caixa do produto: até {TEMPO_DA_ESTEIRA})"}}, ["comando"])},
         {"name": "esteira", "description": "Entrega à esteira: roda `sh esteira <argumentos>` na raiz, fora da caixa. O primeiro argumento é o nome do papel; depois, os arquivos. "
-                                         "O CRONOS a usa também para pedir a cópia de uma candidata: `[\"cronos\", \"--nova-copia\", \"<nome>\"]` devolve o caminho `.claude/worktrees/<nome>`; e para ver o trabalho parado na mesa, sem entregar nada: `[\"cronos\", \"--na-mesa\"]`.", "annotations": muda,
+                                         "O CRONOS a usa também para pedir a cópia de uma candidata: `[\"cronos\", \"--nova-copia\", \"<nome>\"]` devolve o caminho `.claude/worktrees/<nome>`; e para ver o trabalho parado na mesa, sem entregar nada: `[\"cronos\", \"--na-mesa\"]`; para pôr para dentro as entregas que o Inspetor aprovou: `[\"cronos\", \"--entrar-aprovadas\"]`; "
+                                         "e, com a Camada 6 ou 7 aberta, para pedir a auditoria da camada: `[\"auditoria\"]`, sozinho.", "annotations": muda,
          "inputSchema": esquema({"argumentos": {"type": "array", "items": {"type": "string"}}, "pasta": PASTA, "tempo_limite": {"type": "integer"}}, ["argumentos"])},
         {"name": "caixa_do_produto", "description": "Roda o produto (testes, navegador de teste, servidor, banco) pela caixa do produto: `caixa-do-produto.py <argumentos>`. Quem tem o terminal vigiado começa por `olhar`.",
          "annotations": muda, "inputSchema": esquema({"argumentos": {"type": "array", "items": {"type": "string"}}, "pasta": PASTA, "tempo_limite": {"type": "integer"}}, ["argumentos"])},
@@ -188,9 +189,9 @@ class Servidor:
         self.sem_chave = ""
         self.sessao = os.environ.get("DELTA11_SESSAO") or f"servidor-{os.getpid()}"
         self.sistema = SISTEMAS.qual()
-        self.trancados: set = set()  # Etapa 3W: as pastas em que a tranca do Windows já foi gravada nesta conversa
-        self.armazens_prontos: set = set()  # 23/12: o armazém das bibliotecas já criado e liberado à conta do cercado nesta conversa
-        self.armazens_recusados: set = set()  # e o que o cercado recusou nesta conversa: o terminal segue sem ele, e avisa uma vez
+        self.trancados: set = set()  # pastas com a tranca do Windows gravada na sessão atual
+        self.armazens_prontos: set = set()  # armazéns de bibliotecas já criados e liberados à conta do cercado na sessão atual
+        self.armazens_recusados: set = set()  # armazéns recusados na sessão atual. O terminal segue sem eles e avisa uma vez
         if por_carimbo:  # a chave é lida UMA vez, ao subir; nenhuma chamada a lê de novo
             try:
                 self.chave = carimbo.ler_chave(carimbo.id_do_produto(self.raiz))

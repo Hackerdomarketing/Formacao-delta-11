@@ -21,8 +21,8 @@ mudar, nem apagar, nem renomear); grava só no que o git ignora (o que a montage
 teste, o rascunho `.rascunho/`), nunca no `.env`, no temporário e nos caches; do ambiente do dono, só nos dados do app
 (não troca o app instalado nem o que liga com o Mac).
 Chamada de dentro da própria caixa (a esteira rodando um pulso que chama a caixa), roda direto: a caixa de fora já prende.
-A cópia de ataque (o Destruidor ataca a esteira de ponta a ponta): `copia-de-ataque <nome>` monta no temporário, em
-`delta11-ataque-<nome>/`, o último commit como um repositório novo, sem o que conta como foi feito (o quadro, o registro,
+A cópia de ataque (o Destruidor ataca a esteira de ponta a ponta): `copia-de-ataque <pasta do quadro>-destruidor-<n>` monta no temporário, em
+`delta11-ataque-<marca do produto>-<nome>/`, o último commit como um repositório novo, sem o que conta como foi feito (o quadro, o registro,
 as lições, os estados, o teste guardado, o leitor, o cofre e os relatos), com uma camada aberta vazia (`quadro/ataque/`).
 Numa cópia de ataque, a caixa deixa gravar a cópia inteira (o .git e o .delta-11 dela também), mesmo no modo de olhar:
 ela é descartável, e a pasta principal continua proibida; o ambiente do dono (o app instalado, os dados dele, o que liga
@@ -34,12 +34,15 @@ Windows não há caixa do produto, nem a máscara: lá o produto roda direto no 
 """
 from __future__ import annotations
 
+import contextlib
+import hashlib
 import importlib.util
 import json
 import re
 import os
 import select
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -97,6 +100,30 @@ def armazem_de_bibliotecas() -> Path | None:
     return Path(os.path.realpath(carregar_o_carimbo().armazem_de_bibliotecas()))
 
 
+# O produto recebe só o ambiente que serve para rodar (B07, 27/12): a chave que o dono exportou no terminal dele (`MEU_TOKEN`) nunca entra.
+# O que o produto precisa de segredo, ele lê do `.env` dele; o resto do ambiente do dono fica de fora.
+AMBIENTE_QUE_ENTRA = {
+    "PATH", "HOME", "USER", "LOGNAME", "SHELL", "TERM", "COLORTERM", "LANG", "LANGUAGE", "TZ", "TMPDIR", "TMP", "TEMP", "PWD", "NO_COLOR", "FORCE_COLOR",
+    "CI", "NODE_ENV", "PYTHONUTF8", "PYTHONIOENCODING", "SSL_CERT_FILE", "SSL_CERT_DIR", "NODE_EXTRA_CA_CERTS", "REQUESTS_CA_BUNDLE",
+    "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "all_proxy", "no_proxy", "GITHUB_ACTIONS", "CLAUDE_PROJECT_DIR",
+    "DELTA11_AUTOMACAO", "DELTA11_PELA_ESTEIRA", DENTRO,
+    # Windows
+    "SYSTEMROOT", "SystemRoot", "WINDIR", "COMSPEC", "PATHEXT", "SYSTEMDRIVE", "APPDATA", "LOCALAPPDATA", "USERPROFILE", "USERNAME", "PROGRAMDATA",
+    "PROGRAMFILES", "PROGRAMFILES(X86)", "PROGRAMW6432", "COMMONPROGRAMFILES", "NUMBER_OF_PROCESSORS", "PROCESSOR_ARCHITECTURE", "OS", "HOMEDRIVE", "HOMEPATH",
+}
+COMECOS_QUE_ENTRAM = ("LC_", "XDG_", "npm_config_", "NPM_CONFIG_REGISTRY", "PNPM_HOME", "COREPACK_")
+
+
+NOMES_QUE_A_ESTEIRA_PASSA = "DELTA11_NOMES_QUE_ENTRAM"  # a esteira diz, pelo nome, o que ela mesma pôs (o contrato com o valor do cofre)
+
+
+def ambiente_permitido(ambiente) -> dict:
+    """Só os nomes da lista e os que a esteira pôs de propósito: tudo mais (chave, senha, token do dono) fica de fora."""
+    da_esteira = {n for n in (ambiente.get(NOMES_QUE_A_ESTEIRA_PASSA) or "").split(",") if n}
+    return {k: v for k, v in ambiente.items()
+            if k in da_esteira or k in AMBIENTE_QUE_ENTRA or k.upper() in AMBIENTE_QUE_ENTRA or (k.startswith(COMECOS_QUE_ENTRAM) and not re.search(r"(?i)token|auth|secret|senha|password|key", k))}
+
+
 def ambiente_com_o_armazem(ambiente: dict) -> dict:
     """O ambiente do comando com o endereço do armazém para o pnpm (por cima do que vier de fora), e a pasta criada antes de a caixa
     fechar (no Linux, a caixa só liga uma pasta que já existe). Não baixa nada: o armazém enche quando um produto pede a biblioteca."""
@@ -111,15 +138,23 @@ def ambiente_com_o_armazem(ambiente: dict) -> dict:
     return {**ambiente, carimbo.VARIAVEL_DO_ARMAZEM: str(armazem), carimbo.VARIAVEL_DA_MEMORIA_DO_PNPM: str(carimbo.memoria_do_pnpm(armazem))}
 
 
-def valores_a_mascarar(principal: Path) -> set[str]:
-    """Os valores do cofre e do .env do produto (segredos.py, ao lado deste programa); sem o segredos.py, nenhum (a máscara é uma rede a
-    mais: a cerca é a caixa não deixar ler o cofre, e a esteira não deixar um segredo entrar nem subir)."""
+def carregar_os_segredos():
+    """O segredos.py, ao lado deste programa, ou None se ele falta."""
     arquivo = AQUI / "segredos.py"
     if not arquivo.is_file():
-        return set()
+        return None
     especificacao = importlib.util.spec_from_file_location("segredos_da_caixa", arquivo)
     modulo = importlib.util.module_from_spec(especificacao)
     especificacao.loader.exec_module(modulo)
+    return modulo
+
+
+def valores_a_mascarar(principal: Path) -> set[str]:
+    """Os valores do cofre e do .env do produto (segredos.py, ao lado deste programa); sem o segredos.py, nenhum (a máscara é uma rede a
+    mais: a cerca é a caixa não deixar ler o cofre, e a esteira não deixar um segredo entrar nem subir)."""
+    modulo = carregar_os_segredos()
+    if modulo is None:
+        return set()
     global MASCARAR
     MASCARAR = modulo.mascarar
     return modulo.valores_do_produto(principal)
@@ -217,19 +252,78 @@ def temporarios() -> list[Path]:
 
 
 FORA_DA_COPIA_DE_ATAQUE = (".delta-11/quadro", ".delta-11/registro", ".delta-11/licoes.md", ".delta-11/estado", ".delta-11/teste-guardado",
-                           ".delta-11/leitor", ".delta-11/cofre", ".delta-11/esteira", ".env", ".env.local")
+                           ".delta-11/leitor", ".delta-11/cofre", ".delta-11/laudo-de-seguranca", ".delta-11/esteira", ".env", ".env.local")
 
 
 def e_copia_de_ataque(raiz: Path) -> bool:
     return raiz.name.startswith("delta11-ataque-") and any(t in raiz.parents for t in temporarios())
 
 
+NOME_NA_PASTA = 66  # com o começo e a marca do produto, a pasta fica em até 90 letras: o Windows conta o caminho inteiro
+
+
+def pasta_da_copia_de_ataque(principal: Path, nome: str) -> Path:
+    """O temporário é um só para o computador inteiro: a marca do produto separa um produto do outro; o nome
+    (`<pasta do quadro>-destruidor-<n>`), um quadro e um Destruidor do outro. O nome comprido entra na pasta pelo começo e pela marca dele."""
+    nome = (nome or "").lower()
+    if not re.fullmatch(r"[a-z0-9][a-z0-9-]*-destruidor-[1-9][0-9]*", nome):
+        sair("o nome da cópia de ataque é a pasta do quadro da sua linha, `-destruidor-` e o seu número (ex.: camada-6-destruidor-3); "
+             "o mesmo para montar, ler o relato e apagar.")
+    if len(nome) > NOME_NA_PASTA:
+        nome = f"{nome[:NOME_NA_PASTA - 17]}-{hashlib.sha256(nome.encode('utf-8')).hexdigest()[:16]}"
+    marca = hashlib.sha256(str(principal.resolve()).encode("utf-8", "surrogatepass")).hexdigest()[:8]
+    return Path(tempfile.gettempdir()).resolve() / f"delta11-ataque-{marca}-{nome}"
+
+
+def apagar_pasta(pasta: Path) -> bool:
+    """Apaga a pasta e diz se ela saiu mesmo. O git grava os objetos só para leitura, e o Windows não os apaga assim: tira o só-leitura e
+    repete. O que outro programa ainda usa continua lá, e quem chamou diz isso. Um atalho sai sem se mexer no arquivo que ele aponta."""
+    def e_atalho(caminho) -> bool:
+        """Atalho, ou junção de pasta do Windows (que o Python anterior ao 3.12 não reconhece: só a marca do `lstat` diz)."""
+        try:
+            st = os.lstat(caminho)
+        except OSError:
+            return False
+        return stat.S_ISLNK(st.st_mode) or getattr(st, "st_reparse_tag", 0) == getattr(stat, "IO_REPARSE_TAG_MOUNT_POINT", 0xA0000003)
+
+    def abrir(caminho) -> None:
+        if not e_atalho(caminho):
+            with contextlib.suppress(OSError):  # a que recusa (a de outro dono) não segura a limpeza das outras
+                os.chmod(caminho, stat.S_IRWXU)
+
+    def destravar(funcao, caminho, _erro) -> None:
+        try:
+            if Path(caminho) != pasta:
+                abrir(os.path.dirname(caminho))
+            abrir(caminho)
+            if funcao in (os.unlink, os.remove, os.rmdir):
+                funcao(caminho)
+        except OSError:
+            pass  # continua presa: a conferência do fim conta
+
+    try:
+        if e_atalho(pasta):
+            os.unlink(pasta)
+        elif os.path.lexists(pasta):
+            abrir(pasta)
+            for onde, pastas, _ in os.walk(pasta):  # de cima para baixo: cada pasta fechada se abre antes de a leitura entrar nela
+                pastas[:] = [nome for nome in pastas if not e_atalho(os.path.join(onde, nome))]  # pela junção, a leitura andaria em círculo
+                for nome in pastas:
+                    abrir(os.path.join(onde, nome))
+            shutil.rmtree(pasta, **{"onexc" if sys.version_info >= (3, 12) else "onerror": destravar})
+    except OSError:
+        pass
+    return not os.path.lexists(pasta)
+
+
 def copia_de_ataque(principal: Path, nome: str) -> None:
     """Monta a cópia de ataque do último commit e diz onde ela ficou."""
-    if not re.fullmatch(r"[a-z0-9-]{1,40}", nome or ""):
-        sair("o nome da cópia de ataque é curto, em minúsculas, números e hífen (ex.: destruidor-3).")
-    destino = Path(tempfile.gettempdir()).resolve() / f"delta11-ataque-{nome}"
-    shutil.rmtree(destino, ignore_errors=True)
+    destino = pasta_da_copia_de_ataque(principal, nome)
+    segredos = carregar_os_segredos()
+    if segredos is None:
+        sair("falta o segredos.py ao lado deste programa: sem ele não dá para tirar os segredos da cópia de ataque. Rode o instalador de novo.")
+    if not apagar_pasta(destino):
+        sair(f"a cópia de ataque {nome} de antes está presa por outro programa ({destino}): feche o que ainda roda nela e monte de novo.")
     destino.mkdir(parents=True)
     sem_git = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
     pacote = subprocess.run(["git", "-C", str(principal), "archive", "--format=tar", "HEAD"], capture_output=True, env=sem_git)
@@ -238,8 +332,9 @@ def copia_de_ataque(principal: Path, nome: str) -> None:
     for fora in FORA_DA_COPIA_DE_ATAQUE:
         alvo = destino / fora
         shutil.rmtree(alvo, ignore_errors=True) if alvo.is_dir() else alvo.unlink(missing_ok=True)
-    for ambiente in destino.glob(".env.*"):  # 19/12: todo arquivo de ambiente, menos o exemplo (só com os nomes das variáveis)
-        if ambiente.name.lower() != ".env.example" and not ambiente.is_dir():
+    for ambiente in list(destino.iterdir()):  # 19/12: todo arquivo de ambiente, menos o exemplo (só com os nomes das variáveis)
+        decisao = segredos.o_que_e(ambiente.name, padrao=segredos.e_ambiente_com_valor, nomes_verdadeiros=True)
+        if decisao.resposta != segredos.LIVRE and not ambiente.is_dir():
             ambiente.unlink(missing_ok=True)
     camada = destino / ".delta-11" / "quadro" / "ataque"
     (camada / "linhas").mkdir(parents=True)
@@ -280,11 +375,9 @@ def recorte_do_fruto(raiz: Path, camada: str) -> str:
     return "\n\n".join(saida) + "\n"
 
 
-def relato_da_copia(nome: str) -> None:
+def relato_da_copia(principal: Path, nome: str) -> None:
     """O último relato da esteira na cópia de ataque `nome` (o Destruidor não lê o .delta-11 de nenhuma outra pasta)."""
-    if not re.fullmatch(r"[a-z0-9-]{1,40}", nome or ""):
-        sair("diga o nome da cópia de ataque (o mesmo de `copia-de-ataque <nome>`).")
-    copia = (Path(tempfile.gettempdir()).resolve() / f"delta11-ataque-{nome}").resolve()
+    copia = pasta_da_copia_de_ataque(principal, nome).resolve()
     pasta = copia / ".delta-11" / "esteira"
     if not e_copia_de_ataque(copia) or pasta.is_symlink() or not pasta.is_dir():
         sair(f"não há relato na cópia de ataque {nome}.")
@@ -294,6 +387,16 @@ def relato_da_copia(nome: str) -> None:
         sair(f"não há relato na cópia de ataque {nome}.")
     print(f"relato {relatos[-1].name}:")
     print(relatos[-1].read_text(encoding="utf-8", errors="replace")[-20000:])
+
+
+def apagar_copia_de_ataque(principal: Path, nome: str) -> None:
+    copia = pasta_da_copia_de_ataque(principal, nome)
+    if not os.path.lexists(copia):
+        print(f"não há cópia de ataque {nome}: nada a remover.")
+    elif apagar_pasta(copia):
+        print(f"cópia de ataque {nome} apagada.")
+    else:
+        sair(f"a cópia de ataque {nome} está presa por outro programa ({copia}): feche o que ainda roda nela e apague de novo.")
 
 
 def caches_liberados(principal: Path) -> list[Path]:
@@ -415,16 +518,10 @@ def main() -> None:
         especificacao.loader.exec_module(amostra)
         sys.exit(amostra.main(args[1:], principal))
     if args[:1] == ["relato-da-copia"]:
-        relato_da_copia(args[1] if len(args) > 1 else "")
+        relato_da_copia(principal, args[1] if len(args) > 1 else "")
         return
     if args[:1] == ["apagar-copia-de-ataque"]:
-        nome = args[1] if len(args) > 1 else ""
-        if not re.fullmatch(r"[a-z0-9-]{1,40}", nome):
-            sair("diga o nome da cópia de ataque (o mesmo de `copia-de-ataque <nome>`).")
-        copia = Path(tempfile.gettempdir()).resolve() / f"delta11-ataque-{nome}"
-        if e_copia_de_ataque(copia) and not copia.is_symlink():
-            shutil.rmtree(copia, ignore_errors=True)
-        print(f"cópia de ataque {nome} apagada.")
+        apagar_copia_de_ataque(principal, args[1] if len(args) > 1 else "")
         return
     if SISTEMAS.qual() == "windows" and not automacao_no_github():
         sair("no Windows a caixa do produto roda só os programas do motor (conferencia, fruto, pecas, sorteio, amostra, relato-da-copia): "
@@ -447,7 +544,7 @@ def main() -> None:
         if declara_ambiente:
             sair("`ambiente:` é do app de Mac: no Linux, o produto grava só na pasta dele (e o publicar, pelo que a montagem gera).")
         mapa = json.loads((principal / ".claude" / "hooks" / "delta-11" / "lugares.json").read_text(encoding="utf-8"))
-        ambiente_do_comando = ambiente_com_o_armazem({**os.environ, DENTRO: "1"})  # cria a pasta do armazém antes de montar a caixa
+        ambiente_do_comando = ambiente_com_o_armazem({**ambiente_permitido(os.environ), DENTRO: "1"})  # cria a pasta do armazém antes de montar a caixa
         caixa = LINUX.comando_da_caixa(raiz, principal, git, olhar, [], mapa=mapa, caches=caches_liberados(principal), temporarios=temporarios(),
                                        ataque=e_copia_de_ataque(raiz))
         valores = valores_a_mascarar(principal)
@@ -458,10 +555,13 @@ def main() -> None:
         # A máquina do teste do GitHub (a automação do repositório): descartável, não guarda cofre nem conversas.
         print("caixa do produto: sem sandbox-exec nesta máquina; rodando sem a caixa (só vale fora do computador do dono).", file=sys.stderr)
         os.chdir(raiz)
+        limpo = ambiente_permitido(os.environ)
+        os.environ.clear()
+        os.environ.update(limpo)
         SISTEMAS.gaveta().substituir_processo(args)
     if preso:
         sair(PRESO)
-    ambiente_do_comando = ambiente_com_o_armazem({**os.environ, DENTRO: "1"})
+    ambiente_do_comando = ambiente_com_o_armazem({**ambiente_permitido(os.environ), DENTRO: "1"})
     regras_da_caixa = perfil(raiz, principal, git, olhar, sem_ambiente)
     valores = valores_a_mascarar(principal)
     with tempfile.NamedTemporaryFile("w", suffix=".sb", prefix="caixa-do-produto-", delete=False, encoding="utf-8") as arquivo:

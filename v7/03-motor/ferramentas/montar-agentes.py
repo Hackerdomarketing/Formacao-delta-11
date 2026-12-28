@@ -27,7 +27,7 @@ MAPA = SAIDA / "lugares.json"
 AGENTS_MD = MOTOR / "porta-de-entrada" / "AGENTS.md"
 CONSTRUTORES = ["vault", "engine", "front", "pixel", "form", "back", "shield"]
 ENTREGAM_A_ESTEIRA = CONSTRUTORES + ["scout"]  # o SCOUT entrega à esteira também, mas sozinho e sem cópia isolada
-SEM_TETO_DE_PALAVRAS = ("atlas",)  # decisão do dono (12/12): "O atlas não deve ter teto de palavras" (uma regra dele deixava de caber na página)
+SEM_TETO_DE_PALAVRAS = ("atlas",)  # A página do ATLAS deve comportar todas as suas regras.
 CODIGO_E_COPIAS = "o código do produto e as cópias das candidatas (`.claude/worktrees/`)"
 SO_OLHAM = ("cronos",)  # terminal vigiado só para conferir (decisão de 2026-11-21; o ATLAS saiu daqui em 2026-11-28: terminal livre)
 # Quem mexe no código lê só o brief, o código e estes lugares (a carga dele); listar o resto só gastaria leitura.
@@ -43,7 +43,15 @@ PORTAS_DO_ATLAS = "python3 -I -B .claude/hooks/delta-11/portas-do-atlas.py"
 USAM_AS_PORTAS = ["atlas"]  # o disco e o GitHub, que a caixa não alcança (decisão de 2026-11-22)
 USAM_A_TELA = ["revisor"]  # a tela do Mac do dono: só quem confere usando, na hora que ele libera; quem constrói prova pelo código
 # Também as chaves pessoais de quem usa o computador: a rede da caixa do produto é livre.
-NAO_LE_PELO_TERMINAL = [".delta-11/teste-guardado", ".delta-11/cofre", ".delta-11/leitor", "~/.claude", "~/.ssh", "~/.aws", "~/.gnupg", "~/.netrc", "~/.docker/config.json", "~/.secretctl", "~/.codex", "~/.delta-11"]
+NAO_LE_PELO_TERMINAL = [".delta-11/teste-guardado", ".delta-11/cofre", ".delta-11/leitor", ".delta-11/laudo-de-seguranca", "~/.claude", "~/.ssh", "~/.aws", "~/.gnupg", "~/.netrc", "~/.docker/config.json", "~/.secretctl", "~/.codex", "~/.delta-11"]
+# Nenhum agente lê arquivo de segredo pelo terminal, em pasta nenhuma; só o `.env.example` (os nomes) continua lido.
+ARQUIVOS_DE_SEGREDO_QUE_O_TERMINAL_NAO_LE = ["./**/.env", "./**/.env.*", "./**/*.pem", "./**/*.key", "./**/credentials.json", "./**/.dev.vars"]
+EXEMPLO_QUE_O_TERMINAL_LE = ["./.env.example"]
+# As chaves conhecidas não chegam ao terminal dos agentes (a do Claude, as dos formatos de segredo e as das hospedagens).
+CHAVES_QUE_O_TERMINAL_NAO_RECEBE = ["ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GITHUB_TOKEN", "GH_TOKEN", "GITLAB_TOKEN", "NPM_TOKEN", "SLACK_BOT_TOKEN",
+                                     "STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET", "SUPABASE_SERVICE_ROLE_KEY", "SUPABASE_ACCESS_TOKEN",
+                                     "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN", "GOOGLE_API_KEY",
+                                     "VERCEL_TOKEN", "NETLIFY_AUTH_TOKEN", "CLOUDFLARE_API_TOKEN", "CLOUDFLARE_API_KEY", "FLY_API_TOKEN", "RAILWAY_TOKEN", "RENDER_API_KEY"]
 LE_QUEM_MEXE_NO_CODIGO = {"`.delta-11/esteira/`", "`.delta-11/regras/enderecos.txt`", "`.delta-11/regras/`", "`.delta-11/estado/`", "`.delta-11/motor/`", "`.delta-11/cofre/`", "`.delta-11/quadro/<X>/`"}
 # Quem constrói a tela (o FRONT, que a constrói fiel, e o PIXEL, que a desenha) lê também a Experiência, a Luz com a cara do produto, as
 # amostras da direção escolhida e o que o dono mostrou.
@@ -172,6 +180,12 @@ def pode_ler(nome: str, lugar: dict) -> bool:
     return (nome not in le["menos"]) if le["todos"] else (nome in le["so"])
 
 
+def sem_os_ja_cobertos(lugares: list[str]) -> list[str]:
+    """Numa lista do que o papel não lê, o lugar cuja pasta já está na mesma lista não se repete: a pasta diz o mesmo."""
+    pastas = [p.strip("`") for p in lugares if p.endswith("/`")]
+    return [l for l in lugares if not any(l.strip("`") != p and l.strip("`").startswith(p) for p in pastas)]
+
+
 def quando_deste_chamado(quando: str, nome: str) -> str:
     """Um `quando` dividido por papel ("Documentador: ... Demais: ...") mostra a cada chamado só a parte dele: a outra é ordem do chamador a outro papel."""
     m = re.fullmatch(r"(\w+): (.+?)\. Demais: (.+)", quando)
@@ -213,7 +227,7 @@ def trecho_do_motor(agente: dict, lugares: list[dict], rotas: list[dict]) -> str
         nao_le = [l["lugar"] for l in lugares if not pode_ler(nome, l)]
         especiais = [l for l in lugares if l["lugar"] in ("o código do produto", "`.delta-11/`", "`.claude/`", "`.git/`")]
         if nome not in ENTREGAM_A_ESTEIRA and all(pode_ler(nome, l) for l in especiais) and len(nao_le) * 3 < len(le):
-            linhas.append("Fora daí, você lê tudo (o código e `.claude/worktrees/` inclusive) menos " + ", ".join(nao_le) + "; a trava os barra.")
+            linhas.append("Fora daí, você lê tudo (o código e `.claude/worktrees/` inclusive) menos " + ", ".join(sem_os_ja_cobertos(nao_le)) + "; a trava os barra.")
         else:
             if nome not in ENTREGAM_A_ESTEIRA:
                 le.append(CODIGO_E_COPIAS)
@@ -243,14 +257,14 @@ def trecho_do_motor(agente: dict, lugares: list[dict], rotas: list[dict]) -> str
         olhar = " olhar" if agente["terminal"] == "vigiado" else ""
         linhas.append("Rodar o produto (testes, navegador de teste, servidor, banco, as ferramentas dos serviços como `gh` e `supabase`): sozinho na linha, na pasta em que você trabalha, `" + CAIXA_DO_PRODUTO + olhar + " <comando>` (para encadear, o comando é `sh -c '<comandos>'`); a cópia de uma candidata, da raiz: `" + CAIXA_DO_PRODUTO + olhar + " --raiz .claude/worktrees/<cópia> <comando>`, que roda dentro dela. Fora dela o navegador não abre e o banco não conecta; dentro, ela lê o `.env` e nunca grava em `.git/`, `.delta-11/` nem `.claude/`. O `ps` não roda em caixa nenhuma: `pgrep -fl` e `pkill -f` pela caixa.")
         if olhar:
-            linhas.append("Com `olhar`, a pasta fica só para ler: a montagem grava só no que o git ignora. Os seus roteiros de ataque ou de teste: escreva-os em `.rascunho/<seu-nome>-<n>.<extensão>` pela ferramenta de escrever e rode-os pela caixa (de lá eles acham as dependências do produto); um programa na linha, `node -e '...'`, também serve.")
+            linhas.append("Com `olhar`, a pasta fica só para ler: a montagem grava só no que o git ignora. Os seus roteiros de ataque ou de teste: escreva-os em `.rascunho/<pasta do quadro>-<seu-nome>-<n>.<extensão>` (`camada-3-inspetor-1-1.mjs`; outro quadro aberto tem um agente com o seu nome) pela ferramenta de escrever e rode-os pela caixa (de lá eles acham as dependências do produto); um programa na linha, `node -e '...'`, também serve.")
     if nome in USAM_A_TELA:
         linhas.append("A janela do app de Mac (o `app:` dos comandos da esteira), sozinha na linha, na raiz: `" + TELA_DO_APP + " <ação>` (`abrir`, `ver`, `foto` em `.rascunho/`, `clicar \"<rótulo>\"`, `digitar \"<texto>\"`, `tecla`, `atalho`, `fechar`).")
     if nome in ENTREGAM_A_ESTEIRA:
         construtor = nome in CONSTRUTORES
         linhas.append("Entregar à esteira: na raiz do produto, exatamente `sh esteira <seu-nome> <os arquivos que você mudou>` (o nome do papel, como `" + ("front" if construtor else "scout") + "`, não o da sua linha"
                       + ("; quando o brief manda entregar junto com outro território: `sh esteira <seu-nome>,<o-outro> <os arquivos dos dois>`" if construtor else "; você entrega sozinho, nunca junto com outro papel")
-                      + ") (sem `cd`, redirecionamento nem `$(...)` na mesma linha); ela responde por último ENTROU ou RECUSOU, com o motivo, e guarda o relato inteiro em `.delta-11/esteira/`. Antes de entregar, rode os testes inteiros, pela caixa: `" + CAIXA_DO_PRODUTO + " <o comando da linha testar: de esteira-comandos.txt>` (e o da linha `conferir-tipos:`, se houver); só entregue com tudo verde. Ela pode demorar: chame-a com o maior tempo do terminal (`timeout` 600000); se ela for para segundo plano, não encerre antes da resposta (leia o relato dela até a última linha). A história do git é só da esteira: o terminal de ninguém grava em `.git/`. Mudou um teste que já existe: `sh esteira <seu-nome> --impressao <o teste>` dá, antes de entregar, a linha `Aval:` que o SHIELD copia e a diferença em `.rascunho/` (responde MOSTROU: nada entra)."
+                      + ") (sem `cd`, redirecionamento nem `$(...)` na mesma linha); ela responde por último ENTROU, RECUSOU ou AGUARDANDO REVISÃO, com o motivo, e guarda o relato inteiro em `.delta-11/esteira/`. " + ("Até a Camada 4, antes" if construtor else "Antes") + " de entregar, rode os testes inteiros, pela caixa: `" + CAIXA_DO_PRODUTO + " <o comando da linha testar: de esteira-comandos.txt>` (e o da linha `conferir-tipos:`, se houver)" + ("; em pedido pequeno ou da Camada 5 em diante, só os da pasta do brief (o comando está na sua página)" if construtor else "") + "; só entregue com tudo verde. Ela pode demorar: chame-a com o maior tempo do terminal (`timeout` 600000); se ela for para segundo plano, não encerre antes da resposta (leia o relato dela até a última linha). A história do git é só da esteira: o terminal de ninguém grava em `.git/`. Mudou um teste que já existe: `sh esteira <seu-nome> --impressao <o teste>` dá, antes de entregar, a linha `Aval:` que o SHIELD copia e a diferença em `.rascunho/` (responde MOSTROU: nada entra)."
                       + (" Numa cópia isolada, deixe o trabalho sem commit; a esteira o pega da cópia." if construtor else ""))
     minhas = [r for r in rotas if r["quem"] == nome]
     if minhas:
@@ -283,7 +297,7 @@ def montar(agente: dict, lugares: list[dict], rotas: list[dict]) -> tuple[str, i
     frente = ["---", f"name: {agente['nome']}", f"description: {json.dumps(agente['quando usar'], ensure_ascii=False)}",
               *([] if agente["ferramentas"] == "todas" else [f"tools: {agente['ferramentas']}"]), f"model: {agente['modelo']}"]  # `todas`: sem a lista, herda tudo da conversa
     if not principal:
-        frente += [f"effort: {ESFORCO_POR_FAMILIA[familia]}", "permissionMode: auto", "omitClaudeMd: true"]
+        frente += [f"effort: {esforco_no_claude_code(agente)}", "permissionMode: auto", "omitClaudeMd: true"]
     frente += [f"color: {agente['cor']}", "---"]
     papel_arquivo = PAGINAS / f"{agente['papel'].upper()}.md"
     if papel_arquivo.is_file():
@@ -291,7 +305,11 @@ def montar(agente: dict, lugares: list[dict], rotas: list[dict]) -> tuple[str, i
         corpo = CABECALHO_CORPO.format(papel=agente["papel"], palavras=valores()["palavras_por_pagina"][0]) + pagina.rstrip()
     else:
         corpo = (MOTOR / f"corpo-do-{agente['nome']}.md").read_text(encoding="utf-8").rstrip()
-    corpo += f"\n\nModelos previstos para este papel: {agente['modelo'].capitalize()} no Claude Code e {familia} no Codex."
+    modelo = agente["modelo"].capitalize()
+    for pares in modelos_por_camada([agente]).values():
+        depois = pares["da_5_em_diante"]
+        modelo += f" ({depois['model'].capitalize()}, em esforço {'alto' if depois['effort'] == 'high' else 'médio'}, da Camada 5 em diante)"
+    corpo += f"\n\nModelos previstos para este papel: {modelo} no Claude Code e {familia} no Codex."
     extra = trecho_do_motor(agente, lugares, rotas)
     texto = "\n".join(frente) + "\n\n" + corpo + "\n\n---\n\n" + extra + "\n"
     cabecalho = len(CABECALHO_CORPO.format(papel=agente["papel"], palavras=valores()["palavras_por_pagina"][0]).split()) if papel_arquivo.is_file() else 0
@@ -324,6 +342,7 @@ def mapa(agentes: list[dict], lugares: list[dict], rotas: list[dict]) -> str:
         "aviso": "GERADO por v7/03-motor/ferramentas/montar-agentes.py a partir de lugares.md, rotas.md e agentes.md. Não edite.",
         "construtores": CONSTRUTORES,
         "agentes": {a["nome"]: {"terminal": a["terminal"], "so_le_em": a["só lê em"].strip("`") if a["só lê em"] != "—" else ""} for a in agentes},
+        "modelos_por_camada": modelos_por_camada(agentes),
         "lugares": [{k: l[k] for k in ("lugar", "regex", "fixo", "escreve", "le")} for l in lugares],
         "rotas": [{k: r[k] for k in ("quem", "chama", "jeito")} for r in rotas if r["jeito"] != "pela resposta"],
         "lugares_que_o_terminal_nao_grava": NAO_GRAVA_PELO_TERMINAL,
@@ -337,6 +356,9 @@ def mapa(agentes: list[dict], lugares: list[dict], rotas: list[dict]) -> str:
         "publicacao_rodadas_max": v["publicacao_rodadas_max"][0],
         "tela_liberada_max_horas": v["tela_liberada_max"][0],
         "lugares_que_o_terminal_nao_le": NAO_LE_PELO_TERMINAL,
+        "arquivos_de_segredo_que_o_terminal_nao_le": ARQUIVOS_DE_SEGREDO_QUE_O_TERMINAL_NAO_LE,
+        "exemplo_que_o_terminal_le": EXEMPLO_QUE_O_TERMINAL_LE,
+        "chaves_que_o_terminal_nao_recebe": CHAVES_QUE_O_TERMINAL_NAO_RECEBE,
         "caixa_do_produto": CAIXA_DO_PRODUTO,
         "tela_do_app": TELA_DO_APP,
         "usam_a_tela": USAM_A_TELA,
@@ -353,9 +375,33 @@ def mapa(agentes: list[dict], lugares: list[dict], rotas: list[dict]) -> str:
 # https://github.com/openai/codex/blob/rust-v0.175.0/codex-rs/core/config.schema.json ; o formato do `hooks.json` em https://learn.chatgpt.com/docs/hooks . `agents.max_depth`
 # saiu (12/12): só vale na V1 e dava a ideia falsa de um teto. `onFailure: "block"` (desde a 0.173.0, protocol/src/hooks.rs) para quem não pode falhar calado.
 PORTA_DO_CODEX = MOTOR / "porta-de-entrada" / "codex"
-# O esforço de raciocínio de cada família, o mesmo nas duas portas: `model_reasoning_effort` no Codex e `effort:` nos agentes chamados do Claude Code
-# (o ATLAS fica com o esforço que o dono escolhe na conversa). Uma tabela só, para as portas nunca pensarem com fôlegos diferentes.
+
+# O esforço de raciocínio de cada família: `effort:` nos agentes chamados do Claude Code (o ATLAS fica com o esforço que o dono escolhe na conversa).
+# No Codex (`model_reasoning_effort`), todas as famílias usam esforço alto.
 ESFORCO_POR_FAMILIA = {"Astra": "high", "Sol": "medium", "Terra": "medium"}
+ESFORCO_NO_CODEX = {familia: "high" for familia in ESFORCO_POR_FAMILIA}
+
+
+def esforco_no_claude_code(agente: dict) -> str:
+    """O Sonnet sempre usa esforço alto no Claude Code.
+    Os outros modelos seguem a família. Na porta do Codex vale `ESFORCO_NO_CODEX`."""
+    return "high" if agente["modelo"] == "sonnet" else ESFORCO_POR_FAMILIA[agente["família no Codex"]]
+
+
+# Quem muda de modelo da Camada 5 em diante, no Claude Code; até a 4 vale a tabela de agentes.md. Quem acerta a chamada
+# é a trava (`acerto_do_modelo`), pelos pares que o mapa leva.
+MODELO_DA_CAMADA_5_EM_DIANTE = {"pesquisador": "sonnet"}
+
+
+def modelos_por_camada(agentes: list[dict]) -> dict:
+    """Os dois pares de cada papel que muda: {papel: {"ate_a_4": {model, effort}, "da_5_em_diante": {model, effort}}}."""
+    def par(agente: dict) -> dict:
+        return {"model": agente["modelo"], "effort": esforco_no_claude_code(agente)}
+
+    return {a["nome"]: {"ate_a_4": par(a), "da_5_em_diante": par({**a, "modelo": MODELO_DA_CAMADA_5_EM_DIANTE[a["nome"]]})}
+            for a in agentes if a["nome"] in MODELO_DA_CAMADA_5_EM_DIANTE}
+
+
 PASTA_NO_MODELO, PYTHON_NO_MODELO = "{{PASTA_DO_PRODUTO}}", "{{PYTHON}}"
 CODEX_ADENDO = (
     "\n\n---\n\n## No Codex (o motor do Delta-11)\n"
@@ -455,7 +501,7 @@ def texto_do_agente_do_codex(agente: dict, lugares: list[dict], rotas: list[dict
         f"name = {toml_curto(agente['nome'])}\n"
         f"description = {toml_curto(agente['quando usar'])}\n"
         f"# família do modelo: {agente['família no Codex']}\n"
-        f"model_reasoning_effort = {toml_curto(ESFORCO_POR_FAMILIA[agente['família no Codex']])}\n"
+        f"model_reasoning_effort = {toml_curto(ESFORCO_NO_CODEX[agente['família no Codex']])}\n"
         f"developer_instructions = {toml_de_texto(corpo + CODEX_ADENDO + CODEX_SO_A_PAGINA + (CODEX_COPIAS.replace('{papel}', agente['nome']) if agente['nome'] in {r['quem'] for r in rotas if r['jeito'] == 'cópia isolada'} else '') + (CODEX_PENDENTE if agente['nome'] == 'cronos' else ''))}\n\n"
         "[features]\n"
         "shell_tool = false\n")
@@ -533,7 +579,7 @@ def main() -> int:
         esperados.add(nome)
         texto, palavras_pagina, palavras_motor = montar(a, lugares, rotas)
         sem_teto = a["nome"] in SEM_TETO_DE_PALAVRAS
-        # O CRONOS tem os tetos dele, em palavras (decisão do dono, 19/12: subir o teto em vez de cortar uma regra para outra caber).
+        # O CRONOS tem os tetos dele, em palavras.
         da_pagina = v.get(f"pagina_{a['nome']}_max", (limite_pagina, ""))[0]
         do_motor = v.get(f"motor_{a['nome']}_max", (limite_motor, ""))[0]
         if palavras_pagina > da_pagina and not sem_teto:

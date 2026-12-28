@@ -151,6 +151,8 @@ def main() -> int:
             conferir("o protocolo: initialize responde com o nome e as ferramentas, tools/list traz as ferramentas (a da tela só no Mac)",
                      inicio["result"]["serverInfo"]["name"] == "delta11" and "tools" in inicio["result"]["capabilities"]
                      and nomes == esperadas | ({"tela_do_app"} if no_mac else set()), str(nomes))
+            da_esteira = [f for f in lista["result"]["tools"] if f["name"] == "esteira"][0]["description"]
+            conferir("a descrição da ferramenta da esteira traz o `--entrar-aprovadas` do CRONOS (item 4)", '["cronos", "--entrar-aprovadas"]' in da_esteira, da_esteira)
             conferir("a ferramenta de ler declara que só lê", [f for f in lista["result"]["tools"] if f["name"] == "ler"][0]["annotations"]["readOnlyHint"] is True)
             desconhecida = servidor.pedir("tools/call", {"name": "apagar_tudo", "arguments": {}})
             conferir("ferramenta que não existe: erro do protocolo", "error" in desconhecida)
@@ -282,10 +284,12 @@ def main() -> int:
             else:
                 erro, texto = servidor.chamar("esteira", {"argumentos": ["front", "src/telas/inicio.js"]}, papel="front")
                 conferir("o FRONT entrega com o próprio nome: a esteira roda (aqui, a de mentira do produto)", not erro, texto)
+                (p / "esteira").write_text("#!/bin/sh\nfor a; do printf '[%s]\\n' \"$a\"; done\n", encoding="utf-8")  # a esteira de mentira passa a dizer o que recebeu
+                erro, texto = servidor.chamar("esteira", {"argumentos": ["front", "a.js; echo EMENDADO"]}, papel="front")
+                conferir("a esteira com um argumento que tenta emendar outro comando: vai entre aspas e chega à esteira como um argumento só",
+                         not erro and texto.splitlines() == ["[front]", "[a.js; echo EMENDADO]"], texto)
             erro, texto = servidor.chamar("esteira", {"argumentos": ["front", "src/a.js"]}, papel="selador")
             conferir("o Selador não entrega à esteira", erro and "não entrega à esteira" in texto, texto)
-            erro, texto = servidor.chamar("esteira", {"argumentos": ["front", "a.js; rm -rf /"]}, papel="front")
-            conferir("a esteira com um argumento que tenta emendar outro comando: quoted, vira só um nome de arquivo (a trava confere a linha inteira)", "rm -rf" not in texto or erro, texto)
             erro, texto = servidor.chamar("esteira", {"argumentos": ["front", "a'b"]}, papel="front")
             conferir("a esteira com aspa simples no argumento: erro de uso, nada roda", erro and "aspa" in texto, texto)
 
@@ -459,6 +463,8 @@ def main() -> int:
     # `esteira-programa-*`, que ele mesmo apaga na partida), senão o da pasta, senão recusa. O método é puro: roda aqui também.
     with tempfile.TemporaryDirectory() as tmp_esteira:
         servidor_da_esteira = carregar("servidor_da_esteira_do_pulso", GANCHOS / "servidor-mcp.py")
+        conferir("o argumento que tenta emendar outro comando entra na linha do terminal entre aspas, como uma palavra só (vale em todo sistema)",
+                 servidor_da_esteira.argumento_do_terminal("a.js; echo EMENDADO") == "'a.js; echo EMENDADO'", servidor_da_esteira.argumento_do_terminal("a.js; echo EMENDADO"))
         sem_git = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
         e = Path(tmp_esteira).resolve() / "produto da esteira"
         ganchos_e = e / ".claude" / "hooks" / "delta-11"

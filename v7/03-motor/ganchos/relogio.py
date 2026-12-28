@@ -5,9 +5,10 @@ de cada CRONOS desta conversa: com sinal (a conversa dele, ou a dos agentes que 
 `silencio_max`) ou sem sinal, e travado (a linha de um agente dele parada há mais de `travado_max`); é por isso, e não
 pelo quadro, que o vigia decide se um CRONOS caiu. Ao CRONOS e ao ATLAS, diz o trabalho do time em cada quadro aberto
 (o tempo dos CRONOS trabalhando, sem a espera pelo dono e pelo tempo), para o freio do tempo; ao ARQUITETO, o de todos
-os quadros, também os selados, para o limite que sobra a cada bloco. Todo tempo é o do Mac acordado: depois de um sono, diz ao
+os quadros, também os selados, para o limite que sobra a cada camada. Todo tempo é o do Mac acordado: depois de um sono, diz ao
 ATLAS quanto o Mac dormiu, para ele conferir o vigia na hora; e diz a ele o quadro com linhas "trabalhando" sem CRONOS vivo
-(o trabalho parado no meio). Ao Documentador, que não tem terminal, diz quantas palavras e tokens tem o arquivo que ele
+(o trabalho parado no meio). Ao CRONOS, avisa o brief gravado com seção ausente ou em branco e o `PARA CRONOS:` sem destino
+(`conferencia.avisos_ao_cronos`). Ao Documentador, que não tem terminal, diz quantas palavras e tokens tem o arquivo que ele
 acabou de escrever, para a referência `estado_max`."""
 import json
 import sys
@@ -57,20 +58,39 @@ try:
                 if escrito.is_file():
                     conteudo = escrito.read_text(encoding="utf-8", errors="replace")
                     texto += f". {escrito.name}: {len(conteudo.split())} palavras, cerca de {round(len(conteudo) / 4)} tokens (caracteres ÷ 4)"
+                    # a lei Tamanhos no arquivo de estado: a medida já sai aqui; acima da referência, o Documentador ouve na hora
+                    valores = raiz / ".delta-11" / "motor" / "valores.json"
+                    if escrito.resolve().parent == raiz / ".delta-11" / "estado" and valores.is_file():
+                        estado_max = json.loads(valores.read_text(encoding="utf-8")).get("valores", {}).get("estado_max", [0])[0]
+                        if estado_max and round(len(conteudo) / 4) > estado_max:
+                            texto += (f", acima da referência do arquivo de estado (`estado_max`: {estado_max} tokens): encurte, "
+                                      "preservando o sentido das decisões e o critério literal")
         if papel == "cronos":
             import registro_de_cronos as reg
             meu = next((r for r in reg.registros() if r.get("agente") and r.get("agente") == pedido["agente_id"]), None)
             if meu and meu.get("quadro"):
-                texto += ". " + reg.frase_do_trabalho([meu["quadro"]])
-                pasta = raiz / ".delta-11" / "quadro" / meu["quadro"]
-                quadro_md = (pasta / "quadro.md").read_text(encoding="utf-8", errors="replace") if (pasta / "quadro.md").is_file() else ""
+                # o quadro que ele conduz e os que ele abriu depois (o CRONOS da camada conduz todas as equipes da Camada 5)
+                conduzidos = list(dict.fromkeys([meu["quadro"], *reg.quadros_conduzidos(meu, raiz)]))
+                texto += ". " + reg.frase_do_trabalho(conduzidos)
                 import re
-                situ = re.search(r"situa[cç][aã]o\W*:\W*([^\n|]+)", quadro_md, re.IGNORECASE)
-                rodando = [l.name for l in (pasta / "linhas").glob("*.md") if reg.papel_da_linha(l) != "cronos" and reg.trabalhando_na_linha(l)
-                           and reg.acordado_desde(l.stat().st_mtime) < int(reg.mapa()["silencio_max_minutos"]) * 60]
-                if situ and situ.group(1).strip().strip("*_ ").lower().startswith("esperando o dono") and rodando:
-                    texto += (f". O quadro diz esperando o dono com agentes trabalhando ({', '.join(rodando)}): esperando o dono só quando nenhum "
-                              "trabalha; até lá, a situação é aberto")
+                for conduzido in conduzidos:
+                    pasta = raiz / ".delta-11" / "quadro" / conduzido
+                    quadro_md = (pasta / "quadro.md").read_text(encoding="utf-8", errors="replace") if (pasta / "quadro.md").is_file() else ""
+                    situ = re.search(r"situa[cç][aã]o\W*:\W*([^\n|]+)", quadro_md, re.IGNORECASE)
+                    rodando = [l.name for l in (pasta / "linhas").glob("*.md") if reg.papel_da_linha(l) != "cronos" and reg.trabalhando_na_linha(l)
+                               and reg.acordado_desde(l.stat().st_mtime) < int(reg.mapa()["silencio_max_minutos"]) * 60]
+                    if situ and situ.group(1).strip().strip("*_ ").lower().startswith("esperando o dono") and rodando:
+                        texto += (f". O quadro {conduzido} diz esperando o dono com agentes trabalhando ({', '.join(rodando)}): esperando o dono "
+                                  "só quando nenhum trabalha; até lá, a situação é aberto")
+                try:  # os avisos automáticos (Tarefa 7): falham sozinhos, e os outros avisos do relógio continuam
+                    import importlib.util
+                    especificacao = importlib.util.spec_from_file_location("conferencia_do_relogio", AQUI / "conferencia.py")
+                    conferencia = importlib.util.module_from_spec(especificacao)
+                    especificacao.loader.exec_module(conferencia)
+                    for aviso in conferencia.avisos_ao_cronos(raiz, conduzidos, pedido, reg.PASTA / "pedidos" / "avisados.json", time.time()):
+                        texto += (" " if texto.endswith(".") else ". ") + aviso
+                except Exception:
+                    pass
         if papel == "arquiteto":
             import registro_de_cronos as reg
             todos = reg.quadros_com_trabalho()

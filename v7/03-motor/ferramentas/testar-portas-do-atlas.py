@@ -107,7 +107,7 @@ def main() -> int:
             "sys.exit(int(os.environ.get('CODIGO_DO_PNPM', '0')))\n", encoding="utf-8")
         pnpm = raiz / ("pnpm.cmd" if no_windows else "pnpm")
         if no_windows:
-            pnpm.write_text(f'@"{sys.executable}" "{roteiro_do_pnpm}" %*\r\n', encoding="utf-8", newline="")
+            pnpm.write_bytes(f'@"{sys.executable}" "{roteiro_do_pnpm}" %*\r\n'.encode("utf-8"))
         else:
             pnpm.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{roteiro_do_pnpm}" "$@"\n', encoding="utf-8")
             pnpm.chmod(0o755)
@@ -342,7 +342,7 @@ def main() -> int:
             "    print('https://github.com/' + args[2]); sys.exit(0)\n"
             "sys.exit(2)\n", encoding="utf-8")
         if no_windows:
-            gh.write_text(f'@"{sys.executable}" "{roteiro}" %*\r\n', encoding="utf-8", newline="")
+            gh.write_bytes(f'@"{sys.executable}" "{roteiro}" %*\r\n'.encode("utf-8"))
         else:
             gh.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{roteiro}" "$@"\n', encoding="utf-8")
             gh.chmod(0o755)
@@ -364,9 +364,13 @@ def main() -> int:
         feito = portas("repositorio", "Conta-Ligada/meu-produto", extra=sem_gh)
         conferir("sem o `gh` no computador: ensina a criar pelo site, privado", feito.returncode == 3 and "github.com/new" in feito.stdout and "Private" in feito.stdout, feito.stdout)
 
+        feito = portas("laudo", "montar")
+        conferir("`laudo montar` chega ao programa do laudo (num produto sem git, ele recusa)", feito.returncode == 1
+                 and "LAUDO: não há versão auditada" in feito.stdout, feito.stdout + feito.stderr)
+
         feito = portas("qualquer-coisa")
         conferir("ação que não existe: diz as que existem", feito.returncode == 2 and "disco" in feito.stdout and "repositorio" in feito.stdout
-                 and "versao" in feito.stdout and "atualizar" in feito.stdout, feito.stdout)
+                 and "versao" in feito.stdout and "atualizar" in feito.stdout and "laudo versao-final" in feito.stdout, feito.stdout)
     if falhas:
         print(f"PULSO DAS PORTAS DO ATLAS FALHOU — {len(falhas)} de {contados[0]}: " + "; ".join(falhas))
         return 1

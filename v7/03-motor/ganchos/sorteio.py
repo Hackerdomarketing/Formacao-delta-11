@@ -15,6 +15,7 @@ Só biblioteca padrão.
 from __future__ import annotations
 
 import importlib.util
+import os
 import random
 import re
 import sys
@@ -88,6 +89,31 @@ def sortear(raiz: Path, direcao: str, sorte: random.SystemRandom | None = None) 
     trazida = conferencia.cara_trazida_pelo_dono(raiz, texto_da_luz)
     if trazida:
         return 1, f"sem sorteio: a cara foi trazida pelo dono ({trazida}) e confirmada por ele na Luz; a direção monta o visual dele."
+    arquivo = raiz / ".delta-11" / "luz" / "amostras" / "sorteio.md"
+    ja_feita = _linha_que_ja_existe(raiz, direcao, conferencia)
+    if ja_feita:  # para mostrar a direção já sorteada não é preciso esperar ninguém, nem gravar nada
+        return 0, ja_feita
+    try:  # um sorteio de cada vez: sem a tranca, os que rodam juntos apagam a linha uns dos outros
+        digital = _impressao_digital()
+        with digital.Tranca(arquivo):
+            return _sortear_sozinho(raiz, direcao, sorte, conferencia, digital, arquivo)
+    except TimeoutError:
+        return 1, "outro sorteio está gravando agora: rode o mesmo comando de novo."
+    except OSError as erro:
+        return 1, ("não consegui ler ou gravar o sorteio em `.delta-11/luz/amostras/`: o computador não deixou (falta de permissão, ou disco "
+                   f"cheio ou só de leitura). Repetir não resolve: avise o ATLAS. ({type(erro).__name__}: {erro})")
+
+
+def _linha_que_ja_existe(raiz: Path, direcao: str, conferencia) -> str:
+    try:
+        feita = conferencia.ler_o_sorteio(raiz).get(direcao)
+    except OSError:
+        return ""
+    return f"- {direcao}: {feita}  (já sorteada: vale esta)" if feita else ""
+
+
+def _sortear_sozinho(raiz: Path, direcao: str, sorte, conferencia, digital, arquivo: Path) -> tuple[int, str]:
+    """O sorteio em si, já com a tranca do `sorteio.md` (outro pode ter sorteado esta mesma direção enquanto se esperava: olha de novo)."""
     ja_feitas = conferencia.ler_o_sorteio(raiz)
     if direcao in ja_feitas:
         return 0, f"- {direcao}: {ja_feitas[direcao]}  (já sorteada: vale esta)"
@@ -102,11 +128,48 @@ def sortear(raiz: Path, direcao: str, sorte: random.SystemRandom | None = None) 
         paleta = _escolher(sorte, PALETAS, usados["paleta"])
         titulos, texto = _escolher(sorte, FONTES, usados["fontes"])
         resto = (f"estilo {estilo} · paleta {paleta[0]} ({', '.join(paleta[1])}) · fontes {titulos} + {texto} · disposição {disposicao}")
-    arquivo = raiz / ".delta-11" / "luz" / "amostras" / "sorteio.md"
-    arquivo.parent.mkdir(parents=True, exist_ok=True)
-    antes = arquivo.read_text(encoding="utf-8").rstrip("\n") + "\n" if arquivo.is_file() else CABECALHO
-    arquivo.write_text(antes + f"- {direcao}: {resto}\n", encoding="utf-8")
-    return 0, f"- {direcao}: {resto}"
+    anterior = digital.ler_inteiro(arquivo) if arquivo.is_file() else None  # lido uma vez: o texto que segue e a marca conferida saem destes bytes
+    antes = CABECALHO if anterior is None else anterior.decode("utf-8").replace("\r\n", "\n").rstrip("\n") + "\n"
+    pode_registrar, falha, codigo = False, "", 0
+    try:  # a impressão digital: olha ANTES de gravar se o `sorteio.md` de agora é o que a foto conhece (a issue #26)
+        marcas = digital.marcas_da_foto(raiz)
+        if marcas is not None:
+            chave = digital.chave_na_foto(raiz, marcas, arquivo.relative_to(raiz).as_posix())
+            if anterior is not None:
+                pode_registrar = marcas.get(chave) == digital.marca_dos_bytes(anterior)
+            else:
+                pode_registrar = chave not in marcas  # na foto e apagado por fora: o aviso tem de seguir
+            if not pode_registrar and chave in marcas:
+                falha = ("\nATENÇÃO: a impressão digital acusa o `sorteio.md` (mudou fora do caminho oficial): gravei a linha, mas não registrei, "
+                         "e o aviso continua. Avise o ATLAS.")
+    except Exception as erro:
+        codigo, falha = 1, _falha_no_registro(erro)
+    dados = (antes + f"- {direcao}: {resto}\n").replace("\n", os.linesep).encode("utf-8")
+    digital.gravar_inteiro(arquivo, dados)
+    if pode_registrar:
+        try:  # a marca é a dos bytes gravados aqui, não a do que estiver no disco depois
+            digital.registrar_gravados_pelo_motor(raiz, {arquivo: digital.marca_dos_bytes(dados)})
+        except Exception as erro:  # sem a marca, o arquivo ficaria acusado para sempre: volta como estava, e repetir resolve
+            if anterior is None:
+                arquivo.unlink(missing_ok=True)
+            else:
+                digital.gravar_inteiro(arquivo, anterior)
+            return 1, (f"ATENÇÃO: não consegui registrar na impressão digital o `sorteio.md` ({type(erro).__name__}: {erro}). Nada foi gravado: "
+                       "rode o mesmo comando de novo; se falhar outra vez, avise o ATLAS.")
+    return codigo, f"- {direcao}: {resto}{falha}"
+
+
+def _impressao_digital():
+    if str(AQUI) not in sys.path:  # com `-I`, a pasta do programa não entra sozinha no caminho
+        sys.path.insert(0, str(AQUI))
+    import impressao_digital
+    return impressao_digital
+
+
+def _falha_no_registro(erro: Exception) -> str:
+    # A foto não pôde ser lida: a linha é gravada assim mesmo, e a direção já sorteada não é regravada.
+    return (f"\nATENÇÃO: não consegui registrar na impressão digital o `sorteio.md` ({type(erro).__name__}: {erro}). A linha está gravada, mas o alarme "
+            "pode acusar o arquivo como mudado: avise o ATLAS.")
 
 
 def main(argumentos: list[str], raiz: Path) -> int:

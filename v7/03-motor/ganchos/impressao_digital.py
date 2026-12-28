@@ -8,7 +8,8 @@ comparam. Se algo mudou sem a trava ter liberado, o ATLAS para e avisa o dono (a
 A foto guarda:
   - o hash de cada arquivo vigiado: tudo em `.codex/` (a configuração do Codex: só o instalador escreve) e em `.agents/` (onde o Codex lê as skills), tudo em
     `.delta-11/regras/` e `.delta-11/motor/VERSAO`, e todo arquivo de `.delta-11/`, `.codex/` ou `.agents/` que uma escrita LIBERADA pela trava tocou (o relógio, depois da
-    ferramenta, refaz a conta da trava para o pedido e só então grava o hash novo; se a trava o barraria, é um aviso na hora);
+    ferramenta, refaz a conta da trava para o pedido e só então grava o hash novo; se a trava o barraria, é um aviso na hora), e o que um programa do
+    próprio motor grava ali (`registrar_gravados_pelo_motor`: a cópia para as amostras);
   - a presença de `.git`, `.delta-11`, `.claude`, `.codex`, `.agents` e das portas (`AGENTS.md`, `.claude/agents/atlas.md`, `.claude/settings.json`,
     `.claude/hooks/delta-11/`, `.codex/hooks.json`) que existiam;
   - as peças do `.git`: o `HEAD`, o hash do `config`, a lista de `hooks` (com o hash de cada um) e os nomes de `refs/heads` e `refs/tags`
@@ -23,13 +24,25 @@ e só ele quando a mudança mexe nas próprias travas (`so_do_dono`). O instalad
 Só biblioteca padrão; usa a casa de `carimbo.casa()` (a casa de mentira dos pulsos), `as_posix()` e utf-8."""
 from __future__ import annotations
 
+import errno
 import hashlib
 import json
 import os
+import re
+import secrets
+import stat
 import subprocess
 import sys
 import time
+import unicodedata
 from pathlib import Path
+
+try:  # a trava do sistema: `fcntl` no Mac e no Linux, `msvcrt` no Windows
+    import fcntl
+    msvcrt = None
+except ImportError:
+    fcntl = None
+    import msvcrt
 
 AQUI = Path(__file__).resolve().parent
 if str(AQUI) not in sys.path:
@@ -42,7 +55,11 @@ VIGIADAS = (".codex", ".agents", ".delta-11/regras")  # pastas inteiras: todo ar
 VIGIADAS_AVULSAS = (".delta-11/motor/VERSAO",)
 ONDE_SE_REGISTRA = (".delta-11/", ".codex/", ".agents/")
 PRESENCAS = (".git", ".delta-11", ".claude", ".codex", ".agents", "AGENTS.md", ".claude/agents/atlas.md", ".claude/settings.json", ".claude/hooks/delta-11", PORTA_DO_CODEX)
-ESPERA_DA_TRANCA = 5.0
+ESPERA_DA_TRANCA = 5.0  # segundos à espera de outro programa soltar a tranca; o dono que morre a solta na hora
+ESPERA_DA_TROCA = 2.0  # segundos, só no Windows, à espera de quem está com o arquivo aberto
+NOME_DO_PROVISORIO = re.compile(r"\..+\.\d+\.[0-9a-f]{8}\.novo")
+SOBRA_VELHA = 3600.0  # segundos: um provisório parado há tanto tempo é de quem morreu no meio (nenhuma gravação demora isso)
+TRANCA_OCUPADA = {errno.EACCES, errno.EAGAIN, errno.EWOULDBLOCK, errno.EDEADLK}  # ao travar (nunca ao abrir): outro programa a tem
 PASTA_DAS_APROVACOES = ".delta-11/registro/impressao-aprovada"  # a trava deixa o CRONOS e o ATLAS escreverem aqui (lugares.md)
 APROVA_O_TIME_ATE = 12  # mais mudanças de uma vez não é deslize do time: só o dono aprova
 # As peças que SÃO as travas: o time não as muda em trabalho nenhum (só o instalador), e aprovar a mudança delas seria o agente se destravar sozinho.
@@ -97,8 +114,136 @@ def caminho_do_registro(raiz: Path) -> Path:
     return carimbo.casa() / ".delta-11" / "registro" / (identidade_do_produto(raiz) or "sem-id")
 
 
+def marca_dos_bytes(dados: bytes) -> str:
+    return hashlib.sha256(dados).hexdigest()
+
+
 def hash_de(arquivo: Path) -> str:
-    return hashlib.sha256(arquivo.read_bytes()).hexdigest()
+    """A marca do arquivo agora. Quem também usa o conteúdo lê uma vez (`ler_inteiro`) e tira a marca desses bytes: entre duas leituras o arquivo pode mudar."""
+    return marca_dos_bytes(ler_inteiro(arquivo))
+
+
+def _insistir_no_windows(acao):
+    """No Windows, abrir ou trocar um arquivo é recusado enquanto outro programa o tem aberto ou o está trocando, e isso passa logo. Nos outros sistemas a recusa
+    é falta de permissão, e esperar não resolve."""
+    limite = time.monotonic() + ESPERA_DA_TROCA
+    while True:
+        try:
+            return acao()
+        except PermissionError:
+            if not no_windows() or time.monotonic() > limite:
+                raise
+            time.sleep(0.05)
+
+
+def ler_inteiro(arquivo: Path) -> bytes:
+    return _insistir_no_windows(arquivo.read_bytes)
+
+
+def _hash_se_existe(arquivo: Path) -> str | None:
+    """A marca, ou None se o arquivo sumiu entre ser listado e ser lido: para a foto, é um arquivo que não está ali."""
+    try:
+        return hash_de(arquivo)
+    except FileNotFoundError:
+        return None
+
+
+def _pasta_dos_provisorios(destino: Path) -> Path | None:
+    """`.delta-11/esteira/provisorios/` do produto do destino: o git do produto a ignora e a foto não a vigia. Dentro de uma pasta vigiada o provisório
+    apareceria como arquivo novo para quem confere no meio, ou para sempre se quem grava morresse. None: fora de um produto (a foto, na casa), ou se ela
+    não serve (sem licença, um atalho)."""
+    das_casas = {carimbo.casa(), carimbo.casa().resolve()}
+    acima = [pasta for pasta in destino.parents if pasta not in das_casas]
+    do_produto = [pasta for pasta in acima if pasta.name == ".delta-11" and pasta.parent not in das_casas][-1:] or \
+                 [pasta / ".delta-11" for pasta in acima if (pasta / ".delta-11").is_dir()][:1]
+    if not do_produto:
+        return None
+    lugar = do_produto[0] / "esteira" / "provisorios"
+    try:
+        lugar.mkdir(parents=True, exist_ok=True)
+        serve = not (lugar.is_symlink() or lugar.parent.is_symlink())
+    except OSError:
+        return None
+    return lugar if serve else None
+
+
+class SemLugarParaOProvisorio(OSError):
+    """A pasta dos provisórios não deixou criar nada (a caixa de areia de um agente): nada foi escrito, e a gravação segue ao lado do destino."""
+
+
+def _tirar_as_sobras(lugar: Path) -> None:
+    """Apaga os provisórios de quem morreu no meio de uma gravação, e nada mais: só o nome que `gravar_inteiro` dá, e só o que está parado há muito tempo."""
+    try:
+        velhas = [pasta for pasta in lugar.iterdir() if NOME_DO_PROVISORIO.fullmatch(pasta.name) and not pasta.is_symlink() and pasta.is_dir()
+                  and time.time() - pasta.stat().st_mtime > SOBRA_VELHA]
+    except OSError:
+        return  # outro programa a apagou agora: a próxima gravação olha de novo
+    for pasta in velhas:
+        try:
+            (pasta / pasta.name[1:].rsplit(".", 3)[0]).unlink(missing_ok=True)
+            pasta.rmdir()
+        except OSError:
+            continue
+
+
+def _gravar_a_pasta_no_disco(pasta: Path) -> None:
+    """A troca do nome mora na pasta: sem isto, numa queda de energia o arquivo pode voltar ao de antes. O Windows não abre pasta assim."""
+    if no_windows():
+        return
+    try:
+        descritor = os.open(pasta, os.O_RDONLY)
+        try:
+            os.fsync(descritor)
+        finally:
+            os.close(descritor)
+    except OSError:
+        pass  # há disco que não aceita: a troca já foi feita
+
+
+def gravar_inteiro(destino: Path, dados: bytes, modo: int | None = None) -> None:
+    """Grava o arquivo inteiro ou não o toca: escreve num provisório e só então troca um pelo outro. Quem lê vê o de antes ou o novo, nunca a metade; numa
+    falha, o de antes fica como estava e nada sobra. `modo`: as permissões (sem ele, as que o arquivo já tinha)."""
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    lugar = _pasta_dos_provisorios(destino)
+    if lugar:
+        try:
+            return _gravar_por_provisorio(destino, dados, modo, lugar)
+        except SemLugarParaOProvisorio:
+            pass
+        except OSError as erro:
+            if erro.errno != errno.EXDEV:  # noutro disco, a troca só vale de dentro da pasta do destino
+                raise
+    _gravar_por_provisorio(destino, dados, modo, destino.parent)
+
+
+def _gravar_por_provisorio(destino: Path, dados: bytes, modo: int | None, lugar: Path) -> None:
+    _tirar_as_sobras(lugar)
+    if modo is None and destino.exists():
+        modo = stat.S_IMODE(destino.stat().st_mode)
+    # O provisório leva o nome do destino, dentro de uma pasta só dele. No Windows, uma pasta criada com 0o700 passaria a permissão fechada ao arquivo, que a leva
+    # consigo na troca: ali ela nasce com as permissões da pasta de cima.
+    pasta = lugar / (f".{destino.name}.{os.getpid()}.{secrets.token_hex(4)}.novo")
+    provisorio = pasta / destino.name
+    try:
+        pasta.mkdir(0o777 if no_windows() else 0o700)
+    except OSError as erro:
+        if lugar == destino.parent:
+            raise
+        raise SemLugarParaOProvisorio(str(erro)) from erro
+    try:
+        provisorio.write_bytes(dados)
+        with open(provisorio, "r+b") as escrito:
+            os.fsync(escrito.fileno())
+        if modo is not None and not no_windows():
+            provisorio.chmod(modo)
+        _insistir_no_windows(lambda: os.replace(provisorio, destino))
+        _gravar_a_pasta_no_disco(destino.parent)
+    finally:
+        try:
+            provisorio.unlink(missing_ok=True)
+            pasta.rmdir()
+        except OSError:
+            pass  # a sobra não pode esconder o erro de verdade
 
 
 def relativo(arquivo: Path, raiz: Path) -> str | None:
@@ -110,19 +255,19 @@ def relativo(arquivo: Path, raiz: Path) -> str | None:
 
 def arquivos_vigiados(raiz: Path, tambem: tuple | list = ()) -> dict[str, str]:
     """{caminho a partir da raiz: hash} de tudo que a base protege agora no disco, mais os arquivos de `tambem` (os que escritas liberadas registraram) que ainda existem."""
-    achados: dict[str, str] = {}
+    achados: dict[str, str | None] = {}
     for rel in tambem:
         if (raiz / rel).is_file() and not (raiz / rel).is_symlink():
-            achados[rel] = hash_de(raiz / rel)
+            achados[rel] = _hash_se_existe(raiz / rel)
     for pasta in VIGIADAS:
         base = raiz / pasta
         for arquivo in sorted(base.rglob("*")) if base.is_dir() else []:
             if arquivo.is_file() and not arquivo.is_symlink():
-                achados[arquivo.relative_to(raiz).as_posix()] = hash_de(arquivo)
+                achados[arquivo.relative_to(raiz).as_posix()] = _hash_se_existe(arquivo)
     for avulso in VIGIADAS_AVULSAS:
         if (raiz / avulso).is_file():
-            achados[avulso] = hash_de(raiz / avulso)
-    return achados
+            achados[avulso] = _hash_se_existe(raiz / avulso)
+    return {rel: marca for rel, marca in achados.items() if marca is not None}
 
 
 def pecas_do_git(raiz: Path) -> dict:
@@ -130,11 +275,17 @@ def pecas_do_git(raiz: Path) -> dict:
     git = raiz / ".git"
     if not git.is_dir():
         return {}
-    texto = lambda a: a.read_text(encoding="utf-8", errors="replace").strip() if a.is_file() else ""
+
+    def texto(arquivo: Path) -> str:
+        try:
+            return ler_inteiro(arquivo).decode("utf-8", errors="replace").strip() if arquivo.is_file() else ""
+        except FileNotFoundError:
+            return ""  # o git o trocou ou apagou agora
+
     refs = sorted(a.relative_to(git).as_posix() for pasta in ("refs/heads", "refs/tags") for a in (git / pasta).rglob("*") if a.is_file())
     empacotados = [l.split(" ", 1)[1].strip() for l in texto(git / "packed-refs").splitlines() if " " in l and not l.startswith(("#", "^"))]
-    hooks = {a.name: hash_de(a) for a in sorted((git / "hooks").iterdir()) if a.is_file() and not a.name.endswith(".sample")} if (git / "hooks").is_dir() else {}
-    return {"HEAD": texto(git / "HEAD"), "config": hash_de(git / "config") if (git / "config").is_file() else "", "hooks": hooks,
+    hooks = {a.name: _hash_se_existe(a) or "" for a in sorted((git / "hooks").iterdir()) if a.is_file() and not a.name.endswith(".sample")} if (git / "hooks").is_dir() else {}
+    return {"HEAD": texto(git / "HEAD"), "config": hash_do_config_do_git(raiz), "hooks": hooks,
             "refs": sorted(set(refs) | set(empacotados))}
 
 
@@ -142,93 +293,119 @@ def presencas(raiz: Path) -> list[str]:
     return [p for p in PRESENCAS if (raiz / p).exists()]
 
 
+def lugar_da_tranca(caminho: Path) -> Path:
+    """O arquivo da tranca nunca é apagado (apagá-lo deixaria dois programas com trancas diferentes do mesmo nome). O de um arquivo do produto mora em
+    `.delta-11/esteira/trancas/`, que o git do produto já ignora; o da foto, ao lado dela, na casa. O nome leva a marca do caminho: trocar a barra por
+    traço faria `a/b-c` e `a-b/c` dividirem a mesma. A caixa e a forma do acento não contam: num disco que não as distingue, é o mesmo arquivo."""
+    if carimbo.casa() / ".delta-11" / "registro" not in caminho.parents:
+        for pasta in caminho.parents:
+            if pasta.name == ".delta-11":
+                rel = unicodedata.normalize("NFC", unicodedata.normalize("NFC", caminho.relative_to(pasta).as_posix()).casefold())
+                return pasta / "esteira" / "trancas" / f"{rel.replace('/', '-')[-80:]}.{marca_dos_bytes(rel.encode('utf-8', 'surrogateescape'))[:12]}.tranca"
+    return caminho.with_name(caminho.name + ".tranca")
+
+
 class Tranca:
-    """Uma tranca simples (arquivo criado com O_EXCL) para duas conversas não regravarem a foto ao mesmo tempo."""
+    """Um programa de cada vez grava `caminho`. É a trava do sistema, num arquivo só dela: quem morre a solta na hora, e quem demora não a perde.
+    Não se entra duas vezes: quem já a tem e a pede de novo espera até o limite."""
 
     def __init__(self, caminho: Path):
-        self.caminho = caminho.with_name(caminho.name + ".tranca")
+        self.do_arquivo, self.caminho = caminho, lugar_da_tranca(caminho)
+        self.descritor = -1
+
+    def _tentar(self) -> None:
+        if fcntl is None:
+            os.lseek(self.descritor, 0, os.SEEK_SET)  # o Windows trava a partir de onde o arquivo está posicionado
+            msvcrt.locking(self.descritor, msvcrt.LK_NBLCK, 1)
+        else:
+            fcntl.flock(self.descritor, fcntl.LOCK_EX | fcntl.LOCK_NB)
 
     def __enter__(self):
         self.caminho.parent.mkdir(parents=True, exist_ok=True)
-        limite = time.time() + ESPERA_DA_TRANCA
-        while True:
-            try:
-                os.close(os.open(self.caminho, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
-                return self
-            except (FileExistsError, PermissionError):  # PermissionError: no Windows, a tranca que outra conversa acabou de soltar ainda está sendo apagada
+        self.descritor = os.open(self.caminho, os.O_CREAT | os.O_RDWR, 0o600)  # a falta de permissão aparece aqui, e não se espera por ela
+        limite = time.monotonic() + ESPERA_DA_TRANCA
+        try:
+            while True:
                 try:
-                    if time.time() - self.caminho.stat().st_mtime > 10:  # tranca esquecida por um processo que morreu
-                        self.caminho.unlink(missing_ok=True)
-                        continue
-                except OSError:
-                    pass  # a tranca sumiu ou está sendo apagada: tenta de novo, mas sempre olhando o limite (nunca espera para sempre)
-                if time.time() > limite:
-                    raise TimeoutError("a foto da impressão digital está ocupada")
-                time.sleep(0.05)
+                    self._tentar()
+                    return self
+                except OSError as erro:
+                    if erro.errno not in TRANCA_OCUPADA:
+                        raise
+                    if time.monotonic() > limite:
+                        raise TimeoutError(self._ocupada()) from erro
+                time.sleep(0.02)
+        except BaseException:
+            os.close(self.descritor)
+            raise
+
+    def _ocupada(self) -> str:
+        if self.do_arquivo.parent == carimbo.casa() / ".delta-11" / "registro":
+            return f"a foto da impressão digital está ocupada ({self.do_arquivo})"
+        return f"{self.do_arquivo} está ocupado: outro programa o está gravando"
 
     def __exit__(self, *_):
-        self.caminho.unlink(missing_ok=True)
+        try:
+            if fcntl is None:
+                os.lseek(self.descritor, 0, os.SEEK_SET)
+                msvcrt.locking(self.descritor, msvcrt.LK_UNLCK, 1)
+            else:
+                fcntl.flock(self.descritor, fcntl.LOCK_UN)
+        finally:
+            os.close(self.descritor)
 
 
 def ler_registro(raiz: Path) -> dict | None:
-    limite = time.time() + ESPERA_DA_TRANCA
-    while True:
-        try:
-            dado = json.loads(caminho_do_registro(raiz).read_text(encoding="utf-8"))
-            return dado if isinstance(dado, dict) and isinstance(dado.get("arquivos"), dict) else None
-        except PermissionError:  # no Windows, a foto está sendo trocada por outra conversa neste instante: ela existe, é só esperar (não é "sem foto")
-            if time.time() > limite:
-                return None
-            time.sleep(0.05)
-        except (OSError, ValueError):
-            return None
+    try:
+        dado = json.loads(ler_inteiro(caminho_do_registro(raiz)).decode("utf-8"))
+    except (OSError, ValueError):
+        return None
+    return dado if isinstance(dado, dict) and isinstance(dado.get("arquivos"), dict) else None
 
 
 def gravar_registro(raiz: Path, dado: dict) -> None:
-    destino = caminho_do_registro(raiz)
-    destino.parent.mkdir(parents=True, exist_ok=True)
-    provisorio = destino.with_name(destino.name + f".{os.getpid()}.novo")
-    descritor = os.open(provisorio, os.O_CREAT | os.O_WRONLY | os.O_TRUNC, 0o600)
-    with os.fdopen(descritor, "w", encoding="utf-8") as saida:
-        json.dump(dado, saida, ensure_ascii=False, indent=1, sort_keys=True)
-    # No Windows a troca é recusada enquanto outra conversa lê a foto (a leitura é fora da tranca, e lá não se troca um arquivo aberto):
-    # espera a leitura acabar, em vez de perder a escrita. O provisório nunca fica para trás.
-    limite = time.time() + ESPERA_DA_TRANCA
-    while True:
-        try:
-            os.replace(provisorio, destino)
-            return
-        except PermissionError:
-            if time.time() > limite:
-                provisorio.unlink(missing_ok=True)
-                raise
-            time.sleep(0.05)
-        except OSError:
-            provisorio.unlink(missing_ok=True)
-            raise
+    gravar_inteiro(caminho_do_registro(raiz), json.dumps(dado, ensure_ascii=False, indent=1, sort_keys=True).replace("\n", os.linesep).encode("utf-8"), 0o600)
 
 
-def gravar_base(raiz: Path, aprovacoes: dict | None = None) -> Path:
-    """A foto inteira, do disco agora (o instalador, o `--regravar` do dono e a aprovação do time, que passa `aprovacoes`: {nota: hash}). Levanta ValueError se o produto não tem a porta do Codex ou id."""
+def gravar_base(raiz: Path, aprovacoes: dict | None = None, conferido: dict | None = None) -> Path:
+    """A foto inteira: do disco agora (o instalador e o `--regravar` do dono) ou, na aprovação do time, exatamente o que ela conferiu (`conferido`, de
+    `_conferir_com_a_foto`; e `aprovacoes`: {nota: hash}). Levanta ValueError se o produto não tem a porta do Codex ou id."""
     if not ativa(raiz):
         raise ValueError("o produto não tem a porta do Codex (.codex/hooks.json) ou o id (.delta-11/motor/VERSAO): não há impressão digital a gravar")
     if carimbo.id_do_produto(raiz):  # o índice pela pasta: só o instalador o escreve (a pasta renomeada o usa para achar a foto)
-        indice = indice_da_pasta(raiz)
-        indice.parent.mkdir(parents=True, exist_ok=True)
-        indice.write_text(carimbo.id_do_produto(raiz) + "\n", encoding="utf-8")
+        gravar_inteiro(indice_da_pasta(raiz), (carimbo.id_do_produto(raiz) + os.linesep).encode("utf-8"))
     with Tranca(caminho_do_registro(raiz)):
         anterior = ler_registro(raiz) or {}
         antigos = anterior.get("arquivos", {})
         aprovacoes = {**(anterior.get("aprovacoes") or {}), **(aprovacoes or {})}  # as notas de aprovação já lidas não valem de novo
-        gravar_registro(raiz, {"arquivos": arquivos_vigiados(raiz, list(antigos)), "presenca": presencas(raiz), "git": pecas_do_git(raiz),
-                               "aprovacoes": aprovacoes, "gravado_em": time.strftime("%Y-%m-%d %H:%M:%S %z")})
+        if conferido is None:
+            estado = {"arquivos": arquivos_vigiados(raiz, list(antigos)), "presenca": presencas(raiz), "git": pecas_do_git(raiz)}
+        else:
+            estado = _com_o_que_outros_registraram(conferido, anterior)
+        gravar_registro(raiz, {**estado, "aprovacoes": aprovacoes, "gravado_em": time.strftime("%Y-%m-%d %H:%M:%S %z")})
     return caminho_do_registro(raiz)
+
+
+def _com_o_que_outros_registraram(conferido: dict, anterior: dict) -> dict:
+    """O estado conferido, sem perder o que outro programa registrou na foto entre a conferência e agora (a marca dele é mais nova que a leitura daqui)."""
+    arquivos, na_conferencia, agora = dict(conferido["arquivos"]), conferido["foto"]["arquivos"], anterior.get("arquivos", {})
+    for rel in {*na_conferencia, *agora}:
+        if agora.get(rel) == na_conferencia.get(rel):
+            continue
+        if rel in agora:
+            arquivos[rel] = agora[rel]
+        else:
+            arquivos.pop(rel, None)
+    git, git_de_antes, git_agora = conferido["git"], conferido["foto"].get("git") or {}, anterior.get("git") or {}
+    if git and git_agora.get("config") != git_de_antes.get("config"):
+        git = {**git, "config": git_agora.get("config", "")}
+    return {"arquivos": arquivos, "presenca": conferido["presenca"], "git": git}
 
 
 def hash_do_config_do_git(raiz: Path) -> str:
     """O hash de `.git/config` agora ("" sem ele, ou numa cópia de trabalho, onde `.git` é um arquivo): o mesmo que a foto guarda."""
     config = raiz / ".git" / "config"
-    return hash_de(config) if (raiz / ".git").is_dir() and config.is_file() else ""
+    return (_hash_se_existe(config) or "") if (raiz / ".git").is_dir() and config.is_file() else ""
 
 
 def regravar_so_o_config_do_git(raiz: Path, antes: str) -> bool:
@@ -279,7 +456,10 @@ def registrar_escritas(raiz: Path, pedido: dict, conferir) -> list[str]:
     # o barrariam como "já existe". A trava recebe quais dos alvos nasceram nesta escrita.
     foto = ler_registro(raiz)
     novos = frozenset(Path(a).resolve() for a, r in alvos if criado_nesta_escrita(raiz, r, foto))
-    barrada = conferir({**pedido, "evento": "antes"}, raiz, novos) if novos else conferir({**pedido, "evento": "antes"}, raiz)
+    depois_da_escrita = {**pedido, "evento": "antes"}
+    # O resumo é lido antes de conferir: na foto só entra o que já estava no disco quando a conferência começou.
+    conferidos = {rel: hash_de(Path(a)) if Path(a).is_file() else None for a, rel in alvos}
+    barrada = conferir(depois_da_escrita, raiz, novos) if novos else conferir(depois_da_escrita, raiz)
     if barrada:
         return [f"{', '.join(r for _, r in alvos)} foi escrito sem a trava ter liberado ({barrada.replace('TRAVA DO DELTA-11: ', '')})"]
     with Tranca(caminho_do_registro(raiz)):
@@ -287,21 +467,83 @@ def registrar_escritas(raiz: Path, pedido: dict, conferir) -> list[str]:
         if dado is None:
             return []  # sem foto: quem avisa é a comparação
         for arquivo, rel in alvos:
-            if Path(arquivo).is_file():
-                dado["arquivos"][rel] = hash_de(Path(arquivo))
+            agora = hash_de(Path(arquivo)) if Path(arquivo).is_file() else None
+            if agora != conferidos[rel]:
+                continue  # mudou depois de lido: fica a foto como está, e quem mudou confere a sua escrita (sem isso, a comparação avisa)
+            if agora:
+                dado["arquivos"][rel] = conferidos[rel]
             else:
                 dado["arquivos"].pop(rel, None)
         gravar_registro(raiz, dado)
     return []
 
 
-def comparar(raiz: Path) -> list[str]:
-    """O que mudou desde a foto, em frases curtas; lista vazia quando está tudo como estava (ou quando o produto não tem a porta do Codex)."""
-    if not ativa(raiz):
-        return []
+def marcas_da_foto(raiz: Path) -> dict[str, str] | None:
+    """As marcas da foto, para um programa do motor saber, antes de gravar, o que já está acusado. None sem impressão digital ou sem foto neste
+    produto. Levanta erro se há foto e não dá para lê-la."""
+    if not ativa(raiz) or not caminho_do_registro(raiz).is_file():
+        return None
     dado = ler_registro(raiz)
     if dado is None:
-        return [f"a foto da impressão digital não existe em {caminho_do_registro(raiz)} (o instalador a grava): sem ela não dá para saber se algo foi escrito fora da trava"]
+        raise ValueError(f"a foto em {caminho_do_registro(raiz)} não pôde ser lida")
+    return dado["arquivos"]
+
+
+def _mesmo_nome(raiz: Path, marcas: dict, rel: str) -> list[str]:
+    """As chaves da foto que só diferem de `rel` no que alguns discos não distinguem (a caixa, a forma do acento). Quem compara é `segredos.py`, como em todo o motor."""
+    import segredos  # só quem grava pelo motor chega aqui
+    procurado = segredos.dobrar(rel)
+    return [chave for chave in marcas if chave != rel and segredos.dobrar(chave) == procurado]
+
+
+def sumidos_com_outra_escrita(raiz: Path, marcas: dict, rel: str) -> list[str]:
+    """Os arquivos da foto que sumiram e cujo nome só difere de `rel` na caixa ou na forma do acento. Sem o arquivo não há como saber se o disco os
+    trata como o mesmo: quem vai gravar `rel` pergunta isto antes e, depois de gravar, confere quais passaram a ser o arquivo gravado."""
+    return [chave for chave in _mesmo_nome(raiz, marcas, rel) if not (raiz / chave).is_file()]
+
+
+def chave_na_foto(raiz: Path, marcas: dict, rel: str) -> str:
+    """O nome pelo qual a foto já conhece o arquivo `rel`. O disco do Mac e o do Windows não distinguem maiúsculas: o mesmo arquivo, dito com outra
+    caixa ou com o acento na outra forma (composto, NFC, ou decomposto, NFD), tem de achar a marca que já existe, e não ganhar uma segunda."""
+    if rel not in marcas:
+        candidatas = [chave for chave in _mesmo_nome(raiz, marcas, rel) if (raiz / chave).is_file()]
+        if candidatas:
+            import segredos
+            decisao = segredos.o_que_e(rel, raiz, padrao=lambda partes: None, registrados=candidatas, identidades_secretas=())
+            if decisao.resposta == segredos.REGISTRADO:
+                return decisao.qual
+    return rel
+
+
+def registrar_gravados_pelo_motor(raiz: Path, gravados: dict[Path, str]) -> None:
+    """Um programa do próprio motor gravou arquivos pelo caminho oficial (a cópia para as amostras, a issue #26): só eles entram na foto, cada um
+    com o hash dos bytes que o programa escreveu ({arquivo: hash}), nada mais: o que mudou por fora em qualquer outro segue avisado. Sem impressão
+    digital neste produto, ou sem foto, não faz nada. Levanta erro se há foto e não dá para registrar nela."""
+    if not gravados or not ativa(raiz) or not caminho_do_registro(raiz).is_file():
+        return
+    with Tranca(caminho_do_registro(raiz)):
+        dado = ler_registro(raiz)
+        if dado is None:
+            raise ValueError(f"a foto em {caminho_do_registro(raiz)} não pôde ser lida")
+        for arquivo, marca in gravados.items():
+            rel = relativo(arquivo, raiz)
+            if rel:
+                dado["arquivos"][chave_na_foto(raiz, dado["arquivos"], rel)] = marca
+        gravar_registro(raiz, dado)
+
+
+def comparar(raiz: Path) -> list[str]:
+    """O que mudou desde a foto, em frases curtas; lista vazia quando está tudo como estava (ou quando o produto não tem a porta do Codex)."""
+    return _conferir_com_a_foto(raiz)[0]
+
+
+def _conferir_com_a_foto(raiz: Path) -> tuple[list[str], dict | None]:
+    """(o que mudou, em frases; o que foi lido para dizer isso: a foto e o estado do disco). Quem aprova grava este estado, e não o que estiver no disco depois."""
+    if not ativa(raiz):
+        return [], None
+    dado = ler_registro(raiz)
+    if dado is None:
+        return [f"a foto da impressão digital não existe em {caminho_do_registro(raiz)} (o instalador a grava): sem ela não dá para saber se algo foi escrito fora da trava"], None
     avisos: list[str] = []
     antes, agora = dado["arquivos"], arquivos_vigiados(raiz, list(dado["arquivos"]))
     for rel, hash_antigo in sorted(antes.items()):
@@ -311,8 +553,9 @@ def comparar(raiz: Path) -> list[str]:
             avisos.append(f"{rel} mudou")
     for rel in sorted(set(agora) - set(antes)):
         avisos.append(f"{rel} apareceu")
+    presentes = presencas(raiz)
     for peca in dado.get("presenca", []):
-        if not (raiz / peca).exists():
+        if peca not in presentes and not (raiz / peca).exists():
             avisos.append(f"{peca} sumiu")
     git_antes, git_agora = dado.get("git") or {}, pecas_do_git(raiz)
     if git_antes:
@@ -328,7 +571,7 @@ def comparar(raiz: Path) -> list[str]:
                     avisos.append(f".git/hooks/{nome} " + ("apareceu" if nome not in git_antes.get("hooks", {}) else "sumiu" if nome not in git_agora["hooks"] else "mudou"))
             for ref in sorted(set(git_antes.get("refs", [])) - set(git_agora["refs"])):
                 avisos.append(f".git/{ref} sumiu")
-    return avisos
+    return avisos, {"foto": dado, "arquivos": agora, "presenca": presentes, "git": git_agora}
 
 
 def so_do_dono(aviso: str) -> bool:
@@ -354,14 +597,15 @@ def aprovar_pelo_time(raiz: Path) -> list[str]:
     if dado is None:
         return []
     lidas = dado.get("aprovacoes") or {}
-    novas = [(a, a.relative_to(raiz).as_posix(), hash_de(a)) for a in sorted(pasta.glob("*.md")) if a.is_file() and not a.is_symlink()]
-    novas = [(a, rel, h) for a, rel, h in novas if lidas.get(rel) != h]
+    # Cada nota é lida uma vez: o texto que aprova é o mesmo cuja marca foi conferida.
+    notas = [(a.relative_to(raiz).as_posix(), ler_inteiro(a)) for a in sorted(pasta.glob("*.md")) if a.is_file() and not a.is_symlink()]
+    novas = [(rel, dados, marca_dos_bytes(dados)) for rel, dados in notas if lidas.get(rel) != marca_dos_bytes(dados)]
     if not novas:
         return []
     frases: list[str] = []
     aprovou = False
-    for arquivo, rel, h in novas:
-        mudou = comparar(raiz)
+    for rel, dados, h in novas:
+        mudou, conferido = _conferir_com_a_foto(raiz)
         if dado["arquivos"].get(rel) != h:
             frases.append(f"a aprovação {rel} não vale: não foi escrita pela trava (só o CRONOS ou o ATLAS a escrevem, pela ferramenta de escrever)")
         elif not mudou:
@@ -370,12 +614,12 @@ def aprovar_pelo_time(raiz: Path) -> list[str]:
             frases.append(f"a aprovação {rel} não vale: " + (f"mudaram mais de {APROVA_O_TIME_ATE} coisas de uma vez" if len(mudou) > APROVA_O_TIME_ATE else
                           "a mudança mexe nas travas (" + "; ".join(a for a in mudou if so_do_dono(a)) + ")") + ", e isso só o dono aprova")
         else:
-            texto = arquivo.read_text(encoding="utf-8", errors="replace")
+            texto = dados.decode("utf-8", errors="replace")
             faltam = [a for a in mudou if not citada(a, texto)]
             if faltam:
                 frases.append(f"a aprovação {rel} não vale: não cita " + "; ".join(faltam) + " (escreva outra nota que cite cada mudança)")
             else:
-                gravar_base(raiz, {rel: h})
+                gravar_base(raiz, {rel: h}, conferido)
                 aprovou = True
                 frases.append(f"o time aprovou ({rel}): " + "; ".join(mudou) + ". A foto foi regravada e o trabalho segue; o ATLAS conta ao dono no próximo recado, sem perguntar")
                 dado = ler_registro(raiz) or dado

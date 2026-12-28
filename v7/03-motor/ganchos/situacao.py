@@ -118,6 +118,22 @@ def o_que_as_camadas_devem(raiz: Path) -> list[str]:
             f"na Camada {primeira} até ela não dever mais."]
 
 
+def teste_que_conta_e_nao_roda(raiz: Path, dos_comandos: list[str]) -> list[str]:
+    """28/12: a base de site antiga contava `*.spec` como teste e o `vite.config.ts` dela não o rodava. A atualização não troca arquivo
+    do produto, então quem já a tem fica avisado até o conserto entrar."""
+    if not any(re.match(r"\s*testes\s*:.*\.spec\.", linha) for linha in dos_comandos):
+        return []
+    config = raiz / "vite.config.ts"
+    texto = config.read_text(encoding="utf-8", errors="replace") if config.is_file() else ""
+    listas = re.findall(r"\binclude\s*:\s*\[([^\]]*)\]", texto)  # a dos testes é a que cita `.test.` (a do `optimizeDeps` não cita)
+    if not any(".test." in lista for lista in listas) or any(".spec." in lista for lista in listas):
+        return []
+    return ["- Teste que conta e não roda: `testes:` de esteira-comandos.txt conta `*.spec.*` e o `include:` de vite.config.ts não roda nenhum, "
+            "então um teste assim passa sem ter rodado. Leve ao CRONOS (sem camada aberta, é um pedido pequeno): o BACK traz o `include:` "
+            "e o `exclude:` de `.delta-11/motor/bases/site-ou-app-na-internet/vite.config.ts` e a linha `testes:` do `esteira-comandos.txt` de lá, "
+            "mantendo o que este produto acrescentou."]
+
+
 def main() -> None:
     try:
         pedido = motor.ler(aceita_vazio=True)  # pelo tradutor do programa dito no comando
@@ -242,6 +258,7 @@ def main() -> None:
         linhas.append("- Falta dizer para quais sistemas é o produto (a linha `sistemas:` de esteira-comandos.txt): sem ela, a esteira recusa tudo. "
                       "Pelo tipo (site, loja ou serviço na internet: linux; app de Mac: mac) decida você; num programa de computador, ou na dúvida, "
                       "pergunte ao dono (Mac, Windows, Linux, um ou mais). O BACK põe a linha.")
+    linhas += teste_que_conta_e_nao_roda(raiz, dos_comandos)
     if not all(any(re.match(rf"\s*{chave}\s*:\s*\S", l) for l in dos_comandos) for chave in ("testar", "testes")):
         if (raiz / ".delta-11" / "motor" / "esteira-propria-trocada.md").is_file():
             linhas.append("- A esteira que o produto tinha construído foi trocada pela do motor: os testes e pulsos antigos dela continuam no código "

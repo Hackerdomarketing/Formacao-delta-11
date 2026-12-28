@@ -28,7 +28,6 @@ import subprocess
 import sys
 import tempfile
 import time
-import tomllib
 from pathlib import Path
 os.environ.setdefault("DELTA11_SEM_VIGIA", "1")  # as pastas de mentira dos pulsos não ligam o vigia de fora no computador
 
@@ -254,6 +253,8 @@ def main() -> int:
             ("CRONOS prepara os territórios do produto médio", "cronos", "apply_patch", {"command": novo(".delta-11/regras/enderecos.txt")}, 0, ""),
             ("CRONOS escreve as regras do produto pequeno", "cronos", "apply_patch", {"command": novo(".delta-11/regras/produto.md")}, 0, ""),
             ("FRONT não redefine o próprio território", "front", "apply_patch", {"command": novo(".delta-11/regras/enderecos.txt")}, 2, "não escreve em"),
+            ("No Codex a Camada 5 anda em sequência: o quadro de uma equipe de funcionalidade não nasce (24/12)", "cronos", "apply_patch",
+             {"command": novo(".delta-11/quadro/funcionalidade-pagamentos/abertura.md")}, 2, "é só do Claude Code"),
             ("(b) FRONT, apply_patch: um arquivo que já existe passa", "front", "apply_patch", {"command": patch("*** Update File: src/telas/inicio.js", "@@", "-a", "+b")}, 0, ""),
             ("(d) FRONT, apply_patch em .delta-11/: barrado", "front", "apply_patch", {"command": novo(".delta-11/luz.md")}, 2, "não escreve em"),
             ("(d) FRONT, apply_patch em .delta-11/ pela marca com espaços em volta: barrado", "front", "apply_patch", {"command": patch("*** Add File: src/telas/a.js", "+x", "   *** Add File: .delta-11/luz.md   ", "+y")}, 2, "não escreve em"),
@@ -307,7 +308,7 @@ def main() -> int:
             feito = vigia("", liberada, entrada)
             conferir(f"(b) `{liberada}` passa pela trava (não é ferramenta de agentes com prefixo desconhecido)", feito.returncode == 0 and feito.stdout == "", feito.stderr)
         feito = vigia("", "mcp__x__send_message", {"message": "oi"})
-        conferir("(b) `mcp__x__send_message` não cai na regra do prefixo desconhecido (é de outro servidor: a regra dele é a das ferramentas de fora)", "o prefixo das ferramentas de agentes" not in feito.stderr, feito.stderr)
+        conferir("(b) `mcp__x__send_message` não cai na regra do prefixo desconhecido (é de outro servidor: a regra dele é a das ferramentas de fora)", feito.returncode == 0 and feito.stdout == "", f"saiu {feito.returncode}: {feito.stderr.strip()[:300]}")
         # `agentsspawn_agent`: o que termina em `spawn_agent` é a chamada de agente e leva a regra dela (não a do prefixo desconhecido).
         feito = vigia("", "agentsspawn_agent", {"task_name": "f_9", "agent_type": "front", "message": "faça", "fork_turns": "all"})
         conferir("(b) `agentsspawn_agent` com `fork_turns: all`: barra pela lei Carga, a regra da chamada de agente (não a do prefixo desconhecido)",
@@ -329,30 +330,33 @@ def main() -> int:
                                                    "message": "Receba esta tarefa"})
         conferir("(b) CRONOS não distribui trabalho a um agente de fora do time",
                  externo.returncode == 2 and "não chama o general-purpose" in externo.stderr, externo.stderr)
-        chamada = vigia("", "spawn_agent", {"task_name": "cronos_c9", "agent_type": "cronos", "message": "Conduza .delta-11/quadro/camada-9/ agora"})
+        chamada = vigia("", "spawn_agent", {"task_name": "cronos_c9", "agent_type": "cronos", "message": "Conduza .delta-11/quadro/camada-5/ agora"})
         conferir("(b) o ATLAS liga o CRONOS de uma camada nova (a trava anota o pedido com o nome da tarefa)", chamada.returncode == 0 and chamada.stdout == "", chamada.stderr)
-        segundo = vigia("", "spawn_agent", {"task_name": "cronos_c10", "agent_type": "cronos", "message": "Conduza .delta-11/quadro/camada-10/ agora"})
+        segundo = vigia("", "spawn_agent", {"task_name": "cronos_c10", "agent_type": "cronos", "message": "Conduza .delta-11/quadro/camada-6/ agora"})
         conferir("(b) um segundo CRONOS logo em seguida: barra (um por vez)", segundo.returncode == 2 and "acabou de ser ligado" in segundo.stderr, segundo.stderr)
         sem_quadro = vigia("", "spawn_agent", {"task_name": "cronos_x", "agent_type": "cronos", "message": "Conduza a camada"})
         conferir("(b) o CRONOS sem a pasta do quadro na mensagem: barra", sem_quadro.returncode == 2 and "diz a pasta do quadro" in sem_quadro.stderr)
         inicio_do_cronos = gancho("cronos-vivo.py", evento("cronos", "", None, hook="SubagentStart", agente="ag-c9"))
         registro_c9 = next((json.loads(a.read_text(encoding="utf-8")) for a in (ganchos / "vivos").glob("*.json") if json.loads(a.read_text(encoding="utf-8")).get("agente") == "ag-c9"), {})
         conferir("(b) o início do CRONOS acha o pedido, grava o agentId e o nome da tarefa, e o programa é o codex",
-                 registro_c9.get("tarefa") == "cronos_c9" and registro_c9.get("quadro") == "camada-9" and registro_c9.get("motor") == "codex" and registro_c9.get("trabalhando") is True, repr(registro_c9))
-        gancho("relogio.py", evento("", "spawn_agent", {"task_name": "cronos_c9", "agent_type": "cronos", "message": "Conduza .delta-11/quadro/camada-9/ agora"},
+                 registro_c9.get("tarefa") == "cronos_c9" and registro_c9.get("quadro") == "camada-5" and registro_c9.get("motor") == "codex" and registro_c9.get("trabalhando") is True, repr(registro_c9))
+        gancho("relogio.py", evento("", "spawn_agent", {"task_name": "cronos_c9", "agent_type": "cronos", "message": "Conduza .delta-11/quadro/camada-5/ agora"},
                                     hook="PostToolUse", tool_response={"agent_id": "ag-c9", "task_name": "/root/cronos_c9"}))
         # O mesmo agente recebe uma nova mensagem depois do selo. Só um CRONOS novo pode abrir a camada seguinte.
         arquivo_c9 = ganchos / "vivos/ag-c9.json"
         antes_da_troca = arquivo_c9.read_bytes()
-        outra_abertura = ".delta-11/quadro/camada-10/abertura.md"
-        lote = patch("*** Add File: .delta-11/quadro/camada-8-r1/quadro.md", "+reabertura", f"*** Add File: {outra_abertura}", "+camada nova")
+        outra_abertura = ".delta-11/quadro/camada-6/quadro.md"
+        for ja_aberta in ("camada-5", "camada-6"):  # 27/12: as duas camadas já abriram (a abertura é do ATLAS); aqui se confere só quem conduz cada uma, não a ordem das camadas
+            (p / ".delta-11/quadro" / ja_aberta).mkdir(parents=True, exist_ok=True)
+            (p / ".delta-11/quadro" / ja_aberta / "abertura.md").write_text("aberta\n", encoding="utf-8")
+        lote = patch("*** Add File: .delta-11/quadro/camada-4-r1/quadro.md", "+reabertura", f"*** Add File: {outra_abertura}", "+camada nova")
         troca_codex = vigia("cronos", "apply_patch", {"command": lote}, agente="ag-c9")
         troca_claude = gancho("trava.py", evento("cronos", "Write", {"file_path": str(p / outra_abertura), "content": "camada nova"},
                               agente="ag-c9"), "claude-code", ambiente={**sem_projeto, "CLAUDE_PROJECT_DIR": str(p)})
         for porta, troca in (("Codex", troca_codex), ("Claude Code", troca_claude)):
             conferir(f"(b) {porta}: a próxima camada exige um CRONOS novo", troca.returncode == 2 and "CRONOS novo" in troca.stderr, troca.stderr)
         conferir("(b) a recusa conserva a atribuição original até em lote com reabertura", arquivo_c9.read_bytes() == antes_da_troca)
-        mesma = vigia("cronos", "apply_patch", {"command": novo(".delta-11/quadro/camada-9/quadro.md")}, agente="ag-c9")
+        mesma = vigia("cronos", "apply_patch", {"command": novo(".delta-11/quadro/camada-5/quadro.md")}, agente="ag-c9")
         conferir("(b) o CRONOS continua o quadro da própria camada", mesma.returncode == 0, mesma.stderr)
         for nome, alvo, esperado in (("pelo nome da tarefa", "cronos_c9", 0), ("pelo caminho canônico da tarefa", "/root/cronos_c9", 0), ("pelo agentId", "ag-c9", 0), ("por um nome que não é de nenhum CRONOS", "cronos_outro", 2),
                                      ("por tarefa de outro pai com o mesmo nome curto", "/root/outro/cronos_c9", 2),
@@ -407,14 +411,14 @@ def main() -> int:
                  arquiteto_de_verdade.returncode == 0 and len(pedidos_de_arquiteto()) == len(antes_do_arquiteto) + 1, f"{arquiteto_de_verdade.stderr} {pedidos_de_arquiteto()}")
         for velho_pedido in (vivos / "arquitetos").glob("pedido-*.json"):
             velho_pedido.unlink()
-        reabertura = patch("*** Add File: .delta-11/quadro/camada-8-r1/quadro.md", "+reabertura")
+        reabertura = patch("*** Add File: .delta-11/quadro/camada-4-r1/quadro.md", "+reabertura")
         registro_antes = arquivo_c9.read_bytes()
         escrita_revista = vigia("cronos", "apply_patch", {"command": reabertura}, agente="ag-c9", review_only=True)
         conferir("(b) `review_only` ao escrever o quadro de uma reabertura: a trava libera e o CRONOS não ganha o quadro na lista dele",
                  escrita_revista.returncode == 0 and arquivo_c9.read_bytes() == registro_antes, escrita_revista.stderr)
         escrita_de_verdade = vigia("cronos", "apply_patch", {"command": reabertura}, agente="ag-c9")
         conferir("(b) controle: a mesma escrita sem `review_only` anota o quadro da reabertura no registro do CRONOS",
-                 escrita_de_verdade.returncode == 0 and "camada-8-r1" in json.loads(arquivo_c9.read_text(encoding="utf-8")).get("quadros", []), f"{escrita_de_verdade.stderr}")
+                 escrita_de_verdade.returncode == 0 and "camada-4-r1" in json.loads(arquivo_c9.read_text(encoding="utf-8")).get("quadros", []), f"{escrita_de_verdade.stderr}")
         arquivo_c9.write_bytes(registro_antes)  # o controle mexeu no registro: volta como estava
 
         # ---------- (c) o carimbo ----------

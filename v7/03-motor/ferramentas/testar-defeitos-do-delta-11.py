@@ -469,6 +469,26 @@ def main() -> int:
         # --- a hora de hoje usada sem a variável é a de verdade
         caso("a data de hoje, sem a variável de teste, é a do relógio", defeitos.hoje() in (os.environ.get("DELTA11_HOJE"), datetime.date.today().isoformat()))
 
+        # --- 25/12: a nota é gravada inteira ou não é tocada, pela mesma gravação do resto do motor
+        nota = base / "nota-inteira.md"
+        nota.write_text("Situação: pendente\n", encoding="utf-8")
+        gravar_de_verdade = Path.write_bytes
+
+        def disco_cheio(arquivo, dados):
+            gravar_de_verdade(arquivo, dados[: len(dados) // 2])
+            raise OSError(28, "disco cheio")
+
+        Path.write_bytes = disco_cheio
+        try:
+            defeitos.gravar_inteiro(nota, "Situação: enviada\n")
+            caiu = False
+        except OSError:
+            caiu = True
+        finally:
+            Path.write_bytes = gravar_de_verdade
+        caso("com o disco cheio no meio, a nota do defeito fica como estava e nada sobra",
+             caiu and nota.read_text(encoding="utf-8") == "Situação: pendente\n" and not list(base.glob("*.novo")), f"caiu {caiu}, {nota.read_bytes()!r}, {list(base.glob('*nota*'))}")
+
         # --- o programa compila e a esteira ao lado é lida sem ser importada
         caso("os formatos de segredo vêm da esteira, sem rodá-la", any(tipo == "token do GitHub" for tipo, _ in defeitos.formatos_de_segredo()))
 

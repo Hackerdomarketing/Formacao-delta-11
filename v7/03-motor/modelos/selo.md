@@ -12,6 +12,10 @@ Relatos lidos (os de quem a abertura chamou):
 Decidido não fazer conferido (só fora do critério):
 Pulsos das leis nesta camada (nenhum falhou; lei com defeito conferida à mão):
 Peso (o que a conferência por programa informou de retrabalho e de gargalo):
+As cinco contas (copie as cinco linhas numeradas da conferência da camada, que já incluem as equipes):
+O que faltou nas ordens (a camada seguinte parte daqui):
+Partes do plano de tarefas que nenhum brief usou (pelo número, ou `nenhuma`):
+Para o dono rever (o que a conferência informou; rode-a de novo depois de escrever as partes acima):
 Árvore limpa (nada fora de `.delta-11/` ficou na pasta sem entrar; todo commit que muda o produto (ficam de fora o motor em `.claude/`, o `.delta-11/`, a junção com o remoto e o commit que o instalador marca) desde a abertura tem `Esteira: entrou`):
 Contraposição lateral desta camada (só no médio e no grande):
 Trabalho de camada de cima? (só no médio e no grande; sim = BLOQUEADO)

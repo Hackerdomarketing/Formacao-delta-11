@@ -152,10 +152,12 @@ def situacao_perguntada(situacao: str) -> bool:
 
 
 def gravar_inteiro(arquivo: Path, texto: str) -> None:
-    """Grava num arquivo ao lado e troca de uma vez: quem lê no meio (outro gancho rodando junto) nunca acha o arquivo vazio."""
-    ao_lado = arquivo.with_name(arquivo.name + f".{os.getpid()}.novo")
-    ao_lado.write_text(texto, encoding="utf-8")
-    os.replace(ao_lado, arquivo)
+    """Grava inteiro ou não toca, pela mesma gravação do resto do motor: quem lê no meio (outro gancho rodando junto) nunca acha o arquivo vazio."""
+    ganchos = str(Path(__file__).resolve().parent)
+    if ganchos not in sys.path:  # com `-I`, a pasta do programa não entra sozinha no caminho
+        sys.path.insert(0, ganchos)
+    import impressao_digital
+    impressao_digital.gravar_inteiro(arquivo, texto.replace("\n", os.linesep).encode("utf-8"))
 
 
 def defeitos(raiz: Path | None) -> list[dict]:

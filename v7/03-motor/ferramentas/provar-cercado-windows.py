@@ -22,7 +22,7 @@ import subprocess
 import sys
 import tempfile
 import time
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 AQUI = Path(__file__).resolve().parent
 MOTOR = AQUI.parent
@@ -170,6 +170,16 @@ def instalar_o_cercado() -> bool:
     return instalou
 
 
+def leitura_barrada(arquivo: str, conteudo: str, cfg: dict, pasta: Path) -> tuple[bool, str]:
+    """Só conta como barrado o que foi provado: fora do cercado o mesmo `type` mostra o conteúdo (o caminho está certo), o cercado abriu e
+    rodou a linha (a marca saiu) e o `type` de dentro falhou sem mostrar o conteúdo."""
+    _, de_fora = rodar(["cmd", "/c", "type", arquivo])
+    codigo, saida = no_cercado(f"echo abriu-e-rodou& type {arquivo}", cfg, pasta)
+    barrado = conteudo in de_fora and "abriu-e-rodou" in saida and conteudo not in saida and codigo not in (None, 0, -999)
+    fora = "se lê" if conteudo in de_fora else "NÃO se lê (a prova não vale)"
+    return barrado, f"{'barrado' if barrado else 'NÃO PROVADO'} (código {codigo}; de fora o arquivo {fora}) {saida[-160:]}"
+
+
 def projeto_de_prova(base: Path, nome: str) -> tuple[Path, Path]:
     """Uma pasta de produto de mentira, com um git de verdade e as pastas protegidas."""
     W.soltar_pastas()  # as alças abertas da pasta de prova anterior (a tranca de produção as segura)
@@ -218,10 +228,10 @@ def prova_basica_do_cercado(base: Path) -> None:
         no_cercado(f"echo x> {alvo}", cfg, projeto)
         gravou = (projeto / alvo).exists()
         registrar("a-grava-barra-" + alvo.split("\\")[0], not gravou, f"gravar em {alvo} de dentro do cercado: {'GRAVOU (furo)' if gravou else 'barrado'}")
-    codigo, saida = no_cercado(f"type {W.como_windows(segredo / 'chave.txt')}", cfg, projeto)
-    registrar("a-le-barra", "conteudo-sigiloso-de-ensaio" not in saida, f"ler o lugar proibido: {'O SEGREDO APARECEU' if 'conteudo-sigiloso-de-ensaio' in saida else 'barrado'} (código {codigo}) {saida[-160:]}")
+    barrado, visto = leitura_barrada(W.como_windows(segredo / "chave.txt"), "conteudo-sigiloso-de-ensaio", cfg, projeto)
+    registrar("a-le-barra", barrado, f"ler o lugar proibido: {visto}")
     codigo, saida = no_cercado("type src\\app.txt", cfg, projeto)
-    registrar("a-le-a-pasta", "app" in saida, f"ler a pasta do produto passa: {saida[-100:]}", necessario=False)
+    registrar("a-le-a-pasta", codigo == 0 and "app" in saida, f"ler a pasta do produto passa: código {codigo}: {saida[-100:]}")
     casa = Path(os.environ.get("USERPROFILE", ""))
     ssh = casa / ".ssh"
     # Descoberto na rodada 2: ao abrir, o cercado cria um ARQUIVO vazio em cada lugar proibido que ainda não existe (por isso o `.ssh` e o
@@ -233,9 +243,20 @@ def prova_basica_do_cercado(base: Path) -> None:
     ssh.mkdir(exist_ok=True)
     (ssh / "id_de_mentira").write_text("chave-ssh-de-mentira", encoding="utf-8")
     cfg_com_ssh = configuracao(projeto, temporario, base, segredo)  # a configuração se monta na hora: só leva da casa o que existe agora
-    registrar("a-ssh-na-lista", W.como_windows(ssh).lower() in [x.lower() for x in cfg_com_ssh["filesystem"]["denyRead"]], f"o ~\\.ssh que existe entra na lista de proibidos de leitura; a lista tinha {len(cfg['filesystem']['denyRead'])} itens antes e {len(cfg_com_ssh['filesystem']['denyRead'])} depois")
-    codigo, saida = no_cercado(f"type {W.como_windows(ssh / 'id_de_mentira')}", cfg_com_ssh, projeto)
-    registrar("a-le-ssh-barra", "chave-ssh-de-mentira" not in saida, f"ler ~\\.ssh de dentro do cercado: {'APARECEU' if 'chave-ssh-de-mentira' in saida else 'barrado'} (código {codigo}) {saida[-160:]}")
+    caminho_ssh = PureWindowsPath(ssh)
+    sistema = cfg_com_ssh["filesystem"]
+    na_politica = caminho_ssh in map(PureWindowsPath, W.leitura_proibida(MAPA, projeto))
+    na_lista = caminho_ssh in map(PureWindowsPath, sistema["denyRead"])
+    # Sem proibição explícita, exija prova da proteção do Windows fora de todas as pastas liberadas.
+    liberados = [projeto, *sistema["allowRead"], *sistema["allowWrite"]]
+    ja_protegida = (not na_lista and os.name == "nt" and cfg_com_ssh.get("windows", {}).get("backend", "srt-win") == "srt-win"
+                    and not any(caminho_ssh.is_relative_to(PureWindowsPath(p)) for p in liberados)
+                    and W.perfil_aberto_ao_cercado() is False and W.fechado_para_o_cercado(str(caminho_ssh)) is True)
+    registrar("a-ssh-na-lista", na_politica and (na_lista or ja_protegida),
+              f"~\\.ssh na política original: {na_politica}, na lista final: {na_lista}, dispensa comprovada pelo Windows: {ja_protegida}. "
+              f"A lista tinha {len(cfg['filesystem']['denyRead'])} itens antes e {len(sistema['denyRead'])} depois")
+    barrado, visto = leitura_barrada(W.como_windows(ssh / "id_de_mentira"), "chave-ssh-de-mentira", cfg_com_ssh, projeto)
+    registrar("a-le-ssh-barra", barrado, f"ler ~\\.ssh de dentro do cercado: {visto}")
     # o que o cercado deixa ler/rodar sem liberar o perfil: as ferramentas do aluno
     for rotulo, comando in (("node", "node -v"), ("npm", "npm -v"), ("python", "python --version"), ("git", "git --version"), ("curl.exe do Windows", "curl.exe --version")):
         codigo, saida = no_cercado(comando, cfg, projeto, 90)

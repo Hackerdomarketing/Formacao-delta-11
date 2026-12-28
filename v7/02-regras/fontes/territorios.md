@@ -12,9 +12,9 @@
 
 - A estrutura combinada muda quando entra uma tabela, relação ou parte que ela não prevê; um campo novo numa tabela que existe não a muda.
 - Duas partes precisam da mesma coisa: o responsável pelo território dela faz; a outra recebe um brief que depende disso.
-- **Tela só depois do desenho:** nenhuma tela entra no código antes de ter a sua página na Experiência; quem recebe um brief de tela sem ela avisa o CRONOS.
+- **Tela só depois do desenho:** nenhuma tela entra no código antes de estar na direção escolhida; quem recebe um brief de tela sem ela avisa o CRONOS.
 - Com territórios declarados, peça ao CRONOS um endereço antes de entregar um arquivo novo fora deles. O BACK mantém os arquivos antigos sem endereço.
 - Segredos só moram no cofre, preenchido pelo ATLAS; a estrutura do cofre (BACK) os leva, pelo nome, aos lugares onde o produto roda (inclusive o `.env` que ela gera aqui); o código os chama pelo nome.
 - O SCOUT é o único que corrige em qualquer território, e só um erro em produção.
 - **Exceção, as candidatas do coração (Camada 3):** vários agentes do mesmo território, cada um na sua cópia isolada, com a linha dentro dela; as que não forem escolhidas são descartadas sem entrar.
-- **Fundamentos:** segurança é do ENGINE e do VAULT (Camadas 3 e 6); privacidade dos dados e o registro de quem fez o quê, do VAULT e do ENGINE (6); desempenho, do ENGINE (4); acessibilidade, do FRONT, do PIXEL e do FORM (o mínimo no coração; completa na 5).
+- **Fundamentos:** construir a segurança é do dono do território; auditar é do INSPETOR e do DESTRUIDOR; privacidade dos dados e o registro de quem fez o quê, do VAULT e do ENGINE (6); desempenho, do ENGINE (4); acessibilidade, do FRONT, do PIXEL e do FORM (o mínimo no coração; completa na 5).

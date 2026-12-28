@@ -289,20 +289,21 @@ class CicloCodex(unittest.TestCase):
                         self.assertEqual(self.conferir_na_trava(ev) is None, permite)
         for abertura in ("", "Tamanho: pequeno\nCaminho: grande", "Tamanho: pequeno ou grande"):
             (origem / "abertura.md").write_text(abertura, encoding="utf-8")
-            self.assertFalse(trava.reabertura_decidida(self.raiz, "camada-7", destino, prazo, referencia, ""))
+            self.assertFalse(trava.reabertura_decidida(self.raiz.resolve(), "camada-7", destino, prazo, referencia, ""))
         (origem / "abertura.md").write_text("Tamanho: pequeno", encoding="utf-8")
-        for alvo in ("camada-7-r1", "camada-4-7-r1"):
+        for alvo in ("camada-7-r1", "camada-4-7-r1", "camada-3-4-r1", "camada-1-2-r1"):
             ref_alvo = f".delta-11/quadro/{alvo}/linhas/cronos-1.md"
             arquivo = self.raiz / ref_alvo
             arquivo.parent.mkdir(parents=True)
             arquivo.write_text(f"Reabertura: camada-7 -> {alvo}\nMedição até: {prazo}\n", encoding="utf-8")
-            self.assertFalse(trava.reabertura_decidida(self.raiz, "camada-7", alvo, prazo, ref_alvo, ""))
+            with self.subTest(alvo=alvo):
+                self.assertFalse(trava.reabertura_decidida(self.raiz.resolve(), "camada-7", alvo, prazo, ref_alvo, ""))
         for sufixo, esperado in (("retomada", False), ("reabertura", True)):
             pedido = self.declaracao(tarefa="quadro_camada_3_r1__" + sufixo)
             with patch.object(reg, "anotar_pedido"):
                 self.assertEqual(self.conferir_na_trava(pedido) is None, esperado)
         (pasta / "selo.md").write_text("Decisão: SELADO", encoding="utf-8")
-        self.assertFalse(trava.reabertura_decidida(self.raiz, "camada-7", destino, prazo, referencia, ""))
+        self.assertFalse(trava.reabertura_decidida(self.raiz.resolve(), "camada-7", destino, prazo, referencia, ""))
 
     def preparar_reabertura_da_issue(self, tamanho="grande", decisor="arquiteto"):
         """O cenário das issues #2 e #4: a Camada 1 e a 1-r1 seladas, a origem 5-r1 aberta e a decisão na linha de quem decide."""
@@ -342,7 +343,8 @@ class CicloCodex(unittest.TestCase):
             ("destino divergente", lambda: decisao.write_text(texto.replace("camada-1-r2", "camada-1-r3"), encoding="utf-8")),
             ("origem que não é a pasta da linha", lambda: decisao.write_text(texto.replace("camada-5-r1 ->", "camada-4 ->"), encoding="utf-8")),
             ("decisor errado para o tamanho", lambda: decisao.rename(decisao.with_name("cronos-8.md"))),
-            ("origem já selada", lambda: (origem / "quadro.md").write_text("Situação: selada\n", encoding="utf-8")),
+            ("origem já selada com outro quadro aberto", lambda: ((origem / "quadro.md").write_text("Situação: selada\n", encoding="utf-8"),
+                                                                 self.criar_quadro("pedido-z", "trabalhando"))),
             ("última revisão ainda aberta", lambda: (origem.parent / "camada-1-r1" / "selo.md").write_text("Decisão: BLOQUEADO\n", encoding="utf-8")),
         )
         for nome, estragar in casos:
@@ -355,11 +357,19 @@ class CicloCodex(unittest.TestCase):
             decisao.write_text(texto, encoding="utf-8")
             (origem / "quadro.md").write_text("Situação: trabalhando\n", encoding="utf-8")
             (origem.parent / "camada-1-r1" / "selo.md").write_text("Decisão: SELADO\n", encoding="utf-8")
+            if (origem.parent / "pedido-z").is_dir():
+                self.criar_quadro("pedido-z", "feita")
             self.assertIsNone(recusa())
         # Destino que não é a próxima revisão livre, mesmo com a decisão apontando para ele.
         decisao.write_text(texto.replace("camada-1-r2", "camada-1-r3"), encoding="utf-8")
         self.assertIn("ainda não existe", recusa("quadro_camada_1_r3__reabertura"))
         decisao.write_text(texto, encoding="utf-8")
+        # A pasta que junta camadas não se reabre, nem selada e com a decisão certa: cada camada se reabre pelo nome dela.
+        (self.criar_quadro("camada-1-2", "selada") / "selo.md").write_text("Decisão: SELADO\n", encoding="utf-8")
+        decisao.write_text(texto.replace("camada-1-r2", "camada-1-2-r1"), encoding="utf-8")
+        self.assertEqual(trava.origem_da_reabertura_nova(self.raiz.resolve(), "camada-1-2-r1"), "")
+        decisao.write_text(texto, encoding="utf-8")
+        self.assertEqual(trava.origem_da_reabertura_nova(self.raiz.resolve(), "camada-1-r2"), "camada-5-r1")
         # Duas origens decidindo o mesmo destino: sem vínculo único, não parte.
         outra = self.criar_quadro("pedido-1", "trabalhando")
         (outra / "abertura.md").write_text("Tamanho: grande\n", encoding="utf-8")
@@ -370,6 +380,97 @@ class CicloCodex(unittest.TestCase):
         for tarefa in ("quadro_camada_1_r2__retomada", "quadro_camada_7_r1__reabertura", "quadro_camada_2__reabertura"):
             with self.subTest(tarefa=tarefa), self.assertRaises(codex.PedidoInvalido):
                 self.declaracao(tarefa=tarefa)
+
+    def test_reabertura_com_tudo_selado_parte_da_reaberta_que_acabou_de_selar(self):
+        # A1: CRONOS.md manda retestar as de cima já seladas e reabrir a que falhar; com tudo selado, a decisão está na que selou.
+        origem, decisao = self.preparar_reabertura_da_issue()
+        texto = decisao.read_text(encoding="utf-8")
+        (origem / "quadro.md").write_text("Situação: selada\n", encoding="utf-8")
+        (origem / "selo.md").write_text("Decisão: SELADO\n", encoding="utf-8")
+        self.assertEqual(trava.origem_da_reabertura_nova(self.raiz.resolve(), "camada-1-r2"), "camada-5-r1")
+        with patch.object(reg, "anotar_pedido"):
+            self.assertIsNone(self.conferir_na_trava(self.declaracao(tarefa="quadro_camada_1_r2__reabertura")))
+        # Continua exigindo o destino certo e uma origem só.
+        decisao.write_text(texto.replace("camada-1-r2", "camada-1-r3"), encoding="utf-8")
+        self.assertEqual(trava.origem_da_reabertura_nova(self.raiz.resolve(), "camada-1-r3"), "")
+        decisao.write_text(texto, encoding="utf-8")
+        outra = self.criar_quadro("camada-6", "selada")
+        (outra / "abertura.md").write_text("Tamanho: grande\n", encoding="utf-8")
+        (outra / "linhas").mkdir()
+        (outra / "linhas" / "arquiteto-1.md").write_text("Reabertura: camada-6 -> camada-1-r2\n", encoding="utf-8")
+        self.assertEqual(trava.origem_da_reabertura_nova(self.raiz.resolve(), "camada-1-r2"), "")
+
+    def test_camada_aberta_que_muda_de_caminho_abre_a_reaberta_dela(self):
+        # A2: tamanho.md, a camada aberta que muda de caminho vira `camada-<N>-r<n>`; a decisão está na linha dela mesma.
+        _, decisao = self.preparar_reabertura_da_issue()
+        aberta = self.raiz / ".delta-11/quadro/camada-1-r1"
+        (aberta / "selo.md").unlink()
+        self.criar_quadro("camada-1-r1", "trabalhando")
+        (aberta / "abertura.md").write_text("Tamanho: médio\n", encoding="utf-8")
+        (aberta / "linhas").mkdir()
+        propria = aberta / "linhas" / "cronos-1.md"
+        propria.write_text("Caminho mudou.\n\nReabertura: camada-1-r1 -> camada-1-r2\n", encoding="utf-8")
+        decisao.write_text("Parecer sem decisão.\n", encoding="utf-8")
+        self.assertEqual(trava.origem_da_reabertura_nova(self.raiz.resolve(), "camada-1-r2"), "camada-1-r1")
+        with patch.object(reg, "anotar_pedido"):
+            self.assertIsNone(self.conferir_na_trava(self.declaracao(tarefa="quadro_camada_1_r2__reabertura")))
+        # Outra origem não reabre a camada aberta; nem o decisor errado para o tamanho, nem outro destino.
+        propria.write_text("Parecer.\n", encoding="utf-8")
+        decisao.write_text("Reabertura: camada-5-r1 -> camada-1-r2\n", encoding="utf-8")
+        self.assertEqual(trava.origem_da_reabertura_nova(self.raiz.resolve(), "camada-1-r2"), "")
+        decisao.write_text("Parecer.\n", encoding="utf-8")
+        propria.rename(aberta / "linhas" / "arquiteto-1.md")
+        (aberta / "linhas" / "arquiteto-1.md").write_text("Reabertura: camada-1-r1 -> camada-1-r2\n", encoding="utf-8")
+        self.assertEqual(trava.origem_da_reabertura_nova(self.raiz.resolve(), "camada-1-r2"), "")
+        (aberta / "linhas" / "arquiteto-1.md").rename(propria)
+        propria.write_text("Reabertura: camada-1-r1 -> camada-1-r3\n", encoding="utf-8")
+        self.assertEqual(trava.origem_da_reabertura_nova(self.raiz.resolve(), "camada-1-r3"), "")
+
+    def test_camada_de_uma_pasta_antiga_que_junta_reabre_pelo_nome_dela(self):
+        # O produto antigo só tem a `camada-2-4`, e a conferência manda reabrir cada camada pelo nome dela: a primeira reaberta parte.
+        _, decisao = self.preparar_reabertura_da_issue()
+        texto = decisao.read_text(encoding="utf-8")
+        for situacao, selo in (("trabalhando", ""), ("selada", "Decisão: SELADO\n")):
+            with self.subTest(situacao=situacao):
+                junta = self.criar_quadro("camada-2-4", situacao)
+                (junta / "selo.md").write_text(selo, encoding="utf-8")
+                for destino, origem in (("camada-2-r1", "camada-5-r1"), ("camada-3-r1", "camada-5-r1"), ("camada-4-r1", "camada-5-r1"),
+                                        ("camada-4-r2", ""), ("camada-6-r1", ""), ("camada-2-4-r1", "")):
+                    decisao.write_text(texto.replace("camada-1-r2", destino), encoding="utf-8")
+                    self.assertEqual(trava.origem_da_reabertura_nova(self.raiz.resolve(), destino), origem, destino)
+                decisao.write_text("Parecer sem decisão.\n", encoding="utf-8")
+                self.assertEqual(trava.origem_da_reabertura_nova(self.raiz.resolve(), "camada-4-r1"), "")
+        # Pela chamada inteira do Codex, e a pasta que junta nem chega à trava: o nome da tarefa já não a aceita.
+        decisao.write_text(texto.replace("camada-1-r2", "camada-4-r1"), encoding="utf-8")
+        with patch.object(reg, "anotar_pedido"):
+            self.assertIsNone(self.conferir_na_trava(self.declaracao(tarefa="quadro_camada_4_r1__reabertura")))
+        with self.assertRaises(codex.PedidoInvalido):
+            self.declaracao(tarefa="quadro_camada_2_4_r1__reabertura")
+        # Com a pasta própria da camada, vale ela, e não a que junta: a camada ainda aberta se corrige nela mesma.
+        self.criar_quadro("camada-4", "trabalhando")
+        self.assertEqual(trava.origem_da_reabertura_nova(self.raiz.resolve(), "camada-4-r1"), "")
+        # A pasta própria escrita com maiúscula é a mesma camada: aberta, também se corrige nela; selada, reabre.
+        decisao.write_text(texto.replace("camada-1-r2", "camada-3-r1"), encoding="utf-8")
+        propria = self.criar_quadro("Camada-3", "trabalhando")
+        self.assertEqual(trava.origem_da_reabertura_nova(self.raiz.resolve(), "camada-3-r1"), "")
+        self.criar_quadro("Camada-3", "selada")
+        (propria / "selo.md").write_text("Decisão: SELADO\n", encoding="utf-8")
+        self.assertEqual(trava.origem_da_reabertura_nova(self.raiz.resolve(), "camada-3-r1"), "camada-5-r1")
+        # Num disco que distingue as maiúsculas cabem as duas pastas, `camada-3` e `Camada-3`: basta uma delas aberta para não reabrir.
+        # O Mac e o Windows não deixam criá-las juntas: a segunda vem de outra pasta, só na lista.
+        gemea = self.raiz.resolve() / "outro-disco" / "camada-3"
+        gemea.mkdir(parents=True)
+        quadros, listar = propria.parent.resolve(), Path.iterdir
+        for selo, origem in (("", ""), ("Decisão: SELADO\n", "camada-5-r1")):
+            (gemea / "selo.md").write_text(selo, encoding="utf-8")
+            for ordem in (lambda reais: [gemea, *reais], lambda reais: [*reais, gemea]):
+                with patch.object(Path, "iterdir", lambda p, ordem=ordem: iter(ordem(list(listar(p))) if p == quadros else list(listar(p)))):
+                    self.assertEqual(trava.origem_da_reabertura_nova(self.raiz.resolve(), "camada-3-r1"), origem)
+        # A origem é a mesma camada em qualquer caixa das letras, na pasta e na decisão.
+        decisao.write_text(texto.replace("camada-5-r1 -> camada-1-r2", "Camada-5-R1 -> Camada-3-r1"), encoding="utf-8")
+        self.assertEqual(trava.origem_da_reabertura_nova(self.raiz.resolve(), "camada-3-r1"), "camada-5-r1")
+        # A recusa conta os dois destinos que valem.
+        self.assertIn("numa pasta antiga que junta camadas", self.conferir_na_trava(self.declaracao(tarefa="quadro_camada_6_r1__reabertura")))
 
     def test_reabertura_sem_pasta_no_pequeno_vale_a_linha_do_cronos(self):
         _, decisao = self.preparar_reabertura_da_issue("pequeno", "cronos")
@@ -394,6 +495,15 @@ class CicloCodex(unittest.TestCase):
         for tarefa in ("quadro_pedidos_x__pedido", "quadro_pedido__x", "quadro_camada_9__pedido"):
             with self.subTest(tarefa=tarefa), self.assertRaises(codex.PedidoInvalido):
                 self.declaracao(tarefa=tarefa)
+
+    def test_declaracao_nao_liga_cronos_no_quadro_de_equipe(self):
+        # Um CRONOS só conduz todas as equipes: também pelo nome de tarefa do Codex, com a pasta existindo.
+        self.criar_quadro("camada-5", "trabalhando")
+        self.criar_quadro("funcionalidade-loja")
+        pedido = self.declaracao(tarefa="quadro_funcionalidade_loja__equipe")
+        self.assertEqual(pedido["dados"].get("quadro_declarado"), "funcionalidade-loja")
+        self.assertIn("não tem CRONOS próprio", self.conferir_na_trava(pedido) or "")
+        self.assertEqual(reg.registros(), [])
 
     def test_declaracao_nao_libera_camada_7_durante_medicao(self):
         self.criar_quadro("camada-7", "esperando o tempo até 2999-12-31 23:59")

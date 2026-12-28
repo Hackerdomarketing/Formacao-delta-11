@@ -12,7 +12,7 @@
 
 ## O começo do ciclo de toda camada
 1. **ATLAS** chama **CRONOS** para abrir a camada; em produto grande, CRONOS consulta ARQUITETO.
-2. O **CRONOS** escreve os inimigos da camada, divide o trabalho por território e manda os briefs. Na Camada 1, a Luz já existe quando o CRONOS chega: a camada abre com ela, sem brief, e o critério é o teste do fruto da Camada 1.
+2. O **CRONOS** escreve os inimigos da camada, divide o trabalho por território; conferida a direção pelo ATLAS, manda os briefs. Na Camada 1, a Luz já existe: a camada abre com ela, sem brief, e o critério é o teste do fruto da Camada 1.
 3. Os **Construtores** trabalham em paralelo; a **esteira** junta só a versão que o **Inspetor** aprovou.
 4. Descobertas vão ao quadro: cabem na camada aberta, o CRONOS ajusta os briefs. Tudo o que muda o critério ou a estrutura de uma camada selada (descoberta, pedido, conserto) exige decisão de reabertura pelo CRONOS no pequeno e no médio ou pelo ARQUITETO no grande.
 

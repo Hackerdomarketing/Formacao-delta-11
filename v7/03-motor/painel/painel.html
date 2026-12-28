@@ -121,6 +121,11 @@ a{color:#e8e2df}a:hover{color:#ffffff}
 .pill-feito{color:#5ce68a}
 .tr-feita{border:1.5px solid #5ce68a;background:rgba(92,230,138,.08);box-shadow:0 0 26px rgba(92,230,138,.3),inset 0 0 18px rgba(92,230,138,.1)}
 .tr-feita .t-num{color:#5ce68a}
+/* Cartão 7 (lançamento oficial): contorno verde desde o começo, todo verde quando sela. Em obra, esperando ou parado, vale o sinal do estado, igual aos outros cartões. */
+.tr-lancamento.tr-seguir{border:1.5px solid #5ce68a;background:transparent}
+.tr-lancamento.tr-seguir .t-num{color:#5ce68a}
+.tr-lancamento.tr-pronta{border:1.5px solid #5ce68a;background:linear-gradient(160deg,rgba(92,230,138,.30),rgba(92,230,138,.12));box-shadow:0 0 26px rgba(92,230,138,.3),inset 0 0 18px rgba(92,230,138,.1)}
+.tr-lancamento.tr-pronta .t-num{color:#5ce68a}
 /* ---------- cena ---------- */
 
 .iso{position:absolute;width:0;height:0;transform-style:preserve-3d;transform:rotateX(58deg) rotateZ(-45deg)}
@@ -667,7 +672,7 @@ html,body{overflow-x:hidden}
     4: { official: 'Ritmo', name: 'Manutenção automática', complement: 'o produto se cuida sozinho e avisa quando algo falha', doing: 'ensinando o produto a se cuidar sozinho' },
     5: { official: 'Expansão', name: 'Todas as funções', complement: 'o resto do que foi combinado, em cima da base', doing: 'construindo o resto das funções' },
     6: { official: 'Consciência', name: 'Acessos e melhorias', complement: 'quem pode fazer o quê, e ajustes pelo uso real', doing: 'acertando os acessos e as melhorias' },
-    7: { official: 'Centro', name: 'Tudo no automático', complement: 'o produto rodando sozinho, pronto para você', doing: 'deixando tudo rodar no automático' }
+    7: { official: 'Centro', name: 'Lançamento oficial', complement: 'E viu que era bom', doing: 'preparando o lançamento oficial' }
   };
   const TOTAL_LAYERS = 7;
 
@@ -708,7 +713,11 @@ html,body{overflow-x:hidden}
   }
   function twoDigits(n) { return (n < 10 ? '0' : '') + n; }
   function roleKey(name) { return String(name || '').trim().toLowerCase().replace(/-\d+$/, ''); }
-  function roleInitials(key) { return (ROLE_NAME[key] || key || '??').slice(0, 2).toUpperCase(); }
+  // Na Camada 5 cada equipe tem o seu time: o papel de uma equipe é guardado como "back@pagamento" (dois BACK de equipes diferentes são dois agentes).
+  function baseRole(key) { return String(key || '').split('@')[0]; }
+  function teamOfKey(key) { const i = String(key || '').indexOf('@'); return i < 0 ? '' : String(key).slice(i + 1); }
+  function teamWords(team) { return team ? 'equipe ' + String(team).replace(/-/g, ' ') : ''; }
+  function roleInitials(key) { key = baseRole(key); return (ROLE_NAME[key] || key || '??').slice(0, 2).toUpperCase(); }
   function sentence(text) {
     text = String(text || '').trim();
     if (!text) return '';
@@ -718,10 +727,11 @@ html,body{overflow-x:hidden}
   // Os nomes de pasta do motor (camada-3, camada-2-r1, camadas-4-5, pedido-1) viram as palavras da tela.
   function plainWords(text) {
     return String(text || '')
-      .replace(/\bcamadas-(\d+)-(\d+)(?:-r\d+)?\b/gi, 'etapas $1 a $2')
-      .replace(/\bcamada-(\d+)-r\d+\b/gi, 'etapa $1, de novo')
+      .replace(/\bcamadas?-(\d+)-(\d+)(?:-r[1-9]\d*)?\b/gi, 'etapas $1 a $2')
+      .replace(/\bcamada-(\d+)-r[1-9]\d*\b/gi, 'etapa $1, de novo')
       .replace(/\bcamada-(\d+)\b/gi, 'etapa $1')
-      .replace(/\bpedido-(\d+)\b/gi, 'ajuste $1');
+      .replace(/\bpedido-(\d+)\b/gi, 'ajuste $1')
+      .replace(/\bfuncionalidade-([a-z0-9]+(?:-[a-z0-9]+)*)/gi, function (_, nome) { return teamWords(nome); });
   }
   function clockOf(iso) {
     const d = new Date(iso);
@@ -795,31 +805,38 @@ html,body{overflow-x:hidden}
     const message = kanban.mensagem_cronos || {};
     const question = message.precisa_comandante || (ownerAlert && ownerAlert.mensagem) || '';
     const stopAlerts = alerts.filter(function (a) { return a.tipo === 'morte' || a.tipo === 'travado'; });
+    // Com equipes (Camada 5), uma equipe presa não para o painel inteiro: "Parado" só quando nenhuma equipe anda mais.
+    const teams = Array.isArray(kanban.equipes) ? kanban.equipes : [];
+    const stuckTeams = {};
+    const teamStops = stopAlerts.filter(function (a) { return !!a.equipe; });
+    blocked.concat(teamStops).forEach(function (t) { if (t.equipe) stuckTeams[t.equipe] = true; });
+    const someTeamGoing = teams.length > 0 && teamStops.length === stopAlerts.length && blocked.every(function (t) { return !!t.equipe; }) &&
+      doing.some(function (t) { return !t.equipe || !stuckTeams[t.equipe]; });
     let state;
     if (question) state = 'esperando';
-    else if (blocked.length || stopAlerts.length) state = 'parado';
+    else if ((blocked.length || stopAlerts.length) && !someTeamGoing) state = 'parado';
     else if (phase.kind === 'none') state = 'concluida';
     else state = 'andando';
 
     // situação de cada papel do time
     const roles = {};
-    function mark(name, status, detail) {
-      const key = roleKey(name);
+    function mark(name, status, detail, team) {
+      const key = roleKey(name) + (team && roleKey(name) ? '@' + team : '');
       if (!key) return;
       const old = roles[key];
       if (!old || STATUS_PRIORITY.indexOf(status) < STATUS_PRIORITY.indexOf(old.status)) roles[key] = { status: status, detail: plainWords(detail) };
       else if (old.status === status && !old.detail && detail) old.detail = plainWords(detail);
     }
-    blocked.forEach(function (t) { mark(t.agente, 'parado', t.motivo || t.resumo_humano || t.desc); });
-    stopAlerts.forEach(function (a) { mark(a.agente, 'parado', a.motivo || a.mensagem); });
+    blocked.forEach(function (t) { mark(t.agente, 'parado', t.motivo || t.resumo_humano || t.desc, t.equipe); });
+    stopAlerts.forEach(function (a) { mark(a.agente, 'parado', a.motivo || a.mensagem, a.equipe); });
     if (question) {
       if (message.precisa_comandante) mark(message.agente || 'cronos', 'voce', 'Fez uma pergunta para você.');
       if (ownerAlert) mark(ownerAlert.agente || 'atlas', 'voce', 'Tem uma pergunta para você.');
     }
-    doing.forEach(function (t) { mark(t.agente, 'trab', t.resumo_humano || t.desc); });
-    review.forEach(function (t) { mark(t.revisor || 'inspetor', 'aguarda', t.resumo_humano || t.desc); });
-    todo.forEach(function (t) { mark(t.agente, 'aguarda', t.resumo_humano || t.desc); });
-    done.forEach(function (t) { mark(t.por || t.agente, 'feito', t.resumo_humano || t.desc); });
+    doing.forEach(function (t) { mark(t.agente, 'trab', t.resumo_humano || t.desc, t.equipe); });
+    review.forEach(function (t) { mark(t.revisor || 'inspetor', 'aguarda', t.resumo_humano || t.desc, t.equipe); });
+    todo.forEach(function (t) { mark(t.agente, 'aguarda', t.resumo_humano || t.desc, t.equipe); });
+    done.forEach(function (t) { mark(t.por || t.agente, 'feito', t.resumo_humano || t.desc, t.equipe); });
 
     // quanto da etapa aberta já está feito
     const total = doing.length + todo.length + review.length + done.length + blocked.length;
@@ -839,7 +856,7 @@ html,body{overflow-x:hidden}
       project: kanban.projeto || 'Projeto sem nome',
       updatedAt: kanban.ultima_atualizacao || (data.pulses || {}).atualizado_em || '',
       phase: phase, state: state, focus: focus, sealedSet: sealedSet, sealedCount: sealedCount, allSealed: allSealed,
-      fraction: fraction, percent: percent, question: question, questionAt: message.timestamp || '',
+      fraction: fraction, percent: percent, question: plainWords(question), teams: teams, stuckBlocked: someTeamGoing ? blocked.concat(teamStops.map(function (a) { return { equipe: a.equipe, agente: a.agente, motivo: a.mensagem, caiu: true }; })) : [], questionAt: message.timestamp || '',
       questionBy: message.precisa_comandante ? (message.agente || 'cronos') : (ownerAlert ? ownerAlert.agente || 'atlas' : ''),
       blocked: blocked, stopAlerts: stopAlerts, roles: roles, doingCount: doing.length,
       isExample: !!data.isExample, exampleLabel: data.exampleLabel || ''
@@ -1013,6 +1030,16 @@ html,body{overflow-x:hidden}
       head = '<div class="srow"><span class="ic-live" aria-hidden="true"></span><h1 class="big">Andando</h1></div>' +
         '<p class="lead">' + escapeHtml(sentence('o time está ' + doingText)) + '</p>' +
         '<p class="sig"><span class="mini-live" aria-hidden="true"></span>' + (count ? count + (count === 1 ? ' agente trabalhando agora' : ' agentes trabalhando agora') : 'o time está preparando a próxima parte') + '</p>';
+      // a equipe presa, em destaque, enquanto as outras seguem: qual equipe e por quê
+      const seen = {};
+      (view.stuckBlocked || []).forEach(function (t) {
+        if (seen[t.equipe]) return;
+        seen[t.equipe] = true;
+        const next = t.caiu ? 'Você não precisa fazer nada: o CRONOS põe outro no lugar.' : (t.precisa === 'ATLAS' ? 'Isto precisa da sua decisão: o ATLAS vai falar com você sobre isso.' : 'O CRONOS já está cuidando disso.');
+        head += '<div class="warn"><div class="warn-big"><span class="sq" aria-hidden="true"></span><h1 class="wh">A ' + escapeHtml(teamWords(t.equipe)) + ' parou</h1></div>' +
+          '<p class="warn-why">Por quê: ' + escapeHtml(sentence(plainWords(t.motivo || t.resumo_humano || t.desc) || 'a equipe encontrou um problema')) + ' As outras equipes seguem.</p></div>' +
+          '<p class="sig sig-a">' + escapeHtml(next) + '</p>';
+      });
     } else if (view.state === 'esperando') {
       head = '<div class="srow srow-w">' + handIcon('hand-l') + '<h1 class="big big-w">Esperando você</h1></div>' +
         '<p class="lead">O time precisa de uma resposta sua para continuar. A pergunta está <span class="onde-pergunta">aqui ao lado</span>.</p>';
@@ -1100,10 +1127,13 @@ html,body{overflow-x:hidden}
 
     let rows = '';
     list.slice(0, SHOWN).forEach(function (r) {
-      const isMain = MAIN_ROLES.some(function (m) { return m[0] === r.key; });
+      const base = baseRole(r.key);
+      const isMain = MAIN_ROLES.some(function (m) { return m[0] === base; });
+      const teamName = teamWords(teamOfKey(r.key));
+      const tags = [teamName, isMain ? '' : 'de apoio'].filter(Boolean).join(' · ');
       rows += '<div class="ag"><div class="av av-' + r.status + '" aria-hidden="true">' + escapeHtml(roleInitials(r.key)) + '</div><div>' +
-        '<div class="ag-n"><span class="ag-name">' + escapeHtml(ROLE_NAME[r.key] || r.key) + '</span>' + pill(r.status) + '</div>' +
-        (isMain ? '' : '<span class="ag-papel">de apoio</span>') +
+        '<div class="ag-n"><span class="ag-name">' + escapeHtml(ROLE_NAME[base] || base) + '</span>' + pill(r.status) + '</div>' +
+        (tags ? '<span class="ag-papel">' + escapeHtml(tags) + '</span>' : '') +
         '<p class="ag-do">' + escapeHtml(sentence(r.detail)) + '</p></div></div>';
     });
     if (!rows) rows = '<p class="vazio">Ninguém trabalhando neste momento. Quando o time começar, cada agente aparece aqui com o que está fazendo.</p>';
@@ -1121,7 +1151,7 @@ html,body{overflow-x:hidden}
     for (let k = 1; k <= TOTAL_LAYERS; k++) {
       const st = trailState(view, k);
       const tag = TAG[st];
-      html += '<div class="tr tr-' + st + '"><span class="t-num">' + twoDigits(k) + '</span>' +
+      html += '<div class="tr tr-' + st + (k === TOTAL_LAYERS ? ' tr-lancamento' : '') + '"><span class="t-num">' + twoDigits(k) + '</span>' +
         '<p class="t-of">Camada ' + k + ' · ' + LAYERS[k].official + '</p>' +
         '<p class="t-name">' + LAYERS[k].name + '</p><p class="t-comp">' + LAYERS[k].complement + '</p>' +
         '<div class="tag ' + tag[0] + '">' + tag[1] + '<span>' + tag[2] + '</span></div></div>';
@@ -1130,7 +1160,14 @@ html,body{overflow-x:hidden}
   }
 
   function team(view) {
-    function status(key) { return (view.roles[key] || {}).status || 'livre'; }
+    // o quadradinho de cada papel junta as equipes: vale a situação mais forte entre o papel sozinho e o mesmo papel em cada equipe
+    function status(key) {
+      let best = 'livre';
+      Object.keys(view.roles).forEach(function (k) {
+        if (baseRole(k) === key && STATUS_PRIORITY.indexOf(view.roles[k].status) < STATUS_PRIORITY.indexOf(best)) best = view.roles[k].status;
+      });
+      return best;
+    }
     let main = '';
     MAIN_ROLES.forEach(function (r) {
       const st = status(r[0]);
@@ -1143,7 +1180,9 @@ html,body{overflow-x:hidden}
       const st = status(r[0]);
       support += '<span class="ap ' + st + '" title="' + r[2] + '"><i></i>' + r[1] + (st === 'livre' ? '' : ' <small>' + STATUS_TEXT[st].toLowerCase() + '</small>') + '</span>';
     });
-    const busy = MAIN_ROLES.concat(SUPPORT_ROLES).filter(function (r) { return status(r[0]) === 'trab'; }).length; // conta também os de apoio, igual ao cartão "Quem está trabalhando"
+    const known = MAIN_ROLES.concat(SUPPORT_ROLES).map(function (r) { return r[0]; });
+    // conta também os de apoio, igual ao cartão "Quem está trabalhando"; o mesmo papel em duas equipes conta dois
+    const busy = Object.keys(view.roles).filter(function (k) { return known.indexOf(baseRole(k)) >= 0 && view.roles[k].status === 'trab'; }).length;
     return '<div class="time-h"><p class="lbl">O time do Delta-11 · os 10 principais e você</p><p class="lbl" style="color: #cfc8c4">' + (busy ? busy + ' trabalhando agora' : 'Ninguém trabalhando agora') + '</p></div>' +
       '<div class="time-g">' + main + '</div>' +
       '<p class="lbl apoio-h">Os 7 de apoio · chamados quando a etapa precisa</p><div class="apoio">' + support + '</div>';

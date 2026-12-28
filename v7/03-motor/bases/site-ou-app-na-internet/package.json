@@ -7,12 +7,14 @@
     "abrir": "vite",
     "montar": "tsc --noEmit && vite build",
     "conferir-tipos": "tsc --noEmit",
-    "testar": "vitest run",
+    "gerar-telas": "node scripts/gerar-telas.mjs",
+    "conferir-telas": "node scripts/gerar-telas.mjs --conferir",
+    "testar": "node scripts/gerar-telas.mjs && vitest run",
     "copia-de-seguranca": "node scripts/copia-de-seguranca.mjs",
     "recuperar-copia": "node scripts/recuperar-copia.mjs",
     "marcar-versao": "node scripts/marcar-versao.mjs",
     "padronizar": "biome check --write .",
-    "capturas": "playwright install chromium && playwright test tests/capturas.spec.ts"
+    "capturas": "node scripts/gerar-telas.mjs && playwright install chromium && playwright test tests/capturas.spec.ts"
   },
   "dependencies": {
     "react": "19.3.1",

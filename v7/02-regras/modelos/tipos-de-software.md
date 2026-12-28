@@ -11,7 +11,20 @@ Preferir sempre o que o dono já tem (a Luz lista) e o plano sem custo que aguen
 | Automação ou robô | Serviço que fica ligado ou roda por agenda (por exemplo funções agendadas na Cloudflare, ou a agenda do repositório) | Uma cópia que roda só com os dados de teste do dono | Igual ao site | Verificador de batimento de outro serviço, que avisa quando uma execução falha ou deixa de acontecer | Igual ao site |
 | Interface para outros sistemas | Serviço de funções na internet | Um endereço de prévia | Igual ao site | Verificador de fora e relato de erros | Igual ao site |
 
+**Segurança de cada tipo** (`.delta-11/motor/modelos/seguranca-por-camada.md`): o mapa de ameaças, o ataque e a leitura seguem a linha do tipo. Tipo fora da tabela: o CRONOS manda um PESQUISADOR buscar a referência, pelo caminho da pesquisa de peças. Na Camada 2, o que o tipo pede vai às regras do produto. Cuidado que não vale para o produto: "não se aplica", com o motivo. Dinheiro vale para todo tipo que cobra.
+
+| Tipo | Por onde se entra, ou o que se cuida | Referência |
+|---|---|---|
+| Site ou aplicativo na internet | Entradas pela rede | OWASP ASVS (Application Security Verification Standard) |
+| Interface para outros sistemas | Quem pode chamar o quê; a falha número um é o controle de acesso no nível do objeto quebrado (broken object level authorization) | OWASP API Security Top 10 |
+| Aplicativo de celular | Dados guardados no aparelho, criptografia, autenticação, rede, permissões do sistema, atualização | OWASP MASVS (Mobile Application Security Verification Standard) |
+| Extensão de navegador | Pedir o mínimo de permissões; tratar como hostil tudo o que vem da página | — |
+| Programa de computador | Arquivos, permissões do sistema, atualização do programa; com conta, o login (ficha `login-e-sessao`) | — |
+| Automação ou robô | Credenciais, gatilhos, entradas | — |
+
 **Tipos com tela** (site ou aplicativo, programa de computador): a cara do produto entra na Luz, e a Experiência, na Camada 2.
+
+**Uma pasta por funcionalidade (todo tipo de software):** cada funcionalidade mora numa pasta só dela, no endereço das regras do produto (a base pronta já o traz), com o código, os testes e o `manifesto-da-funcionalidade.json`, só dados: `nome`, `implementacao` (`simulada` ou `real`), `chave`, `telas` (vazia no que não tem tela), `ligacoes` e `tarefas`. Funcionalidade nova não edita arquivo comum. A simulada fica fora da versão publicada: um teste com a marca `simuladas-fora-da-versao-publicada` o prova. A `chave` é `null` ou a chave de funcionalidade (`nome, responsavel, retirar_ate`): nasce desligada, a tela pergunta a um lugar só e o teste roda nas duas posições; o dono a muda sem publicar onde há servidor; sem servidor, no arquivo de configuração do produto; por pessoa ou grupo, só com login. Ela esconde a tela; o que o servidor entrega, o servidor protege. A conferência reprova o manifesto incompleto e o `tests/telas.json` diferente dos manifestos.
 
 **Login e loja:** todo produto com login tem as contas de teste (`consulta-vault.md`); app de celular e extensão que vão a uma loja levam também a conta do revisor, porque a loja recusa o envio em que o revisor não consegue entrar.
 

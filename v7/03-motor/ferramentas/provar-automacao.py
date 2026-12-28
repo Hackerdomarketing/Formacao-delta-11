@@ -51,7 +51,8 @@ def git(p: Path, *args: str) -> str:
 
 def escrever(p: Path, arquivo: str, texto: str) -> None:
     (p / arquivo).parent.mkdir(parents=True, exist_ok=True)
-    (p / arquivo).write_text(texto, encoding="utf-8", newline="\n")
+    with open(p / arquivo, "w", encoding="utf-8", newline="\n") as saida:  # o `newline` do write_text só existe do Python 3.10 em diante
+        saida.write(texto)
 
 
 def esteira(p: Path, *args: str) -> tuple[int, str]:

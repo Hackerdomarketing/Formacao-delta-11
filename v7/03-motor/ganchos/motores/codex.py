@@ -28,6 +28,7 @@ coisa inesperada nelas (ferramenta, argumento, tipo) recusa. Só biblioteca padr
 """
 from __future__ import annotations
 
+import contextlib
 import datetime
 import importlib.util
 import json
@@ -176,7 +177,7 @@ def quadro_declarado_da_tarefa(tarefa: str, raiz: Path | None) -> str:
     encontrados = [p.name for p in base.iterdir() if re.fullmatch(r"[A-Za-z0-9-]+", p.name)
                    and p.name.lower().replace("-", "_") == formato.group(1)
                    and not p.is_symlink() and p.is_dir() and p.resolve().parent == base]
-    if not encontrados and formato.group(2) == "reabertura" and re.fullmatch(r"camada_[1-6](?:_[1-6])?_r[1-9][0-9]*", formato.group(1)):
+    if not encontrados and formato.group(2) == "reabertura" and re.fullmatch(r"camada_[1-6]_r[1-9][0-9]*", formato.group(1)):
         # A partida de uma reaberta: a pasta nasce com o CRONOS dela, depois desta chamada (issues #2 e #4). O nome só declara o
         # destino; quem autoriza é a decisão registrada na origem, que a trava confere (trava.origem_da_reabertura_nova).
         return formato.group(1).replace("_", "-")
@@ -714,32 +715,33 @@ def ajustar_modelos_dos_papeis(raiz_do_produto: Path, casa: Path, conversa: str 
         return [], ""  # sem a lista (o Codex ainda não a baixou): o modelo de antes vale, e o Codex a baixa sozinho
     sys.path.insert(0, str(AQUI.parent))
     import impressao_digital as foto  # noqa: E402 (ao lado dos ganchos)
-    registro = foto.ler_registro(raiz_do_produto) if foto.ativa(raiz_do_produto) else None
+    da_foto = foto.caminho_do_registro(raiz_do_produto)
+    com_foto = foto.ativa(raiz_do_produto) and da_foto.is_file()
     trocados: dict[str, str] = {}
     frases = []
-    for papel in sorted(pasta.glob("*.toml")):
-        if papel.is_symlink() or not papel.is_file():
-            continue
-        try:
-            texto = papel.read_text(encoding="utf-8")
-        except (OSError, UnicodeError):
-            continue
-        familia = _MARCA_DA_FAMILIA.search(texto)
-        novo = papel_com_modelo(texto, modelos.get(familia.group(1), "")) if familia else None
-        rel = f".codex/agents/{papel.name}"
-        if novo is None or (registro is not None and registro["arquivos"].get(rel) != foto.hash_de(papel)):
-            continue
-        antes = _LINHA_DO_MODELO.search(texto.partition("developer_instructions =")[0])
-        provisorio = papel.with_name(papel.name + f".{os.getpid()}.novo")
-        provisorio.write_text(novo, encoding="utf-8")
-        os.replace(provisorio, papel)
-        trocados[rel] = foto.hash_de(papel)
-        depois = modelos.get(familia.group(1), "")
-        frases.append(f"{papel.stem}: {json.loads(antes.group(1)) if antes else 'o da conversa'} → {depois or 'o da conversa (a família saiu da lista)'}")
-    if trocados and registro is not None:
-        with foto.Tranca(foto.caminho_do_registro(raiz_do_produto)):
-            dado = foto.ler_registro(raiz_do_produto)
-            if dado is not None:
-                dado["arquivos"].update(trocados)
-                foto.gravar_registro(raiz_do_produto, dado)
+    # A foto fica trancada da conferência ao registro: assim o que se confere, o que se grava e o que entra nela são do mesmo momento.
+    with foto.Tranca(da_foto) if com_foto else contextlib.nullcontext():
+        registro = foto.ler_registro(raiz_do_produto) if com_foto else None
+        for papel in sorted(pasta.glob("*.toml")):
+            if papel.is_symlink() or not papel.is_file():
+                continue
+            try:
+                lido = foto.ler_inteiro(papel)  # uma vez só: o texto trocado e a marca conferida saem destes bytes
+                texto = lido.decode("utf-8").replace("\r\n", "\n").replace("\r", "\n")  # como o texto aberto pelo Python
+            except (OSError, UnicodeError):
+                continue
+            familia = _MARCA_DA_FAMILIA.search(texto)
+            novo = papel_com_modelo(texto, modelos.get(familia.group(1), "")) if familia else None
+            rel = f".codex/agents/{papel.name}"
+            if novo is None or (registro is not None and registro["arquivos"].get(rel) != foto.marca_dos_bytes(lido)):
+                continue
+            antes = _LINHA_DO_MODELO.search(texto.partition("developer_instructions =")[0])
+            gravado = novo.replace("\n", os.linesep).encode("utf-8")
+            foto.gravar_inteiro(papel, gravado)
+            trocados[rel] = foto.marca_dos_bytes(gravado)
+            depois = modelos.get(familia.group(1), "")
+            frases.append(f"{papel.stem}: {json.loads(antes.group(1)) if antes else 'o da conversa'} → {depois or 'o da conversa (a família saiu da lista)'}")
+        if trocados and registro is not None:
+            registro["arquivos"].update(trocados)
+            foto.gravar_registro(raiz_do_produto, registro)
     return frases, ""

@@ -2,7 +2,7 @@
 """A passagem de um projeto do Delta-11 antigo para o v7 (`instalar.py --passar-do-v6 <pasta>`).
 
 O Delta-11 antigo é qualquer versão antes do v7 (da 3 à 6): todas instalam no projeto a mesma `.delta-11/`, com `kanban.md`, `operativos/`,
-`memoria/` e `protocolos/`. A passagem SUBSTITUI (decisão de 05/12/2026: "não quero que guarde. quero uma substituição"): o Delta-11
+`memoria/` e `protocolos/`. A passagem SUBSTITUI: o Delta-11
 antigo é guardado no git (o commit "estado antes do v7", a marca `antes-do-v7` e o trabalho de cada cópia de agente no ramo dela) e sai
 da pasta; nada dele fica no computador. A ordem é sempre: recusar cedo (antes de mudar qualquer coisa), guardar no git, só então mudar,
 e apagar o antigo só depois do commit da passagem, quando deu certo.
@@ -33,6 +33,7 @@ Variáveis só do pulso (testar-passagem.py); mudar uma delas nunca enfraquece u
 from __future__ import annotations
 
 import datetime
+import importlib.util
 import json
 import os
 import re
@@ -123,15 +124,28 @@ def medir(pasta: Path) -> tuple[int, int]:
     return total, quantos
 
 
+def _carregar_segredos():
+    """Quem diz que nome é de segredo: a função única do motor, em `ganchos/segredos.py`."""
+    molde = importlib.util.spec_from_file_location("segredos_da_passagem", Path(__file__).resolve().parent.parent / "ganchos" / "segredos.py")
+    modulo = importlib.util.module_from_spec(molde)
+    molde.loader.exec_module(modulo)
+    return modulo
+
+
+SEGREDOS = _carregar_segredos()
+
+
 def e_segredo(caminho: str) -> bool:
     """`.env`, `.env.*` (menos os modelos sem valor), `*.pem`, `*.key` e `credentials.json`; o que está em node_modules é dependência, não segredo."""
-    partes = caminho.split("/")
-    if "node_modules" in partes[:-1]:
+    if "node_modules" in caminho.split("/")[:-1]:
         return False
-    nome = partes[-1].lower()
-    if nome == ".env" or (nome.startswith(".env.") and not nome.endswith(SUFIXOS_DE_MODELO)):
-        return True
-    return nome.endswith((".pem", ".key")) or nome == "credentials.json"
+    return SEGREDOS.o_que_e(caminho, padrao=_segredo_na_passagem, nomes_verdadeiros=True).resposta != SEGREDOS.LIVRE
+
+
+def _segredo_na_passagem(partes: tuple[str, ...]) -> bool:
+    if SEGREDOS.e_ambiente(partes):
+        return not partes[-1].endswith(SUFIXOS_DE_MODELO)
+    return SEGREDOS.e_arquivo_de_segredo(partes)
 
 
 def linha_de_ignorar(relativo: str) -> str:

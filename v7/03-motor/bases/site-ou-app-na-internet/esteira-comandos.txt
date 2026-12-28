@@ -4,6 +4,7 @@ montar: npm run montar
 padronizar: npx biome check --write --no-errors-on-unmatched
 conferir-tipos: npx tsc --noEmit
 testar: npm run testar
-testes: tests/ *.test.ts *.test.tsx *.spec.ts
+testar-pasta: npx vitest run
+testes: tests/ *.test.ts *.test.tsx *.spec.ts *.spec.tsx
 capturas: npm run capturas
 sistemas: linux

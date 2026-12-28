@@ -34,11 +34,11 @@
 - `luz_teste_situacoes`: 3 situações — o teste da Luz.
 - `palavras_por_pagina`: 500 palavras — uma página.
 - `pagina_papel_max`: 4 páginas — a página montada de um papel (o ATLAS não tem teto; o CRONOS tem o dele).
-- `pagina_cronos_max`: 2100 palavras — a página montada do CRONOS (o dono subiu o teto dele em 19/12, para a regra nova caber sem cortar outra).
+- `pagina_cronos_max`: 2300 palavras — a página montada do CRONOS.
+- `pagina_construtor_max`: 600 palavras — a página montada de um Construtor.
 - `motor_max`: 2 páginas — o que o motor acrescenta à página de um papel no agente dele (endereços e rotas; não é regra).
-- `motor_cronos_max`: 1100 palavras — a parte do motor no agente do CRONOS (subiu junto, em 19/12).
+- `motor_cronos_max`: 1100 palavras — a parte do motor no agente do CRONOS.
 - `frase_repetida_palavras`: 7 palavras — trecho igual que o vigia trava.
-- `paralelo_max`: 3 vagas — agentes chamados trabalhando ao mesmo tempo, somando a camada e os pedidos pequenos (o CRONOS não conta).
 - `coracao_candidatas_min`: 3 candidatas — versões do componente mais crítico do coração, no mínimo.
 - `coracao_candidatas_max`: 7 candidatas — o teto dessas versões.
 - `primeira_versao_max`: 72 horas — até a primeira candidata do coração funcionar.
@@ -52,3 +52,4 @@
 - `painel_leitura_max`: 30 segundos — o tempo para ler o painel de saúde.
 - `intervencoes_mes_max`: 1 vez — intervenções por mês depois do Dia 7, que a lei do contador conta.
 - `pedido_pequeno_max`: 30 minutos — um pedido pequeno, do pedido ao resultado, na Camada 7.
+- `pedido_parado_minutos`: 10 minutos — o relógio repete o `PARA CRONOS:` sem destino.

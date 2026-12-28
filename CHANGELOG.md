@@ -1,5 +1,23 @@
 # CHANGELOG — Formação Δ-11
 
+## Delta-11 v7.1.21 (2026-12-28) — um CRONOS para todas as equipes da camada
+
+### Como fica o trabalho
+
+- Na Camada 5, um único CRONOS acompanha as equipes que constroem funcionalidades em paralelo. Cada equipe continua com seu quadro. Se duas equipes tiverem uma tarefa chamada `front-1`, o pedido, o teste e o prazo de cada uma ficam ligados ao quadro certo.
+- Antes de distribuir o trabalho, o CRONOS registra o que será entregue, como conferir o resultado e quais tarefas dependem de outras. Na Camada 2, o Destruidor examina as regras do produto e o plano de tarefas separadamente.
+- O CRONOS recebe avisos quando falta uma parte da ordem de trabalho ou um pedido continua sem resposta. O selo reúne os prazos, as dúvidas e as falhas registradas pelas equipes.
+
+### Testes e publicação
+
+- O quadro da tarefa define quais testes o agente roda. Nas Camadas 1 a 4, roda o conjunto completo. A partir da 5 e nos pedidos pequenos, roda os testes da pasta alterada. A esteira confere o conjunto completo antes de aceitar a entrega.
+- A esteira diferencia as configurações de teste das usadas na publicação. A conferência de segurança acompanha o produto desde as decisões iniciais até a versão que vai ao ar.
+- Na Camada 6, o time registra no laudo o que examinou, o que corrigiu e o que ainda precisa de confirmação. Na Camada 7, confere se a versão que será publicada corresponde à revisada.
+
+### Para quem já tem um produto
+
+Peça ao ATLAS para atualizar o Delta-11. Se a Camada 2 já foi concluída, mantenha as pastas atuais. Só as novas funcionalidades precisam de manifesto. Se a Camada 6 já foi concluída, a conferência de segurança entra antes do lançamento. Para um produto que já está no ar, ela entra na próxima reabertura da Camada 5, 6 ou 7.
+
 ## Delta-11 v7.1.20 (2026-12-23) — as bibliotecas ficam num armazém único da fábrica, as cópias têm fim certo, o instalador conta o erro, e o ATLAS atualiza o Delta-11 pela conversa
 
 ### Por que existe

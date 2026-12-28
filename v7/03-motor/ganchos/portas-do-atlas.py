@@ -18,6 +18,10 @@ Uso, na raiz do produto:
       dizer "pode"), traz a versão nova e atualiza todos os projetos com o Delta-11 neste computador. A atualização leva vários minutos
       (prova o motor antes de trocar qualquer coisa) e o terminal de uma IA corta comando longo: por isso ela roda SOLTA do terminal, e a
       porta só a acompanha por pouco mais de um minuto; `--andamento` diz depois se terminou, se ainda roda ou por que parou
+  python3 -I -B .claude/hooks/delta-11/portas-do-atlas.py laudo montar
+      junta os achados do laudo de segurança e as decisões em `.delta-11/laudo-de-seguranca/laudo.json`
+  python3 -I -B .claude/hooks/delta-11/portas-do-atlas.py laudo versao-final
+      procura chave no que vai ao ar e falha grave conhecida nas bibliotecas; passando, grava `versao-final.json` ao lado do laudo
 Nunca imprime senha nem chave. Para os pulsos: com DELTA11_PULSO_CASA (e a marca `.pulso-de-mentira`), a casa é a de mentira,
 DELTA11_PULSO_GH aponta um `gh` de mentira e DELTA11_PULSO_PNPM, um `pnpm` de mentira; numa casa de mentira o aviso de abertura só
 pergunta pela versão nova com DELTA11_PULSO_VERSAO=1 (os outros pulsos não vão à internet) e DELTA11_PULSO_ESPERA diz quantos segundos
@@ -660,6 +664,9 @@ def main(argumentos: list[str]) -> int:
         print(__doc__)
         return 2
     acao, resto = argumentos[0], argumentos[1:]
+    if acao == "laudo":  # o programa do laudo de segurança (laudo.py, ao lado deste)
+        import laudo
+        return laudo.main(resto, raiz)
     if acao == "disco" and not resto:
         return disco(raiz)
     if acao == "liberar-disco":

@@ -1,0 +1,9 @@
+{
+  "nome": "inicio",
+  "implementacao": "real",
+  "chave": null,
+  "assuntos_de_seguranca": [],
+  "telas": [{ "nome": "inicio", "endereco": "/", "estados": [], "tem_de_aparecer": ["Produto"] }],
+  "ligacoes": [],
+  "tarefas": []
+}
