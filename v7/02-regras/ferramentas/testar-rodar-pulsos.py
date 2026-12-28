@@ -70,6 +70,11 @@ def carregar_o_rodador():
     return modulo
 
 
+def pulso_completo(nome):
+    quadro = [p for p in carregar_o_rodador().PULSOS if p.script == f"v7/03-motor/ferramentas/{nome}.py"]
+    return len(quadro) == 1 and not quadro[0].argumentos and not quadro[0].so_no and not quadro[0].fora_de, repr(quadro)
+
+
 def main() -> int:
     falhas: list[str] = []
 
@@ -80,6 +85,8 @@ def main() -> int:
             if detalhe:
                 print("    " + detalhe.strip().replace("\n", "\n    ")[:3000])
 
+    for nome in ("testar-quadro-do-painel", "testar-testes-remotos", "testar-provedores-remotos"):
+        conferir(f"a bateria padrão inclui {nome} nos três sistemas", *pulso_completo(nome))
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
         raiz = montar_raiz(tmp / "raiz")

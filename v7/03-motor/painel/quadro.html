@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-tema="escuro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Delta-11 · Quadro</title>
+<link rel="icon" href="data:,">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file:; style-src 'self' file: 'unsafe-inline'; font-src data:; img-src data:; base-uri 'none'; form-action 'none'">
+<link rel="license" href="quadro/fontes-LICENSE">
+<link rel="license" href="quadro/react-LICENSE">
+<link rel="license" href="quadro/react-dom-LICENSE">
+<link rel="stylesheet" href="quadro/editor.css">
+<link rel="preload" as="style" href="quadro/quadro.css">
+<link rel="stylesheet" href="quadro/fontes-do-painel.css">
+<link rel="stylesheet" href="quadro/quadro-delta.css">
+</head>
+<body data-tema="escuro">
+
+<header class="topo-d11" id="barra">
+  <div class="d11-marca">
+    <span class="d11-mark">Δ-11</span><span class="d11-sep" aria-hidden="true"></span>
+    <span class="d11-lbl">Centro de comando</span>
+    <span class="d11-lbl d11-local">Quadro</span>
+  </div>
+  <div class="d11-meta">
+    <div><span class="d11-lbl">Projeto</span><b id="projeto"></b></div>
+    <div id="camada-atual"><span class="d11-lbl"></span><b></b></div>
+    <a class="d11-voltar" id="voltar-ao-painel" href="painel.html"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg>Voltar ao painel</a>
+  </div>
+</header>
+<div class="filtros-do-quadro" hidden>
+  <nav class="abas-equipes" id="abas" aria-label="Equipes da Camada 5"></nav>
+  <button type="button" class="d11-tema" id="botao-tema" aria-label="Trocar para a tela clara">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
+      <g class="sol"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></g>
+      <path class="lua" d="M20.5 14A9 9 0 0 1 10 3.5 8.95 8.95 0 1 0 20.5 14Z"/>
+    </svg>
+  </button>
+</div>
+
+<p id="situacao" role="status">Carregando o quadro…</p>
+<main class="area" id="area">
+  <div id="conteudo"></div>
+</main>
+
+<div id="raiz-do-ramifica"></div>
+<script src="quadro/react.production.min.js"></script>
+<script src="quadro/react-dom.production.min.js"></script>
+<script src="quadro/quadro-junto.js"></script>
+<script src="quadro/leitura.js"></script>
+<script src="quadro/quadro-delta.js"></script>
+</body>
+</html>

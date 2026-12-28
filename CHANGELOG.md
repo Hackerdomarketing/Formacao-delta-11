@@ -1,5 +1,19 @@
 # CHANGELOG — Formação Δ-11
 
+## Delta-11 v7.1.22 (2026-12-28) — quadro de tarefas e testes em outra máquina
+
+### Acompanhe as entregas pelo painel
+
+- Use **Abrir o quadro** para ver as tarefas da camada em andamento. Na Camada 5, se houver equipes, escolha uma delas ou acompanhe todas juntas.
+- Abra um cartão para ver quem participou, ler as instruções completas no mesmo campo e acompanhar o histórico. O quadro é somente para consulta. Uma tarefa devolvida para ajustes acompanha o responsável atual.
+- A página funciona com arquivos locais. Use **Voltar ao painel** para retornar à visão geral.
+
+### Escolha onde testar
+
+- Os testes da entrega continuam no seu computador por padrão. Se preferir, peça ao ATLAS para configurar uma máquina isolada por SSH ou um repositório privado exclusivo para testes pelo GitHub Actions. Também é possível usar uma máquina Ubuntu do Ubicloud pelo GitHub Actions.
+- O ATLAS orienta o cadastro das credenciais no cofre do produto, confere o destino e pede sua autorização antes de cada tentativa que possa gerar cobrança. O Ubicloud exige a ligação do aplicativo ao repositório.
+- A esteira verifica se a resposta corresponde ao código enviado. Uma interrupção ou uma resposta de outra rodada impede a aprovação. Você pode pedir ao ATLAS para voltar aos testes locais.
+
 ## Delta-11 v7.1.21 (2026-12-28) — um CRONOS para todas as equipes da camada
 
 ### Como fica o trabalho

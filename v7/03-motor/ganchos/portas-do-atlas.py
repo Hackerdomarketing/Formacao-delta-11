@@ -11,6 +11,10 @@ Uso, na raiz do produto:
       apaga só essas sobras (o ATLAS roda depois de o dono dizer "pode"); diz quanto ficou livre
   python3 -I -B .claude/hooks/delta-11/portas-do-atlas.py repositorio <conta>/<nome>
       cria no GitHub o repositório PRIVADO, com o login dessa conta no `gh` deste computador (sem trocar a conta ativa)
+  python3 -I -B .claude/hooks/delta-11/portas-do-atlas.py testes estado
+      consulta o destino da entrega. Para mudar a pedido do dono, troque estado por local, ssh usuario@computador --pode,
+      github dono/repositorio --pode ou ubicloud dono/repositorio projeto --pode. As chaves ficam no cofre do produto.
+      GitHub e Ubicloud exigem um novo sim do dono a cada tentativa com testes autorizar --pode.
   python3 -I -B .claude/hooks/delta-11/portas-do-atlas.py versao
       diz se o Delta-11 deste produto está na última versão publicada (só lê: pergunta ao GitHub, com limite de tempo)
   python3 -I -B .claude/hooks/delta-11/portas-do-atlas.py atualizar [--pode | --andamento]
@@ -664,6 +668,9 @@ def main(argumentos: list[str]) -> int:
         print(__doc__)
         return 2
     acao, resto = argumentos[0], argumentos[1:]
+    if acao == "testes":
+        import testes_remotos
+        return testes_remotos.porta(raiz, resto)
     if acao == "laudo":  # o programa do laudo de segurança (laudo.py, ao lado deste)
         import laudo
         return laudo.main(resto, raiz)

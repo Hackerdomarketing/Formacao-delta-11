@@ -342,8 +342,6 @@ html,body{overflow-x:hidden}
 .meta{gap:12px 28px}
 .meta b{max-width:46ch;overflow-wrap:anywhere}
 .chip .curto{display:none}
-.chip.exemplo .ring-dot{border-color:#ff9d3d}
-.chip.exemplo .lbl{color:#ff9d3d}
 .chip.vivo .ring-dot{border:0;background:#ff2020;animation:vivoS 1.6s ease-out infinite}
 
 /* --- área do meio: cartões em grade, a torre atrás, ninguém cobre ninguém --- */
@@ -412,22 +410,7 @@ html,body{overflow-x:hidden}
 .ap.parado{border-color:#ff8f1f;color:#ffb066}.ap.parado i{border-radius:0;background:#ff8f1f}
 .ap.feito{border-color:#2f7a4a;color:#bff3d1}.ap.feito i{background:#5ce68a}
 
-/* --- exemplos: o selo laranja do cabeçalho vira o botão; a lista abre por baixo, só quando pedida --- */
 [hidden]{display:none!important}
-.demo{position:relative;margin-left:auto;font-family:'JetBrains Mono',ui-monospace,monospace;color:#ff9d3d}
-.demo summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:10px;min-height:40px;padding:0 12px;border-radius:10px;border:1px solid #4a2f17;font-size:12px;font-weight:500;letter-spacing:.16em;text-transform:uppercase;white-space:nowrap}
-.demo summary:hover{border-color:#ff9d3d}
-.demo summary::-webkit-details-marker{display:none}
-.demo summary::before{content:'';width:8px;height:8px;border-radius:50%;border:1.5px solid #ff9d3d;box-sizing:border-box}
-.demo .seta{width:6px;height:6px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:translateY(-2px) rotate(45deg)}
-.demo[open] .seta{transform:translateY(1px) rotate(-135deg)}
-.demo .curto{display:none}
-.demo-caixa{position:absolute;z-index:60;right:0;top:calc(100% + 8px);width:260px;max-width:calc(100vw - 24px);box-sizing:border-box;border-radius:12px;border:1px solid #2a2725;background:rgba(10,10,10,.97);box-shadow:0 20px 50px rgba(0,0,0,.6)}
-.demo .demo-l{display:grid;gap:4px;padding:8px;max-height:min(60vh,420px);overflow:auto}
-.demo button{min-height:40px;padding:0 12px;border-radius:8px;border:1px solid transparent;background:transparent;color:#b5aea9;cursor:pointer;text-align:left;font:600 11px/1.2 'JetBrains Mono',ui-monospace,monospace;letter-spacing:.06em;text-transform:uppercase}
-.demo button:hover{color:#ffffff;background:#161514}
-.demo button[aria-pressed="true"]{color:#0a0a0a;background:#e8e2df}
-.demo p{margin:0;padding:4px 12px 10px;font-size:10px;line-height:1.5;color:#7d7773;letter-spacing:.04em}
 
 /* ---------- telas médias: os cartões dos lados afinam (até 290 px) para a torre do meio não encolher ---------- */
 @container (max-width: 1360px){
@@ -473,8 +456,8 @@ html,body{overflow-x:hidden}
   .tm-n{font-size:21px}
   .tm-p{font-size:11px}
   .tm-s{font-size:9px;letter-spacing:.04em}
-  .chip .longo,.demo .longo{display:none}
-  .chip .curto,.demo .curto{display:inline}
+  .chip .longo{display:none}
+  .chip .curto{display:inline}
   .q-q{font-size:19px}
   .pct{font-size:80px}
 }
@@ -482,6 +465,20 @@ html,body{overflow-x:hidden}
   .time-g{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 
+.top .mark{text-shadow:none}
+@container (max-width:1100px){.top .meta{gap:12px 20px}}
+@container (max-width:840px){.top .meta{width:100%;justify-content:space-between}}
+.abrir-quadro{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:8px;min-width:156px;min-height:42px;padding:0 14px;border-radius:7px;border:1px solid #373635;background:#151515;color:#f0edeb;font:600 14px 'Chakra Petch',system-ui,sans-serif;text-decoration:none;white-space:nowrap}
+.abrir-quadro:hover{background:#1b1b1b;border-color:#9c9894}
+@container (max-width:560px){
+  .top .meta{gap:10px}
+  .top .meta b{font-size:14px}
+  .abrir-quadro{min-width:148px;padding:0 10px}
+}
+@container (max-width:375px){
+  .top .meta{gap:6px}
+  .abrir-quadro{min-width:0;font-size:13px;padding:0 6px;gap:4px}
+}
 </style>
 </head>
 <body>
@@ -492,7 +489,7 @@ html,body{overflow-x:hidden}
   <div class="meta">
     <div><span class="lbl">Projeto</span><b id="nome-do-projeto">…</b></div>
     <div class="chip" id="situacao-dos-dados"><span class="ring-dot" aria-hidden="true"></span><span class="lbl">Carregando</span></div>
-    <details class="demo" id="demonstracao" hidden></details>
+    <a class="abrir-quadro" id="abrir-o-quadro" href="quadro.html">Abrir o quadro<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></a>
   </div>
 </header>
 <div class="area">
@@ -510,157 +507,10 @@ html,body{overflow-x:hidden}
 <script src="medidas-data.js" data-arquivo="medidas-data.js"></script>
 <script src="seladas-data.js" data-arquivo="seladas-data.js"></script>
 <script>
-/* Exemplos de mentira, no MESMO formato que o painel do v7 grava (painel.py):
-   KANBAN_DATA, D11_PULSOS, D11_MONITOR, D11_MEDIDAS e, novo, a lista das camadas seladas.
-   Servem para ver a tela em cada situação antes de existir um projeto de verdade. */
-(function () {
-  'use strict';
-  function minutesAgo(m) { return new Date(Date.now() - m * 60000).toISOString(); }
-  function secondsAgo(s) { return new Date(Date.now() - s * 1000).toISOString(); }
-  const PROJECT = 'Agenda da barbearia';
-
-  function finishedTasks(layer) {
-    return [
-      { id: 'pixel-1', desc: 'Telas de marcar horário', resumo_humano: 'Desenhou as telas de marcar horário', por: 'PIXEL', data: minutesAgo(95) },
-      { id: 'vault-1', desc: 'Tabela de clientes', resumo_humano: 'Criou o lugar onde ficam os clientes', por: 'VAULT', data: minutesAgo(80) },
-      { id: 'back-1', desc: 'Regra de horário livre', resumo_humano: 'Fez a regra que impede dois clientes no mesmo horário', por: 'BACK', data: minutesAgo(64) },
-      { id: 'form-1', desc: 'Formulário de cadastro', resumo_humano: 'Fez o formulário de cadastro do cliente', por: 'FORM', data: minutesAgo(41) },
-      { id: 'shield-1', desc: 'Provas do cadastro', resumo_humano: 'Provou que o cadastro faz o que foi combinado', por: 'SHIELD', data: minutesAgo(30) },
-      { id: 'inspetor-1', desc: 'Revisão do cadastro', resumo_humano: 'Revisou o código do cadastro', por: 'INSPETOR', data: minutesAgo(22) }
-    ].map(function (t) { return Object.assign({ camada: layer }, t); });
-  }
-
-  function baseKanban(phase, situation, extra) {
-    return Object.assign({
-      projeto: PROJECT,
-      fase_atual: phase,
-      ultima_atualizacao: secondsAgo(4),
-      agente_atualizador: 'CRONOS',
-      mensagem_cronos: { texto: 'Situação: ' + situation, timestamp: secondsAgo(4), precisa_comandante: null },
-      a_fazer: {}, fazendo: [], revisao: [], concluido: [], bloqueado: []
-    }, extra || {});
-  }
-
-  function pulses(roles) {
-    const agents = {};
-    roles.forEach(function (r) { agents[r] = { ultimo_sinal: secondsAgo(8), ferramenta: r === 'ATLAS' ? 'conversa com você' : 'Edit' }; });
-    return { atualizado_em: secondsAgo(4), agentes: agents };
-  }
-
-  const measures = { medido_em: secondsAgo(30), programa: 'Claude Code', peso: 'normal', gasto: { informado: false, motivo: 'exemplo' } };
-
-  function working(layer) {
-    return [
-      { id: 'cronos-1', desc: 'Conduz a camada-' + layer, resumo_humano: 'Conduz a camada-' + layer + ': divide o trabalho e confere cada entrega', agente: 'CRONOS', inicio: minutesAgo(120), linha: 'linhas/cronos-1.md' },
-      { id: 'back-2', desc: 'Horários e clientes', resumo_humano: 'Decidindo como os horários conversam com o cadastro de clientes', agente: 'BACK', inicio: minutesAgo(12), linha: 'linhas/back-2.md' },
-      { id: 'front-1', desc: 'Tela de horários', resumo_humano: 'Montando a tela em que o cliente escolhe o dia e o horário', agente: 'FRONT', inicio: minutesAgo(9), linha: 'linhas/front-1.md' },
-      { id: 'vault-2', desc: 'Horários marcados', resumo_humano: 'Guardando os horários marcados de cada cliente', agente: 'VAULT', inicio: minutesAgo(5), linha: 'linhas/vault-2.md' }
-    ];
-  }
-  const waiting = { SHIELD: [{ id: 'shield-2', desc: 'Provas da tela de horários', resumo_humano: 'Começa quando a tela de horários ficar pronta' }] };
-
-  window.D11_EXEMPLOS = {
-    andando: {
-      titulo: 'Andando',
-      dados: function () {
-        return {
-          kanban: baseKanban('Camada 3 · Coração', 'construindo', { fazendo: working(3), a_fazer: waiting, concluido: finishedTasks(3) }),
-          pulses: pulses(['ATLAS', 'CRONOS', 'BACK', 'FRONT', 'VAULT']), monitor: { verificado_em: secondsAgo(20), alertas: [] }, measures: measures, sealed: [1, 2]
-        };
-      }
-    },
-    esperando: {
-      titulo: 'Esperando você',
-      dados: function () {
-        const question = 'Os clientes podem marcar horário para o mesmo dia, ou só a partir do dia seguinte?';
-        const kanban = baseKanban('Camada 3 · Coração', 'esperando o dono — ' + question, {
-          fazendo: [working(3)[0], working(3)[2]], a_fazer: { SHIELD: waiting.SHIELD, BACK: [{ id: 'back-2', desc: 'Horários e clientes', resumo_humano: 'Volta a trabalhar quando você responder' }] },
-          concluido: finishedTasks(3)
-        });
-        kanban.mensagem_cronos.precisa_comandante = question;
-        kanban.mensagem_cronos.timestamp = minutesAgo(6);
-        return { kanban: kanban, pulses: pulses(['ATLAS', 'CRONOS', 'FRONT']), monitor: { verificado_em: secondsAgo(20), alertas: [] }, measures: measures, sealed: [1, 2] };
-      }
-    },
-    parado: {
-      titulo: 'Parado',
-      dados: function () {
-        return {
-          kanban: baseKanban('Camada 3 · Coração', 'bloqueado', {
-            fazendo: [working(3)[0]], a_fazer: waiting, concluido: finishedTasks(3),
-            bloqueado: [
-              { id: 'engine-1', desc: 'Confirmação por mensagem', resumo_humano: 'Mandar a confirmação do horário por mensagem', agente: 'ENGINE', motivo: 'o serviço que manda a confirmação por mensagem parou de responder', precisa: 'CRONOS', caiu: false },
-              { id: 'front-1', desc: 'Tela de horários', resumo_humano: 'Espera a confirmação por mensagem voltar', agente: 'FRONT', motivo: 'espera a confirmação por mensagem voltar', precisa: 'CRONOS', caiu: false }
-            ]
-          }),
-          pulses: pulses(['ATLAS', 'CRONOS']), monitor: { verificado_em: secondsAgo(20), alertas: [] }, measures: measures, sealed: [1, 2]
-        };
-      }
-    },
-    concluida: {
-      titulo: 'Etapa concluída',
-      dados: function () {
-        return {
-          kanban: baseKanban('Nenhuma camada aberta', 'selada', { concluido: finishedTasks(3).concat([{ id: 'selador-1', desc: 'Selo da camada 3', resumo_humano: 'Conferiu e selou a etapa', por: 'SELADOR', data: minutesAgo(2) }]) }),
-          pulses: pulses(['ATLAS']), monitor: { verificado_em: secondsAgo(20), alertas: [] }, measures: measures, sealed: [1, 2, 3]
-        };
-      }
-    },
-    reaberta: {
-      titulo: 'Etapa reaberta',
-      dados: function () {
-        return {
-          kanban: baseKanban('Camada 2 · Regras · reaberta 1x', 'construindo', {
-            fazendo: [
-              { id: 'cronos-1', desc: 'Conduz a camada-2-r1', resumo_humano: 'Conduz a camada-2-r1: refaz a planta com o que mudou', agente: 'CRONOS', inicio: minutesAgo(15), linha: 'linhas/cronos-1.md' },
-              { id: 'arquiteto-1', desc: 'Nova divisão das partes', resumo_humano: 'Redesenhando a divisão das partes para caber o pagamento', agente: 'ARQUITETO', inicio: minutesAgo(10), linha: 'linhas/arquiteto-1.md' }
-            ],
-            concluido: [{ id: 'pesquisador-1', desc: 'Peça de pagamento', resumo_humano: 'Achou uma peça pronta para o pagamento', por: 'PESQUISADOR', data: minutesAgo(4) }]
-          }),
-          pulses: pulses(['ATLAS', 'CRONOS', 'ARQUITETO']), monitor: { verificado_em: secondsAgo(20), alertas: [] }, measures: measures, sealed: [1]
-        };
-      }
-    },
-    pronto: {
-      titulo: 'Produto pronto',
-      dados: function () {
-        return {
-          kanban: baseKanban('Nenhuma camada aberta', 'entregue', { concluido: [{ id: 'selador-7', desc: 'Selo da camada 7', resumo_humano: 'Conferiu e selou a última etapa', por: 'SELADOR', data: minutesAgo(3) }, { id: 'documentador-7', desc: 'Registro final', resumo_humano: 'Registrou como o produto ficou', por: 'DOCUMENTADOR', data: minutesAgo(2) }] }),
-          pulses: pulses(['ATLAS']), monitor: { verificado_em: secondsAgo(20), alertas: [] }, measures: measures, sealed: [1, 2, 3, 4, 5, 6, 7]
-        };
-      }
-    },
-    ajuste: {
-      titulo: 'Ajuste depois da entrega',
-      dados: function () {
-        return {
-          kanban: baseKanban('Pedido 1', 'construindo', {
-            fazendo: [{ id: 'pixel-9', desc: 'Cor do botão', resumo_humano: 'Trocando a cor do botão de marcar horário', agente: 'PIXEL', inicio: minutesAgo(3), linha: 'linhas/pixel-9.md' }],
-            a_fazer: { SHIELD: [{ id: 'shield-9', desc: 'Provas do botão', resumo_humano: 'Confere o botão novo quando ficar pronto' }] },
-            concluido: [{ id: 'front-9', desc: 'Lugar do botão', resumo_humano: 'Mudou o botão de lugar', por: 'FRONT', data: minutesAgo(6) }]
-          }),
-          pulses: pulses(['ATLAS', 'PIXEL']), monitor: { verificado_em: secondsAgo(20), alertas: [] }, measures: measures, sealed: [1, 2, 3, 4, 5, 6, 7]
-        };
-      }
-    },
-    vazio: {
-      titulo: 'Começo do projeto',
-      dados: function () {
-        return {
-          kanban: baseKanban('Camada 1 · Luz', 'construindo', { fazendo: [{ id: 'cronos-1', desc: 'Conduz a camada-1', resumo_humano: 'Conduz a camada-1: entende para quem é o produto', agente: 'CRONOS', inicio: minutesAgo(1), linha: 'linhas/cronos-1.md' }] }),
-          pulses: pulses(['ATLAS', 'CRONOS']), monitor: { verificado_em: secondsAgo(20), alertas: [] }, measures: measures, sealed: []
-        };
-      }
-    }
-  };
-})();
-
-</script>
-<script>
 /* Renderizador do Centro de Comando (Opção D).
    Lê os mesmos dados que o painel do v7 grava (KANBAN_DATA, D11_PULSOS, D11_MONITOR, D11_MEDIDAS, D11_SELADAS)
    e desenha a tela inteira: a torre de 7 andares, os cartões, a trilha e o time.
-   Sem dados reais, mostra os exemplos embutidos (escolhidos por ?exemplo= ou #exemplo). */
+   Sem os dados do projeto, espera a primeira leitura. */
 (function () {
   'use strict';
 
@@ -858,8 +708,7 @@ html,body{overflow-x:hidden}
       phase: phase, state: state, focus: focus, sealedSet: sealedSet, sealedCount: sealedCount, allSealed: allSealed,
       fraction: fraction, percent: percent, question: plainWords(question), teams: teams, stuckBlocked: someTeamGoing ? blocked.concat(teamStops.map(function (a) { return { equipe: a.equipe, agente: a.agente, motivo: a.mensagem, caiu: true }; })) : [], questionAt: message.timestamp || '',
       questionBy: message.precisa_comandante ? (message.agente || 'cronos') : (ownerAlert ? ownerAlert.agente || 'atlas' : ''),
-      blocked: blocked, stopAlerts: stopAlerts, roles: roles, doingCount: doing.length,
-      isExample: !!data.isExample, exampleLabel: data.exampleLabel || ''
+      blocked: blocked, stopAlerts: stopAlerts, roles: roles, doingCount: doing.length
     };
   }
 
@@ -1213,15 +1062,9 @@ html,body{overflow-x:hidden}
   let lastView = null;
   function updateChip(view) {
     const chip = document.getElementById('situacao-dos-dados');
-    chip.hidden = view.isExample; // nos exemplos, o próprio botão de exemplos diz que os dados são de mentira
-    if (view.isExample) {
-      const label = document.querySelector('#demonstracao .demo-nome');
-      if (label) label.textContent = view.exampleLabel;
-    } else {
-      const fresh = view.updatedAt && (Date.now() - new Date(view.updatedAt).getTime()) < 120000;
-      chip.className = 'chip' + (fresh ? ' vivo' : '');
-      chip.innerHTML = '<span class="ring-dot" aria-hidden="true"></span><span class="lbl"><span class="longo">' + (fresh ? 'Ao vivo · atualizado ' : 'Atualizado ') + agoText(view.updatedAt) + '</span><span class="curto">' + (fresh ? 'Ao vivo · ' : '') + agoText(view.updatedAt, true) + '</span></span>';
-    }
+    const fresh = view.updatedAt && (Date.now() - new Date(view.updatedAt).getTime()) < 120000;
+    chip.className = 'chip' + (fresh ? ' vivo' : '');
+    chip.innerHTML = '<span class="ring-dot" aria-hidden="true"></span><span class="lbl"><span class="longo">' + (fresh ? 'Ao vivo · atualizado ' : 'Atualizado ') + agoText(view.updatedAt) + '</span><span class="curto">' + (fresh ? 'Ao vivo · ' : '') + agoText(view.updatedAt, true) + '</span></span>';
   }
 
   // ---------- encaixe: nada cortado, nada por cima de nada ----------
@@ -1355,40 +1198,7 @@ html,body{overflow-x:hidden}
         lastSignature = now;
         const real = realData();
         if (!real) return;
-        document.getElementById('demonstracao').hidden = true;
         render(real);
-      });
-    });
-  }
-
-  function chosenExample() {
-    const fromQuery = new URLSearchParams(location.search).get('exemplo');
-    const fromHash = location.hash.replace('#', '');
-    const name = fromQuery || fromHash;
-    return window.D11_EXEMPLOS[name] ? name : 'andando';
-  }
-
-  function exampleData(name) {
-    const example = window.D11_EXEMPLOS[name];
-    return Object.assign({ isExample: true, exampleLabel: example.titulo }, example.dados());
-  }
-
-  function demoPanel(current) {
-    const box = document.getElementById('demonstracao');
-    box.hidden = false;
-    let buttons = '';
-    Object.keys(window.D11_EXEMPLOS).forEach(function (name) {
-      buttons += '<button type="button" data-exemplo="' + name + '" aria-pressed="' + (name === current) + '">' + escapeHtml(window.D11_EXEMPLOS[name].titulo) + '</button>';
-    });
-    box.innerHTML = '<summary aria-label="Escolher outro exemplo"><span class="longo">Exemplo · <span class="demo-nome"></span></span><span class="curto">Exemplo</span><i class="seta" aria-hidden="true"></i></summary>' +
-      '<div class="demo-caixa"><div class="demo-l">' + buttons + '</div><p>Dados de mentira, para ver como a tela fica em cada situação. Com um projeto de verdade, este botão some.</p></div>';
-    box.querySelectorAll('button').forEach(function (b) {
-      b.addEventListener('click', function () {
-        const name = b.getAttribute('data-exemplo');
-        history.replaceState(null, '', location.pathname + '?exemplo=' + name);
-        box.querySelectorAll('button').forEach(function (x) { x.setAttribute('aria-pressed', String(x === b)); });
-        box.open = false;
-        render(exampleData(name));
       });
     });
   }
@@ -1396,19 +1206,11 @@ html,body{overflow-x:hidden}
   function start() {
     lastSignature = signature();
     const real = realData();
-    if (real) {
-      document.getElementById('demonstracao').hidden = true;
-      render(real);
-    } else {
-      const name = chosenExample();
-      demoPanel(name);
-      render(exampleData(name));
-    }
+    if (real) render(real);
+    else document.querySelector('#situacao-dos-dados .lbl').textContent = 'Aguardando os dados do projeto';
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(layout);
-    if (document.querySelector('script[data-arquivo]')) {  // a página instalada num produto (a de exemplos não tem os arquivos)
-      setInterval(reloadData, RELOAD_MS);
-      setInterval(function () { if (lastView) updateChip(lastView); }, 30000);
-    }
+    setInterval(reloadData, RELOAD_MS);
+    setInterval(function () { if (lastView) updateChip(lastView); }, 30000);
   }
 
   window.D11Painel = { render: render, buildView: buildView, statusCard: statusCard, layout: layout };

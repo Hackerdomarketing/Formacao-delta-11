@@ -42,6 +42,44 @@ jobs:
           bwrap --ro-bind / / --dev /dev --proc /proc true && echo "bubblewrap abre"
       - name: A bateria inteira
         run: bash .github/workflows/bateria.sh
+      - name: Executar um produto de exemplo na conta isolada do ATLAS
+        if: always() && github.event_name == 'push'
+        timeout-minutes: 5
+        run: |
+          python3 -I -B - <<'PY'
+          import hashlib, json, os, subprocess, sys, tempfile, textwrap
+          from pathlib import Path
+          sys.path.insert(0, str(Path("v7/03-motor/ganchos").resolve()))
+          import provedores_remotos as provedor
+          import testes_remotos as motor
+          trecho = provedor.fluxo().split("        run: |\n", 1)[1].split("\n      - uses:", 1)[0]
+          with tempfile.TemporaryDirectory() as pasta:
+              destino = Path(pasta).resolve()
+              app = destino / "produto"
+              app.mkdir()
+              (app / "package.json").write_text(json.dumps({"name": "exemplo", "private": True}))
+              (app / "prova.cjs").write_text("""
+          const assert = require('node:assert/strict');
+          const fs = require('node:fs');
+          assert.notEqual(process.getuid(), 0);
+          assert.equal(process.env.PROVA_ID, undefined);
+          assert.equal(process.env.GITHUB_TOKEN, undefined);
+          assert.equal(require('./package.json').name, 'exemplo');
+          assert.ok(fs.existsSync('pnpm-lock.yaml'));
+          fs.mkdirSync('test-results/capturas', {recursive: true});
+          fs.writeFileSync('test-results/capturas/resultado.json', '{"soma":3}');
+          """)
+              comandos = {"instalar": "pnpm install --no-frozen-lockfile --ignore-scripts", "testar": "node --version", "capturas": "node prova.cjs"}
+              prova, pacote = motor._pacote(app, comandos, set())
+              (destino / "pacote.json").write_bytes(pacote)
+              ambiente = dict(PATH=os.environ["PATH"], HOME=os.environ["HOME"], RUNNER_TEMP=str(destino),
+                              GITHUB_REF_NAME="delta11-" + prova, PROVA_ID=prova, PROVA_SHA=hashlib.sha256(pacote).hexdigest())
+              subprocess.run(["bash", "-c", textwrap.dedent(trecho)], cwd=destino, env=ambiente, check=True)
+              recibo = (destino / "recibo.json").read_bytes()
+              motor._conferir(recibo, prova, pacote, app, comandos, set())
+              assert json.loads((app / "test-results/capturas/resultado.json").read_bytes()) == {"soma": 3}
+              print("O executor isolado instalou, testou e devolveu a captura da cópia enviada.")
+          PY
       - name: Guardar a saída inteira de cada pulso
         if: always()
         uses: actions/upload-artifact@v4

@@ -140,6 +140,8 @@ def carregar_segredos():
 
 
 SEGREDOS = carregar_segredos()
+# A chave de transporte só pode sair do cofre para o provedor, nem mesmo no Windows.
+SEM_GIT = {k: v for k, v in SEM_GIT.items() if k.upper() not in SEGREDOS.NOMES_DOS_TESTES_REMOTOS}
 # A cópia de ataque do Destruidor (no temporário, `delta11-ataque-<marca do produto>-<nome>`) é sempre ensaio: nunca envia nem publica.
 COPIA_DE_ATAQUE = os.path.basename(RAIZ).startswith("delta11-ataque-") and RAIZ.startswith(os.path.realpath(tempfile.gettempdir()) + os.sep)
 ENSAIO = COPIA_DE_ATAQUE or os.path.exists(os.path.join(RAIZ, ".delta-11/esteira/ensaio"))
@@ -241,8 +243,26 @@ def recusar(motivo, limite=400):
 
 
 # ---------------------------------------------------------------- relato (inteiro no arquivo; na tela, só o curto)
+RESERVADOS = set()
+
+
+def chaves_de_transporte(valores):
+    return {valor for nome, valor in valores.items() if nome.upper() in SEGREDOS.NOMES_DOS_TESTES_REMOTOS and valor}
+
+
+def sem_as_chaves(texto):
+    if not RESERVADOS:
+        return texto
+    return SEGREDOS.mascarar(texto.encode("utf-8", "replace"), RESERVADOS).decode("utf-8", "replace")
+
+
 class Relato:
-    def __init__(self, nome):
+    def __init__(self, nome, automacao=False):
+        if not automacao and not COPIA_DE_ATAQUE:
+            try:
+                RESERVADOS.update(chaves_de_transporte(SEGREDOS.cofre(RAIZ)))
+            except OSError:
+                pass  # o gancho recusa antes do envio se o cofre não se deixar ler
         pasta = os.path.join(RAIZ, ".delta-11/esteira")
         os.makedirs(pasta, exist_ok=True)
         agora = datetime.datetime.now()
@@ -262,12 +282,13 @@ class Relato:
         open(RODANDO, "w", encoding="utf-8").write(" ".join(andando) + "\n" + comeco + "\n")  # a hora de início: um número de processo reaproveitado não engana
 
     def escrever(self, texto):
+        texto = sem_as_chaves(texto)
         self.arquivo.write(texto if texto.endswith("\n") else texto + "\n")
         self.arquivo.flush()
 
     def dizer(self, texto):
         self.escrever(texto)
-        print(texto, flush=True)
+        print(sem_as_chaves(texto), flush=True)
 
 
 def dizer(texto):
@@ -277,7 +298,7 @@ def dizer(texto):
 def rodar(comando, cwd=None, env=None, entrada=None, ver=None, tempo=None):
     """Roda e guarda no relato o comando e a saída inteira. Devolve (código, saída). Com `tempo` (segundos), o que passa dele para e devolve 124."""
     global PASSO
-    PASSO = ver or " ".join(comando)
+    PASSO = sem_as_chaves(ver or " ".join(comando))
     R.escrever("$ " + PASSO)
     try:
         feito = subprocess.run(comando, cwd=cwd or RAIZ, env=env if env is not None else SEM_GIT, input=entrada,
@@ -287,8 +308,8 @@ def rodar(comando, cwd=None, env=None, entrada=None, ver=None, tempo=None):
         return 124, "passou de %d segundos" % tempo
     except OSError as erro:
         R.escrever("não rodou: %s" % erro)
-        return 127, str(erro)
-    saida = (feito.stdout or "") + (feito.stderr or "")
+        return 127, sem_as_chaves(str(erro))
+    saida = sem_as_chaves((feito.stdout or "") + (feito.stderr or ""))
     if saida.strip():
         R.escrever(saida.rstrip("\n"))
     R.escrever("(código %d)" % feito.returncode)
@@ -365,11 +386,18 @@ def ler_comandos(texto, tolerante=False):
     return comandos
 
 
-def comandos_de(pasta):
+def comandos_de(pasta, *, sem_ligacao=False):
     caminho = os.path.join(pasta, COMANDOS)
     if not os.path.isfile(caminho):
         recusar("falta %s na raiz: a esteira é do motor, e os comandos do produto, do BACK. Este é %s" % (COMANDOS, FORMATO))
-    comandos = ler_comandos(open(caminho, encoding="utf-8", errors="replace").read())
+    if sem_ligacao:
+        try:
+            texto = SEGREDOS.ler_sem_ligacao(Path(caminho)).decode("utf-8", errors="replace")
+        except OSError:
+            recusar("não consegui conferir %s sem passar por uma ligação. Nada foi enviado" % COMANDOS)
+    else:
+        texto = Path(caminho).read_text(encoding="utf-8", errors="replace")
+    comandos = ler_comandos(texto)
     for chave in ("testar", "testes"):
         if not comandos.get(chave):
             recusar("%s sem a linha `%s:`. Este é %s" % (COMANDOS, chave, FORMATO))
@@ -1502,8 +1530,11 @@ def conferir_testes(nomes, arquivos, fonte, head, parar):
 
 # ---------------------------------------------------------------- a cópia limpa, a montagem e os testes
 def cofre():
-    """Os segredos do cofre (a leitura é do segredos.py: um arquivo por nome, também de várias linhas, ou linhas NOME=valor)."""
-    return SEGREDOS.cofre(RAIZ)
+    """Só as chaves do produto. Nem o contrato da montagem nem a hospedagem podem pedir as dos testes remotos."""
+    todos = SEGREDOS.cofre(RAIZ)
+    reservados = chaves_de_transporte(todos)
+    return {nome: valor for nome, valor in todos.items()
+            if nome.upper() not in SEGREDOS.NOMES_DOS_TESTES_REMOTOS and valor not in reservados}
 
 
 def montar_copia(arvore, destino):
@@ -1703,10 +1734,74 @@ def sem_os_arquivos_de_ambiente(copia):
         shutil.rmtree(guarda, ignore_errors=True)
 
 
-def montar_e_testar(copia, comandos, so_montar=False):
+@contextlib.contextmanager
+def gancho_dos_testes(esperada=None):
+    """A esteira roda de um temporário, com o Python isolado."""
+    pasta = os.path.join(RAIZ, ".claude/hooks/delta-11")
+    if not os.path.isfile(os.path.join(pasta, "testes_remotos.py")):
+        # Uma instalação sem o gancho só serve para o modo local.
+        try:
+            os.lstat(os.path.join(RAIZ, ".delta-11/cofre/.testes-remotos.json"))
+        except FileNotFoundError:
+            if not esperada:
+                yield None
+                return
+        except OSError:
+            pass
+        recusar("a opção de testar em outro computador não está instalada por inteiro. O ATLAS precisa conferir a instalação")
+    sys.path.insert(0, pasta)
+    try:
+        try:
+            import testes_remotos
+        except ImportError:
+            recusar("o ATLAS precisa conferir a instalação dos testes em outro computador")
+        try:
+            yield testes_remotos
+        except testes_remotos.RecusaRemota as erro:
+            recusar(str(erro))
+    finally:
+        sys.path.remove(pasta)
+
+
+def testes_em_outro_computador(copia=None, comandos=None, esperada=None, *, mesa=None):
+    """Sem cópia, só dá a chave do destino. Com a mesa, testa a versão em trabalho do quadro."""
+    with gancho_dos_testes(esperada) as remoto:
+        if remoto is None:
+            return "" if copia is None else False
+        if copia is None:
+            return remoto.chave(RAIZ)
+        if ENSAIO and remoto.chave(RAIZ):
+            recusar("a cópia de ensaio nunca envia o produto para outro computador")
+        return remoto.executar(RAIZ, copia, comandos, esperada, mesa=mesa)
+
+
+def arquivos_do_quadro_remoto(destino):
+    """Os arquivos de trabalho, até os novos, menos os ignorados (mesmo se já estavam no histórico)."""
+    def listar(opcao):
+        try:
+            codigo, nomes = git("ls-files", "-z", "--cached", opcao, "--exclude-standard")
+        except OSError:
+            recusar("não consegui chamar o Git para conferir os arquivos da mesa")
+        if codigo or "\ufffd" in nomes:
+            recusar("não consegui conferir com o Git quais arquivos da mesa podem ir para os testes")
+        return set(nomes.split("\0")) - {""}
+
+    selecionados = listar("--others") - listar("--ignored")
+    with gancho_dos_testes(destino) as remoto:
+        return remoto.arquivos_do_quadro(RAIZ, selecionados)
+
+
+def montar_e_testar(copia, comandos, so_montar=False, *, automacao=False, destino=None):
     """4 do contrato: instala as dependências que a cópia declara, monta e roda todos os testes, pela caixa do produto. Sem
     `publicar:`, o teste do fluxo principal roda aqui também, como mais um teste (com `publicar:`, roda no publicado). `so_montar`: os testes
     desta mesma versão do código já passaram; só instala e monta (a publicação precisa do que a montagem gera)."""
+    # Enviar a cópia limpa, antes que a instalação acrescente bibliotecas ou a montagem leia as chaves de produção.
+    # A automação que vem depois do envio ao GitHub já está no destino dela. Não consulta nem aciona outro serviço.
+    if not automacao and not so_montar and testes_em_outro_computador(copia, comandos, destino):
+        dizer("O outro computador aprovou os testes desta cópia.")
+        so_montar = True
+    if so_montar and not comandos.get("publicar"):
+        return
     livre, minimo = shutil.disk_usage(copia).free, espaco_livre_min()
     if livre < minimo:
         recusar("o computador está sem espaço para montar (%.1f GB livres; o mínimo, `espaco_livre_min`, é %g GB): nada entrou. Escreva na sua linha "
@@ -1718,8 +1813,6 @@ def montar_e_testar(copia, comandos, so_montar=False):
     if not comandos.get("publicar"):
         etapas.append(("fluxo-principal", "o teste do fluxo principal falhou"))
     if so_montar:
-        if not comandos.get("publicar"):
-            return
         etapas = [e for e in etapas if e[0] in ("instalar", "montar")]
     etapas = [(chave, falha, um) for chave, falha in etapas
               for um in (comandos.get(chave) if isinstance(comandos.get(chave), list) else [comandos.get(chave)])]
@@ -1781,11 +1874,14 @@ TESTES_QUE_PASSARAM = os.path.join(".delta-11", "esteira", "testes-que-passaram"
 TESTES_GUARDADOS_MAX = 6  # as últimas versões que passaram; as mais velhas saem
 
 
-def chave_dos_testes(arvore, copia):
+def chave_dos_testes(arvore, copia, destino=None):
     """O que decide o resultado dos testes: a versão do código sem `.delta-11/` (os comandos da esteira estão nela), o `.env` da cópia e os
     programas da esteira e da caixa. Igual, os testes já passaram para ela (12/12: a entrega que volta da revisão do Inspetor rodava tudo de
     novo, 15 a 20 minutos a mais; e uma anotação do time gravada no meio da conferência a fazia recomeçar do zero)."""
     partes = [versao_do_codigo(arvore).encode(), hashlib.sha256(PROGRAMA_DESTA_ESTEIRA).hexdigest().encode()]
+    destino = testes_em_outro_computador() if destino is None else destino
+    if destino:
+        partes.append(destino.encode())
     ambientes = SEGREDOS.arquivos_de_ambiente(copia)  # o .env e todo .env.* da cópia (19/12: antes, só o .env e o .env.local)
     for caminho in ambientes:
         partes.append(caminho.name.encode() + b" " + hashlib.sha256(caminho.read_bytes()).hexdigest().encode())
@@ -4659,11 +4755,13 @@ def entregar(nomes, arquivos, fonte, apagar=(), candidata=None, base=None, depen
             comandos = comandos_de(copia)
             sistemas_do_produto(comandos)
             conferir_o_fluxo_do_github(copia)
-            chave = chave_dos_testes(arvore, copia)
-            if testes_ja_passaram(chave, copia):
-                montar_e_testar(copia, comandos, so_montar=True)  # a publicação precisa da montagem; os testes, não
-            else:
-                montar_e_testar(copia, comandos)
+            destino = testes_em_outro_computador()
+            chave = chave_dos_testes(arvore, copia, destino)
+            passaram = testes_ja_passaram(chave, copia)
+            montar_e_testar(copia, comandos, so_montar=passaram, destino=destino)
+            if testes_em_outro_computador() != destino:
+                recusar("o destino dos testes mudou durante a entrega. Entregue de novo")
+            if not passaram:
                 guardar_os_testes_que_passaram(chave, copia)
             bateria = quando_os_testes_passaram(chave)
         novo = commitar(head, arvore, nomes, arquivos, fonte, copia=candidata, bateria=bateria)
@@ -4736,8 +4834,10 @@ def pasta_da_funcionalidade(dada):
     return pasta
 
 
-def testes_da_pasta(pasta, padroes):
+def testes_da_pasta(pasta, padroes, mesa=None):
     """Os arquivos de teste que moram na pasta, pelos padrões de `testes:` (os mesmos que a entrega usa)."""
+    if mesa is not None:
+        return sorted(t for t in mesa if (not pasta or t.startswith(pasta + "/")) and e_teste(t, padroes))
     achados = []
     for onde, pastas, arquivos in os.walk(os.path.join(RAIZ, *pasta.split("/"))):
         pastas[:] = sorted(p for p in pastas if p.lower() not in PASTAS_QUE_NAO_SAO_DA_FUNCIONALIDADE and not os.path.islink(os.path.join(onde, p)))
@@ -4771,16 +4871,26 @@ def os_que_o_nome_diz_que_sao_teste(testes, padroes):
     return [t for t in testes if e_teste(t, pelo_nome)] or testes
 
 
-def testes_que_a_linha_nao_roda(comando, testes):
+def testes_que_a_linha_nao_roda(comando, testes, sondas=None):
     """O teste de navegador (importa o `@playwright/test`) que o `testar-pasta:` não roda, perguntado arquivo por arquivo: ele não conta
     como rodado. O nome que a linha de comando não aceita também fica de fora, sem ir para o comando."""
     fora = []
     for teste in testes:
-        with open(os.path.join(RAIZ, *teste.split("/")), encoding="utf-8", errors="replace") as texto:
-            if not TESTE_DE_NAVEGADOR.search(texto.read()):
-                continue
-        if (not re.fullmatch(r"[\w .@()\[\]+=,/-]+", teste) or teste.startswith("-")
-                or na_caixa(RAIZ, "%s '%s'" % (comando, teste), ambiente_do_produto())[0] != 0):
+        caminho = Path(RAIZ, *teste.split("/"))
+        if sondas is None:
+            texto = caminho.read_text(encoding="utf-8", errors="replace")
+        else:
+            try:
+                texto = SEGREDOS.ler_sem_ligacao(caminho, 64 * 1024 * 1024).decode("utf-8", errors="replace")
+            except (OSError, ValueError):
+                recusar("não consegui conferir o arquivo de teste para o outro computador")
+        if not TESTE_DE_NAVEGADOR.search(texto):
+            continue
+        if not re.fullmatch(r"[\w .@()\[\]+=,/-]+", teste) or teste.startswith("-"):
+            fora.append(teste)
+        elif sondas is not None:
+            sondas.append(teste)  # O destino confere os arquivos na mesma rodada do quadro.
+        elif na_caixa(RAIZ, "%s '%s'" % (comando, teste), ambiente_do_produto())[0] != 0:
             fora.append(teste)
     return fora
 
@@ -4792,6 +4902,15 @@ def aviso_do_que_nao_rodou(fora):
             "`capturas:` e `fluxo-principal:` de %s; sem a linha dele, ninguém o roda)" % (", ".join(fora), COMANDOS))
 
 
+def conferir_nome_do_teste_solto(solto):
+    try:
+        pasta_da_funcionalidade(posixpath.dirname(solto))
+        if not re.fullmatch(r"[\w .@()\[\]+=,-]+", posixpath.basename(solto)) or posixpath.basename(solto).startswith("-"):
+            recusar("o nome tem um sinal que a linha de comando não aceita")
+    except Recusa as recusa:
+        recusar("o teste solto %s não rodou: %s. Renomeie e rode de novo" % (solto[:120], recusa), limite=600)
+
+
 def rodar_os_testes_soltos(comando, soltos):
     """O teste solto na pasta que guarda equipe aberta vai sozinho no fim do `testar-pasta:`: a pasta inteira rodaria o trabalho pela metade
     da equipe. Antes, o comando tem de dizer não a um caminho que não existe: o que sai 0 assim não prova que rodou o arquivo (28/12)."""
@@ -4800,12 +4919,7 @@ def rodar_os_testes_soltos(comando, soltos):
         recusar("o teste solto %s não roda sozinho: o `testar-pasta:` sai 0 até para um arquivo que não existe. Leve o teste para uma "
                 "subpasta que não seja de equipe e rode de novo" % soltos[0], limite=600)
     for solto in soltos:
-        try:
-            pasta_da_funcionalidade(posixpath.dirname(solto))
-            if not re.fullmatch(r"[\w .@()\[\]+=,-]+", posixpath.basename(solto)) or posixpath.basename(solto).startswith("-"):
-                recusar("o nome tem um sinal que a linha de comando não aceita")
-        except Recusa as recusa:
-            recusar("o teste solto %s não rodou: %s. Renomeie e rode de novo" % (solto[:120], recusa), limite=600)
+        conferir_nome_do_teste_solto(solto)
         dizer("testar-pasta, num teste solto: %s '%s'" % (comando, solto))
         codigo, saida = na_caixa(RAIZ, "%s '%s'" % (comando, solto), ambiente_do_produto())
         if codigo != 0:
@@ -4840,24 +4954,29 @@ def quadro_do_brief(nome, dado):
     return quadro
 
 
-def partes_sem_as_equipes(pasta, padroes, fora_de, soltos):
+def partes_sem_as_equipes(pasta, padroes, fora_de, soltos, mesa=None):
     """A pasta mexida que guarda a pasta de uma equipe aberta não roda inteira (a busca de testes desce pelas subpastas): entram as
     subpastas dela que têm teste e não são de equipe. Os testes soltos nela vão para `soltos` e rodam um a um, pelo arquivo."""
-    testes = testes_da_pasta(pasta, padroes)
+    testes = testes_da_pasta(pasta, padroes, mesa)
     if not any(equipe.startswith(pasta.lower() + "/") for equipe in fora_de):
         return [pasta] if testes else []
     soltos += [t for t in testes if posixpath.dirname(t).lower() == pasta.lower()]
     partes = []
-    for nome in sorted(os.listdir(os.path.join(RAIZ, *pasta.split("/")))):
+    if mesa is None:
+        nomes = os.listdir(os.path.join(RAIZ, *pasta.split("/")))
+    else:
+        prefixo = len(pasta) + 1
+        nomes = {t[prefixo:].split("/", 1)[0] for t in testes if "/" in t[prefixo:]}
+    for nome in sorted(nomes):
         filha = pasta + "/" + nome
         inteira = os.path.join(RAIZ, *filha.split("/"))
         if (os.path.isdir(inteira) and not os.path.islink(inteira) and nome.lower() not in PASTAS_QUE_NAO_SAO_DA_FUNCIONALIDADE
                 and filha.lower() + "/" not in fora_de):
-            partes += partes_sem_as_equipes(filha, padroes, fora_de, soltos)
+            partes += partes_sem_as_equipes(filha, padroes, fora_de, soltos, mesa)
     return partes
 
 
-def pastas_mexidas(padroes, dentro_de="", fora_de=()):
+def pastas_mexidas(padroes, dentro_de="", fora_de=(), mesa=None):
     """As pastas do que mudou e não entrou (o `git status`) que têm teste, sem as do motor, do git e das bibliotecas e sem a raiz. Uma pasta
     de dentro de outra já escolhida não roda de novo. Com `dentro_de` (a pasta da equipe, no quadro `funcionalidade-<nome>`), o que mudou
     dentro dela escolhe a pasta da equipe inteira (o teste pode morar ao lado ou acima do código). `fora_de` são as pastas das equipes
@@ -4876,6 +4995,8 @@ def pastas_mexidas(padroes, dentro_de="", fora_de=()):
                 i += 1  # o nome antigo vem depois, no -z
     candidatas = set()
     for caminho in caminhos:
+        if mesa is not None and caminho not in mesa and os.path.lexists(os.path.join(RAIZ, caminho)):
+            continue  # Um arquivo privado ou ignorado não escolhe os testes. A exclusão de código ainda escolhe.
         pasta = posixpath.dirname(caminho.rstrip("/"))
         if not pasta or any(p.lower() in PASTAS_QUE_NAO_SAO_DA_FUNCIONALIDADE for p in pasta.split("/")):
             continue
@@ -4891,7 +5012,7 @@ def pastas_mexidas(padroes, dentro_de="", fora_de=()):
     for pasta in sorted(candidatas, key=lambda p: (p.count("/"), p)):
         if not any((pasta + "/").startswith(e + "/") for e in vistas):
             vistas.append(pasta)
-            escolhidas += [p for p in partes_sem_as_equipes(pasta, padroes, fora_de, soltos) if p not in escolhidas]
+            escolhidas += [p for p in partes_sem_as_equipes(pasta, padroes, fora_de, soltos, mesa) if p not in escolhidas]
     return escolhidas, candidatas, soltos
 
 
@@ -4904,8 +5025,31 @@ def pasta_que_a_linha_aceita(pasta):
         return ""
 
 
+def rodar_quadro_remoto(destino, mesa, comandos, testes, pastas=None, soltos=()):
+    """Uma instalação e uma rodada para todos os alvos do quadro, sem montagem nem publicação."""
+    comando = comandos.get("testar-pasta")
+    rodada = {"instalar": comandos.get("instalar")}
+    if pastas is None:
+        rodada["testar"] = comandos["testar"]
+    else:
+        for solto in soltos:
+            conferir_nome_do_teste_solto(solto)
+        if soltos:
+            rodada["sonda-solto"] = "%s 'nao-existe-delta11.test'" % comando
+        rodada["testar"] = ["%s '%s'" % (comando, alvo) for alvo in (*pastas, *soltos)]
+    sondas = []
+    fora = testes_que_a_linha_nao_roda(comando, testes, sondas) if comando else []
+    if sondas:
+        rodada["sondas-navegador"] = ["%s '%s'" % (comando, teste) for teste in sondas]
+    dizer("testar-quadro: enviando a cópia da mesa ao computador escolhido.")
+    indices = testes_em_outro_computador(RAIZ, rodada, destino, mesa=mesa)
+    if indices is False:
+        recusar("o destino dos testes mudou. Rode o teste do quadro de novo")
+    return fora + [sondas[i] for i in indices]
+
+
 def comando_testar_quadro(nome, args):
-    """`sh esteira <seu-nome> --testar-quadro <endereço do quadro do brief>` (27/12, decidido pelo dono: "O programa."): o agente usa um
+    """`sh esteira <seu-nome> --testar-quadro <endereço do quadro do brief>`. O agente usa um
     comando só, e o programa escolhe os testes pelo quadro do brief. Camada 1 a 4: todos (o `testar:`). Camada 5 em diante, equipe e
     pedido pequeno: só os da pasta mexida (pelo `testar-pasta:`; na equipe, só dentro da pasta dela). Nada entra e nada conta como entrega: o veredito
     é PASSOU ou REPROVOU. A esteira continua rodando todos os testes antes de aceitar a entrega."""
@@ -4917,18 +5061,22 @@ def comando_testar_quadro(nome, args):
             recusar("quem roda os testes pelo quadro é quem constrói (%s)" % ", ".join(sorted(quem_constroi)))
         quadro = quadro_do_brief(nome, args[0])
         sinal_so_de_uma_equipe(quadro if SEGREDOS.tipo_do_quadro(quadro)[0] == "funcionalidade" else "")
-        comandos = comandos_de(RAIZ)
+        destino = testes_em_outro_computador()
+        comandos = comandos_de(RAIZ, sem_ligacao=bool(destino))
         regra = testes_pelo_quadro(quadro)
+        mesa = arquivos_do_quadro_remoto(destino) if destino else None
         if regra == "todos":
-            dizer("testar-quadro %s: todos os testes, na pasta do produto e pela caixa do produto: %s" % (quadro, comandos["testar"]))
-            codigo, saida = na_caixa(RAIZ, comandos["testar"], ambiente_do_produto())
-            if codigo != 0:
-                recusar("os testes falharam (quadro %s, todos os testes): %s (testar: %s)" % (quadro, ultima_linha(saida), comandos["testar"][:80]))
-            fora = []
+            if not destino:
+                dizer("testar-quadro %s: todos os testes, na pasta do produto e pela caixa do produto: %s" % (quadro, comandos["testar"]))
+                codigo, saida = na_caixa(RAIZ, comandos["testar"], ambiente_do_produto())
+                if codigo != 0:
+                    recusar("os testes falharam (quadro %s, todos os testes): %s (testar: %s)" % (quadro, ultima_linha(saida), comandos["testar"][:80]))
+            todos = []
             if comandos.get("testar-pasta"):
                 padroes = padroes_de_teste(comandos)
-                todos = os_que_o_nome_diz_que_sao_teste(testes_da_pasta("", padroes), padroes)
-                fora = testes_que_a_linha_nao_roda(comandos["testar-pasta"], todos)
+                todos = os_que_o_nome_diz_que_sao_teste(testes_da_pasta("", padroes, mesa), padroes)
+            fora = (rodar_quadro_remoto(destino, mesa, comandos, todos) if destino else
+                    testes_que_a_linha_nao_roda(comandos.get("testar-pasta"), todos))
             raise TestesDaPastaPassaram("%s (quadro %s). Nada entrou%s" % ("os testes do `testar:` passaram" if fora else
                                         "todos os testes passaram", quadro, aviso_do_que_nao_rodou(fora)))
         comando = comando_testar_pasta_do_produto(comandos)
@@ -4941,12 +5089,12 @@ def comando_testar_quadro(nome, args):
             equipe = pasta_das_funcionalidades() + quadro[len("funcionalidade-"):] + "/"
         elif pasta_das_funcionalidades():
             fora_de = tuple(pasta_das_funcionalidades() + q[len("funcionalidade-"):] + "/" for q in equipes_abertas())
-        escolhidas, mexidas, soltos = pastas_mexidas(padroes, equipe, fora_de)
+        escolhidas, mexidas, soltos = pastas_mexidas(padroes, equipe, fora_de, mesa)
         pastas = [p for p in (pasta_que_a_linha_aceita(m) for m in escolhidas) if p]
         if len(pastas) < len(escolhidas):
             recusar("uma pasta mexida com teste tem nome que a linha de comando não aceita: renomeie, ou o teste dela não roda")
         if not pastas and not soltos:
-            if (equipe and mexidas) or not testes_da_pasta("", padroes):
+            if (equipe and mexidas) or not testes_da_pasta("", padroes, mesa):
                 recusar("nenhuma pasta mexida (o que mudou e não entrou) tem teste (pelos padrões de `testes:`, %s): escreva os testes da "
                         "sua parte" % comandos["testes"][:120])
             raise TestesDaPastaPassaram("nenhum teste rodou (quadro %s): nenhuma pasta mexida (o que mudou e não entrou) tem teste para rodar. "
@@ -4954,15 +5102,18 @@ def comando_testar_quadro(nome, args):
                                         "completa roda na esteira, antes de aceitar" % quadro)
         das_pastas = []
         for pasta in pastas:
-            testes = testes_da_pasta(pasta, padroes)
+            testes = testes_da_pasta(pasta, padroes, mesa)
             das_pastas += testes
-            rodar_os_testes_da_pasta(comando, pasta, testes)
+            if not destino:
+                rodar_os_testes_da_pasta(comando, pasta, testes)
         contados = os_que_o_nome_diz_que_sao_teste(sorted(set(das_pastas)), padroes)
-        fora = testes_que_a_linha_nao_roda(comando, contados)
-        total = len(contados) - len(fora)
-        if soltos:
-            rodar_os_testes_soltos(comando, soltos)
-            total += len(soltos)
+        if destino:
+            fora = rodar_quadro_remoto(destino, mesa, comandos, contados, pastas, soltos)
+        else:
+            fora = testes_que_a_linha_nao_roda(comando, contados)
+            if soltos:
+                rodar_os_testes_soltos(comando, soltos)
+        total = len(contados) - len(fora) + len(soltos)
     except Recusa as recusa:
         raise TestesDaPastaReprovaram(str(recusa))
     raise TestesDaPastaPassaram("os testes da pasta %s passaram (quadro %s, %d arquivos de teste). Nada entrou: a bateria completa roda na "
@@ -5140,7 +5291,7 @@ def comando_automacao(alvo):
     env = dict(SEM_GIT, GIT_INDEX_FILE=os.path.join(RODADA, "indice-da-automacao"))
     subprocess.run(["git", "read-tree", ultimo], cwd=RAIZ, env=env, check=True, capture_output=True)
     subprocess.run(["git", "checkout-index", "-a", "-f", "--prefix=" + copia + "/"], cwd=RAIZ, env=env, check=True, capture_output=True)
-    montar_e_testar(copia, comandos_de(copia))
+    montar_e_testar(copia, comandos_de(copia), automacao=True)
     dizer("a automação conferiu %d commit(s) e testou o último, %s" % (len(commits), ultimo[:10]))
     raise Pronto()
 
@@ -5226,7 +5377,8 @@ def principal(args):
             return 1
         return 0
     global RODANDO
-    R = Relato("automacao" if args[0] == "--automacao" else "publicar" if args[0] == "--publicar-depois" else args[0])
+    R = Relato("automacao" if args[0] == "--automacao" else "publicar" if args[0] == "--publicar-depois" else args[0],
+               automacao=args[0] == "--automacao")
     modo = modo_que_nao_e_entrega(args)
     if modo:  # a segunda linha do relato: a conferência não o soma nas entregas
         R.escrever("modo: %s (não é entrega)" % modo)
@@ -5289,8 +5441,7 @@ def principal(args):
     if codigo == 1 and veredito.startswith("RECUSOU"):  # recusa sem sinal (o sinal dá 128 + ele; a espera do Inspetor começa por AGUARDANDO)
         apagar_a_guardada_recusada()
     print("relato inteiro: %s" % os.path.relpath(R.caminho, RAIZ), flush=True)
-    R.escrever(veredito)
-    print(veredito, flush=True)
+    R.dizer(veredito)
     return codigo
 
 

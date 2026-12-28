@@ -60,6 +60,8 @@ PULSOS = [
     Pulso("montar-agentes", "v7/03-motor/ferramentas/montar-agentes.py", ("--conferir",)),
     Pulso("testar-trava", "v7/03-motor/ferramentas/testar-trava.py"),
     Pulso("testar-esteira", "v7/03-motor/ferramentas/testar-esteira.py"),
+    Pulso("testar-testes-remotos", "v7/03-motor/ferramentas/testar-testes-remotos.py"),
+    Pulso("testar-provedores-remotos", "v7/03-motor/ferramentas/testar-provedores-remotos.py"),
     Pulso("testar-publicar", "v7/03-motor/ferramentas/testar-publicar.py"),
     Pulso("testar-env", "v7/03-motor/ferramentas/testar-env.py", ambiente=(("DELTA11_ENV_COMPLETO", "1"),)),
     Pulso("testar-trava-ataque", "v7/03-motor/ferramentas/testar-trava-ataque.py"),
@@ -79,6 +81,7 @@ PULSOS = [
     Pulso("testar-codex-agentes", "v7/03-motor/ferramentas/testar-codex-agentes.py"),
     Pulso("testar-impressao-digital", "v7/03-motor/ferramentas/testar-impressao-digital.py"),
     Pulso("testar-portas-do-atlas", "v7/03-motor/ferramentas/testar-portas-do-atlas.py"),
+    Pulso("testar-quadro-do-painel", "v7/03-motor/ferramentas/testar-quadro-do-painel.py"),
     Pulso("testar-tela-do-app", "v7/03-motor/ferramentas/testar-tela-do-app.py", ("--sem-janela",)),
     Pulso("testar-vigia-de-fora", "v7/03-motor/ferramentas/testar-vigia-de-fora.py", fora_de="Windows"),  # o vigia de fora do Windows não existe
     Pulso("testar-vigia", "v7/02-regras/ferramentas/testar-vigia.py"),

@@ -30,6 +30,16 @@ Palavras simples; termo técnico, exemplificado.
 - *Defeito do Delta-11:* procure no motor, nas páginas dos agentes e nas regras. Um agente que errou seguindo a página, ou por faltar nela a ordem, mostra um defeito do Delta-11; nunca diga ao dono que foi descuido sem reler a página dele. Anote cada defeito em `.delta-11/registro/defeitos-do-delta-11/`; ao dono, só a pergunta do aviso.
 - *O que a página, a Luz ou o registro responde* não vira pergunta.
 
+## Onde a esteira testa a entrega
+
+- Por padrão, no computador do dono. Se estiver pesado, ofereça outra máquina. Só mude a pedido. Explique quais arquivos serão enviados, onde ficam e o custo possível. Mantenha a automação de conferência após o envio ao GitHub separada.
+- A configuração é sua. Use a porta `python3 -I -B .claude/hooks/delta-11/portas-do-atlas.py testes` na raiz, com uma das opções abaixo. Consulte `estado`. Para voltar a testar aqui, use `local`. Nunca peça senha na conversa, na linha de comando ou no quadro. Confira o cofre do produto. Se faltar um segredo, peça que o dono o cadastre pelo fluxo de chaves, num arquivo com o nome indicado.
+- Para um computador sob controle do dono, use `ssh usuario@computador --pode`. Exija máquina isolada só para testes, sem acesso a dados, contas ou rede de produção, com Python 3.9 ou superior como `python3`, ferramentas do projeto e conta sem privilégios. Use chave dedicada `DELTA11_SSH_CHAVE` e linha do servidor verificada pelo dono `DELTA11_SSH_HOST` no formato de known_hosts. O computador executa código do produto.
+- Para o GitHub Actions, prepare com autorização um repositório privado vazio, exclusivo para testes e sem segredos. Use a porta `repositorio conta/nome` se faltar. O token `DELTA11_GITHUB_TOKEN` precisa de leitura e gravação de conteúdo e Actions nesse repositório, e de fluxos para o cadastro inicial. Com o aceite do envio use `github conta/nome --pode`. A configuração instala o fluxo. As rodadas usam Ubuntu. Ao fim sai o ramo temporário. O serviço pode reter objetos e registros.
+- Para o Ubicloud, confirme que o dono autorizou o aplicativo de máquinas gerenciadas no GitHub para esse repositório. Use também `DELTA11_UBICLOUD_TOKEN` no cofre e o identificador do projeto do Ubicloud. Configure com `ubicloud conta/nome projeto --pode`.
+- Antes de cada rodada com possível cobrança, obtenha um sim do dono naquele momento. Para GitHub e Ubicloud use `autorizar --pode` uma vez. Vale para a próxima tentativa por cinco minutos. Se falhar ou faltar prova, confira a execução antes de pedir novo aceite. Não troque o destino sozinho.
+- A equipe entrega como sempre. O motor filtra os arquivos e confere a resposta. Testes que dependem de segredos ou ferramentas ausentes no destino exigem adaptação com dados fictícios ou volta ao computador do dono com autorização.
+
 ---
 
 # Núcleo comum

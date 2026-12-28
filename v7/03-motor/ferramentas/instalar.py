@@ -743,6 +743,26 @@ def instalar_agentes(destino: Path, atualizar: bool) -> int:
     return len(novos)
 
 
+def instalar_painel(destino: Path) -> None:
+    """Troca só as páginas e seus recursos. Os dados que o vigia gravou ficam como estão."""
+    origem = MOTOR / "painel"
+    painel = destino / ".delta-11" / "painel"
+    recursos = painel / "quadro"
+    if recursos.resolve() != destino.resolve() / ".delta-11" / "painel" / "quadro":
+        raise OSError(f"A pasta do painel aponta para outro lugar: {recursos}")
+    recursos.mkdir(parents=True, exist_ok=True)
+    # A fonte e o programa que reúne os módulos ficam na oficina.
+    arquivos = [origem / "painel.html", origem / "quadro.html"]
+    arquivos.extend(p for p in (origem / "quadro").iterdir()
+                    if p.is_file() and (p.suffix in (".css", ".js") or p.name.endswith("-LICENSE")))
+    for arquivo in arquivos:
+        alvo = painel / arquivo.relative_to(origem)
+        if alvo.is_symlink() or (alvo.exists() and (not alvo.is_file() or alvo.stat().st_nlink != 1)):
+            raise OSError(f"O arquivo do painel precisa ser um arquivo comum, sem ligações: {alvo}")
+        shutil.copy2(arquivo, alvo)
+        alvo.chmod(0o644)
+
+
 def instalar_ganchos_e_modelos(destino: Path) -> None:
     ganchos = destino / ".claude" / "hooks" / "delta-11"
     ganchos.mkdir(parents=True, exist_ok=True)
@@ -778,10 +798,7 @@ def instalar_ganchos_e_modelos(destino: Path) -> None:
         (modelos / origem.name).write_text(gerar.com_valores(origem.read_text(encoding="utf-8")), encoding="utf-8")
     shutil.copy2(MOTOR / "esteira" / "esteira-automacao.yml", modelos / "esteira-automacao.yml")  # o BACK o copia para .github/workflows/
     shutil.copy2(MOTOR / "pecas" / "cardapio.json", destino / ".delta-11" / "motor" / "cardapio.json")  # o programa de preparação das peças o lê
-    painel = destino / ".delta-11" / "painel"  # o painel do dono (o "Centro de comando"): o vigia de fora grava ao lado dele os dados que ele lê
-    painel.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(MOTOR / "painel" / "painel.html", painel / "painel.html")
-    (painel / "painel.html").chmod(0o644)
+    instalar_painel(destino)
     (destino / ".delta-11" / "estado.html").unlink(missing_ok=True)  # a página de estado antiga: o painel a substituiu, e ela não abria mais
     escrever_os_valores(destino)  # os limites e as palavras proibidas que a conferência por programa usa (leis Tamanhos e Sem depois)
     bases = destino / ".delta-11" / "motor" / "bases"  # as bases prontas por tipo de produto: o BACK as entrega pela esteira na Camada 2

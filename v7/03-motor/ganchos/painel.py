@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""O painel do dono ("Δ-11 · Centro de comando", o do v6 de volta): traduz o que o v7 já grava para os cinco arquivos que o painel lê.
+"""O painel do dono ("Δ-11 · Centro de comando", o do v6 de volta): traduz o que o v7 já grava para os arquivos que o painel lê.
 
 Nenhum agente escreve nada a mais para isto: o painel só lê o que o time já deixa no quadro. Quem chama é o motor: o vigia de fora
-(a cada rodada) e o aviso de abertura (antes de abrir o painel). Os cinco arquivos ficam ao lado do painel, em `.delta-11/painel/`:
+(a cada rodada) e o aviso de abertura (antes de abrir o painel). Os arquivos ficam ao lado do painel, em `.delta-11/painel/`:
 
   kanban-data.js   (window.KANBAN_DATA)  a camada aberta, a situação do quadro (a "transmissão do gerente") e as tarefas de cada papel:
                    uma por linha da tabela de briefs do `quadro.md`, mais as linhas dos agentes que a tabela não cita;
+  quadro-data.js   (window.QUADRO_DADOS) as mesmas tarefas por quadro aberto, com o brief ou o registro inteiro e as mudanças de coluna;
   pulsos-data.js   (window.D11_PULSOS)   o último sinal de cada agente que trabalha agora (a linha dele e a conversa dele, quando o motor a acha);
   monitor-data.js  (window.D11_MONITOR)  os alertas que o vigia de fora achou (quedas, agente travado, trabalho parado, espera do dono);
   medidas-data.js  (window.D11_MEDIDAS)  o gasto (estimativa em dólar por papel), a carga de cada agente ao nascer e o peso do processo contra o do produto,
@@ -21,6 +22,8 @@ import datetime
 import json
 import os
 import re
+import stat
+import tempfile
 import time
 from pathlib import Path
 
@@ -34,15 +37,33 @@ NOMES_DAS_CAMADAS = {1: "Luz", 2: "Regras", 3: "Coração", 4: "Ritmo", 5: "Expa
 PAPEIS = ("atlas", "cronos", "arquiteto", "front", "pixel", "form", "back", "engine", "vault", "shield", "pesquisador",
           "destruidor", "revisor", "inspetor", "selador", "documentador", "scout")
 # No começo da situação. "Pronto para entregar" não é fim (08/12: aparecia como concluído sem ter entrado); "pronto às 20:29" é.
-FINAL = re.compile(r"[`*_ ]*(encerrad|conclu[ií]d|feit[oa]\b|selad|aprovad|entrou|pront[oa]\b(?!\s+(?:para|pra)\b)|devolv|versão aprovada)", re.IGNORECASE)
+FINAL = re.compile(r"[`*_ ]*(encerrad|conclu[ií]d|feit[oa]\b|selad|aprovad|entrou|pront[oa]\b(?!\s+(?:para|pra)\b)|versão aprovada)", re.IGNORECASE)
+DEVOLVIDO = re.compile(r"[`*_ ]*devolv", re.IGNORECASE)
 ESPERA = re.compile(r"^(esperando|espera\b|na fila|por fazer|a fazer|aguardando|chamad[oa]\b)", re.IGNORECASE)
 TRABALHO = re.compile(r"^(trabalhando|construindo|fazendo|em andamento|rodando|pront[oa]\s+(?:para|pra)\b)", re.IGNORECASE)  # as palavras livres do CRONOS
-BLOQUEIO = re.compile(r"^(bloquead|barrad|travad|parad[oa]\b)", re.IGNORECASE)
+BLOQUEIO = re.compile(r"^(bloquead|bloqueio|barrad|travad|parad[oa]\b)", re.IGNORECASE)
+
+
+def comum(caminho: Path, pasta: bool = False, opcional: bool = False) -> bool:
+    """Cada componente que o painel abre deve ser comum. Recusa também junções e arquivos ligados por outro nome."""
+    try:
+        dados = caminho.lstat()
+    except FileNotFoundError:
+        return opcional
+    except OSError:
+        return False
+    if getattr(dados, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+        return False
+    return stat.S_ISDIR(dados.st_mode) if pasta else stat.S_ISREG(dados.st_mode) and dados.st_nlink == 1
+
+
+def arquivos_md(pasta: Path, molde: str = "*.md") -> list[Path]:
+    return [a for a in pasta.glob(molde) if comum(a)] if comum(pasta, pasta=True) else []
 
 
 def ler(arquivo: Path) -> str:
     try:
-        return arquivo.read_text(encoding="utf-8", errors="replace")
+        return arquivo.read_text(encoding="utf-8", errors="replace") if comum(arquivo) else ""
     except OSError:
         return ""
 
@@ -121,13 +142,20 @@ def nome_da_camada(nome: str) -> str:
     return f"Pedido {m.group(1)}" if m else nome
 
 
-def quadros_abertos(raiz: Path, reg) -> list[Path]:
+def pastas_de_quadro(raiz: Path) -> list[Path]:
     pasta = raiz / ".delta-11" / "quadro"
-    return [p for p in sorted(pasta.iterdir()) if p.is_dir() and reg.quadro_aberto(raiz, p.name)] if pasta.is_dir() else []
+    if not comum(pasta, pasta=True):
+        return []
+    return [p for p in sorted(pasta.iterdir()) if comum(p, pasta=True) and comum(p / "quadro.md", opcional=True)
+            and comum(p / "abertura.md", opcional=True)]
+
+
+def quadros_abertos(raiz: Path, reg) -> list[Path]:
+    return [p for p in pastas_de_quadro(raiz) if reg.quadro_aberto(raiz, p.name)]
 
 
 def mexido_em(pasta: Path) -> float:
-    return max([mudou_em(pasta / "quadro.md"), mudou_em(pasta / "abertura.md"), *(mudou_em(l) for l in (pasta / "linhas").glob("*.md"))])
+    return max([mudou_em(pasta / "quadro.md"), mudou_em(pasta / "abertura.md"), *(mudou_em(l) for l in arquivos_md(pasta / "linhas"))])
 
 
 QUADRO_DE_EQUIPE = re.compile(r"funcionalidade-[a-z0-9]+(?:-[a-z0-9]+)*")
@@ -148,8 +176,7 @@ def grupo_da_camada(raiz: Path, pasta: Path, reg) -> list[Path]:
     entram as equipes abertas e as fechadas (as fechadas contam como feitas); numa reaberta (`-rN`), só as abertas."""
     if not reg.alcanca_a_quinta(pasta.name):
         return []
-    quadros = raiz / ".delta-11" / "quadro"
-    equipes = [p for p in sorted(quadros.iterdir()) if p.is_dir() and QUADRO_DE_EQUIPE.fullmatch(p.name)] if quadros.is_dir() else []
+    equipes = [p for p in pastas_de_quadro(raiz) if QUADRO_DE_EQUIPE.fullmatch(p.name)]
     if re.search(r"-r[1-9][0-9]*$", pasta.name):
         equipes = [p for p in equipes if reg.quadro_aberto(raiz, p.name)]
     return equipes
@@ -173,8 +200,8 @@ def camada_aberta(raiz: Path, reg) -> Path | None:
     return max(lugares, key=ultimo_passo) if lugares else None
 
 
-def tabela_de_briefs(texto: str) -> list[dict]:
-    """As linhas da tabela do quadro que tem as colunas Brief e Situação, cada uma pelo nome da coluna (em minúsculas)."""
+def tabela_de_briefs(texto: str, outra_coluna: str = "situa") -> list[dict]:
+    """Tabela do quadro (Brief e Situação) ou do plano (Brief e Onda), pelo nome da coluna em minúsculas."""
     linhas, cabeca = texto.splitlines(), None
     achadas = []
     for linha in linhas:
@@ -186,7 +213,7 @@ def tabela_de_briefs(texto: str) -> list[dict]:
         campos = [c.strip() for c in re.split(r"(?<!\\)\|", linha.strip().strip("|"))]
         if cabeca is None:
             nomes = [c.lower() for c in campos]
-            if any(n.startswith("brief") for n in nomes) and any(n.startswith("situa") for n in nomes):
+            if any(n.startswith("brief") for n in nomes) and any(n.startswith(outra_coluna) for n in nomes):
                 cabeca = nomes
             continue
         if all(re.fullmatch(r":?-{3,}:?", c) for c in campos if c):
@@ -204,16 +231,19 @@ def hora(texto: str, referencia: float) -> str | None:
     m = re.search(r"(\d{4}-\d{2}-\d{2})?\s*(\d{1,2}):(\d{2})", texto or "")
     if not m:
         return None
-    dia = datetime.date.fromisoformat(m.group(1)) if m.group(1) else datetime.date.fromtimestamp(referencia or time.time())
     try:
+        dia = datetime.date.fromisoformat(m.group(1)) if m.group(1) else datetime.date.fromtimestamp(referencia or time.time())
         return datetime.datetime(dia.year, dia.month, dia.day, int(m.group(2)), int(m.group(3))).astimezone().isoformat(timespec="seconds")
-    except ValueError:
+    except (ValueError, OverflowError, OSError):
         return None
 
 
-def resumo_do_brief(pasta: Path, nome: str) -> str:
+def resumo_do_brief(pasta: Path, nome: str, proteger=str) -> str:
     """A primeira frase do brief: o título dele sem o "Brief <nome> — <camada>" do começo."""
+    if not comum(pasta / "briefs", pasta=True):
+        return ""
     titulo = next((l.lstrip("# ").strip() for l in ler(pasta / "briefs" / nome).splitlines() if l.startswith("#")), "")
+    titulo = proteger(titulo)
     titulo = re.sub(r"^brief\s+\S+\s*[—–-]\s*\S+\s*", "", titulo, flags=re.IGNORECASE)
     return primeira_frase(titulo)
 
@@ -226,6 +256,8 @@ def estado_da_tarefa(da_tabela: str, da_linha: str, acabou: str, linha_viva: boo
     for texto in (da_linha, da_tabela):
         if BLOQUEIO.match(texto or ""):
             return "bloqueado"
+    if DEVOLVIDO.match(da_linha) or DEVOLVIDO.match(da_tabela):
+        return "a_fazer"  # Acabou encerra a tentativa devolvida. O trabalho ainda espera correção.
     if (tem_linha and FINAL.match(da_linha or "")) or FINAL.match(da_tabela or "") or acabou.strip():
         return "concluido"
     if TRABALHO.match(da_tabela or "") and not tem_linha:
@@ -260,8 +292,11 @@ def sem_sinal(arquivo: Path | None, viva: bool, agora: float | None = None, reg=
 
 def linhas_vivas(pasta: Path, reg) -> set[str]:
     """As linhas "trabalhando" que valem: depois da conclusão da última vez do quadro e, do CRONOS, só a mais nova (a outra ficou velha)."""
-    conclusao = reg.conclusao_do_quadro(pasta)
-    vivas = {l.name for l in (pasta / "linhas").glob("*.md") if reg.trabalhando_na_linha(l) and mudou_em(l) > conclusao}
+    linhas = pasta / "linhas"
+    if not comum(linhas, pasta=True):
+        return set()
+    conclusao = reg.conclusao_do_quadro(pasta) if all(comum(a) for a in linhas.glob("cronos-*.md")) else 0
+    vivas = {l.name for l in arquivos_md(linhas) if reg.trabalhando_na_linha(l) and mudou_em(l) > conclusao}
     cronos = sorted((n for n in vivas if re.fullmatch(r"cronos-\d+\.md", n)), key=lambda n: int(re.findall(r"\d+", n)[0]))
     return vivas - set(cronos[:-1])
 
@@ -292,12 +327,12 @@ def revisoes_pendentes(raiz: Path, pasta: Path, do_grupo: list[Path] | None = No
     """Os pedidos de revisão da esteira para esta camada, sobre a base de agora (o HEAD), que nenhum Inspetor dela aprovou nem devolveu."""
     pedidos = raiz / ".delta-11" / "esteira" / "revisao"
     cabeca = commit_de_agora(raiz)
-    if not pedidos.is_dir() or not cabeca:
+    if not cabeca or not comum(pedidos.parent, pasta=True) or not comum(pedidos, pasta=True):
         return []
     # Só a decisão na linha do Inspetor. O comentário sobre a versão não é a aprovação.
     aprovadas, devolucoes = set(), []
     for quadro in do_grupo or [pasta]:
-        for ficha in (quadro / "linhas").glob("inspetor-*.md"):
+        for ficha in arquivos_md(quadro / "linhas", "inspetor-*.md"):
             if not re.fullmatch(r"inspetor-\d+\.md", ficha.name):
                 continue
             for linha in ler(ficha).splitlines():
@@ -308,7 +343,7 @@ def revisoes_pendentes(raiz: Path, pasta: Path, do_grupo: list[Path] | None = No
                 if devolveu:
                     devolucoes.append((quadro.name, mudou_em(ficha), devolveu[1].strip()))
     achados = []
-    for pedido in sorted(pedidos.glob("*.md"), key=mudou_em):
+    for pedido in sorted(arquivos_md(pedidos), key=mudou_em):
         texto = ler(pedido)
         versao = re.search(r"^Versão:\s*(\S+)", texto, re.MULTILINE)
         camadas = re.search(r"^Camada:\s*(.+)$", texto, re.MULTILINE)
@@ -332,10 +367,19 @@ def revisoes_pendentes(raiz: Path, pasta: Path, do_grupo: list[Path] | None = No
 def commit_de_agora(raiz: Path) -> str:
     """O HEAD do git do produto, lido do disco (sem rodar o git): a ponta do ramo, solta ou no `packed-refs`."""
     git = raiz / ".git"
+    if not comum(git, pasta=True):
+        return ""
     cabeca = ler(git / "HEAD").strip()
     if not cabeca.startswith("ref:"):
         return cabeca if re.fullmatch(r"[0-9a-f]{40}", cabeca) else ""
     ramo = cabeca[4:].strip()
+    if not ramo.startswith("refs/") or ".." in ramo or "\\" in ramo or ":" in ramo:
+        return ""
+    pasta = git
+    for parte in ramo.split("/")[:-1]:
+        pasta /= parte
+        if not comum(pasta, pasta=True, opcional=True):
+            return ""
     solto = ler(git / ramo).strip()
     if solto:
         return solto
@@ -345,36 +389,62 @@ def commit_de_agora(raiz: Path) -> str:
     return ""
 
 
-def tarefas(raiz: Path, pasta: Path, reg, ultimo_passo: float | None = None, do_grupo: list[Path] | None = None) -> dict:
+def tarefas(raiz: Path, pasta: Path, reg, ultimo_passo: float | None = None, do_grupo: list[Path] | None = None, quadro=None) -> dict:
     """As colunas do painel (a_fazer por papel, fazendo, revisao, concluido, bloqueado) a partir do quadro e das linhas da camada.
     `ultimo_passo`: o passo mais recente do grupo da Camada 5 (o quadro dela e os das equipes), o começo do CRONOS que conduz a camada."""
     a_fazer: dict[str, list] = {p.upper(): [] for p in PAPEIS}
     colunas: dict[str, list] = {"fazendo": [], "revisao": [], "concluido": [], "bloqueado": []}
     texto = ler(pasta / "quadro.md")
     referencia = mudou_em(pasta / "quadro.md")
+    proteger = quadro.proteger if quadro else str
+    if quadro and pasta in (do_grupo or [pasta]):
+        titulo = nome_da_equipe(pasta) if QUADRO_DE_EQUIPE.fullmatch(pasta.name) else nome_da_camada(pasta.name)
+        plano = tabela_de_briefs(ler(pasta / "plano-de-tarefas.md"), "onda")
+        quadro.abrir(pasta.name, titulo, situacao(texto), plano)
     vivas = linhas_vivas(pasta, reg)
     citadas: set[str] = set()
     ultima_que_cita: dict[str, int] = {}
+    ultima_tentativa: dict[str, int] = {}
+    entregues_a_outro: set[str] = set()
     tabela = tabela_de_briefs(texto)
+
+    def linha_citada(quem: str):
+        nome = re.fullmatch(r"([a-z]+)[ -](\d+)(?:\.md)?", quem.strip(" `*_"), re.I)
+        if nome:
+            quem = f"linhas/{nome[1].lower()}-{nome[2]}.md"
+        return re.search(r"((?:[\w-]+/)?linhas/([a-z]+-\d+)\.md)", quem)
+
     for i, linha in enumerate(tabela):
-        m = re.search(r"((?:[\w-]+/)?linhas/([a-z]+-\d+)\.md)", coluna(linha, "quem"))
+        m = linha_citada(coluna(linha, "quem"))
         if m:
             ultima_que_cita[m.group(1)] = i
+        nome = re.search(r"briefs/([\w.-]+\.md)", coluna(linha, "brief"))
+        if nome:
+            ultima_tentativa[nome[1]] = i
     for i, linha in enumerate(tabela):
         brief, quem, acabou = coluna(linha, "brief"), coluna(linha, "quem"), coluna(linha, "acabou")
         da_tabela = coluna(linha, "situa")
-        m = re.search(r"((?:[\w-]+/)?linhas/([a-z]+-\d+)\.md)", quem)
+        m = linha_citada(quem)
         arquivo_da_linha = None
         if m:
             arquivo_da_linha = (pasta.parent / m.group(1)) if "/" in m.group(1).split("linhas/")[0] else (pasta / m.group(1))
-        tem_linha = bool(arquivo_da_linha and arquivo_da_linha.is_file() and ultima_que_cita.get(m.group(1)) == i)
+        tem_linha = bool(arquivo_da_linha and arquivo_da_linha.parent.parent in (do_grupo or [pasta])
+                         and comum(arquivo_da_linha.parent, pasta=True) and comum(arquivo_da_linha) and ultima_que_cita.get(m.group(1)) == i)
         if arquivo_da_linha and arquivo_da_linha.parent.parent == pasta:
             citadas.add(arquivo_da_linha.name)
+        nome_do_brief = re.search(r"briefs/([\w.-]+\.md)", brief)
+        if nome_do_brief and ultima_tentativa[nome_do_brief[1]] != i:
+            if quadro and m and DEVOLVIDO.match(da_tabela):
+                quadro.devolucao(pasta, nome_do_brief[1][:-3], m[2], hora(acabou, referencia))
+            continue  # a linha da tentativa antiga já foi contada como citada, mas só vale a tentativa atual do brief
+        if nome_do_brief and m and m[2] + ".md" != nome_do_brief[1]:
+            entregues_a_outro.add(nome_do_brief[1])
         varios = papeis_de(brief) if not m else []
         papel = papel_de(quem) or papel_de(brief) or papel_de(coluna(linha, "territ")) or (varios[0] if len(varios) > 1 else "")
         if not papel:
             continue  # sem saber de quem é a tarefa, ela fica de fora
-        da_linha = situacao(ler(arquivo_da_linha)) if tem_linha else ""
+        registro = ler(arquivo_da_linha) if tem_linha else ""
+        da_linha = situacao(registro)
         viva = tem_linha and arquivo_da_linha.parent.parent == pasta and arquivo_da_linha.name in vivas
         calado = sem_sinal(arquivo_da_linha, viva, reg=reg, raiz=raiz) and papel_de(quem) != "cronos"
         if calado and reg.substituida(arquivo_da_linha):
@@ -384,26 +454,32 @@ def tarefas(raiz: Path, pasta: Path, reg, ultimo_passo: float | None = None, do_
             da_linha = f"sem mudar a linha desde {datetime.datetime.fromtimestamp(mudou_em(arquivo_da_linha)):%d/%m %H:%M}: travou ou caiu; o CRONOS põe outro no lugar"
         if not estado:
             continue
-        nome_do_brief = re.search(r"briefs/([\w.-]+\.md)", brief)
-        resumo = (resumo_do_brief(pasta, nome_do_brief.group(1)) if nome_do_brief else "") or primeira_frase(brief) or primeira_frase(da_tabela)
+        resumo = (resumo_do_brief(pasta, nome_do_brief[1], proteger) if nome_do_brief else "") or primeira_frase(proteger(brief)) or primeira_frase(proteger(da_tabela))
         ident = (nome_do_brief.group(1)[:-3] if nome_do_brief else "") or (m.group(2) if m else "") or f"linha-{i + 1}"
-        tarefa = {"id": ident, "desc": limpo(brief, 240), "resumo_humano": resumo}
+        tarefa = {"id": ident, "desc": limpo(proteger(brief), 240), "resumo_humano": resumo}
+        comecou = hora(coluna(linha, "começ") or coluna(linha, "comec"), referencia)
+        motivo = da_linha if calado or BLOQUEIO.match(da_linha) or DEVOLVIDO.match(da_linha) else da_tabela or da_linha
+        if quadro:
+            quadro.anotar(pasta, ident, nome_do_brief[1] if nome_do_brief else "", registro, mudou_em(arquivo_da_linha) if tem_linha else 0,
+                          ordem=i, tabela=linha, comecou=comecou, acabou=hora(acabou, referencia), motivo=motivo, agente=m[2] if m else "")
         if estado == "fazendo":
-            inicio = hora(coluna(linha, "começ") or coluna(linha, "comec"), referencia) or iso(mudou_em(arquivo_da_linha) if tem_linha else referencia)
+            inicio = comecou or iso(mudou_em(arquivo_da_linha) if tem_linha else referencia)
             colunas["fazendo"].append({**tarefa, "agente": papel.upper(), "inicio": inicio, "linha": arquivo_da_linha.relative_to(raiz).as_posix() if tem_linha else ""})
         elif estado == "concluido":
             quando = hora(acabou, referencia) or iso(mudou_em(arquivo_da_linha) if tem_linha else referencia)
             colunas["concluido"].append({**tarefa, "por": papel.upper(), "data": quando})
         elif estado == "bloqueado":
-            colunas["bloqueado"].append({**tarefa, "agente": papel.upper(), "motivo": limpo(da_linha or da_tabela), "precisa": "CRONOS" if calado else "ATLAS", "caiu": calado})
+            colunas["bloqueado"].append({**tarefa, "agente": papel.upper(), "motivo": limpo(proteger(motivo)), "precisa": "CRONOS" if calado else "ATLAS", "caiu": calado})
         else:
             for um in (varios if len(varios) > 1 else [papel]):  # uma linha do quadro para vários papéis: um "a fazer" para cada um
                 a_fazer[um.upper()].append(tarefa)
-    for arquivo in sorted((pasta / "linhas").glob("*.md")):  # as linhas que a tabela não cita: quem trabalha agora e o que já acabou
+    sem_tabela = {a.name: a for a in sorted(arquivos_md(pasta / "briefs")) if f"briefs/{a.name}" not in texto}
+    for arquivo in sorted(arquivos_md(pasta / "linhas")):  # as linhas que a tabela não cita: quem trabalha agora e o que já acabou
         papel = reg.papel_da_linha(arquivo)
         if arquivo.name in citadas or papel not in PAPEIS:
             continue
-        da_linha = situacao(ler(arquivo))
+        registro = ler(arquivo)
+        da_linha = situacao(registro)
         calado = papel != "cronos" and sem_sinal(arquivo, arquivo.name in vivas, reg=reg, raiz=raiz)
         if calado and reg.substituida(arquivo):
             continue
@@ -412,11 +488,19 @@ def tarefas(raiz: Path, pasta: Path, reg, ultimo_passo: float | None = None, do_
             da_linha = f"sem mudar a linha desde {datetime.datetime.fromtimestamp(mudou_em(arquivo)):%d/%m %H:%M}: travou ou caiu; o CRONOS põe outro no lugar"
         if estado not in ("fazendo", "concluido", "bloqueado"):
             continue
-        fiz = re.search(r"^\W*o que fiz\s*:\s*(.+)$", ler(arquivo), re.IGNORECASE | re.MULTILINE)
-        resumo = primeira_frase(fiz.group(1)) if fiz else f"{arquivo.stem}: {primeira_frase(da_linha)}".rstrip(": ")
+        if arquivo.name in entregues_a_outro and estado == "concluido":
+            continue  # o CRONOS trocou o agente na própria linha da tabela, deixando a linha encerrada do anterior
+        # Um registro avulso ainda vivo não pode sobrescrever a tarefa de outro agente com o mesmo identificador.
+        ident = "registro-" + arquivo.stem if arquivo.name in ultima_tentativa else arquivo.stem
+        brief = sem_tabela.pop(arquivo.name, None)
+        if quadro:
+            quadro.anotar(pasta, ident, brief.name if brief else "", registro, mudou_em(arquivo), motivo=da_linha, agente=arquivo.stem)
+        da_linha = proteger(da_linha)
+        fiz = re.search(r"^\W*o que fiz[ \t]*:[ \t]*(.+)$", registro, re.IGNORECASE | re.MULTILINE)
+        resumo = primeira_frase(proteger(fiz.group(1))) if fiz else f"{arquivo.stem}: {primeira_frase(da_linha)}".rstrip(": ")
         if papel == "cronos":
             resumo = f"Conduz a {pasta.name}: {primeira_frase(da_linha)}"
-        tarefa = {"id": arquivo.stem, "desc": limpo(da_linha, 240), "resumo_humano": resumo}
+        tarefa = {"id": ident, "desc": limpo(da_linha, 240), "resumo_humano": resumo}
         if estado == "fazendo":  # o CRONOS conduz a camada inteira: o começo dele é o último passo do time (o quadro ou uma linha que mudou)
             inicio = max(mexido_em(pasta), ultimo_passo or 0) if papel == "cronos" else mudou_em(arquivo)
             colunas["fazendo"].append({**tarefa, "agente": papel.upper(), "inicio": iso(inicio), "linha": arquivo.relative_to(raiz).as_posix()})
@@ -424,23 +508,25 @@ def tarefas(raiz: Path, pasta: Path, reg, ultimo_passo: float | None = None, do_
             colunas["bloqueado"].append({**tarefa, "agente": papel.upper(), "motivo": limpo(da_linha), "precisa": "CRONOS" if calado else "ATLAS", "caiu": calado})
         else:
             colunas["concluido"].append({**tarefa, "por": papel.upper(), "data": iso(mudou_em(arquivo))})
-    for brief in sorted((pasta / "briefs").glob("*.md")):  # brief escrito que nenhuma linha da tabela cita: ainda sem agente
+    for brief in sem_tabela.values():  # brief escrito que nenhuma linha da tabela cita: ainda sem agente
         papel = papel_de(f"briefs/{brief.name}")
-        if papel and f"briefs/{brief.name}" not in texto:
-            a_fazer[papel.upper()].append({"id": brief.stem, "desc": f"briefs/{brief.name}", "resumo_humano": resumo_do_brief(pasta, brief.name) or brief.stem})
+        if papel:
+            if quadro:
+                quadro.anotar(pasta, brief.stem, brief.name, "", 0)
+            a_fazer[papel.upper()].append({"id": brief.stem, "desc": f"briefs/{brief.name}", "resumo_humano": resumo_do_brief(pasta, brief.name, proteger) or brief.stem})
     colunas["revisao"] = revisoes_pendentes(raiz, pasta, do_grupo)
     return {"a_fazer": a_fazer, **colunas}
 
 
-def vista_do_grupo(raiz: Path, pasta: Path, equipes: list[Path], reg) -> dict:
+def vista_do_grupo(raiz: Path, pasta: Path, equipes: list[Path], reg, quadro=None) -> dict:
     """As colunas da camada e as das equipes dela numa vista só. Cada cartão de equipe leva `equipe` (o nome sem o prefixo) e um `id` com o
     nome do quadro na frente (dois `back-1` de equipes diferentes são dois cartões). De equipe fechada só vale o que acabou. Uma linha citada
     em dois quadros vira um cartão só: o do quadro dono do arquivo. O nome cru da pasta de uma equipe vira "equipe x" no que o dono lê."""
     abertos = [pasta, *(e for e in equipes if reg.quadro_aberto(raiz, e.name))]
     ultimo_passo = max(mexido_em(p) for p in abertos)
-    vista = tarefas(raiz, pasta, reg, ultimo_passo, abertos)
+    vista = tarefas(raiz, pasta, reg, ultimo_passo, abertos, quadro)
     for equipe in equipes:
-        dela = tarefas(raiz, equipe, reg, do_grupo=abertos)
+        dela = tarefas(raiz, equipe, reg, do_grupo=abertos, quadro=quadro)
         aberta = equipe in abertos
         nome = nome_da_equipe(equipe)
 
@@ -551,23 +637,30 @@ def alertas(achados: dict[str, str], agora: float, reg=None) -> list[dict]:
 
 def gravar_js(arquivo: Path, variavel: str, dado) -> None:
     arquivo.parent.mkdir(parents=True, exist_ok=True)
-    provisorio = arquivo.with_name(f".{arquivo.name}.{os.getpid()}.tmp")
-    provisorio.write_text(f"// Gravado pelo motor do Delta-11 (ganchos/painel.py). Não editar: a próxima rodada do vigia o refaz.\n"
-                          f"window.{variavel} = {json.dumps(dado, ensure_ascii=False, indent=1)};\n", encoding="utf-8")
-    os.replace(provisorio, arquivo)
+    # Criação exclusiva na pasta do painel. Até um atalho no nome do arquivo antigo será substituído, nunca seguido.
+    provisorio = tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=arquivo.parent, prefix=f".{arquivo.name}.", suffix=".tmp", delete=False)
+    try:
+        with provisorio:
+            provisorio.write("// Gravado pelo motor do Delta-11 (ganchos/painel.py). Não editar: a próxima rodada do vigia o refaz.\n")
+            provisorio.write(f"window.{variavel} = {json.dumps(dado, ensure_ascii=False, indent=1)};\n")
+        os.replace(provisorio.name, arquivo)
+    except BaseException:
+        Path(provisorio.name).unlink(missing_ok=True)
+        raise
 
 
 NOME_CURTO_MAXIMO = 48
 
 
-def projeto(raiz: Path) -> str:
+def projeto(raiz: Path, proteger=str) -> str:
     """O nome no topo do painel. Primeiro, o nome curto que o ATLAS escreve em `.delta-11/nome-do-produto.txt` (primeira linha); sem ele, o
     título da Luz cortado antes do primeiro " — ", ":", " (" ou " - " e com no máximo 48 letras; sem Luz, o nome da pasta. Assim, mudar a Luz
     (que reabre a Camada 1) nunca é o preço de trocar o nome do topo."""
     escrito = next((l.strip(" `*_#\t") for l in ler(raiz / ".delta-11" / "nome-do-produto.txt").splitlines() if l.strip(" `*_#\t")), "")
     if escrito:
-        return limpo(escrito, 80)
+        return limpo(proteger(escrito), 80)
     titulo = next((l.lstrip("# ").strip() for l in ler(raiz / ".delta-11" / "luz.md").splitlines() if l.startswith("# ")), "")
+    titulo = proteger(titulo)
     titulo = re.sub(r"^luz( do produto)?\s*[:—–-]\s*", "", titulo, flags=re.IGNORECASE)
     titulo = re.split(r" [—–-] |:| \(", titulo, maxsplit=1)[0].strip(" -—–·,;")
     if len(titulo) > NOME_CURTO_MAXIMO:
@@ -575,7 +668,7 @@ def projeto(raiz: Path) -> str:
         if titulo[NOME_CURTO_MAXIMO - 1] != " " and " " in corte:
             corte = corte.rsplit(" ", 1)[0]
         titulo = corte.rstrip(" ,;:-—–") + "…"
-    return titulo or raiz.name
+    return titulo or proteger(raiz.name)
 
 
 def resumo_das_medidas(medidas: dict) -> dict:
@@ -599,13 +692,12 @@ SELADO = re.compile(r"\bSELADO\b|^\s*[*_]*(?i:decis[aã]o)[*_]*\s*:\s*[*_ ]*(?i:
 
 def pasta_mais_nova_de_cada_camada(raiz: Path) -> dict[int, tuple[int, Path]]:
     """De cada camada com quadro, o número da reabertura mais nova (0: a original) e a pasta dela."""
-    quadros = raiz / ".delta-11" / "quadro"
     mais_nova: dict[int, tuple[int, Path]] = {}
     # no empate de reabertura, a pasta de uma camada só vale mais que a antiga que junta camadas: por isso essas vêm primeiro
     juntas_primeiro = lambda p: (not re.match(r"camadas?-\d+-\d+-r", p.name), p.name)
-    for pasta in (sorted(quadros.iterdir(), key=juntas_primeiro) if quadros.is_dir() else []):
-        m = CAMADA.fullmatch(pasta.name) if pasta.is_dir() else None
-        if not m:
+    for pasta in sorted(pastas_de_quadro(raiz), key=juntas_primeiro):
+        m = CAMADA.fullmatch(pasta.name)
+        if not m or int(m[1]) not in NOMES_DAS_CAMADAS or (m[2] and int(m[2]) not in NOMES_DAS_CAMADAS):
             continue
         reabertura = int(m.group(3) or 0)
         for camada in range(int(m.group(1)), int(m.group(2) or m.group(1)) + 1):
@@ -630,24 +722,30 @@ def pagina(raiz: Path) -> Path:
 
 
 def gravar(raiz: Path, achados: dict[str, str] | None = None, agora: float | None = None, medidas: dict | None = None) -> Path | None:
-    """Refaz os cinco arquivos do painel (só onde o painel está instalado). `achados` são os fatos do vigia de fora e `medidas`, as medidas
+    """Refaz os arquivos do painel (só onde o painel está instalado). `achados` são os fatos do vigia de fora e `medidas`, as medidas
     que ele fez; sem eles (o aviso de abertura), o `monitor-data.js` e o `medidas-data.js` de antes ficam. Devolve a página do painel, ou nada sem ela."""
-    if not pagina(raiz).is_file():
+    if not comum(raiz / ".delta-11", pasta=True) or not comum(raiz / PASTA, pasta=True) or not comum(pagina(raiz)):
         return None
     import registro_de_cronos as reg
+    from quadro_do_painel import Quadro
     agora = agora or time.time()
     pasta = camada_aberta(raiz, reg)
+    camada = CAMADA.fullmatch(pasta.name) if pasta else None
+    numero = int(camada[1]) if camada else 0
+    if pasta and reg.alcanca_a_quinta(pasta.name):
+        numero = 5
+    quadro = Quadro(raiz, agora, numero)
     texto = ler(pasta / "quadro.md") if pasta else ""
     fala = situacao(texto)
     equipes = grupo_da_camada(raiz, pasta, reg) if pasta else []
-    colunas = vista_do_grupo(raiz, pasta, equipes, reg) if pasta else {"a_fazer": {p.upper(): [] for p in PAPEIS}, "fazendo": [], "revisao": [], "concluido": [], "bloqueado": []}
+    colunas = vista_do_grupo(raiz, pasta, equipes, reg, quadro) if pasta else {"a_fazer": {p.upper(): [] for p in PAPEIS}, "fazendo": [], "revisao": [], "concluido": [], "bloqueado": []}
     perguntas = [fala] if fala.lower().startswith("esperando o dono") else []
     for equipe in equipes:  # a pergunta ao dono de cada equipe aberta também aparece, com o nome dela
         dela = situacao(ler(equipe / "quadro.md"))
         if dela.lower().startswith("esperando o dono") and reg.quadro_aberto(raiz, equipe.name):
             perguntas.append(f"equipe {nome_da_equipe(equipe)}: {dela}")
     kanban = {
-        "projeto": projeto(raiz),
+        "projeto": projeto(raiz, quadro.proteger),
         "fase_atual": nome_da_camada(pasta.name) if pasta else "Nenhuma camada aberta",
         "ultima_atualizacao": iso(agora),
         "agente_atualizador": "motor do Delta-11 (o vigia de fora)",
@@ -659,13 +757,16 @@ def gravar(raiz: Path, achados: dict[str, str] | None = None, agora: float | Non
     if equipes:
         kanban["equipes"] = [nome_da_equipe(e) for e in equipes]
     destino = raiz / PASTA
-    gravar_js(destino / "kanban-data.js", "KANBAN_DATA", kanban)
-    gravar_js(destino / "pulsos-data.js", "D11_PULSOS", sinais(raiz, reg, colunas["fazendo"]))
+    gravar_js(destino / "kanban-data.js", "KANBAN_DATA", quadro.proteger.dados(kanban))
+    arquivo = destino / "quadro-data.js"
+    dados = quadro.montar(kanban["projeto"], colunas, ler(arquivo))
+    gravar_js(arquivo, "QUADRO_DADOS", dados)
+    gravar_js(destino / "pulsos-data.js", "D11_PULSOS", quadro.proteger.dados(sinais(raiz, reg, colunas["fazendo"])))
     gravar_js(destino / "seladas-data.js", "D11_SELADAS", camadas_seladas(raiz))
     if achados is not None or not (destino / "monitor-data.js").is_file():
-        gravar_js(destino / "monitor-data.js", "D11_MONITOR", {"verificado_em": iso(agora), "alertas": alertas(achados or {}, agora, reg)})
+        gravar_js(destino / "monitor-data.js", "D11_MONITOR", {"verificado_em": iso(agora), "alertas": quadro.proteger.dados(alertas(achados or {}, agora, reg))})
     if medidas or not (destino / "medidas-data.js").is_file():  # medida que falhou não apaga a de antes; sem nenhuma, o painel diz que ainda não mediu
-        gravar_js(destino / "medidas-data.js", "D11_MEDIDAS", resumo_das_medidas(medidas or {}))
+        gravar_js(destino / "medidas-data.js", "D11_MEDIDAS", quadro.proteger.dados(resumo_das_medidas(medidas or {})))
     return pagina(raiz)
 
 

@@ -31,6 +31,25 @@ if os.name == "nt":  # o `python -I` ignora o PYTHONUTF8: sem isto a saída iria
 
 MOTOR = Path(__file__).resolve().parent.parent
 INSTALAR = MOTOR / "ferramentas" / "instalar.py"
+PAINEL = MOTOR / "painel"
+LICENCAS_DO_QUADRO = {"quadro/react-LICENSE", "quadro/react-dom-LICENSE"}
+ARQUIVOS_DO_QUADRO = {"quadro.html", "quadro/quadro-junto.js", "quadro/react.production.min.js",
+                       "quadro/react-dom.production.min.js", *LICENCAS_DO_QUADRO}
+if (PAINEL / "quadro.html").is_file():
+    # A página pode ter mais estilos e programas locais. A lista vem da fonte, nunca da instalação em prova.
+    ARQUIVOS_DO_QUADRO.update(re.findall(r'''(?:href|src)=["'](?:\./)?(quadro/[\w.-]+)''', (PAINEL / "quadro.html").read_text(encoding="utf-8")))
+
+
+def falhas_do_quadro(produto: Path) -> list[str]:
+    """O painel, a página do quadro, os recursos locais e as duas licenças chegam inteiros ao produto."""
+    painel = produto / ".delta-11" / "painel"
+    falhas = []
+    for nome in sorted({"painel.html", *ARQUIVOS_DO_QUADRO}):
+        origem, instalado = PAINEL / nome, painel / nome
+        if not origem.is_file() or not instalado.is_file() or not instalado.resolve().is_relative_to(painel.resolve()) \
+                or not instalado.stat().st_size or instalado.read_bytes() != origem.read_bytes():
+            falhas.append(nome)
+    return falhas
 
 
 # Sem as variáveis GIT_* de um commit em andamento: dentro do gancho, elas apontariam o git do teste para o repositório real.
@@ -175,6 +194,7 @@ ARQUIVOS_DO_INSTALADOR = {
     **{f".codex/agents/{p.name}": "os papéis do Codex (linha 1366)" for p in (MOTOR / "porta-de-entrada" / "codex" / "agents").glob("*.toml")},
     ".delta-11/motor/cardapio.json": "o cardápio das peças (linha 765)",
     ".delta-11/painel/painel.html": "o painel do dono (linhas 768-769)",
+    **{f".delta-11/painel/{nome}": "a página do quadro e os recursos dela" for nome in ARQUIVOS_DO_QUADRO},
     ".delta-11/estado.html": "a página de estado antiga, que ele apaga (linha 770)",
     ".delta-11/motor/valores.json": "os limites e as palavras proibidas (linha 935)",
     ".delta-11/motor/VERSAO": "a marca da versão (linha 1481)",
@@ -189,6 +209,7 @@ LINHAS_DOS_AVAIS_ANTIGOS = re.compile(r"\.delta-11/quadro/[^/]+/linhas/[^/]+\.md
 PASTAS_QUE_O_INSTALADOR_CRIA_SE_FALTAR = {
     ".delta-11": "linhas 754-781 (mkdir com parents)", ".delta-11/motor": "linhas 754-764 (mkdir com parents)",
     ".delta-11/painel": "linha 767", ".delta-11/quadro": "linha 779",
+    ".delta-11/painel/quadro": "a pasta dos recursos da página do quadro",
     **{f".delta-11/quadro/camada-{n}": "linha 779" for n in range(1, 8)},
     **{f".delta-11/{p}": "linha 781" for p in ("estado", "registro", "cofre", "laudo-de-seguranca", "laudo-de-seguranca/achados")},
     ".delta-11/motor/instrucoes-anteriores": "linhas 662 e 1232 (mkdir com parents)",
@@ -605,6 +626,8 @@ def conferir_tudo() -> int:
         novo = tmp / "produto-novo"
         feito = instalar(str(novo))
         conferir("instala numa pasta nova", feito.returncode == 0)
+        faltam = falhas_do_quadro(novo)
+        conferir("o painel instalado leva o quadro, os programas, os estilos e as licenças", not faltam, faltam)
         saida_da_primeira_instalacao = feito.stdout + feito.stderr
         s = json.loads((novo / ".claude" / "settings.json").read_text(encoding="utf-8"))
         l = json.loads((novo / ".claude" / "settings.local.json").read_text(encoding="utf-8"))
@@ -1093,7 +1116,17 @@ def conferir_tudo() -> int:
                  and "\neffort: medium\n" in (novo / ".claude/agents/front.md").read_text(encoding="utf-8")
                  and "effort:" not in (novo / ".claude/agents/atlas.md").read_text(encoding="utf-8"))
         pixel.write_text(pixel.read_text(encoding="utf-8").replace("model: opus", "model: sonnet"), encoding="utf-8")
+        painel = novo / ".delta-11" / "painel"
+        for nome in ARQUIVOS_DO_QUADRO:
+            if (painel / nome).is_file() and (painel / nome).resolve().is_relative_to(novo.resolve()):
+                (painel / nome).write_bytes(b"versao antiga")
+        dados = painel / "quadro-data.js"
+        do_quadro = b'window.QUADRO_DADOS = {"mapas":[]};\n'
+        dados.write_bytes(do_quadro)
         escolha_do_dono = instalar("--atualizar", str(novo))
+        faltam = falhas_do_quadro(novo)
+        conferir("a atualização repõe o quadro e conserva os dados do produto",
+                 escolha_do_dono.returncode == 0 and not faltam and dados.is_file() and dados.read_bytes() == do_quadro, faltam)
         conferir("(13/12) o modelo que o dono trocou à mão fica na atualização", escolha_do_dono.returncode == 0 and "model: sonnet" in pixel.read_text(encoding="utf-8"))
         registro.unlink()
         sem_registro = instalar("--atualizar", str(novo))

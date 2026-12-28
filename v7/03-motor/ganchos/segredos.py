@@ -365,16 +365,61 @@ def o_que_e(entrada, raiz: Path | str | None = None, *, padrao=e_arquivo_de_segr
     return Decisao(LIVRE, None, "existe e não é protegido")
 
 
+CHAVES_DOS_TESTES_REMOTOS = {
+    "ssh": ("DELTA11_SSH_CHAVE", "DELTA11_SSH_HOST"),
+    "github": ("DELTA11_GITHUB_TOKEN",),
+    "ubicloud": ("DELTA11_GITHUB_TOKEN", "DELTA11_UBICLOUD_TOKEN"),
+}
+NOMES_DOS_TESTES_REMOTOS = frozenset(nome for chaves in CHAVES_DOS_TESTES_REMOTOS.values() for nome in chaves)
+
+
+def estado_sem_ligacao(caminho: Path):
+    """Só uma pasta ou um arquivo comum com um único nome. No Windows, recusar também a junção de pastas."""
+    estado = caminho.lstat()
+    if stat.S_ISLNK(estado.st_mode) or getattr(estado, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+        raise OSError("Há uma ligação no caminho de um arquivo protegido.")
+    if not stat.S_ISDIR(estado.st_mode) and (not stat.S_ISREG(estado.st_mode) or estado.st_nlink != 1):
+        raise OSError("O arquivo protegido não é um arquivo comum de um só nome.")
+    return estado
+
+
+def ler_sem_ligacao(caminho: Path, limite: int | None = None) -> bytes:
+    antes = estado_sem_ligacao(caminho)
+    if not stat.S_ISREG(antes.st_mode):
+        raise OSError("Esperava um arquivo comum.")
+    modo = os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_NOFOLLOW", 0)
+    with os.fdopen(os.open(caminho, modo), "rb") as aberto:
+        agora = os.fstat(aberto.fileno())
+        if not os.path.samestat(antes, agora) or not stat.S_ISREG(agora.st_mode) or agora.st_nlink != 1:
+            raise OSError("Um arquivo mudou durante a leitura.")
+        if limite is not None and agora.st_size > limite:
+            raise ValueError("O arquivo excede o tamanho aceito.")
+        dados = aberto.read(agora.st_size + 1)
+        if len(dados) != agora.st_size:
+            raise OSError("Um arquivo mudou durante a leitura.")
+        return dados
+
+
 def cofre(raiz: Path | str) -> dict[str, str]:
     """Os segredos do cofre (`.delta-11/cofre/`): um arquivo por nome (o valor inteiro, também de várias linhas, como uma chave PEM), ou
     linhas NOME=valor. 08/12: um segredo de várias linhas num arquivo com o nome dele era lido linha a linha, como NOME=valor, e se perdia."""
     valores: dict[str, str] = {}
     pasta = Path(raiz) / ".delta-11" / "cofre"
-    for caminho in sorted(pasta.iterdir()) if pasta.is_dir() else []:
+    try:
+        for parte in (pasta.parent, pasta):
+            if not stat.S_ISDIR(estado_sem_ligacao(parte).st_mode):
+                raise OSError("O cofre precisa ser uma pasta.")
+    except FileNotFoundError:
+        return valores
+    for caminho in sorted(pasta.iterdir()):
         nome = caminho.name
-        if nome.startswith(".") or not caminho.is_file():
+        if nome.startswith(".") or stat.S_ISDIR(estado_sem_ligacao(caminho).st_mode):
             continue
-        bruto = caminho.read_text(encoding="utf-8", errors="replace")
+        bruto = ler_sem_ligacao(caminho).decode("utf-8", errors="replace").replace("\r\n", "\n").replace("\r", "\n")
+        if nome.upper() in NOMES_DOS_TESTES_REMOTOS:
+            # Estes arquivos têm um valor só. Uma linha da chave em base64 pode terminar em '='.
+            valores[nome.upper()] = bruto.strip()
+            continue
         linhas = [l.strip() for l in bruto.splitlines() if l.strip() and not l.strip().startswith("#")]
         de_nomes = [l for l in linhas if re.match(r"[A-Za-z_][A-Za-z0-9_]*\s*=", l)]
         if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", nome) and len(linhas) == 1 and "=" not in linhas[0]:
