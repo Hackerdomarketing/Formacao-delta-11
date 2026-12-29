@@ -65,6 +65,9 @@ def quedas(reg, raiz: Path) -> dict[str, str]:
         if not reg.conversa_roda(r):
             achadas[chave] = (
                 f"A conversa do time fechou com o CRONOS de {quadro} trabalhando: o trabalho parou. Abra a conversa e peça ao ATLAS para retomar.")
+        elif not reg.ativo(r) and reg.como_parou(r):
+            achadas[chave] = (f"O CRONOS de {quadro} {reg.como_parou(r)} e ninguém seguiu no lugar. Quando der (o limite de uso ou o saldo de volta, se foi "
+                              "isso), abra a conversa e peça ao ATLAS para retomar.")
         elif not reg.ativo(r):
             achadas[chave] = (
                 f"O CRONOS de {quadro} está sem dar sinal há mais de {reg.mapa()['silencio_max_minutos']} minutos: caiu. O ATLAS põe outro no lugar.")
